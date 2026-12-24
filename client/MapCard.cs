@@ -14,7 +14,8 @@ public partial class MapCard : HBoxContainer
         "九層高塔，人和爆竹都能乘風而上",
         "兩側岩壁有密道相通",
         "踩上大鼓，一次彈上兩層",
-        "場地最小，適合四人混戰",
+        "四層都很近，適合四人混戰",
+        "左右戲門相通，大鼓上二樓，適合少人",
     ];
     private readonly Thumb _thumb = new();
     private readonly Label _blurb = Ui.Text("", 24, Palette.InkSoft);
