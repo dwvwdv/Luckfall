@@ -212,7 +212,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
 {
     private Label _status = null!, _tip = null!;
     private Seat[] _seats = [];
-    private Button _ready = null!, _map = null!, _level = null!, _length = null!;
+    private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!;
 
     public event Action? LeaveRequested;
 
@@ -237,7 +237,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _map = Setting("場地", s => s with { MapIndex = s.MapIndex is not { } m ? 0 : m + 1 < Maps.All.Count ? m + 1 : null });
         _level = Setting("電腦", s => s with { BotLevel = (BotLevel)(((int)s.BotLevel + 1) % BotTuning.All.Count) });
         _length = Setting("時間", s => s with { MatchSeconds = RoomSettings.NextLength(s.MatchSeconds) });
-        box.AddChild(Ui.Row(_map, _level, _length));
+        _fill = Setting("人數", s => s with { FillTo = RoomSettings.NextFill(s.FillTo) });
+        box.AddChild(Ui.Row(_map, _fill, _level, _length));
         // 電腦有好幾個區網位址時這行很長，讓它換行而不是撐寬紙牌
         _tip = Ui.Centered("", 24, Palette.InkSoft);
         (_tip.AutowrapMode, _tip.CustomMinimumSize) = (TextServer.AutowrapMode.WordSmart, new(1000, 0));
@@ -273,7 +274,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         if (lobby == null)
         {
             _status.Text = session.Reconnecting ? "和伺服器失去連線，重新連線中……" : "連線中……";
-            _map.Disabled = _level.Disabled = _length.Disabled = true;
+            _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = true;
             return;
         }
         // 改設定會取消所有人的準備，所以以伺服器的狀態為準
@@ -285,10 +286,12 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _level.Disabled = !lobby.IsHost;
         _map.Disabled = !lobby.IsHost || lobby.MapLocked;
         _length.Disabled = !lobby.IsHost || lobby.LengthLocked;
+        _fill.Text = $"人數：{room.FillTo} 人";
+        _fill.Disabled = !lobby.IsHost || lobby.FillLocked;
         string start = lobby.SecondsLeft > 0 ? $"全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局"
             : lobby.LengthLocked ? "有人準備後開始倒數"
             : lobby.IsHost ? "人到齊後按「準備」開始" : "等房主準備後開始";
-        _status.Text = $"房號 {lobby.Room}，場地「{Maps.All[lobby.MapIndex].Name}」。{start}，空位由電腦補上";
+        _status.Text = $"房號 {lobby.Room}，場地「{Maps.All[lobby.MapIndex].Name}」。{start}{(lobby.Seats.Length < room.FillTo ? $"，電腦補 {room.FillTo - lobby.Seats.Length} 人" : "，沒有電腦")}";
         Control? focus = GetViewport().GuiGetFocusOwner();
         for (int i = 0; i < _seats.Length; i++)
         {
