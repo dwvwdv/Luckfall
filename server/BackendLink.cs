@@ -44,7 +44,7 @@ public sealed class BackendLink(string url, string httpKey, string ticketSecret,
     }
 
     /// <summary>每幀呼叫，時間到才送出心跳。</summary>
-    public void Update(double delta, int port, int rooms, int maxRooms, IEnumerable<Guid> players)
+    public void Update(double delta, int port, int rooms, int maxRooms, IEnumerable<OnlinePlayer> players)
     {
         if (_sending.IsCompleted && _last != null && (_sending.Result == null) != _registered)
         {

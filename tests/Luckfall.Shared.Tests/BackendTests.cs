@@ -113,9 +113,12 @@ public class BackendTests
         (int c, NetClient b) = s.Join(Ticket(B, "乙", "R2"));
         b.SetReady(true);
         for (int i = 0; i < 10; i++) s.Rooms.Tick();
-        Assert.Equal([A, B], s.Rooms.Users.Order());
+        Assert.Equal([new(A, "R1"), new(B, "R2")], s.Rooms.Users.OrderBy(p => p.Room));
         s.Leave(c);
-        Assert.Equal([A], s.Rooms.Users);
+        Assert.Equal([new(A, "R1")], s.Rooms.Users);
+        for (int i = 0; i < MatchSim.MaxPlayers - 1; i++) s.Join(Ticket(Guid.NewGuid(), "客", "R1"));
+        Assert.Equal(MatchSim.MaxPlayers, s.Rooms.Users.Count());
+        Assert.All(s.Rooms.Users, p => Assert.Equal("", p.Room)); // 滿了就不能加入
     }
 
     [Fact]
@@ -222,12 +225,12 @@ public class BackendTests
     {
         var http = new FakeBackend(HttpStatusCode.ServiceUnavailable, HttpStatusCode.OK);
         using var api = new BackendApi("http://nakama:7350", "k", http);
-        var info = new ServerInfo(A, "game.test", 7777, 1, 10, "CERT", [A]);
+        var info = new ServerInfo(A, "game.test", 7777, 1, 10, "CERT", [new(A, "R1")]);
         Assert.Equal("HTTP 503", await api.Heartbeat(info));
         Assert.Null(await api.Heartbeat(info));
         Assert.Equal("/v2/rpc/server_heartbeat?unwrap&http_key=k", http.Url!.PathAndQuery);
         Assert.Equal(10, JsonDocument.Parse(http.Bodies[1]).RootElement.GetProperty("maxRooms").GetInt32());
-        Assert.Equal(A, JsonDocument.Parse(http.Bodies[1]).RootElement.GetProperty("players")[0].GetGuid());
+        Assert.Equal(A, JsonDocument.Parse(http.Bodies[1]).RootElement.GetProperty("players")[0].GetProperty("id").GetGuid());
     }
 
     [Fact]
