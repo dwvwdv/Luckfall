@@ -115,9 +115,38 @@ curl -i https://play.example.com/healthcheck     # 回 200
 url="https://play.example.com"
 ```
 
-`.env` 已經存在時 `setup.sh` 不會覆寫（換掉密鑰會讓資料庫連不上），請自行加上或修改：`GAME_HOST=網域`、`BIND_ADDRESS=0.0.0.0`、`PROXY_COUNT=1`、`API_BIND=127.0.0.1`、`DOMAIN=網域`、`COMPOSE_PROFILES=public`。改用其他反向代理時不需要後兩項，`PROXY_COUNT` 填代理層數。
+`.env` 已經存在時 `setup.sh` 不會覆寫（換掉密鑰會讓資料庫連不上），請自行加上或修改：`GAME_HOST=網域`、`BIND_ADDRESS=0.0.0.0`、`PROXY_COUNT=1`、`API_BIND=127.0.0.1`、`DOMAIN=網域`、`COMPOSE_PROFILES=public`。
 
-沒有網域時可以先這樣試：`./setup.sh` 不加網域，把 `.env` 的 `GAME_HOST` 改成主機的 IP、`BIND_ADDRESS` 改成 `0.0.0.0` 再啟動，防火牆開放 TCP 7350 與 UDP 7777，`server.cfg` 填 `http://主機IP:7350`。這樣登入資料沒有加密，只適合短期測試。
+### 主機上已經有別的網站
+
+80 和 443 被占用時，不要啟動內建的 HTTPS：執行 `setup.sh` 後，刪掉 `.env` 的 `COMPOSE_PROFILES` 與 `DOMAIN` 兩行，再由原本的反向代理轉送到 `127.0.0.1:7350`。`PROXY_COUNT` 填代理層數，一層就維持 1。nginx 的設定：
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name play.example.com;
+    # ssl_certificate 與 ssl_certificate_key 用你原本的做法
+    client_max_body_size 64k;
+    location ~* ^/v2/rpc/(report_match|server_heartbeat) { return 404; }
+    location / {
+        proxy_pass http://127.0.0.1:7350;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 1h;
+    }
+}
+```
+
+用 Cloudflare Tunnel 也可以，但 Tunnel 只能負責登入與配對，遊戲的 UDP 7777 仍要直接連到主機：Tunnel 的網域轉到 `http://127.0.0.1:7350`，`.env` 的 `GAME_HOST` 改填主機的 IP，防火牆只需要開 UDP 7777。cloudflared 自己跑在容器裡時，讓它加入 `luckfall-backend_default` 網路，改轉到 `http://nakama:7350`。玩家會看得到主機的 IP。
+
+nginx 的轉送規則用端到端檢查測過（未含憑證），Tunnel 還沒有測過。
+
+### 沒有網域
+
+可以先這樣試：`./setup.sh` 不加網域，把 `.env` 的 `GAME_HOST` 改成主機的 IP、`BIND_ADDRESS` 改成 `0.0.0.0` 再啟動，防火牆開放 TCP 7350 與 UDP 7777，`server.cfg` 填 `http://主機IP:7350`。這樣登入資料沒有加密，只適合短期測試。
 
 這套設定只在本機以 `localhost` 的自簽憑證測過，還沒有在真正的網域上跑過。
 
