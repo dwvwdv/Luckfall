@@ -176,9 +176,13 @@ public partial class Hud : CanvasLayer
         _center.Scale = Vector2.One * (1 + _pop * _pop * .6f);
     }
 
+    private const double StalledMs = 1500;
+
     /// <summary>連線狀況，單機時不出現。掉包平常不顯示，多到有感才提醒。</summary>
     public void ShowConnection(double roundTripMs, double loss)
     {
+        // 伺服器一停止回應全場就凍住，但要幾秒後才算斷線；先說明原因，才不會以為遊戲當掉
+        if (roundTripMs > StalledMs) Notice("連線不穩");
         if (_connectionTicks++ % 15 != 0) return; // 數字跳太快讀不到
         bool lossy = loss > .05;
         _connection.Text = $"延遲 {roundTripMs:0} ms{(lossy ? $"　掉包 {loss * 100:0}%" : "")}";
