@@ -32,7 +32,10 @@ public struct Body
 
         float nx = Pos.X + Vel.X * dt;
         // 貼著牆角落下時，底部可能已低於牆頂；只看中心高度會橫移進牆裡
-        if (map.SolidAt(nx + MathF.CopySign(radius, Vel.X), Pos.Y) || map.SolidAt(nx, Pos.Y + radius - .01f)) { nx = Pos.X; Vel = new(-Vel.X * bounce, Vel.Y); }
+        int side = ArenaMap.ToTile(nx + MathF.CopySign(radius, Vel.X));
+        if (Vel.X != 0 && map.PassageAt(side, ArenaMap.ToTile(Pos.Y)))
+            nx = Vel.X > 0 ? (map.Width - side) * ArenaMap.TileSize + radius : (map.Width - 1 - side) * ArenaMap.TileSize - radius;
+        else if (map.SolidAt(nx + MathF.CopySign(radius, Vel.X), Pos.Y) || map.SolidAt(nx, Pos.Y + radius - .01f)) { nx = Pos.X; Vel = new(-Vel.X * bounce, Vel.Y); }
 
         float ny = Pos.Y + Vel.Y * dt;
         if (Vel.Y >= 0)

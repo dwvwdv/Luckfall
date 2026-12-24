@@ -122,6 +122,15 @@ public static class PlayerMotion
         float nx = s.Pos.X + dx;
         int col = ArenaMap.ToTile(dx > 0 ? nx + HalfWidth - .01f : nx - HalfWidth);
         int top = ArenaMap.ToTile(s.Pos.Y - Height + .01f), bottom = ArenaMap.ToTile(s.Pos.Y - .01f);
+        // 整個人都對準洞口才進得去；從對稱位置的洞口走出來，所以出口一定和入口一樣空
+        bool passage = true;
+        for (int y = top; y <= bottom; y++) passage &= map.PassageAt(col, y);
+        if (passage)
+        {
+            float mouth = dx > 0 ? (map.Width - col) * ArenaMap.TileSize + HalfWidth : (map.Width - 1 - col) * ArenaMap.TileSize - HalfWidth;
+            s.Pos = new(mouth, s.Pos.Y);
+            return;
+        }
         for (int y = top; y <= bottom; y++)
         {
             if (map.At(col, y) != Tile.Solid) continue;

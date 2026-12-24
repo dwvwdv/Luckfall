@@ -7,13 +7,16 @@ public enum Tile : byte
     Drum,
 }
 
-/// <summary>以字元圖描述的格子地圖。# 實心、= 可穿越平台、O 大鼓、^ 上升氣流、&gt; 與 &lt; 滾貨道（實心）、P 出生點、L 氣運生成點、. 空。</summary>
+/// <summary>以字元圖描述的格子地圖。# 實心、= 可穿越平台、O 大鼓、^ 上升氣流、&gt; 與 &lt; 滾貨道（實心）、@ 密道（實心）、P 出生點、L 氣運生成點、. 空。</summary>
 public sealed class ArenaMap
 {
     public const int TileSize = 16;
+    /// <summary>一次移動超過這個距離就一定是穿過密道，畫面不可內插。</summary>
+    public const float Teleport = 320;
     private readonly Tile[] _tiles;
     private readonly bool[] _wind;
     private readonly sbyte[] _belt;
+    private readonly bool[] _passage;
 
     public string Name { get; }
     public int Width { get; }
@@ -33,6 +36,7 @@ public sealed class ArenaMap
         _tiles = new Tile[Width * Height];
         _wind = new bool[_tiles.Length];
         _belt = new sbyte[_tiles.Length];
+        _passage = new bool[_tiles.Length];
         var players = new List<Vec2>();
         var luck = new List<Vec2>();
         for (int y = 0; y < Height; y++)
@@ -48,6 +52,7 @@ public sealed class ArenaMap
                     case 'O': _tiles[y * Width + x] = Tile.Drum; break;
                     case '>': _tiles[y * Width + x] = Tile.Solid; _belt[y * Width + x] = 1; break;
                     case '<': _tiles[y * Width + x] = Tile.Solid; _belt[y * Width + x] = -1; break;
+                    case '@': _tiles[y * Width + x] = Tile.Solid; _passage[y * Width + x] = true; break;
                     case '^': _wind[y * Width + x] = true; break;
                     case 'P': players.Add(new((x + .5f) * TileSize, (y + 1) * TileSize)); break;
                     case 'L': luck.Add(new((x + .5f) * TileSize, (y + .5f) * TileSize)); break;
@@ -73,6 +78,9 @@ public sealed class ArenaMap
 
     /// <summary>滾貨道的方向：1 往右、-1 往左、0 不會動。上面的人、爆竹與氣運都會被帶著走。</summary>
     public int BeltAt(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height ? _belt[y * Width + x] : 0;
+
+    /// <summary>密道口：從側面走進去，會從左右對稱的另一個洞口走出來，方向與速度不變。</summary>
+    public bool PassageAt(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height && _passage[y * Width + x];
 
     public static int ToTile(float p) => (int)MathF.Floor(p / TileSize);
 

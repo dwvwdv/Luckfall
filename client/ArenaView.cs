@@ -32,6 +32,10 @@ public partial class ArenaView(ArenaMap map) : Node2D
                     DrawTextureRectRegion(Art.Drum, new Rect2(x * S, y * S, S, S), new Rect2((x - first) % 2 * S, 0, S, S));
                 }
             }
+        // 洞口跨好幾格，等牆都畫完才畫，免得被下一格牆蓋掉
+        for (int y = 0; y < map.Height; y++)
+            for (int x = 0; x < map.Width; x++)
+                if (map.PassageAt(x, y) && !map.PassageAt(x, y - 1)) DrawMouth(x, y);
         // 場外（右側留給排行榜的空間）
         // 沿用牆面圖塊再壓暗，看起來是同一座牆往外延伸
         for (int y = 0; y < map.Height; y++)
@@ -50,6 +54,28 @@ public partial class ArenaView(ArenaMap map) : Node2D
         if (map.At(x + 1, y) != Tile.Solid) DrawRect(new Rect2(at + new Vector2(S - 1, 0), new(1, S)), Palette.Ink);
         if (map.At(x, y + 1) != Tile.Solid) DrawRect(new Rect2(at + new Vector2(0, S - 1), new(S, 1)), Palette.Ink);
         if (map.At(x, y - 1) is not (Tile.Solid or Tile.Drum)) Blit(x, y, 4);
+    }
+
+    /// <summary>密道口：岩壁上的暗洞，金色洞框往場內凸出一點，洞裡的光照到地上。</summary>
+    private void DrawMouth(int x, int top)
+    {
+        const int Lip = 5;
+        int rows = 1;
+        while (map.PassageAt(x, top + rows)) rows++;
+        // 以左壁為準，右壁左右翻過來畫
+        int side = x < map.Width / 2 ? 1 : -1;
+        float wall = side > 0 ? x * S : (x + 1) * S, y = top * S, height = rows * S;
+        void Fill(float from, float down, float width, float tall, Color color) =>
+            DrawRect(new Rect2(side > 0 ? wall + from : wall - from - width, y + down, width, tall), color);
+
+        for (int k = 0; k < 4; k++) Fill(S + Lip, 4 + k * 4, 8 + k * 7, height - 4 - k * 4, new Color(Palette.Gold, .13f));
+        Fill(0, -3, S + Lip, height + 3, Palette.Ink);
+        Fill(1, -2, S + Lip - 2, 4, Palette.Gold);
+        Fill(S + Lip - 4, -2, 3, height + 2, Palette.Gold);
+        Fill(2, 2, S + Lip - 6, height - 2, new Color("120f16"));
+        for (int arrow = 0; arrow < 2; arrow++)
+            for (int k = 0; k < 4; k++)
+                Fill(3 + arrow * 6 + k, height / 2 - k, 1, 1 + k * 2, Palette.Gold);
     }
 
     /// <summary>

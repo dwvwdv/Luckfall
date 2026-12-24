@@ -12,7 +12,7 @@ public partial class MapCard : HBoxContainer
         "平台分布平均，適合熟悉操作",
         "地面會滾，把爆竹送進人堆",
         "九層高塔，搭上升氣流搶高處",
-        "洞室與豎井，爆炸傳不遠",
+        "兩側岩壁有密道相通",
         "踩上大鼓，一次彈上兩層",
         "場地最小，適合四人混戰",
     ];
@@ -76,7 +76,7 @@ public partial class MapCard : HBoxContainer
                     if (Map.WindAt(x, y)) DrawRect(cell, new Color(1, 1, 1, .55f));
                     switch (Map.At(x, y))
                     {
-                        case Tile.Solid: DrawRect(cell, Map.BeltAt(x, y) != 0 ? Palette.Gold : Palette.Ink); break;
+                        case Tile.Solid: DrawRect(cell, Map.BeltAt(x, y) != 0 || Map.PassageAt(x, y) ? Palette.Gold : Palette.Ink); break;
                         case Tile.OneWay: DrawRect(cell with { Size = new(Cell, 2) }, Palette.Ink); break;
                         case Tile.Drum: DrawRect(cell, Palette.Cinnabar); break;
                     }
