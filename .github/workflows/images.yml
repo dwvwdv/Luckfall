@@ -71,7 +71,7 @@ jobs:
           docker compose logs game | tee game.log
           grep -q "已向後端登記" game.log
       # 1.0.3 是第一個放上 GHCR 的版本，照文件的步驟更新，帳號要還在
-      - name: 從 1.0.3 更新到這一版
+      - name: 從 1.0.3 更新到這一版，再退回去
         if: github.event_name != 'pull_request' || !steps.v.outputs.build
         working-directory: backend
         run: |
@@ -89,3 +89,7 @@ jobs:
           login false
           if ./update.sh 0.0.0-none; then echo "拉不到映像卻沒有停下來"; exit 1; fi
           grep -qx "LUCKFALL_VERSION=$new" .env
+          # 新版有問題時要能退回去
+          ./update.sh 1.0.3
+          test "$(docker compose images | grep -c "luckfall-.* 1.0.3 ")" = 2
+          login false
