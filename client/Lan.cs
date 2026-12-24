@@ -40,21 +40,25 @@ public partial class LanAdvertiser(ServerNode server, int port, string host) : N
     public override void _ExitTree() => _udp.Close();
 }
 
-/// <summary>聽區網公告。埠被占用（同一台電腦開了兩個選單）時就找不到房間，仍可手動輸入位址。</summary>
+/// <summary>聽區網公告。埠被占用（同一台電腦開了兩個遊戲）時找不到房間，會一直重試，期間仍可手動輸入位址。</summary>
 public partial class LanBrowser : Node
 {
     private readonly PacketPeerUdp _udp = new();
     private readonly LanRoomList _list = new();
-    private double _time;
+    private double _time, _retryAt;
 
     public IEnumerable<(LanBeacon Beacon, string Address)> Rooms => _list.Rooms;
     public bool Listening { get; private set; }
 
-    public override void _Ready() => Listening = _udp.Bind(LanBeacon.DiscoveryPort, "0.0.0.0") == Error.Ok;
+    public override void _Ready() => Listen();
+
+    private void Listen() => Listening = _udp.Bind(LanBeacon.DiscoveryPort, "0.0.0.0") == Error.Ok;
 
     public override void _Process(double delta)
     {
         _time += delta;
+        // 剛從同一頁重開時，舊的那頁要到這一幀結束才放開埠
+        if (!Listening && _time >= _retryAt) { _retryAt = _time + 1; Listen(); }
         // 每幀最多讀一些，避免被灌爆時卡住畫面
         for (int i = 0; i < 32 && Listening && _udp.GetAvailablePacketCount() > 0; i++)
         {
