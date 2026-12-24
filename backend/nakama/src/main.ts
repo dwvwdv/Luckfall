@@ -17,7 +17,7 @@ const MAX_ROOM = 6;
 const DEFAULT_NAME = "無名氏";
 const HISTORY_KEEP = 20;
 const BOARD_SIZE = 20;
-/** 至少這麼多名有帳號的玩家才列入戰績與排行榜，避免獨自打電腦刷分。 */
+/** 至少這麼多名有帳號、而且沒有掛機的玩家才列入戰績與排行榜，避免獨自打電腦或掛著第二個帳號刷分。 */
 const RANKED_MIN = 2;
 /** 票證只用來進場，之後靠遊戲伺服器的重連憑證。 */
 const TICKET_SECONDS = 90;
@@ -41,7 +41,7 @@ interface Stats { matches: number; wins: number; bestLuck: number; week?: number
 interface HistoryEntry { matchId: string; time: number; map: number; rank: number; players: number; luck: number; profession: number; ranked: boolean }
 interface GameServer { id: string; host: string; port: number; rooms: number; maxRooms: number; cert: string; time: number }
 interface Handoff { host: string; port: number; room: string; ticket: string; cert: string }
-interface ReportedPlayer { userId: string | null; name: string; profession: number; luck: number; rank: number; hits: number; taken: number; left: boolean }
+interface ReportedPlayer { userId: string | null; name: string; profession: number; luck: number; rank: number; hits: number; taken: number; left: boolean; idle: boolean }
 /** state：friend 互為好友、asked 我送出的、asking 對方送來的。room 是對方邀請我去的房號。 */
 interface FriendRow { id: string; name: string; state: string; place: string; room: string }
 interface Report { matchId: string; map: number; seconds: number; players: ReportedPlayer[] }
@@ -486,7 +486,7 @@ function rpcReportMatch(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
   const known = displayNames(nk, ids);
   const members = report.players.filter(function (p) { return p.userId !== null && known[p.userId] !== undefined; });
   const memberIds = members.map(function (p) { return p.userId as string; });
-  const ranked = members.length >= RANKED_MIN;
+  const ranked = members.filter(function (p) { return !p.idle; }).length >= RANKED_MIN;
   memberIds.forEach(function (id) { nk.localcacheDelete("place:" + id); });
 
   const duplicate = saveReport(nk, report, members, memberIds, ranked);
@@ -563,7 +563,7 @@ function checkReport(r: any): Report {
     }
     if (typeof p.name !== "string" || p.name.length > 32 || typeof p.left !== "boolean") throw bad;
     if (!isInt(p.profession, 0, 255) || !isInt(p.luck, 0, 1e6) || !isInt(p.rank, 1, MAX_PLAYERS) || !isInt(p.hits, 0, 1e6) || !isInt(p.taken, 0, 1e6)) throw bad;
-    return { userId: userId, name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, left: p.left };
+    return { userId: userId, name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, left: p.left, idle: p.idle === true };
   });
   return { matchId: r.matchId, map: r.map, seconds: r.seconds, players: players };
 }
