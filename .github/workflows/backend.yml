@@ -56,6 +56,7 @@ jobs:
           docker compose stop nakama game
           docker compose exec -T backup sh /backup.sh restore "$(sudo ls backups | tail -1)"
       - name: 公開架設用的 HTTPS 入口
+        env: { COMPOSE_FILE: "compose.yaml:tests/ci.yaml" }
         run: |
           docker compose down
           sed -i '/^GAME_HOST\|^BIND_ADDRESS\|^PROXY_COUNT/d' .env
@@ -65,4 +66,6 @@ jobs:
           docker compose cp https:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/root.crt"
           NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/root.crt" NAKAMA_URL=https://localhost node --test tests/smoke.mjs
       - if: failure()
-        run: docker compose logs
+        run: |
+          sudo ss -ltnp
+          docker compose logs
