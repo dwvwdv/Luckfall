@@ -44,6 +44,8 @@ public struct Body
             {
                 ny = top - radius;
                 Vel = new(Vel.X * .7f, Vel.Y > 60 ? -Vel.Y * bounce : 0);
+                float carry = map.BeltAt(ArenaMap.ToTile(nx), row) * PlayerMotion.BeltSpeed * dt;
+                if (carry != 0 && !map.SolidAt(nx + carry + MathF.CopySign(radius, carry), ny)) nx += carry;
             }
         }
         else if (map.SolidAt(nx, ny - radius)) { ny = Pos.Y; Vel = new(Vel.X, 0); }

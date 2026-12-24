@@ -39,6 +39,7 @@ public partial class MatchView : Node2D
         AddChild(new AirView(map) { ZIndex = -15 });
         AddChild(new ArenaView(map) { ZIndex = -10 });
         AddChild(new WindView(map) { ZIndex = -9 });
+        AddChild(new BeltView(map) { ZIndex = -9 });
         AddChild(_hint = new GimmickHint(map) { ZIndex = -1 });
         _camera = new Camera2D
         {

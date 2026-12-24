@@ -10,7 +10,7 @@ public partial class MapCard : HBoxContainer
     private static readonly string[] Blurbs =
     [
         "平台分布平均，適合熟悉操作",
-        "實心屋簷會擋下爆炸，適合繞後",
+        "地面會滾，把爆竹送進人堆",
         "九層高塔，搭上升氣流搶高處",
         "洞室與豎井，爆炸傳不遠",
         "踩上大鼓，一次彈上兩層",
@@ -76,7 +76,7 @@ public partial class MapCard : HBoxContainer
                     if (Map.WindAt(x, y)) DrawRect(cell, new Color(1, 1, 1, .55f));
                     switch (Map.At(x, y))
                     {
-                        case Tile.Solid: DrawRect(cell, Palette.Ink); break;
+                        case Tile.Solid: DrawRect(cell, Map.BeltAt(x, y) != 0 ? Palette.Gold : Palette.Ink); break;
                         case Tile.OneWay: DrawRect(cell with { Size = new(Cell, 2) }, Palette.Ink); break;
                         case Tile.Drum: DrawRect(cell, Palette.Cinnabar); break;
                     }
