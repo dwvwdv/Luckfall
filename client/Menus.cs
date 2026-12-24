@@ -47,7 +47,7 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
         if (notice != null)
         {
             Label warning = Ui.Centered(notice, 24, Palette.Cinnabar);
-            warning.AutowrapMode = TextServer.AutowrapMode.Arbitrary;
+            warning.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             left.AddChild(Ui.Plate(warning));
         }
         left.AddChild(new Control { CustomMinimumSize = new(0, 6) });
@@ -189,16 +189,23 @@ public partial class LobbyMenu(NetSession session, Settings settings, string hin
         box.AddThemeConstantOverride("separation", 12);
         box.AddChild(Ui.Centered("大廳", 48, Palette.Cinnabar));
         box.AddChild(_status = Ui.Centered("連線中……", 24, Palette.Ink));
-        // 兩欄排列，滿 8 人時整頁仍放得進畫面
-        var seats = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
-        seats.AddThemeConstantOverride("h_separation", 60);
+        // 座位直排在職業牌旁邊，滿 8 人也不會把整頁撐高
+        var seats = new VBoxContainer { CustomMinimumSize = new(370, 0) };
+        seats.AddThemeConstantOverride("separation", 0);
         _seats = [.. Enumerable.Range(0, MatchSim.MaxPlayers).Select(_ => Ui.Text("", 24, Palette.Ink))];
         foreach (Label seat in _seats) seats.AddChild(seat);
-        box.AddChild(seats);
         var picker = new ProfessionPicker(settings);
         picker.Picked += p => { if (session.Client.State == NetState.Lobby) session.Client.Pick(p); };
-        box.AddChild(picker);
-        if (hint != "") box.AddChild(Ui.Centered(hint, 24, Palette.InkSoft));
+        HBoxContainer middle = Ui.Row(Ui.Plate(seats, "inset", 12), picker);
+        middle.AddThemeConstantOverride("separation", 28);
+        box.AddChild(middle);
+        if (hint != "")
+        {
+            // 電腦有好幾個區網位址時這行很長，讓它換行而不是撐寬紙牌
+            Label tip = Ui.Centered(hint, 24, Palette.InkSoft);
+            (tip.AutowrapMode, tip.CustomMinimumSize) = (TextServer.AutowrapMode.WordSmart, new(1000, 0));
+            box.AddChild(tip);
+        }
         _ready = Ui.Dress(Ui.Button("準備", () => { _isReady = !_isReady; session.Client.SetReady(_isReady); }), Ui.Look.Main);
         box.AddChild(Ui.Row(_ready, Ui.Button("離開", () => LeaveRequested?.Invoke())));
         _ready.GrabFocus();
