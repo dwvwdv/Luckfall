@@ -4,6 +4,7 @@ config_version=5
 
 config/name="奪運 Luckfall"
 config/version="0.1.0"
+config/icon="res://assets/icon.png"
 run/main_scene="res://client/Main.tscn"
 config/features=PackedStringArray("4.8", "C#", "GL Compatibility")
 boot_splash/bg_color=Color(0.114, 0.106, 0.133, 1)
