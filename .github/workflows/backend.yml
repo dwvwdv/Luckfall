@@ -50,5 +50,14 @@ jobs:
           docker compose logs game | tee game.log
           grep -q "只收後端配對的玩家" game.log
           grep -q "已向後端登記" game.log
+      - name: 公開架設用的 HTTPS 入口
+        run: |
+          docker compose down
+          sed -i '/^GAME_HOST\|^BIND_ADDRESS\|^PROXY_COUNT/d' .env
+          (cd "$(mktemp -d)" && cp "$GITHUB_WORKSPACE/backend/setup.sh" . && ./setup.sh localhost > /dev/null && grep -E '^(GAME_HOST|BIND_ADDRESS|PROXY_COUNT|API_BIND|DOMAIN|COMPOSE_PROFILES)=' .env) >> .env
+          docker compose up -d --wait nakama https
+          sleep 3
+          docker compose cp https:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/root.crt"
+          NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/root.crt" NAKAMA_URL=https://localhost node --test tests/smoke.mjs
       - if: failure()
         run: docker compose logs

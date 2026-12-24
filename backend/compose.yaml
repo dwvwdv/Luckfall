@@ -19,7 +19,7 @@ services:
     env_file: .env
     depends_on: { postgres: { condition: service_healthy } }
     # 7351 是管理後台，只開給本機
-    ports: ["${BIND_ADDRESS:-127.0.0.1}:7350:7350", "127.0.0.1:7351:7351"]
+    ports: ["${API_BIND:-${BIND_ADDRESS:-127.0.0.1}}:7350:7350", "127.0.0.1:7351:7351"]
     healthcheck:
       test: ["CMD", "/nakama/nakama", "healthcheck"]
       interval: 5s
@@ -46,5 +46,16 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 1g
 
+  # 只有 ./setup.sh 帶網域時才啟動
+  https:
+    image: caddy:2.11.2-alpine
+    profiles: [public]
+    environment: { DOMAIN: "${DOMAIN:-}" }
+    depends_on: { nakama: { condition: service_healthy } }
+    ports: ["80:80", "443:443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    restart: unless-stopped
+
 volumes:
   postgres:
+  caddy:

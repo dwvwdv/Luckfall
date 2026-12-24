@@ -1,0 +1,10 @@
+# 對外的 HTTPS 入口：自動申請與更新憑證，只轉送遊戲客戶端用的 API，不含管理後台。
+{$DOMAIN} {
+	# 只有遊戲伺服器會用到的入口，外面一律當作不存在
+	@internal path /v2/rpc/report_match* /v2/rpc/server_heartbeat*
+	respond @internal 404
+	request_body {
+		max_size 64KB
+	}
+	reverse_proxy nakama:7350
+}

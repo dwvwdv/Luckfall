@@ -1,4 +1,5 @@
 // 對執行中的後端做端到端檢查：node tests/smoke.mjs（需要 Node 22，會讀 ../.env）。
+// 測 HTTPS 入口時設定 NAKAMA_URL=https://網域，內部呼叫仍走 7350。
 // 每次都用新帳號，不影響既有資料。
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -8,12 +9,16 @@ import { readFileSync } from "node:fs";
 const env = Object.fromEntries(readFileSync(new URL("../.env", import.meta.url), "utf8")
   .split("\n").filter(l => l && !l.startsWith("#")).map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
 const base = process.env.NAKAMA_URL ?? "http://127.0.0.1:7350";
+// 遊戲伺服器走內部入口；測 HTTPS 入口時兩者不同
+const internal = process.env.NAKAMA_INTERNAL_URL ?? "http://127.0.0.1:7350";
 
-async function post(path, body, headers = {}) {
-  const r = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+async function post(path, body, headers = {}, to = base) {
+  const r = await fetch(to + path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
   const text = await r.text();
   return { status: r.status, body: text ? JSON.parse(text) : null };
 }
+
+const serverOnly = ["report_match", "server_heartbeat"];
 
 async function login(name) {
   const basic = { Authorization: "Basic " + Buffer.from(env.NAKAMA_SERVER_KEY + ":").toString("base64") };
@@ -21,14 +26,14 @@ async function login(name) {
   assert.equal(status, 200);
   const user = { token: body.token, id: JSON.parse(Buffer.from(body.token.split(".")[1], "base64url")).uid };
   user.rpc = async (id, payload = {}) => {
-    const r = await post(`/v2/rpc/${id}?unwrap`, payload, { Authorization: `Bearer ${user.token}` });
+    const r = await post(`/v2/rpc/${id}?unwrap`, payload, { Authorization: `Bearer ${user.token}` }, serverOnly.includes(id) ? internal : base);
     return { status: r.status, body: r.body };
   };
   if (name) assert.equal((await user.rpc("rename", { name })).status, 200);
   return user;
 }
 
-const report = (body, key = env.NAKAMA_HTTP_KEY) => post(`/v2/rpc/report_match?unwrap&http_key=${key}`, body);
+const report = (body, key = env.NAKAMA_HTTP_KEY) => post(`/v2/rpc/report_match?unwrap&http_key=${key}`, body, {}, internal);
 
 const player = (userId, rank, luck, extra = {}) => ({ userId, name: "測", profession: 0, luck, rank, hits: 1, taken: 1, left: false, ...extra });
 const match = (...players) => ({ matchId: randomUUID(), map: 1, seconds: 480, players });
@@ -42,7 +47,7 @@ function openTicket(ticket) {
 }
 
 // 假的遊戲伺服器，讓交接有對象；跑完就下線
-const beat = (extra = {}, key = env.NAKAMA_HTTP_KEY) => post(`/v2/rpc/server_heartbeat?unwrap&http_key=${key}`, { id: fake, host: "game.test", port: 7999, rooms: 0, maxRooms: 5, cert: "CERT", ...extra });
+const beat = (extra = {}, key = env.NAKAMA_HTTP_KEY) => post(`/v2/rpc/server_heartbeat?unwrap&http_key=${key}`, { id: fake, host: "game.test", port: 7999, rooms: 0, maxRooms: 5, cert: "CERT", ...extra }, {}, internal);
 const fake = randomUUID();
 before(async () => assert.equal((await beat()).status, 200));
 after(() => beat({ maxRooms: 0 }));
@@ -146,7 +151,7 @@ test("玩家不能偽造結果，也碰不到關閉的入口", async () => {
   const auth = { Authorization: `Bearer ${u.token}` };
   assert.equal((await u.rpc("report_match", match(player(u.id, 1, 999999)))).status, 403);
   assert.equal((await report(match(player(u.id, 1, 1)), "wrong")).status, 401);
-  assert.equal((await post("/v2/rpc/report_match?unwrap", match(player(u.id, 1, 1)))).status, 401);
+  assert.equal((await post("/v2/rpc/report_match?unwrap", match(player(u.id, 1, 1)), {}, internal)).status, 401);
   const put = async (path, body) => (await fetch(base + path, { method: "PUT", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify(body) })).status;
   assert.equal(await put("/v2/storage", { objects: [{ collection: "player", key: "stats", value: "{\"wins\":99}" }] }), 403);
   assert.equal(await put("/v2/account", { display_name: "很長很長很長很長的名字" }), 403);
@@ -161,6 +166,15 @@ test("同一個信箱連續猜密碼會被擋下", async () => {
   const email = `${randomUUID()}@example.com`, statuses = [];
   for (let i = 0; i < 12; i++) statuses.push((await post("/v2/account/authenticate/email?create=false", { email: i % 2 ? email : email.toUpperCase(), password: `password${i}` }, basic)).status);
   assert.equal(statuses[0], 404);
+  assert.equal(statuses.at(-1), 429, statuses.join());
+});
+
+test("HTTPS 入口不轉送遊戲伺服器專用的呼叫，偽造來源位址也躲不過限流", { skip: base === internal }, async () => {
+  for (const path of ["/v2/rpc/report_match", "/v2/rpc/REPORT_MATCH", "/v2/rpc/server%5Fheartbeat", "//v2/rpc/report_match"])
+    assert.equal((await fetch(`${base}${path}?http_key=${env.NAKAMA_HTTP_KEY}`, { method: "POST", body: "{}" })).status, 404, path);
+  const basic = { Authorization: "Basic " + Buffer.from(env.NAKAMA_SERVER_KEY + ":").toString("base64") };
+  const statuses = [];
+  for (let i = 0; i < 25; i++) statuses.push((await post("/v2/account/authenticate/email?create=false", { email: `${randomUUID()}@example.com`, password: "password" }, { ...basic, "X-Forwarded-For": `203.0.113.${i}` })).status);
   assert.equal(statuses.at(-1), 429, statuses.join());
 });
 
