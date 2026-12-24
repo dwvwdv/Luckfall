@@ -19,9 +19,9 @@ public static class Professions
 
     public const int StunPercentCommoner = 80;
     public const int ExtraBombsCommoner = 1;
-    public const int PickupPercentCommoner = 160;
+    public const int PickupPercentCommoner = 140;
     /// <summary>催符後的短引信，留給對手一瞬間的反應時間。</summary>
-    public const int TalismanFuseTicks = 7;
+    public const int TalismanFuseTicks = 6;
     public const int WardTicks = 24;
     public const int ZoneTicks = 5 * MatchConfig.TickRate;
     public const float ZoneRadius = 96f, ZonePull = 95f;

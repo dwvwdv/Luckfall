@@ -4,25 +4,28 @@ public enum BotLevel : byte { Easy, Normal, Hard }
 
 /// <summary>難度只改變判斷快慢與失誤多寡，不給任何額外數值或資訊。困難不比普通更常出手：實測出手越頻繁反而拿得越少。</summary>
 /// <param name="PauseScale">兩次攻擊之間的間隔倍率。</param>
+/// <param name="SparsePause">四人以下時，出手間隔再乘多少；五到七人依人數漸變，八人不變。輕鬆本來就很亂，不再加快。</param>
 /// <param name="AttackChance">看到目標時每 tick 出手的機率。</param>
 /// <param name="NoticeFuse">引信剩多少 tick 才會注意到危險；炸彈剛放下時不會立刻反應。</param>
 /// <param name="SkillChance">施放技能機率的倍率。</param>
 /// <param name="Hesitate">每次換目標前發呆的 tick 上限。</param>
 /// <param name="Rethink">隔多少 tick 重新評估目標。</param>
-public sealed record BotTuning(string Name, float PauseScale, float AttackChance, int NoticeFuse, float SkillChance, int Hesitate, int Rethink)
+/// <param name="Fumble">出手時丟錯方向的機率。</param>
+public sealed record BotTuning(string Name, float PauseScale, float SparsePause, float AttackChance, int NoticeFuse, float SkillChance, int Hesitate, int Rethink, float Fumble)
 {
     public static readonly IReadOnlyList<BotTuning> All =
     [
-        new("輕鬆", 2.6f, .08f, 10, .3f, 45, 40),
-        new("普通", 1f, .25f, 60, 1f, 0, 12),
-        new("困難", 1f, .25f, 34, 2.2f, 0, 5),
+        new("輕鬆", 2.6f, 1f, .08f, 10, .3f, 45, 40, .5f),
+        new("普通", 1f, .4f, .25f, 60, 1f, 0, 12, 0),
+        new("困難", 1f, .4f, .25f, 34, 2.2f, 0, 5, 0),
     ];
 }
 
 /// <summary>
 /// 電腦玩家。只讀取真人也看得到的公開狀態，並且和真人一樣只輸出按鍵，沒有任何作弊權限。
+/// 這個檔案負責去哪裡，出手與技能在 BotBrain.Combat.cs。
 /// </summary>
-public sealed class BotBrain(int playerId, NavGraph nav, ulong seed, BotLevel level = BotLevel.Normal)
+public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, BotLevel level = BotLevel.Normal)
 {
     private readonly BotTuning _tuning = BotTuning.All[(int)level];
     private readonly DetRandom _rng = new(seed);
@@ -33,7 +36,11 @@ public sealed class BotBrain(int playerId, NavGraph nav, ulong seed, BotLevel le
     private int _attackPause, _idle;
     /// <summary>撤到高處的剩餘時間；期間不換目標，除非有危險或有人追上來。</summary>
     private int _retreat;
+    /// <summary>目前的目標是躲爆炸選的。</summary>
+    private bool _dodging;
     private bool _bombHeld, _skillHeld;
+    private readonly List<(Vec2 At, int Value)> _piles = [];
+    private readonly List<int> _region = [];
 
     public Buttons Think(MatchSim sim)
     {
@@ -43,12 +50,14 @@ public sealed class BotBrain(int playerId, NavGraph nav, ulong seed, BotLevel le
 
         Buttons move = Navigate(sim, me);
         // 按鍵需要放開再按才算一次
-        bool bomb = !_bombHeld && _edge?.Kind is null or NavGraph.Kind.Walk && WantsBomb(sim, me, ref move);
+        bool bomb = !_bombHeld && WantsBomb(sim, me, ref move);
         _bombHeld = bomb;
         if (bomb) move |= Buttons.Bomb;
         bool skill = !_skillHeld && me.Motion.SkillCooldown == 0 && WantsSkill(sim, me);
         _skillHeld = skill;
-        return skill ? move | Buttons.Skill : move;
+        if (!skill) return move;
+        FollowUp(me);
+        return move | Buttons.Skill;
     }
 
     private Buttons Navigate(MatchSim sim, PlayerState me)
@@ -65,22 +74,24 @@ public sealed class BotBrain(int playerId, NavGraph nav, ulong seed, BotLevel le
         if (here < 0) return Buttons.None;
 
         bool danger = InDanger(sim, nav.Feet(here));
-        if (_retreat > 0) _retreat--;
+        // 到了高處只喘口氣，不會一直站著等
+        if (_retreat > 0) _retreat = _goal == here ? Math.Min(_retreat - 1, 45) : _retreat - 1;
         // 撤退路上的下一步若是安全的就繼續走，不必先停下來閃
         bool escaping = _retreat > 0 && _goal >= 0 && nav.Next(here, _goal) is { } next && !InDanger(sim, nav.Feet(next.To));
-        if (danger && !escaping) { _goal = SafestNear(sim, here); _rethink = 6; }
+        if (danger && !escaping) { _goal = SafestNear(sim, here); _rethink = 6; _dodging = true; }
         else if (_retreat > 0 && _goal >= 0 && (_goal != here || Others(sim, me.Motion.Pos, 110) == 0)) { }
         else if (--_rethink <= 0 || _goal == here || _goal < 0)
         {
             _retreat = 0;
+            _dodging = false;
             _goal = ChooseGoal(sim, me, here);
             _rethink = _rng.Range(_tuning.Rethink, _tuning.Rethink * 2);
             if (_tuning.Hesitate > 0) _idle = _rng.Range(0, _tuning.Hesitate);
         }
         if (!danger && _idle > 0) { _idle--; return Buttons.None; }
         if (_goal < 0 || nav.Next(here, _goal) is not { } edge) return Buttons.None;
-        // 安全時不主動走進即將爆炸的範圍
-        if (!danger && InDanger(sim, nav.Feet(edge.To))) return Buttons.None;
+        // 安全時不主動走進即將爆炸的範圍；馬上另找目標，別在旁邊乾等
+        if (!danger && InDanger(sim, nav.Feet(edge.To))) { _rethink = Math.Min(_rethink, 3); return Buttons.None; }
 
         if (edge.Kind != NavGraph.Kind.Walk)
         {
@@ -102,39 +113,78 @@ public sealed class BotBrain(int playerId, NavGraph nav, ulong seed, BotLevel le
 
     private int SafestNear(MatchSim sim, int here)
     {
-        int best = -1, bestCost = int.MaxValue;
+        Vec2 from = nav.Feet(here);
+        // 已經選好的避難處只要還安全就別換，否則會原地左右來回
+        if (_dodging && _goal >= 0 && _goal != here && nav.Feet(_goal).DistanceTo(from) <= 170 && !InDanger(sim, nav.Feet(_goal))) return _goal;
+        int best = -1;
+        float bestCost = float.MaxValue;
         for (int n = 0; n < nav.Count; n++)
         {
-            if (nav.Feet(n).DistanceTo(nav.Feet(here)) > 170) continue;
+            Vec2 feet = nav.Feet(n);
+            if (feet.DistanceTo(from) > 170) continue;
             int cost = nav.CostTo(here, n);
-            if (cost < bestCost && !InDanger(sim, nav.Feet(n))) { best = n; bestCost = cost; }
+            if (cost == int.MaxValue) continue;
+            // 往下跳最快，但每次都往下躲，所有人最後會擠在地面
+            float real = cost + MathF.Max(0, feet.Y - from.Y) * .2f;
+            if (real >= bestCost || InDanger(sim, feet)) continue;
+            if (DeadEnd(sim, n)) real += 60;
+            if (real < bestCost) { best = n; bestCost = real; }
         }
         return best;
     }
 
+    /// <summary>躲到那裡之後，不穿過爆炸範圍就出不來的小角落；下一顆爆竹丟進來就沒地方躲。</summary>
+    private bool DeadEnd(MatchSim sim, int node)
+    {
+        const int roomy = 10;
+        _region.Clear();
+        _region.Add(node);
+        for (int i = 0; i < _region.Count; i++)
+            foreach (NavGraph.Edge e in nav.EdgesFrom(_region[i]))
+            {
+                if (_region.Contains(e.To) || InDanger(sim, nav.Feet(e.To))) continue;
+                if (_region.Count >= roomy) return false;
+                _region.Add(e.To);
+            }
+        return true;
+    }
+
     private int ChooseGoal(MatchSim sim, PlayerState me, int here)
     {
-        int best = -1;
-        float bestScore = 0;
+        int best = -1, last = _goal;
+        float bestScore = 0, average = 0;
+        foreach (PlayerState p in sim.Players) average += p.Luck;
+        average /= sim.Players.Count;
+        // 越有錢越想待在高處
+        float climb = 4 * MathF.Min(me.Luck / MathF.Max(1, average), 2);
         void Consider(int node, float value)
         {
             if (node < 0) return;
             int cost = nav.CostTo(here, node);
             if (cost == int.MaxValue) return;
+            if (nav.Next(here, node) is { } step && InDanger(sim, nav.Feet(step.To))) value *= .05f;
+            if (node == last) value *= 1.3f;
+            value *= 1 + climb * (1 - nav.Feet(node).Y / sim.Map.PixelHeight);
             float score = value / (cost + 25) * _rng.Range(.8f, 1.2f);
             if (score > bestScore) { best = node; bestScore = score; }
         }
         // 人越多越容易被波及，同樣的目標會挑人少的
         float Crowded(Vec2 at) => 1 + .4f * Others(sim, at, 70);
-        foreach (LuckOrb o in sim.Orbs) Consider(nav.NodeBelow(o.Body.Pos), (6 + o.Value * 4) / Crowded(o.Body.Pos));
-        if (sim.NaturalSeenBy(playerId) is { } soon) Consider(nav.NodeBelow(soon), 30);
+        GatherPiles(sim);
+        foreach ((Vec2 at, int value) in _piles) Consider(nav.NodeBelow(at), (6 + value * 4) / Crowded(at));
+        // 算命師看得到別人還不知道的位置，值得提早去占
+        if (sim.NaturalSeenBy(playerId) is { } soon) Consider(nav.NodeBelow(soon), me.Profession == Profession.FortuneTeller ? 60 : 30);
         if (_attackPause == 0 && me.ActiveBombs < sim.BombLimit(me))
+        {
+            // 凡人爆竹多、僵直短，最敢追人
+            float chase = sim.Config.DropPercent / 100f * (me.Profession == Profession.Commoner ? 4 : 1);
             foreach (PlayerState p in sim.Players)
                 if (p != me && p.CanBeHit)
-                    Consider(nav.NodeBelow(p.Motion.Pos with { Y = p.Motion.Pos.Y - 1 }), p.Luck * sim.Config.DropPercent / 100f / (Crowded(p.Motion.Pos) - .4f));
+                    Consider(nav.NodeBelow(p.Motion.Pos with { Y = p.Motion.Pos.Y - 1 }), p.Luck * chase / (Crowded(p.Motion.Pos) - .4f));
+        }
 
         int pressure = Others(sim, me.Motion.Pos, 110);
-        if (pressure >= 2 && me.Luck * sim.Players.Count > sim.Players.Sum(p => p.Luck))
+        if (pressure >= 2 && me.Luck > average)
         {
             // 氣運高於平均又被圍住：找高處沒人的地方躲，逼別人追上來
             int refuge = -1;
@@ -152,63 +202,24 @@ public sealed class BotBrain(int playerId, NavGraph nav, ulong seed, BotLevel le
         return best >= 0 ? best : _rng.Range(0, nav.Count - 1);
     }
 
+    /// <summary>把散落的氣運併成堆，否則十顆小的只會被當成十個不值得去的目標。</summary>
+    private void GatherPiles(MatchSim sim)
+    {
+        _piles.Clear();
+        foreach (LuckOrb o in sim.Orbs)
+        {
+            int i = 0;
+            while (i < _piles.Count && _piles[i].At.DistanceTo(o.Body.Pos) > 40) i++;
+            if (i == _piles.Count) _piles.Add((o.Body.Pos, o.Value));
+            else _piles[i] = (_piles[i].At, _piles[i].Value + o.Value);
+        }
+    }
+
     private int Others(MatchSim sim, Vec2 at, float radius)
     {
         int count = 0;
         foreach (PlayerState p in sim.Players)
             if (p.Id != playerId && p.Motion.Pos.DistanceTo(at) < radius) count++;
         return count;
-    }
-
-    private bool WantsSkill(MatchSim sim, PlayerState me)
-    {
-        float blast = sim.Config.BlastRadius;
-        switch (me.Profession)
-        {
-            case Profession.TalismanAdept:
-                bool catches = false;
-                foreach (BombState b in sim.Bombs)
-                {
-                    if (b.OwnerId != playerId) continue;
-                    if (MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, blast)) return false;
-                    foreach (PlayerState p in sim.Players)
-                        catches |= p != me && p.CanBeHit && MatchSim.BlastReaches(sim.Map, b.Body.Pos, p.Motion.Pos, blast - 6);
-                }
-                return catches && Decides(.3f);
-            case Profession.FormationMaster:
-                int loose = sim.Orbs.Where(o => o.Body.Pos.DistanceTo(me.Motion.Center) < Professions.ZoneRadius).Sum(o => o.Value);
-                return loose >= 10 && Decides(.2f);
-            case Profession.FortuneTeller:
-                // 反應時間有限，所以只有一部分機會抓得到
-                return sim.Bombs.Any(b => b.Fuse is > 2 and < 12 && MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, blast)) && Decides(.08f);
-            case Profession.Commoner:
-                return me.Motion.OnGround && _edge?.Kind == NavGraph.Kind.Walk && MathF.Abs(me.Motion.Vel.X) > 60 && InDanger(sim, me.Motion.Pos) && Decides(.3f);
-            default: return false;
-        }
-    }
-
-    private bool Decides(float chance) => _rng.NextFloat() < chance * _tuning.SkillChance;
-
-    private bool WantsBomb(MatchSim sim, PlayerState me, ref Buttons move)
-    {
-        if (_attackPause > 0 || me.BombCooldown > 0 || me.ActiveBombs >= sim.BombLimit(me)) return false;
-        if (InDanger(sim, me.Motion.Pos)) return false;
-        foreach (PlayerState p in sim.Players)
-        {
-            if (p == me || !p.CanBeHit) continue;
-            Vec2 d = p.Motion.Pos - me.Motion.Pos;
-            if (MathF.Abs(d.Y) > 40 || MathF.Abs(d.X) > 120) continue;
-            if (_rng.NextFloat() > _tuning.AttackChance) continue;
-            _attackPause = (int)(_rng.Range(20, 70) * _tuning.PauseScale);
-            _rethink = 0;
-            if (MathF.Abs(d.X) > 45)
-            {
-                Buttons toward = d.X > 0 ? Buttons.Right : Buttons.Left;
-                move = toward | Buttons.Up;
-                _edge = null;
-            }
-            return true;
-        }
-        return false;
     }
 }
