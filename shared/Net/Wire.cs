@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Luckfall.Shared;
 
-public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said }
+public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again }
 
 public enum RejectReason : byte 
 {
@@ -51,7 +51,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 16;
+    public const byte Version = 17;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -244,6 +244,20 @@ public static class Wire
 
     /// <summary>對局中有人接手電腦座位，名單改變。</summary>
     public static byte[] Roster(PlayerCard[] cards) => Write(MessageKind.Roster, w => WriteCards(w, cards));
+
+    /// <summary>結算時誰要再來一局：每個角色為 true（已準備）、false（還沒按）或 null（電腦或不在線）。</summary>
+    public static byte[] Again(bool?[] players) => Write(MessageKind.Again, w =>
+    {
+        w.Write((byte)players.Length);
+        foreach (bool? p in players) w.Write(p switch { null => (byte)0, false => (byte)1, true => (byte)2 });
+    });
+    public static bool?[] ReadAgain(BinaryReader r)
+    {
+        var players = new bool?[ReadCount(r, MatchSim.MaxPlayers)];
+        for (int i = 0; i < players.Length; i++)
+            players[i] = r.ReadByte() switch { 0 => null, 1 => false, 2 => true, var x => throw new InvalidDataException($"未知的準備狀態 {x}") };
+        return players;
+    }
 
     public static byte[] Said(Shout shout) => Write(MessageKind.Said, w => { w.Write((byte)shout.PlayerId); w.Write((byte)shout.Line); });
     public static Shout ReadSaid(BinaryReader r) => new(r.ReadByte(), ReadSay(r));

@@ -242,14 +242,18 @@ public class RoomTests
         lan.Tick(100);
         Assert.Equal(MatchPhase.Finished, host.Sim!.Phase);
 
+        Assert.Equal([false, false, false, null], Enumerable.Range(0, 4).Select(b.WantsAgain));
         a.SetReady(true);
+        a.SetReady(false); // 按了不能收回
         lan.Tick(20);
+        Assert.Equal([true, false, false, null], Enumerable.Range(0, 4).Select(b.WantsAgain));
         Assert.Equal((MatchPhase.Finished, NetState.Playing), (host.Sim!.Phase, a.State)); // 還在等，也不會被踢出結算畫面
         b.SetReady(true);
         gone.SetReady(true);
         lan.Tick(3);
         Assert.NotEqual(MatchPhase.Finished, host.Sim!.Phase);
         Assert.Equal((2, 2), (a.MatchNumber, b.MatchNumber));
+        Assert.Null(a.WantsAgain(0));
 
         // 有人沒按：時間到才回大廳，按過的人維持準備；離線的人不擋
         lan.Tick(100);
@@ -270,9 +274,26 @@ public class RoomTests
         b.SetReady(true);
         lan.Tick(100);
         lan.Leave(c);
+        lan.Tick(1);
+        Assert.Equal([null, false], ((int[])[0, 1]).Select(b.WantsAgain));
+        NetClient late = lan.Join().Client; // 結算時才進來的人也不擋，而且趕得上下一局
         b.SetReady(true);
         lan.Tick(3);
         Assert.Equal((NetState.Playing, 2), (b.State, b.MatchNumber));
+        Assert.Equal(NetState.Playing, late.State);
+    }
+
+    [Fact]
+    public void Ready_states_survive_a_round_trip_and_bad_ones_are_rejected()
+    {
+        bool?[] players = [true, false, null, null];
+        byte[] packet = Wire.Again(players);
+        Assert.Equal(players, Wire.ReadAgain(Wire.Open(packet).Body));
+        for (int n = 1; n < packet.Length; n++) Assert.ThrowsAny<IOException>(() => Wire.ReadAgain(Wire.Open(packet[..n]).Body));
+        packet[^1] = 3;
+        Assert.Throws<InvalidDataException>(() => Wire.ReadAgain(Wire.Open(packet).Body));
+        packet[1] = 9;
+        Assert.Throws<InvalidDataException>(() => Wire.ReadAgain(Wire.Open(packet).Body));
     }
 
     [Fact]
