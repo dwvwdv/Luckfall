@@ -25,7 +25,7 @@ public partial class Coach(Settings settings, Profession profession, int localId
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Ignore;
-        AddThemeStyleboxOverride("panel", Ui.Box(new Color(Palette.Ink, .88f), 12, Palette.Gold));
+        AddThemeStyleboxOverride("panel", Ui.Skin("plate_dark", 20, 14));
         AddChild(_text = Ui.Text("", 24, Palette.Paper));
         // 放在時鐘下方；角色多半在畫面中下，放底部會擋住自己
         SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop, LayoutPresetMode.Minsize, 108);
