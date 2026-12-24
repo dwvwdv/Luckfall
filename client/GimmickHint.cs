@@ -11,7 +11,8 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     private const int LearnTicks = 8;
     /// <summary>在滾貨道上待滿這麼久就看得懂了，不必一直提醒。</summary>
     private const int BeltLearnTicks = 90;
-    private bool _drumKnown, _windKnown, _beltKnown;
+    private bool _drumKnown, _windKnown, _beltKnown, _passageKnown;
+    private Vec2 _last;
     private int _riding, _rolling;
     private Vector2 _at;
     private string _text = "";
@@ -29,6 +30,10 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         if (belt != 0) _rolling++;
         _beltKnown |= _rolling >= BeltLearnTicks;
 
+        // 開局第一次呼叫時還沒有上一個位置
+        _passageKnown |= _last.Length > 0 && _last.DistanceTo(me.Pos) > ArenaMap.Teleport;
+        _last = me.Pos;
+
         string text = "";
         Vector2 at = _at;
         // 站著才找，跳躍途中不讓字跟著跳動
@@ -36,10 +41,12 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         else if (Nearest(me.Pos) is { } spot)
         {
             text = map.WindAt(spot.X, spot.Y) ? $"按住 {PlayerInput.NameOf(Buttons.Jump)} 乘風而上"
-                : map.BeltAt(spot.X, spot.Y) != 0 ? "滾貨道會帶著人和爆竹走" : "踩上大鼓會彈起";
-            at = new Vector2((spot.X + .5f) * S, me.Pos.Y - 52);
+                : map.BeltAt(spot.X, spot.Y) != 0 ? "滾貨道會帶著人和爆竹走"
+                : map.PassageAt(spot.X, spot.Y) ? "走進洞口，從對面出來" : "踩上大鼓會彈起";
+            // 洞口貼著場地邊緣，字往場內移才不會被切掉
+            at = new Vector2(Mathf.Clamp((spot.X + .5f) * S, 80, map.PixelWidth - 80), me.Pos.Y - 52);
         }
-        if (_drumKnown && _windKnown && _beltKnown) text = "";
+        if (_drumKnown && _windKnown && _beltKnown && _passageKnown) text = "";
         // 在成排的機關上走動時，字留在原地，不要一格一格跟著跳
         if (text == _text && at.Y == _at.Y && Mathf.Abs(at.X - _at.X) < Reach * S) return;
         (_text, _at) = (text, at);
@@ -55,6 +62,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
             {
                 if (!_windKnown && map.WindAt(x, floor - 1)) return new(x, floor - 1);
                 if (!_drumKnown && map.At(x, floor) == Tile.Drum) return new(x, floor);
+                if (!_passageKnown && map.PassageAt(x, floor - 1)) return new(x, floor - 1);
                 if (!_beltKnown && map.BeltAt(x, floor) != 0) return new(x, floor);
             }
         return null;

@@ -122,13 +122,16 @@ public partial class MatchView : Node2D
         _hurt = Mathf.Max(0, _hurt - delta * 2.2f);
         _fx.Update(delta);
         Vector2 target = PlayerPos(_localId) + new Vector2(0, -30);
-        _camera.Position = _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
+        // 穿過密道時鏡頭直接切過去，不要橫掃整張圖
+        _camera.Position = _camera.Position.DistanceTo(target) > ArenaMap.Teleport ? target : _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
         _camera.Offset = new Vector2(GD.Randf() - .5f, GD.Randf() - .5f) * _fx.Shake;
         _backdrop.Follow(_camera.GetScreenCenterPosition(), GetViewportRect().Size / Zoom);
         QueueRedraw();
     }
 
-    private Vector2 PlayerPos(int id) => V(_prev.Players[id].Pos).Lerp(V(_now.Players[id].Pos), _alpha);
+    private Vector2 PlayerPos(int id) => Between(V(_prev.Players[id].Pos), V(_now.Players[id].Pos));
+
+    private Vector2 Between(Vector2 from, Vector2 to) => from.DistanceTo(to) > ArenaMap.Teleport ? to : from.Lerp(to, _alpha);
 
     public override void _Draw()
     {
@@ -141,7 +144,7 @@ public partial class MatchView : Node2D
         {
             if (o.Life < 90 && o.Life % 8 < 3) continue;
             Vector2 at = V(o.Pos);
-            if (_orbPrev.TryGetValue(o.Id, out Vector2 p)) at = p.Lerp(at, _alpha);
+            if (_orbPrev.TryGetValue(o.Id, out Vector2 p)) at = Between(p, at);
             Art.DrawItem(this, o.Value >= 5 ? Art.Item.Ingot : Art.Item.Coin, at + new Vector2(0, -4));
         }
         foreach (BombView b in _now.Bombs) Effects.DrawBomb(this, BombPos(b), b.Fuse, _time);
@@ -162,7 +165,7 @@ public partial class MatchView : Node2D
         for (int i = 0; i < 6; i++) DrawRect(frame.Grow(-i * 4 - 2), new Color(Palette.Cinnabar, _hurt * (.5f - i * .08f)), false, 4);
     }
 
-    private Vector2 BombPos(BombView b) => _bombPrev.TryGetValue(b.Id, out Vector2 p) ? p.Lerp(V(b.Pos), _alpha) : V(b.Pos);
+    private Vector2 BombPos(BombView b) => _bombPrev.TryGetValue(b.Id, out Vector2 p) ? Between(p, V(b.Pos)) : V(b.Pos);
 
     private void DrawPlayer(PlayerView p)
     {

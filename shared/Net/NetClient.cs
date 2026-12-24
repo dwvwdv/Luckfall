@@ -259,7 +259,9 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     private static MatchSnapshot Blend(MatchSnapshot a, MatchSnapshot b, double at)
     {
         float t = b.Tick == a.Tick ? 0 : (float)Math.Clamp((at - a.Tick) / (b.Tick - a.Tick), 0, 1);
-        Vec2 Mix(Vec2 x, Vec2 y) => x + (y - x) * t;
+        // 穿過密道時直接換位置，不要滑過整張圖
+        Vec2 Mix(Vec2 x, Vec2 y) => x.DistanceTo(y) > ArenaMap.Teleport ? Nearer(x, y) : x + (y - x) * t;
+        Vec2 Nearer(Vec2 x, Vec2 y) => t < 1 ? x : y;
         var bombs = b.Bombs.ToDictionary(x => x.Id);
         var orbs = b.Orbs.ToDictionary(x => x.Id);
         MatchSnapshot near = t < 1 ? a : b;
