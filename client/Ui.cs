@@ -47,8 +47,29 @@ public static class Ui
         b.AddThemeStyleboxOverride("pressed", Box(Palette.Cinnabar.Darkened(.3f), 12));
         b.AddThemeStyleboxOverride("focus", Box(Palette.Cinnabar, 12, Palette.Gold));
         b.Pressed += pressed;
+        b.Pressed += () => Audio.Instance?.Play(Audio.Sound.Click);
         return b;
     }
+
+    /// <summary>每按一次換下一段音量的按鈕。</summary>
+    public static Button VolumeButton(string label, Func<float> get, Action<float> set)
+    {
+        Button b = null!;
+        string Text() => get() == 0 ? $"{label}　關" : $"{label}　{get() * 100:0}%";
+        b = Button("", () =>
+        {
+            float[] steps = [0, .2f, .4f, .6f, .8f, 1];
+            set(get() >= .99f ? 0 : steps.First(s => s > get() + .01f));
+            b.Text = Text();
+        });
+        b.Text = Text();
+        b.AddThemeFontSizeOverride("font_size", 24);
+        return b;
+    }
+
+    public static HBoxContainer VolumeRow(Settings settings) => Row(
+        VolumeButton("音效", () => settings.SoundVolume, v => { settings.SoundVolume = v; settings.Save(); }),
+        VolumeButton("音樂", () => settings.MusicVolume, v => { settings.MusicVolume = v; settings.Save(); }));
 
     /// <summary>鋪滿畫面的紙底選單，回傳置中的直排容器。</summary>
     public static VBoxContainer Screen(Panel panel, float opacity = 1)

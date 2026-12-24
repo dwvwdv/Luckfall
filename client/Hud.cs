@@ -14,6 +14,7 @@ public partial class Hud : CanvasLayer
 
     /// <summary>連線對局不能暫停或重開，選單只留必要選項。</summary>
     public bool Online { get; init; }
+    public Settings Settings { get; init; } = new();
     public event Action? RestartRequested, MenuRequested, ResumeRequested;
 
     public void Setup(MatchSnapshot first, int localId)
@@ -132,6 +133,7 @@ public partial class Hud : CanvasLayer
     {
         VBoxContainer box = OpenOverlay();
         box.AddChild(Ui.Centered(Online ? "對局仍在進行" : "暫停", 60, Palette.Ink));
+        box.AddChild(Ui.VolumeRow(Settings));
         if (Online) AddButtons(box, ("繼續", () => ResumeRequested?.Invoke()), ("離開房間", () => MenuRequested?.Invoke()));
         else AddButtons(box, ("繼續", () => ResumeRequested?.Invoke()), ("重新開始", () => RestartRequested?.Invoke()),
             ("回主選單", () => MenuRequested?.Invoke()));

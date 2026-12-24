@@ -18,6 +18,7 @@ public partial class MatchView : Node2D
     private Camera2D _camera = null!;
     private Backdrop _backdrop = null!;
     private Font _font = null!;
+    private Audio? _audio;
 
     private sealed class Fx
     {
@@ -29,8 +30,9 @@ public partial class MatchView : Node2D
         public bool Ring;
     }
 
-    public void Setup(ArenaMap map, MatchSnapshot first, int localId)
+    public void Setup(ArenaMap map, MatchSnapshot first, int localId, Audio? audio)
     {
+        _audio = audio;
         _map = map;
         _prev = _now = first;
         _localId = localId;
@@ -57,7 +59,38 @@ public partial class MatchView : Node2D
         _prev = _now;
         _now = next;
         foreach (GameEvent e in events) Spawn(e);
+        if (_audio != null) PlaySounds(events, _audio);
     }
+
+    private void PlaySounds(IReadOnlyList<GameEvent> events, Audio audio)
+    {
+        Vector2 ear = V(_now.Players[_localId].Pos);
+        foreach (GameEvent e in events)
+        {
+            Vector2 at = V(e.Pos) - ear;
+            switch (e.Kind)
+            {
+                case EventKind.MatchStarted: audio.Play(Audio.Sound.Start); break;
+                case EventKind.MatchEnded: audio.Play(Audio.Sound.Finish); break;
+                case EventKind.Exploded: audio.Play(Audio.Sound.Explode, at); break;
+                case EventKind.PlayerHit when e.PlayerId == _localId || e.OtherId == _localId: audio.Play(Audio.Sound.Hit, at); break;
+                case EventKind.LuckPicked when e.PlayerId == _localId: audio.PlayCoin(_time); break;
+                case EventKind.NaturalSpawned: audio.Play(Audio.Sound.Natural); break;
+                case EventKind.Warded: audio.Play(Audio.Sound.Ward, at); break;
+                case EventKind.SkillUsed: audio.Play(Audio.Sound.SkillTalisman + e.Amount, at); break;
+            }
+        }
+        // 沒有對應事件的動作，從前後兩份快照的差異判斷
+        foreach (BombView b in _now.Bombs)
+            if (!_bombPrev.ContainsKey(b.Id)) audio.Play(Audio.Sound.Place, V(b.Pos) - ear);
+        PlayerView was = _prev.Players[_localId], me = _now.Players[_localId];
+        if (was.OnGround && !me.OnGround && me.Vel.Y < -150 && !me.Stunned) audio.Play(Audio.Sound.Jump);
+        if (_now.Phase == MatchPhase.Countdown ? Second(_now.CountdownLeft) != Second(_prev.CountdownLeft)
+            : _now.Phase == MatchPhase.Playing && Second(_now.TicksLeft) <= 10 && Second(_now.TicksLeft) != Second(_prev.TicksLeft))
+            audio.Play(Audio.Sound.Tick);
+    }
+
+    private static int Second(int ticks) => (ticks + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
 
     public void Render(float alpha, float delta)
     {

@@ -55,7 +55,8 @@ godot --path . -- --demo --seed=5 --speed=60 --shots=/tmp/shots --shot-ticks=420
 | `shared/` | 規則、地圖、模擬、Bot。純 .NET，不依賴 Godot，Client 與 Server 共用 |
 | `server/` | ENet 伺服器節點，可 headless 執行，也可由客戶端開房時內嵌 |
 | `client/` | 畫面、介面、輸入。只讀 `MatchSnapshot`，不改規則 |
-| `assets/` | 圖片與字型。角色圖每格 48x48，四列依序為待機、跑、跳、受擊 |
+| `tools/` | 產生素材的腳本 |
+| `assets/` | 圖片、字型與聲音。角色圖每格 48x48，四列依序為待機、跑、跳、受擊 |
 | `tests/` | 規則與完整 Bot 對局測試 |
 
-字型為 [Fusion Pixel](https://github.com/TakWolf/fusion-pixel-font)，採 OFL 1.1 授權，授權文件在 `assets/fonts/`。美術素材以 PixelLab 產生。
+字型為 [Fusion Pixel](https://github.com/TakWolf/fusion-pixel-font)，採 OFL 1.1 授權，授權文件在 `assets/fonts/`。美術素材以 PixelLab 產生。音效與音樂由 `tools/make_audio.py` 合成（需要 numpy 與 ffmpeg），修改後重跑即可。

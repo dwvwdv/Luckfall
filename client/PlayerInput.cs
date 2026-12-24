@@ -35,11 +35,16 @@ public static class PlayerInput
     }
 
     /// <summary>目前按住的鍵。</summary>
-    public static Buttons Held()
+    public static Buttons Held() => Collect(name => Input.IsActionPressed(name));
+
+    /// <summary>這一幀按下的鍵，包含同一幀內就放開的。</summary>
+    public static Buttons Tapped() => Collect(name => Input.IsActionJustPressed(name));
+
+    private static Buttons Collect(Func<string, bool> active)
     {
         Buttons result = Buttons.None;
         foreach (var (name, button, _, _) in Bindings)
-            if (Input.IsActionPressed(name)) result |= button;
+            if (active(name)) result |= button;
         return result;
     }
 }
