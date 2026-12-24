@@ -8,6 +8,9 @@
 
 const SYSTEM_USER = "00000000-0000-0000-0000-000000000000";
 const NOTIFY_MATCHED = 100;
+const NOTIFY_NO_SERVER = 101;
+/** 遊戲伺服器每 15 秒回報一次，漏掉兩次以上就當作離線。 */
+const SERVER_TIMEOUT = 40;
 const MAX_PLAYERS = 8;
 const MAX_NAME = 8;
 const MAX_ROOM = 6;
@@ -21,13 +24,13 @@ const TICKET_SECONDS = 90;
 
 interface Stats { matches: number; wins: number; bestLuck: number }
 interface HistoryEntry { matchId: string; time: number; map: number; rank: number; players: number; luck: number; profession: number; ranked: boolean }
-interface Handoff { host: string; port: number; room: string; ticket: string }
+interface GameServer { id: string; host: string; port: number; rooms: number; maxRooms: number; cert: string; time: number }
+interface Handoff { host: string; port: number; room: string; ticket: string; cert: string }
 interface ReportedPlayer { userId: string | null; name: string; profession: number; luck: number; rank: number; hits: number; taken: number; left: boolean }
 interface Report { matchId: string; map: number; seconds: number; players: ReportedPlayer[] }
 
 function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, initializer: nkruntime.Initializer) {
   if (!ctx.env["TICKET_SECRET"] || ctx.env["TICKET_SECRET"].length < 32) throw new Error("TICKET_SECRET 至少要 32 個字元");
-  if (!ctx.env["GAME_HOST"] || !(Number(ctx.env["GAME_PORT"]) > 0)) throw new Error("缺少 GAME_HOST 或 GAME_PORT");
 
   // 勝場只增不減，用 BEST 才不會被同時回報的較舊數字蓋掉
   nk.leaderboardCreate("wins", true, nkruntime.SortOrder.DESCENDING, nkruntime.Operator.BEST, null, null, true);
@@ -39,6 +42,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerRpc("play", rpcPlay);
   initializer.registerRpc("leaderboard", rpcLeaderboard);
   initializer.registerRpc("report_match", rpcReportMatch);
+  initializer.registerRpc("server_heartbeat", rpcServerHeartbeat);
 
   initializer.registerMatchmakerMatched(onMatched);
   initializer.registerRtBefore("MatchmakerAdd", beforeMatchmakerAdd);
@@ -62,7 +66,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerRtBefore("PartyCreate", rejectRealtime);
   initializer.registerRtBefore("PartyJoin", rejectRealtime);
 
-  logger.info("奪運後端已載入，遊戲伺服器 %s:%s", ctx.env["GAME_HOST"], ctx.env["GAME_PORT"]);
+  logger.info("奪運後端已載入");
 }
 
 function rejectRequest(): void {
@@ -145,8 +149,60 @@ function issueTicket(ctx: nkruntime.Context, nk: nkruntime.Nakama, userId: strin
   return body + "." + nk.base64UrlEncode(nk.hmacSha256Hash(body, ctx.env["TICKET_SECRET"]), false);
 }
 
-function handoff(ctx: nkruntime.Context, nk: nkruntime.Nakama, userId: string, name: string, room: string): Handoff {
-  return { host: ctx.env["GAME_HOST"], port: Number(ctx.env["GAME_PORT"]), room: room, ticket: issueTicket(ctx, nk, userId, name, room) };
+function handoff(ctx: nkruntime.Context, nk: nkruntime.Nakama, server: GameServer, userId: string, name: string, room: string): Handoff {
+  return { host: server.host, port: server.port, room: room, ticket: issueTicket(ctx, nk, userId, name, room), cert: server.cert };
+}
+
+/** 還在回報的伺服器，依編號排序，讓所有請求看到相同的順序。 */
+function liveServers(nk: nkruntime.Nakama): GameServer[] {
+  const oldest = Math.floor(Date.now() / 1000) - SERVER_TIMEOUT;
+  const objects = nk.storageList(SYSTEM_USER, "servers", 100).objects || [];
+  return objects.map(function (o) { return o.value as GameServer; })
+    .filter(function (s) { return s.time >= oldest; })
+    .sort(function (a, b) { return a.id < b.id ? -1 : 1; });
+}
+
+function hasRoom(s: GameServer): boolean { return s.rooms < s.maxRooms; }
+
+/** 配對好的一組人：放到最空的伺服器。 */
+function emptiestServer(servers: GameServer[]): GameServer | null {
+  return servers.filter(hasRoom).sort(function (a, b) { return a.rooms / a.maxRooms - b.rooms / b.maxRooms; })[0] || null;
+}
+
+/**
+ * 自己進場的人：同一個房號一定要到同一台，所以用房號決定；沒有房號就集中到第一台有空房的，
+ * 人才不會散在各台的公開房。伺服器數量變動的瞬間，同房號的人可能被分到不同台。
+ */
+function serverForRoom(nk: nkruntime.Nakama, servers: GameServer[], room: string): GameServer | null {
+  if (room === "") return servers.filter(hasRoom)[0] || servers[0] || null;
+  let best: GameServer | null = null, bestScore = "";
+  servers.forEach(function (s) {
+    const score = nk.sha256Hash(room + s.id);
+    if (score > bestScore) { best = s; bestScore = score; }
+  });
+  return best;
+}
+
+/** 遊戲伺服器以 http_key 登記自己；maxRooms 為 0 表示下線。 */
+function rpcServerHeartbeat(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  if (ctx.userId) throw fail(nkruntime.Codes.PERMISSION_DENIED, "只有遊戲伺服器能登記");
+  const s = parse(payload);
+  if (typeof s.id !== "string" || !UUID.test(s.id) || typeof s.host !== "string" || !/^[0-9A-Za-z.:-]{1,253}$/.test(s.host) ||
+      !isInt(s.port, 1, 65535) || !isInt(s.rooms, 0, 10000) || !isInt(s.maxRooms, 0, 10000) || typeof s.cert !== "string" || s.cert.length > 4096)
+    throw fail(nkruntime.Codes.INVALID_ARGUMENT, "伺服器資料格式不合");
+  const now = Math.floor(Date.now() / 1000);
+  const key = { collection: "servers", key: s.id, userId: SYSTEM_USER };
+  if (s.maxRooms === 0) { nk.storageDelete([key]); return "{}"; }
+  const value: GameServer = { id: s.id, host: s.host, port: s.port, rooms: s.rooms, maxRooms: s.maxRooms, cert: s.cert, time: now };
+  const isNew = nk.storageRead([key]).length === 0;
+  nk.storageWrite([{ collection: key.collection, key: key.key, userId: key.userId, value: value, permissionRead: 0, permissionWrite: 0 }]);
+  if (isNew) {
+    logger.info("遊戲伺服器 %s:%d 上線", s.host, s.port);
+    // 沒有正常下線的舊資料，趁有新伺服器時清掉
+    const dead = (nk.storageList(SYSTEM_USER, "servers", 100).objects || []).filter(function (o) { return o.value["time"] < now - 3600; });
+    if (dead.length > 0) nk.storageDelete(dead.map(function (o) { return { collection: o.collection, key: o.key, userId: SYSTEM_USER }; }));
+  }
+  return "{}";
 }
 
 /** 條件由伺服器決定，客戶端送什麼都一樣。 */
@@ -163,11 +219,17 @@ function beforeMatchmakerAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, n
 
 /** 湊到人之後，每人各拿到同一個房號與自己的票證。 */
 function onMatched(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, matches: nkruntime.MatchmakerResult[]): void {
+  const server = emptiestServer(liveServers(nk));
+  if (server === null) {
+    logger.error("配對成功但沒有可用的遊戲伺服器");
+    nk.notificationsSend(matches.map(function (m) { return { code: NOTIFY_NO_SERVER, subject: "no_server", content: { ok: false }, persistent: false, userId: m.presence.userId }; }));
+    return;
+  }
   const room = nk.uuidv4().substr(0, 6).toUpperCase();
   const names = displayNames(nk, matches.map(function (m) { return m.presence.userId; }));
   nk.notificationsSend(matches.map(function (m) {
     const id = m.presence.userId;
-    return { code: NOTIFY_MATCHED, subject: "matched", content: handoff(ctx, nk, id, names[id] || DEFAULT_NAME, room) as any, persistent: false, userId: id };
+    return { code: NOTIFY_MATCHED, subject: "matched", content: handoff(ctx, nk, server, id, names[id] || DEFAULT_NAME, room) as any, persistent: false, userId: id };
   }));
   logger.info("配對成功：%d 人，房號 %s", matches.length, room);
 }
@@ -183,7 +245,9 @@ function rpcPlay(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime
   const id = requireUser(ctx);
   const raw = parse(payload).room;
   const room = typeof raw === "string" ? raw.replace(/[^0-9A-Za-z\u4e00-\u9fff]/g, "").substr(0, MAX_ROOM).toUpperCase() : "";
-  return JSON.stringify(handoff(ctx, nk, id, displayNames(nk, [id])[id] || DEFAULT_NAME, room));
+  const server = serverForRoom(nk, liveServers(nk), room);
+  if (server === null) throw fail(nkruntime.Codes.UNAVAILABLE, "目前沒有可用的遊戲伺服器");
+  return JSON.stringify(handoff(ctx, nk, server, id, displayNames(nk, [id])[id] || DEFAULT_NAME, room));
 }
 
 // ---- 玩家資料 ----
@@ -311,22 +375,26 @@ function saveReport(nk: nkruntime.Nakama, report: Report, members: ReportedPlaye
   }
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+function isInt(v: any, min: number, max: number): boolean {
+  return typeof v === "number" && Math.floor(v) === v && v >= min && v <= max;
+}
+
 function checkReport(r: any): Report {
-  const int = function (v: any, min: number, max: number): boolean { return typeof v === "number" && Math.floor(v) === v && v >= min && v <= max; };
-  const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   const bad = fail(nkruntime.Codes.INVALID_ARGUMENT, "對局結果格式不合");
-  if (typeof r.matchId !== "string" || !uuid.test(r.matchId) || !int(r.map, 0, 255) || !int(r.seconds, 0, 86400)) throw bad;
+  if (typeof r.matchId !== "string" || !UUID.test(r.matchId) || !isInt(r.map, 0, 255) || !isInt(r.seconds, 0, 86400)) throw bad;
   if (!Array.isArray(r.players) || r.players.length < 1 || r.players.length > MAX_PLAYERS) throw bad;
   const seen: { [id: string]: boolean } = {};
   const players = r.players.map(function (p: any): ReportedPlayer {
     if (p === null || typeof p !== "object") throw bad;
     const userId = p.userId === undefined ? null : p.userId;
     if (userId !== null) {
-      if (typeof userId !== "string" || !uuid.test(userId) || seen[userId]) throw bad;
+      if (typeof userId !== "string" || !UUID.test(userId) || seen[userId]) throw bad;
       seen[userId] = true;
     }
     if (typeof p.name !== "string" || p.name.length > 32 || typeof p.left !== "boolean") throw bad;
-    if (!int(p.profession, 0, 255) || !int(p.luck, 0, 1e6) || !int(p.rank, 1, MAX_PLAYERS) || !int(p.hits, 0, 1e6) || !int(p.taken, 0, 1e6)) throw bad;
+    if (!isInt(p.profession, 0, 255) || !isInt(p.luck, 0, 1e6) || !isInt(p.rank, 1, MAX_PLAYERS) || !isInt(p.hits, 0, 1e6) || !isInt(p.taken, 0, 1e6)) throw bad;
     return { userId: userId, name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, left: p.left };
   });
   return { matchId: r.matchId, map: r.map, seconds: r.seconds, players: players };

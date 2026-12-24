@@ -28,7 +28,9 @@ jobs:
       - run: node --test tests/smoke.mjs
       - name: 客戶端連線檢查
         env: { LUCKFALL_TEST_BACKEND: "http://127.0.0.1:7350" }
-        run: dotnet test ../tests/Luckfall.Shared.Tests --filter BackendClientTests
+        run: |
+          . ./.env
+          LUCKFALL_HTTP_KEY=$NAKAMA_HTTP_KEY dotnet test ../tests/Luckfall.Shared.Tests --filter BackendClientTests
       - name: 安裝 Godot
         run: |
           name=Godot_v${GODOT}_mono_linux
@@ -47,5 +49,6 @@ jobs:
           sleep 5
           docker compose logs game | tee game.log
           grep -q "只收後端配對的玩家" game.log
+          grep -q "已向後端登記" game.log
       - if: failure()
         run: docker compose logs

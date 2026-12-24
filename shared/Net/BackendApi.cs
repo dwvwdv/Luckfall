@@ -1,0 +1,66 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace Luckfall.Shared;
+
+/// <param name="UserId">電腦與沒有帳號的玩家為 null。</param>
+/// <param name="Left">終局時不在線上，由電腦代打。</param>
+public sealed record ReportedPlayer(Guid? UserId, string Name, int Profession, int Luck, int Rank, int Hits, int Taken, bool Left);
+
+/// <summary>一場對局的最終結果，欄位名稱與後端的 report_match 對應。</summary>
+public sealed record MatchReport(Guid MatchId, int Map, int Seconds, ReportedPlayer[] Players);
+
+/// <summary>遊戲伺服器的登記資料，欄位名稱與後端的 server_heartbeat 對應。</summary>
+/// <param name="MaxRooms">0 表示下線，後端會立刻移除。</param>
+/// <param name="Cert">這次啟動產生的憑證，後端轉交給配對到這裡的玩家，用來確認連到的是真的伺服器。</param>
+public sealed record ServerInfo(Guid Id, string Host, int Port, int Rooms, int MaxRooms, string Cert);
+
+/// <summary>遊戲伺服器呼叫後端的入口。</summary>
+public sealed class BackendApi(string url, string httpKey, HttpMessageHandler? handler = null) : IDisposable
+{
+    private const int MaxAttempts = 10;
+    private readonly HttpClient _http = new(handler ?? new HttpClientHandler()) { Timeout = TimeSpan.FromSeconds(10) };
+    private readonly CancellationTokenSource _stop = new();
+
+    /// <summary>可能從背景執行緒呼叫。</summary>
+    public Action<string>? Log { private get; init; }
+    public TimeSpan FirstDelay { private get; init; } = TimeSpan.FromSeconds(1);
+
+    /// <returns>成功時為 null，否則是原因與再送有沒有用。</returns>
+    private async Task<(string Problem, bool Retry)?> Post<T>(string rpc, T payload)
+    {
+        try
+        {
+            using HttpResponseMessage r = await _http.PostAsJsonAsync($"{url.TrimEnd('/')}/v2/rpc/{rpc}?unwrap&http_key={Uri.EscapeDataString(httpKey)}", payload, JsonSerializerOptions.Web, _stop.Token).ConfigureAwait(false);
+            if (r.IsSuccessStatusCode) return null;
+            // 這幾種是內容或密鑰不對，再送也一樣
+            return ($"HTTP {(int)r.StatusCode}", r.StatusCode is not (HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound));
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { return (e.GetType().Name, !_stop.IsCancellationRequested); }
+    }
+
+    /// <summary>在背景重送直到後端收下。後端以 MatchId 去重，重送不會重複計算。</summary>
+    public async Task<bool> Send(MatchReport report)
+    {
+        TimeSpan delay = FirstDelay;
+        for (int attempt = 1; ; attempt++)
+        {
+            if (await Post("report_match", report).ConfigureAwait(false) is not { } failure) return true;
+            if (!failure.Retry || attempt >= MaxAttempts) { Log?.Invoke($"對局 {report.MatchId} 的結果沒有送達（{failure.Problem}）"); return false; }
+            try { await Task.Delay(delay, _stop.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return false; }
+            delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, TimeSpan.FromMinutes(1).Ticks));
+        }
+    }
+
+    /// <summary>回報伺服器還活著。失敗不重送，下一次心跳會補上。</summary>
+    /// <returns>成功時為 null，否則是原因。</returns>
+    public async Task<string?> Heartbeat(ServerInfo info) => (await Post("server_heartbeat", info).ConfigureAwait(false))?.Problem;
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _http.Dispose();
+    }
+}

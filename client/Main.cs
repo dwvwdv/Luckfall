@@ -15,6 +15,7 @@ public partial class Main : Node
     private Hud? _hud;
     private Settings _settings = null!;
     private Audio? _audio;
+    private readonly Curtain _curtain = new();
     private DevOptions _dev = null!;
     private double _accumulator;
     private Buttons _latched, _walk;
@@ -31,6 +32,7 @@ public partial class Main : Node
         RenderingServer.SetDefaultClearColor(Palette.Ink);
         _settings = Settings.Load();
         PlayerInput.Register(_settings);
+        AddChild(_curtain);
         // 無畫面模式（CI、測試用客戶端）不需要聲音
         if (DisplayServer.GetName() != "headless") AddChild(_audio = new Audio(_settings));
         if (_dev.Online != null)
@@ -48,7 +50,7 @@ public partial class Main : Node
         Engine.MaxFps = 60;
         var server = new ServerNode();
         BackendLink? backend;
-        try { backend = BackendLink.FromEnvironment(text => GD.Print($"[server] {text}")); }
+        try { backend = BackendLink.FromEnvironment(); }
         catch (InvalidOperationException e) { GD.PrintErr(e.Message); GetTree().Quit(1); return; }
         var match = new MatchConfig { MatchTicks = _dev.MatchSeconds * MatchConfig.TickRate };
         if (server.Start(_dev.Port, new() { Match = match, MapIndex = _dev.Map, BotLevel = _dev.Bots ?? BotLevel.Normal }, _dev.Rooms, new() { MaxPerAddress = _dev.PerAddress }, backend) != Error.Ok)
@@ -92,7 +94,7 @@ public partial class Main : Node
         menu.Matched += h =>
         {
             LeaveEverything();
-            Connect(h.Host, "", h.Room, h.Port, h.Ticket);
+            Connect(h.Host, "", h.Room, h.Port, h.Ticket, h.Cert);
             _leaveRoom = ShowMatchmaking;
         };
         menu.BackRequested += ShowMenu;
@@ -103,7 +105,9 @@ public partial class Main : Node
     {
         _menu?.QueueFree();
         _menu = menu;
-        if (menu != null) AddChild(menu);
+        if (menu == null) return;
+        AddChild(menu);
+        _curtain.Sweep();
     }
 
     private void StartSolo()
@@ -131,9 +135,9 @@ public partial class Main : Node
         Connect(address, hint, room);
     }
 
-    private void Connect(string address, string hint, string room = "", int? port = null, string? ticket = null)
+    private void Connect(string address, string hint, string room = "", int? port = null, string? ticket = null, string cert = "")
     {
-        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket);
+        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert);
         AddChild(_session);
         _match = _session;
         _leaveRoom = ShowOnline;
@@ -159,6 +163,7 @@ public partial class Main : Node
         _hud = new() { Online = _session != null, Settings = _settings };
         AddChild(_hud);
         _hud.Setup(first, _match.LocalId);
+        _curtain.Sweep();
         if (_session == null && !_dev.Demo && !_settings.TutorialDone) _hud.StartCoach(first.Players[_match.LocalId].Profession);
         _hud.RestartRequested += StartSolo;
         _hud.MenuRequested += ShowMenu;
