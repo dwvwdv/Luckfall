@@ -9,12 +9,15 @@ namespace Luckfall.Server;
 public partial class ServerNode : Node
 {
     public const int DefaultPort = 7777;
+    /// <summary>憑證上的名稱；客戶端比對的是憑證本身，名稱固定即可。</summary>
+    public const string TlsName = "luckfall";
     private readonly ENetMultiplayerPeer _peer = new();
     private RoomDirectory _rooms = null!;
     private ConnectionGuard _guard = null!;
     private double _accumulator, _statusTimer;
     private long _slowTicks;
     private BackendLink? _backend;
+    private int _port, _maxRooms;
 
     public event Action? MatchFinished;
     private bool _finishedNotified;
@@ -24,13 +27,14 @@ public partial class ServerNode : Node
         _rooms.Rooms.Select(r => (r.Host.HumanCount, r.Host.Sim != null, r.Host.CanJoin)).FirstOrDefault((0, false, true));
 
     /// <param name="maxRooms">同時最多幾個房間；區網房主只需要一間。</param>
-    /// <param name="backend">有設定時只收後端配對來的玩家，並回報結果。</param>
+    /// <param name="backend">有設定時只收後端配對來的玩家、加密連線，並回報結果。</param>
     public Error Start(int port, HostConfig config, int maxRooms = 1, GuardConfig? guard = null, BackendLink? backend = null)
     {
-        _backend = backend;
+        (_backend, _port, _maxRooms) = (backend, port, maxRooms);
         _guard = new(guard ?? new());
         // 多留幾個位置，讓超額的人收得到「已滿」而不是連不上
         Error error = _peer.CreateServer(port, maxRooms * MatchSim.MaxPlayers + 8);
+        if (error == Error.Ok && backend != null) error = _peer.Host.DtlsServerSetup(backend.Tls());
         if (error != Error.Ok) return error;
         _rooms = new(config, maxRooms, (ulong)Random.Shared.NextInt64())
         {
@@ -38,7 +42,7 @@ public partial class ServerNode : Node
             Kick = c => _peer.DisconnectPeer(c),
             Log = text => GD.Print($"[server] {text}"),
             Redeem = backend == null ? null : backend.Tickets.Redeem,
-            MatchEnded = backend == null ? null : Report,
+            MatchEnded = backend == null ? null : backend.Report,
         };
         _peer.PeerConnected += id =>
         {
@@ -83,20 +87,16 @@ public partial class ServerNode : Node
         if (finished && !_finishedNotified) MatchFinished?.Invoke();
         _finishedNotified = finished;
 
+        _backend?.Update(delta, _port, _rooms.RoomCount, _maxRooms);
         _statusTimer += delta;
         if (_statusTimer < 60) return;
         _statusTimer = 0;
         if (_rooms.HumanCount > 0) GD.Print($"[server] {_rooms.RoomCount} 間房、{_rooms.HumanCount} 人在線，逾時 tick {_slowTicks}，壞封包 {_rooms.BadPackets}，限流丟棄 {_guard.Dropped}，拒絕連線 {_guard.Refused}");
     }
 
-    private void Report(MatchReport report)
-    {
-        if (Array.Exists(report.Players, p => p.UserId != null)) _ = _backend!.Results.Send(report);
-    }
-
     public override void _ExitTree()
     {
         _peer.Close();
-        _backend?.Results.Dispose();
+        _backend?.Dispose();
     }
 }

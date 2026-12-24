@@ -48,7 +48,7 @@ public partial class Main : Node
         Engine.MaxFps = 60;
         var server = new ServerNode();
         BackendLink? backend;
-        try { backend = BackendLink.FromEnvironment(text => GD.Print($"[server] {text}")); }
+        try { backend = BackendLink.FromEnvironment(); }
         catch (InvalidOperationException e) { GD.PrintErr(e.Message); GetTree().Quit(1); return; }
         var match = new MatchConfig { MatchTicks = _dev.MatchSeconds * MatchConfig.TickRate };
         if (server.Start(_dev.Port, new() { Match = match, MapIndex = _dev.Map, BotLevel = _dev.Bots ?? BotLevel.Normal }, _dev.Rooms, new() { MaxPerAddress = _dev.PerAddress }, backend) != Error.Ok)
@@ -92,7 +92,7 @@ public partial class Main : Node
         menu.Matched += h =>
         {
             LeaveEverything();
-            Connect(h.Host, "", h.Room, h.Port, h.Ticket);
+            Connect(h.Host, "", h.Room, h.Port, h.Ticket, h.Cert);
             _leaveRoom = ShowMatchmaking;
         };
         menu.BackRequested += ShowMenu;
@@ -131,9 +131,9 @@ public partial class Main : Node
         Connect(address, hint, room);
     }
 
-    private void Connect(string address, string hint, string room = "", int? port = null, string? ticket = null)
+    private void Connect(string address, string hint, string room = "", int? port = null, string? ticket = null, string cert = "")
     {
-        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket);
+        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert);
         AddChild(_session);
         _match = _session;
         _leaveRoom = ShowOnline;

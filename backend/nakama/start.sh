@@ -20,7 +20,7 @@ matchmaker: { max_tickets: 1, interval_sec: 5, max_intervals: 3 }
 runtime:
   http_key: "${NAKAMA_HTTP_KEY}"
   js_entrypoint: main.js
-  env: ["TICKET_SECRET=${TICKET_SECRET}", "GAME_HOST=${GAME_HOST}", "GAME_PORT=${GAME_PORT}"]
+  env: ["TICKET_SECRET=${TICKET_SECRET}"]
 YAML
 /nakama/nakama migrate up --database.address "nakama:${POSTGRES_PASSWORD}@postgres:5432/nakama"
 exec /nakama/nakama --config /tmp/config.yml
