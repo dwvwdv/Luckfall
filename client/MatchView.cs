@@ -74,7 +74,11 @@ public partial class MatchView : Node2D
         if (_audio != null) PlaySounds(events, _audio);
     }
 
-    public void Say(IReadOnlyList<Shout> shouts) => _bubbles.Say(shouts, _time);
+    public void Say(IReadOnlyList<Shout> shouts)
+    {
+        _bubbles.Say(shouts, _time);
+        foreach (Shout s in shouts) _audio?.Play(Audio.Sound.ShoutFortune + s.Line, V(_now.Players[s.PlayerId].Pos) - V(_now.Players[_localId].Pos));
+    }
 
     private void PlaySounds(IReadOnlyList<GameEvent> events, Audio audio)
     {

@@ -110,6 +110,15 @@ def effects():
     save("drum", mix(.45, (0, 1, sweep(.45, 190, 82, 22) * env(.45, 9)), (0, .3, bell(.2, 210, [(1, 1), (1.59, .6), (2.14, .4)], 22))), .6)
 
 
+def shouts():
+    """喊話各有自己的短句，不看畫面也分得出是哪一句。放在最後產生，才不會改變其他音檔的亂數。"""
+    phrase = lambda length, *notes: mix(length, *[(at, 1, pluck(note(d), length - at, .8)) for at, d in notes])
+    save("shout_fortune", mix(.8, (0, 1, phrase(.8, (0, 5), (.09, 7), (.18, 10))), (.18, .12, bell(.6, 1568, CHIME, 7))), .45)
+    save("shout_giveback", mix(.6, (0, 1, phrase(.6, (0, 4), (.1, 4), (.2, 1))), (.2, .5, sweep(.2, 220, 90, 18) * np.exp(-seconds(.2) * 16))), .45)
+    save("shout_close", mix(.5, (0, .8, sweep(.22, 500, 1100, 9) * np.exp(-seconds(.22) * 12)), (.2, 1, phrase(.3, (0, 6)))), .4)
+    save("shout_thanks", phrase(.7, (0, 7), (.14, 5)), .4)
+
+
 def music():
     """16 小節循環：古箏旋律、低音與木魚。尾音繞回開頭，接點才不會斷。"""
     beat, bars = 60 / 104, 16
@@ -148,3 +157,4 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     effects()
     music()
+    shouts()

@@ -52,6 +52,17 @@ public class KeyMapTests
     }
 
     [Theory]
+    [InlineData("7,8;9", "7,8;9;4")]
+    [InlineData("4;9", "4;9;1")] // 新動作的預設鍵已經給了別人，改用空出來的鍵
+    [InlineData("7", "1,2;3;4")]
+    public void Settings_from_before_an_action_was_added_are_kept(string text, string expected)
+    {
+        KeyMap m = Map();
+        m.Load(text, _ => true, atLeast: 2);
+        Assert.Equal(expected, m.Save());
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("1;2")]
     [InlineData("1;;3")]

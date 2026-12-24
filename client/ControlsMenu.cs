@@ -30,8 +30,16 @@ public partial class ControlsMenu(Settings settings) : Panel
             grid.AddChild(Cell(i, true));
         }
         box.AddChild(grid);
-        string lines = string.Join("　", Shouts.Lines.Select((l, i) => $"{i + 1} {l}"));
-        box.AddChild(Ui.Centered($"喊話　{lines}　（手把用右類比 ↑→↓←）", 24, Palette.Ink));
+        var shouts = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        shouts.AddThemeConstantOverride("separation", 12);
+        for (int i = 0; i < Shouts.Lines.Count; i++)
+        {
+            shouts.AddChild(Ui.Text($"{Shouts.Lines[i]} {"↑→↓←"[i]}", 24, Palette.Ink));
+            Button cell = Cell(PlayerInput.Actions.Length + i, false);
+            cell.CustomMinimumSize = new(96, 0);
+            shouts.AddChild(cell);
+        }
+        box.AddChild(shouts);
         box.AddChild(_hint = Ui.Centered("", 24, Palette.InkSoft));
         box.AddChild(Ui.Row(
             Ui.Button("恢復預設", () => { PlayerInput.Keys.Reset(); PlayerInput.Pad.Reset(); PlayerInput.Save(settings); Refresh(); }),
@@ -58,7 +66,7 @@ public partial class ControlsMenu(Settings settings) : Panel
     private void Refresh()
     {
         _waiting = null;
-        _hint.Text = "選一格後按下新的鍵；和別的動作重複時會自動對調。左類比固定用來移動";
+        _hint.Text = "選一格後按下新的鍵；和別的動作重複時會自動對調。左類比固定移動，右類比固定喊話";
         foreach (var (button, action, pad) in _cells)
             button.Text = string.Join(" / ", pad
                 ? PlayerInput.Pad[action].Select(k => PlayerInput.PadName((JoyButton)k))

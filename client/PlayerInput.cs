@@ -15,17 +15,16 @@ public static class PlayerInput
         ("跳躍", "lf_jump", Buttons.Jump), ("爆竹", "lf_bomb", Buttons.Bomb), ("技能", "lf_skill", Buttons.Skill),
     ];
 
+    /// <summary>前面依序是 <see cref="Actions"/>，後面依序是喊話。</summary>
     public static readonly KeyMap Keys = new(ToInts<Key>(
-        [Key.A, Key.Left], [Key.D, Key.Right], [Key.W, Key.Up], [Key.S, Key.Down], [Key.Space, Key.K], [Key.J, Key.X], [Key.L, Key.C]));
+        [Key.A, Key.Left], [Key.D, Key.Right], [Key.W, Key.Up], [Key.S, Key.Down], [Key.Space, Key.K], [Key.J, Key.X], [Key.L, Key.C],
+        [Key.Key1], [Key.Key2], [Key.Key3], [Key.Key4]));
     public static readonly KeyMap Pad = new(ToInts<JoyButton>(
         [JoyButton.DpadLeft], [JoyButton.DpadRight], [JoyButton.DpadUp], [JoyButton.DpadDown], [JoyButton.A], [JoyButton.X], [JoyButton.B]));
 
-    /// <summary>喊話固定用這些鍵，手把用右類比的上、右、下、左。玩家把數字鍵改給別的動作時，以動作為準。</summary>
-    private static readonly (string Name, Key Key, JoyAxis Axis, float Side)[] ShoutKeys =
-    [
-        ("lf_shout1", Key.Key1, JoyAxis.RightY, -1), ("lf_shout2", Key.Key2, JoyAxis.RightX, 1),
-        ("lf_shout3", Key.Key3, JoyAxis.RightY, 1), ("lf_shout4", Key.Key4, JoyAxis.RightX, -1),
-    ];
+    /// <summary>順序與 <see cref="Shouts.Lines"/> 相同。鍵盤可以改，手把固定用右類比的上、右、下、左。</summary>
+    private static readonly (string Name, JoyAxis Axis, float Side)[] ShoutSticks =
+        [("lf_shout1", JoyAxis.RightY, -1), ("lf_shout2", JoyAxis.RightX, 1), ("lf_shout3", JoyAxis.RightY, 1), ("lf_shout4", JoyAxis.RightX, -1)];
 
     /// <summary>最近一次操作來自手把。提示文字據此切換。</summary>
     public static bool UsingPad { get; private set; }
@@ -70,6 +69,14 @@ public static class PlayerInput
         JoyButton.Back => "Back", _ => button.ToString(),
     };
 
+    /// <summary>四個喊話鍵連在一起時寫成「1-4」，否則逐一列出。</summary>
+    private static string ShoutKeyNames()
+    {
+        int[] keys = [.. ShoutSticks.Select((_, i) => Keys[Actions.Length + i][0])];
+        string Name(int i) => KeyName((Key)keys[i]);
+        return keys.Select((k, i) => k - i).Distinct().Count() == 1 ? $"{Name(0)}-{Name(keys.Length - 1)}" : string.Join('/', keys.Select((_, i) => Name(i)));
+    }
+
     public static string HelpText
     {
         get
@@ -77,13 +84,14 @@ public static class PlayerInput
             string jump = NameOf(Buttons.Jump), bomb = NameOf(Buttons.Bomb), skill = NameOf(Buttons.Skill);
             return UsingPad
                 ? $"左類比 移動　{jump} 跳　下+{jump} 下平台　{bomb} 放爆竹　上+{bomb} 拋出　{skill} 技能　右類比 喊話　Start 選單"
-                : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 移動　{jump} 跳　{NameOf(Buttons.Down)}+{jump} 下平台　{bomb} 放爆竹　{NameOf(Buttons.Up)}+{bomb} 拋出　{skill} 技能　1-4 喊話　Esc 選單";
+                : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 移動　{jump} 跳　{NameOf(Buttons.Down)}+{jump} 下平台　{bomb} 放爆竹　{NameOf(Buttons.Up)}+{bomb} 拋出　{skill} 技能　{ShoutKeyNames()} 喊話　Esc 選單";
         }
     }
 
     public static void Register(Settings settings)
     {
-        Keys.Load(settings.Keys, AllowedKey);
+        // 1.0.1 以前沒有喊話鍵
+        Keys.Load(settings.Keys, AllowedKey, Actions.Length);
         Pad.Load(settings.Pad, AllowedPad);
         // Godot 內建的確認動作只有鍵盤，手把在選單按不了按鈕
         InputMap.ActionAddEvent("ui_accept", new InputEventJoypadButton { ButtonIndex = JoyButton.A });
@@ -93,7 +101,7 @@ public static class PlayerInput
         InputMap.AddAction(Fullscreen);
         InputMap.ActionAddEvent(Fullscreen, new InputEventKey { PhysicalKeycode = Key.F11 });
         foreach (var (_, name, _) in Actions) InputMap.AddAction(name, .4f);
-        foreach (var (name, _, _, _) in ShoutKeys) InputMap.AddAction(name, .7f);
+        foreach (var (name, _, _) in ShoutSticks) InputMap.AddAction(name, .7f);
         Apply();
     }
 
@@ -122,10 +130,11 @@ public static class PlayerInput
             if (stick is { } s)
                 InputMap.ActionAddEvent(name, new InputEventJoypadMotion { Axis = s.Item1, AxisValue = s.Item2 });
         }
-        foreach (var (name, key, axis, side) in ShoutKeys)
+        for (int i = 0; i < ShoutSticks.Length; i++)
         {
+            var (name, axis, side) = ShoutSticks[i];
             InputMap.ActionEraseEvents(name);
-            if (Keys.ActionFor((int)key) < 0) InputMap.ActionAddEvent(name, new InputEventKey { PhysicalKeycode = key });
+            foreach (int k in Keys[Actions.Length + i]) InputMap.ActionAddEvent(name, new InputEventKey { PhysicalKeycode = (Key)k });
             InputMap.ActionAddEvent(name, new InputEventJoypadMotion { Axis = axis, AxisValue = side });
         }
     }
@@ -133,7 +142,7 @@ public static class PlayerInput
     /// <summary>這一幀要喊的話；沒有則為 null。</summary>
     public static int? Shouted()
     {
-        int i = Array.FindIndex(ShoutKeys, k => Input.IsActionJustPressed(k.Name));
+        int i = Array.FindIndex(ShoutSticks, k => Input.IsActionJustPressed(k.Name));
         return i < 0 ? null : i;
     }
 
