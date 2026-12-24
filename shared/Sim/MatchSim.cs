@@ -271,7 +271,7 @@ public sealed class MatchSim
             {
                 if (p.Stunned) continue;
                 float d = DistanceToBody(p, orb.Body.Pos);
-                if (d > Config.PickupRadius) continue;
+                if (d > PickupRadius(p)) continue;
                 if (winner == null || d < best || (d == best && p.Luck < winner.Luck)) { winner = p; best = d; }
             }
             if (winner == null) continue;
@@ -281,6 +281,9 @@ public sealed class MatchSim
             _events.Add(new(EventKind.LuckPicked, orb.Body.Pos, winner.Id, -1, orb.Value));
         }
     }
+
+    private float PickupRadius(PlayerState p) =>
+        p.Profession == Profession.Commoner ? Config.PickupRadius * Professions.PickupPercentCommoner / 100 : Config.PickupRadius;
 
     /// <summary>到身體中軸線段的距離，站在旁邊與跳過上方都合理。</summary>
     private static float DistanceToBody(PlayerState p, Vec2 at)
