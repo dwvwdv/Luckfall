@@ -41,5 +41,11 @@ jobs:
           dotnet build ../Luckfall.csproj
           godot --headless --path .. --import
           tests/match.sh
+      - name: 整套啟動，遊戲伺服器容器已接上後端
+        run: |
+          docker compose up -d --build --wait
+          sleep 5
+          docker compose logs game | tee game.log
+          grep -q "只收後端配對的玩家" game.log
       - if: failure()
         run: docker compose logs

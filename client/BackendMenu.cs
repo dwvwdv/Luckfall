@@ -136,8 +136,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         secret.PlaceholderText = "至少 8 個字";
         Add(Ui.Text("信箱", 24, Palette.Ink), mail);
         Add(Ui.Text("密碼", 24, Palette.Ink), secret);
-        Button link = Small("綁定到目前帳號", () => Run("綁定中……", async () => { await _backend.LinkEmail(address, password, _closed.Token); ShowAccount(); }));
-        link.Disabled = email != "";
+        Button link = email == ""
+            ? Small("綁定到目前帳號", () => Run("綁定中……", async () => { await _backend.LinkEmail(address, password, _closed.Token); ShowAccount(); }))
+            : Small("把密碼改成上面這個", () => Run("更改中……", async () => { await _backend.ChangePassword(password, _closed.Token); Say("密碼已更改"); }));
         bool warned = false;
         Button login = null!;
         login = Small("用信箱登入別的帳號", () =>

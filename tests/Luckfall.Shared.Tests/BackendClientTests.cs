@@ -54,6 +54,14 @@ public class BackendClientTests
         await other.SwitchToEmail(email, "correct horse", secondDevice);
         Assert.Equal(("老家", email), (other.Profile!.Name, other.Profile.Email));
         Assert.Equal("老家", (await SignIn("x", secondDevice)).Profile!.Name);
+
+        // 忘記密碼時，任何一台已登入的電腦都能重設
+        await Assert.ThrowsAsync<BackendException>(() => home.ChangePassword("short"));
+        await home.ChangePassword("battery staple");
+        BackendClient third = await SignIn("丙");
+        await Assert.ThrowsAsync<BackendException>(() => third.SwitchToEmail(email, "correct horse", NewId()));
+        await third.SwitchToEmail(email, "battery staple", NewId());
+        Assert.Equal("老家", third.Profile!.Name);
     }
 
     [BackendFact]

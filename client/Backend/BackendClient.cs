@@ -61,6 +61,10 @@ public sealed class BackendClient
         Profile = Profile! with { Email = email };
     });
 
+    /// <summary>不需要舊密碼：這台電腦已經登入。</summary>
+    public Task ChangePassword(string password, CancellationToken cancel = default) =>
+        Guard(() => Call<Dictionary<string, string>>("change_password", new { password }, cancel));
+
     /// <summary>改用信箱帳號，並把新的裝置編號綁上去，下次開啟就會自動登入。</summary>
     public Task SwitchToEmail(string email, string password, string newDeviceId, CancellationToken cancel = default) => Guard(async () =>
     {
@@ -129,6 +133,7 @@ public sealed class BackendClient
             {
                 3 => "格式不正確。密碼至少要 8 個字",
                 5 => "找不到這個帳號",
+                8 => "嘗試太多次，請稍後再試",
                 6 => "這個信箱已經被別的帳號使用",
                 16 => "帳號或密碼不對",
                 _ => $"後端拒絕了這個操作（{e.StatusCode}）",
