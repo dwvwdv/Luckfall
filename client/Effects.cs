@@ -309,6 +309,31 @@ public sealed class Effects
 
     public static void DrawFoot(CanvasItem c, Vector2 feet, Color color) => Sprite(c, Foot, 1, 0, feet, color);
 
+    /// <summary>自己腳下的技能冷卻條，眼睛不必離開角色去看左上角。</summary>
+    /// <param name="ready">冷卻完成的比例，0 到 1。</param>
+    public static void DrawCooldown(CanvasItem c, Vector2 feet, float ready)
+    {
+        const int Width = 20;
+        Vector2 corner = feet.Round() + new Vector2(-Width / 2, 7);
+        c.DrawRect(new Rect2(corner - Vector2.One, Width + 2, 4), Palette.Ink);
+        c.DrawRect(new Rect2(corner, Mathf.Round(Width * ready), 2), new("8fd0b8"));
+    }
+
+    /// <summary>技能剛好可以用：圖示從腳邊冒到身旁再淡掉。</summary>
+    /// <param name="age">已經好了幾秒。</param>
+    public static void DrawReady(CanvasItem c, Vector2 feet, Profession job, float age)
+    {
+        const float Life = .8f;
+        if (age >= Life) return;
+        // 先快後慢地升到定位，最後三分之一淡出
+        float rise = 1 - Mathf.Pow(1 - age / Life, 4);
+        Texture2D sheet = Ui.Image("skills");
+        int size = sheet.GetHeight(); // 圖示原本就放大兩倍，縮回一半才和場景的像素一樣大
+        Vector2 at = (feet + new Vector2(20, 4 - rise * 22)).Round();
+        c.DrawTextureRectRegion(sheet, new Rect2(at - new Vector2(size / 4, size / 4), size / 2, size / 2), new Rect2((int)job * size, 0, size, size),
+            new Color(1, 1, 1, Mathf.Min(1, (1 - age / Life) * 3)));
+    }
+
     public static void DrawWard(CanvasItem c, Vector2 body, float time) => Sprite(c, Ward, WardFrames, (int)(time * 14) % WardLoop, body);
 
     public static void DrawCrown(CanvasItem c, Vector2 at) => Sprite(c, Crown, 1, 0, at);
