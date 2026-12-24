@@ -28,7 +28,7 @@ public partial class Hud : CanvasLayer
     public bool Instant { get; init; }
     private Coach? _coach;
 
-    public event Action? RestartRequested, MenuRequested, ResumeRequested;
+    public event Action? RestartRequested, AgainRequested, MenuRequested, ResumeRequested;
 
     public void Setup(MatchSnapshot first, int localId)
     {
@@ -250,8 +250,16 @@ public partial class Hud : CanvasLayer
         if (Instant) cheer(); else Reveal(title, table, podium, cheer);
         if (Online)
         {
-            box.AddChild(Ui.Centered("稍後自動回到大廳", 24, Palette.InkSoft));
-            AddButtons(box, ResultDelay, ("離開房間", () => MenuRequested?.Invoke()));
+            Label wait = Ui.Centered("大家都按「再來一局」就馬上開始，否則稍後回到大廳", 24, Palette.InkSoft);
+            box.AddChild(wait);
+            HBoxContainer row = null!;
+            row = AddButtons(box, ResultDelay, ("再來一局", () =>
+            {
+                AgainRequested?.Invoke();
+                wait.Text = "等其他人按「再來一局」……";
+                // 焦點留在這裡，再按也沒有作用；移到旁邊的話，連按跳躍會誤觸離開
+                row.GetChild<Button>(0).Text = "已準備";
+            }), ("離開房間", () => MenuRequested?.Invoke()));
         }
         else AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()));
     }
@@ -393,12 +401,12 @@ public partial class Hud : CanvasLayer
         return Ui.Screen(_overlay, .94f);
     }
 
-    private static void AddButtons(VBoxContainer box, double delay, params (string Text, Action Pressed)[] buttons)
+    private static HBoxContainer AddButtons(VBoxContainer box, double delay, params (string Text, Action Pressed)[] buttons)
     {
         HBoxContainer row = Ui.Row([.. buttons.Select(b => Ui.Button(b.Text, b.Pressed))]);
         box.AddChild(row);
         Button first = Ui.Dress(row.GetChild<Button>(0), Ui.Look.Main);
-        if (delay <= 0) { first.CallDeferred(Control.MethodName.GrabFocus); return; }
+        if (delay <= 0) { first.CallDeferred(Control.MethodName.GrabFocus); return row; }
         foreach (Button b in row.GetChildren().Cast<Button>()) b.Disabled = true;
         row.GetTree().CreateTimer(delay).Timeout += () =>
         {
@@ -406,5 +414,6 @@ public partial class Hud : CanvasLayer
             foreach (Button b in row.GetChildren().Cast<Button>()) b.Disabled = false;
             first.GrabFocus();
         };
+        return row;
     }
 }

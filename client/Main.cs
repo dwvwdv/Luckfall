@@ -211,6 +211,7 @@ public partial class Main : Node
         _curtain.Sweep();
         if (!_dev.Demo && !_settings.TutorialDone) _hud.StartCoach(first.Players[_match.LocalId].Profession);
         _hud.RestartRequested += StartSolo;
+        _hud.AgainRequested += () => _session?.Client.SetReady(true);
         _hud.MenuRequested += ShowMenu;
         _hud.ResumeRequested += ToggleMenu;
     }

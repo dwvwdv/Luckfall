@@ -232,6 +232,50 @@ public class RoomTests
     }
 
     [Fact]
+    public void Next_match_starts_at_once_when_everyone_wants_another()
+    {
+        var lan = new Lan(1, new() { ResultTicks = 200, Match = new() { CountdownTicks = 2, MatchTicks = 60 } });
+        NetClient a = lan.Join().Client;
+        NetClient b = lan.Join().Client, gone = lan.Join().Client;
+        MatchHost host = lan.Rooms.Rooms.Single().Host;
+        foreach (NetClient x in (NetClient[])[a, b, gone]) x.SetReady(true);
+        lan.Tick(100);
+        Assert.Equal(MatchPhase.Finished, host.Sim!.Phase);
+
+        a.SetReady(true);
+        lan.Tick(20);
+        Assert.Equal((MatchPhase.Finished, NetState.Playing), (host.Sim!.Phase, a.State)); // 還在等，也不會被踢出結算畫面
+        b.SetReady(true);
+        gone.SetReady(true);
+        lan.Tick(3);
+        Assert.NotEqual(MatchPhase.Finished, host.Sim!.Phase);
+        Assert.Equal((2, 2), (a.MatchNumber, b.MatchNumber));
+
+        // 有人沒按：時間到才回大廳，按過的人維持準備；離線的人不擋
+        lan.Tick(100);
+        a.SetReady(true);
+        lan.Tick(201);
+        Assert.Equal(NetState.Lobby, a.State);
+        Assert.Equal([true, false, false], a.Lobby!.Seats.Select(s => s.Ready));
+        Assert.Equal(0, lan.Rooms.BadPackets);
+    }
+
+    [Fact]
+    public void Someone_who_left_does_not_hold_up_the_next_match()
+    {
+        var lan = new Lan(1, new() { ResultTicks = 200, Match = new() { CountdownTicks = 2, MatchTicks = 60 } });
+        (int c, NetClient a) = lan.Join();
+        NetClient b = lan.Join().Client;
+        a.SetReady(true);
+        b.SetReady(true);
+        lan.Tick(100);
+        lan.Leave(c);
+        b.SetReady(true);
+        lan.Tick(3);
+        Assert.Equal((NetState.Playing, 2), (b.State, b.MatchNumber));
+    }
+
+    [Fact]
     public void Changing_a_setting_clears_ready_but_repeating_it_does_not()
     {
         var lan = new Lan(2);
