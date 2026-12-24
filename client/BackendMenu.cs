@@ -9,7 +9,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     /// <summary>等這麼久還沒湊到人，就進公開房由電腦補位。</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
     /// <summary>好友名單一列的高度，含列距。</summary>
-    private const int FriendRow = 62;
+    public const int FriendRow = 62;
     private readonly CancellationTokenSource _closed = new();
     private BackendClient? _backend;
     private CancellationTokenSource? _search;
@@ -112,13 +112,18 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Add([.. more]);
         (resume ?? start).GrabFocus();
         string told = "";
+        bool first = true;
         Watch(list =>
         {
             int news = list.Friends.Count(f => f.Room != "" || f.State == "asking");
             friends.Text = news == 0 ? "好友" : $"好友（{news}）";
+            bool waiting = first;
+            first = false;
             // 同一個邀請只說一次，免得一直蓋掉其他訊息
             if (list.Friends.FirstOrDefault(f => f.Room != "") is not { } host || told == host.Id + host.Room || _busy) return;
             told = host.Id + host.Room;
+            // 進不了房間之類的訊息要讓人看得到；早就在等的邀請，好友按鈕上的數字會說
+            if (waiting && message != null) return;
             Say($"{host.Name} 邀請你到房號 {host.Room}，按「好友」加入");
         });
     }
