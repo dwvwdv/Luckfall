@@ -16,7 +16,7 @@ public partial class ControlsMenu(Settings settings) : Panel
     {
         _returnTo = GetViewport().GuiGetFocusOwner();
         VBoxContainer box = Ui.Screen(this);
-        box.AddThemeConstantOverride("separation", 14);
+        box.AddThemeConstantOverride("separation", 10);
         box.AddChild(Ui.Centered("按鍵設定", 48, Palette.Cinnabar));
         var grid = new GridContainer { Columns = 3, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         grid.AddThemeConstantOverride("h_separation", 24);
@@ -40,13 +40,14 @@ public partial class ControlsMenu(Settings settings) : Panel
     private Button Cell(int action, bool pad)
     {
         Button b = null!;
-        b = Ui.Button("", () =>
+        b = Ui.Small("", () =>
         {
             _waiting = (b, action, pad);
             b.Text = "……";
             _hint.Text = pad ? "按下手把上的新按鈕，Esc 或 Start 取消" : "按下新的按鍵，Esc 或 Start 取消";
         });
-        b.AddThemeFontSizeOverride("font_size", 24);
+        // 十列要放得進畫面，上下留白比一般按鈕少
+        foreach (string state in (string[])["normal", "hover", "pressed"]) b.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 16, 6));
         _cells.Add((b, action, pad));
         return b;
     }
