@@ -31,23 +31,29 @@ public static class Art
     }
 
     /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右；擺飾分放在地上與掛在平台下的。</summary>
-    public sealed record Theme(Texture2D Tiles, Texture2D Backdrop, Color Sky, Prop[] Standing, Prop[] Hanging);
+    public sealed record Theme(Texture2D Tiles, Texture2D Backdrop, Color Sky, Prop[] Standing, Prop[] Hanging, Air Air);
 
     // 順序與 Maps.All 相同
     private static readonly Theme[] Themes =
     [
         new(Load("tiles/temple"), Load("backgrounds/ink_mountains"), new("e4dac0"),
-            [Prop.Lion, Prop.Censer, Prop.Pine, Prop.WeaponRack, Prop.StoneLantern, Prop.Flowers], [Prop.Lantern]),
+            [Prop.Lion, Prop.Censer, Prop.Pine, Prop.WeaponRack, Prop.StoneLantern, Prop.Flowers], [Prop.Lantern],
+            new([new("d9707a"), new("f0b0a8")], new(-14, 20), new(4, 3), 14)),
         new(Load("tiles/market"), Load("backgrounds/night_market"), new("6a6776"),
-            [Prop.Signboard, Prop.Oranges, Prop.Steamer, Prop.WineJar, Prop.Cart, Prop.Hawthorn, Prop.TeaTable, Prop.RiceSacks], [Prop.Lantern, Prop.Curtain]),
+            [Prop.Signboard, Prop.Oranges, Prop.Steamer, Prop.WineJar, Prop.Cart, Prop.Hawthorn, Prop.TeaTable, Prop.RiceSacks], [Prop.Lantern, Prop.Curtain],
+            new([new("f0a040"), new("f8d070")], new(5, -22), new(2, 2), 8, Twinkle: true)),
         new(Load("tiles/cliff"), Load("backgrounds/karst_mountains"), new("cecfb9"),
-            [Prop.Pine, Prop.Rocks, Prop.Bamboo, Prop.Crane, Prop.Stele, Prop.BambooFence], [Prop.Vine]),
+            [Prop.Pine, Prop.Rocks, Prop.Bamboo, Prop.Crane, Prop.Stele, Prop.BambooFence], [Prop.Vine],
+            new([new("5c8a4c"), new("a8a040")], new(34, 14), new(5, 3), 10)),
         new(Load("tiles/grotto"), Load("backgrounds/cave_buddha"), new("695d4d"),
-            [Prop.Buddha, Prop.LotusLamp, Prop.Sutra, Prop.BrokenStatue, Prop.SandPot, Prop.Stupa], [Prop.PrayerBanner, Prop.OilLamp, Prop.Bell]),
+            [Prop.Buddha, Prop.LotusLamp, Prop.Sutra, Prop.BrokenStatue, Prop.SandPot, Prop.Stupa], [Prop.PrayerBanner, Prop.OilLamp, Prop.Bell],
+            new([new("f0dca0"), new("d8b060")], new(4, -6), new(2, 2), 10, Twinkle: true)),
         new(Load("tiles/ferry"), Load("backgrounds/river_ferry"), new("dfe7d9"),
-            [Prop.Mooring, Prop.FishBarrel, Prop.DragonProw, Prop.FishTrap, Prop.Oars], [Prop.Zongzi, Prop.FishKite, Prop.FishingNet]),
+            [Prop.Mooring, Prop.FishBarrel, Prop.DragonProw, Prop.FishTrap, Prop.Oars], [Prop.Zongzi, Prop.FishKite, Prop.FishingNet],
+            new([new("6f9098"), new("8fabac")], new(0, 320), new(1, 12), 0, Density: 3)),
         new(Load("tiles/teahouse"), Load("backgrounds/teahouse"), new("705e4e"),
-            [Prop.TeaTable, Prop.Flowers, Prop.WineJar, Prop.Steamer, Prop.Signboard, Prop.Censer], [Prop.Lantern, Prop.Curtain]),
+            [Prop.TeaTable, Prop.Flowers, Prop.WineJar, Prop.Steamer, Prop.Signboard, Prop.Censer], [Prop.Lantern, Prop.Curtain],
+            new([new("f8dc98"), new("f0c070")], new(-5, 5), new(2, 2), 12, Twinkle: true)),
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map)) % Themes.Length];
