@@ -15,12 +15,15 @@ public partial class MatchView : Node2D
     private readonly Dictionary<int, Vector2> _bombPrev = [], _orbPrev = [];
     /// <summary>每人最近一次出手的動作與開始時間。</summary>
     private readonly Dictionary<int, (Art.Pose Pose, float Since)> _poses = [];
+    private const int NameSize = 12;
+    private readonly List<Rect2> _names = [];
     private ArenaMap _map = null!;
     private MatchSnapshot _prev = null!, _now = null!;
     private int _localId;
     private float _alpha, _time, _hurt;
     private Camera2D _camera = null!;
     private Backdrop _backdrop = null!;
+    private GimmickHint _hint = null!;
     private Font _font = null!;
     private Audio? _audio;
 
@@ -35,6 +38,7 @@ public partial class MatchView : Node2D
         AddChild(_backdrop);
         AddChild(new ArenaView(map) { ZIndex = -10 });
         AddChild(new WindView(map) { ZIndex = -9 });
+        AddChild(_hint = new GimmickHint(map) { ZIndex = 1 });
         _camera = new Camera2D
         {
             Zoom = Vector2.One * Zoom, LimitLeft = 0, LimitTop = 0,
@@ -53,6 +57,7 @@ public partial class MatchView : Node2D
         foreach (OrbView o in _now.Orbs) _orbPrev[o.Id] = V(o.Pos);
         _prev = _now;
         _now = next;
+        if (next.Phase == MatchPhase.Playing) _hint.Advance(next.Players[_localId]);
         foreach (BombView b in next.Bombs)
             if (!_bombPrev.ContainsKey(b.Id)) _poses[b.OwnerId] = (Art.Pose.Throw, _time);
         foreach (GameEvent e in events)
@@ -135,8 +140,9 @@ public partial class MatchView : Node2D
         List<RankEntry> ranking = _now.Ranking();
         // 並列第一時不標榜首
         int leader = ranking.Count > 1 && ranking[1].Rank == 1 ? -1 : ranking[0].PlayerId;
-        foreach (PlayerView p in _now.Players) if (p.Id != _localId) DrawPlayer(p, p.Id == leader);
-        DrawPlayer(_now.Players[_localId], _localId == leader);
+        foreach (PlayerView p in _now.Players) if (p.Id != _localId) DrawPlayer(p);
+        DrawPlayer(_now.Players[_localId]);
+        DrawNames(leader);
         _fx.DrawAbove(this, _font);
         DrawPointers(leader);
         if (_hurt <= 0) return;
@@ -148,7 +154,7 @@ public partial class MatchView : Node2D
 
     private Vector2 BombPos(BombView b) => _bombPrev.TryGetValue(b.Id, out Vector2 p) ? p.Lerp(V(b.Pos), _alpha) : V(b.Pos);
 
-    private void DrawPlayer(PlayerView p, bool leader)
+    private void DrawPlayer(PlayerView p)
     {
         Vector2 feet = PlayerPos(p.Id);
         Color color = Palette.Players[p.Id];
@@ -160,15 +166,33 @@ public partial class MatchView : Node2D
 
         if (p.Warded) Effects.DrawWard(this, feet + new Vector2(0, -12), _time);
 
-        string label = p.Name;
-        Vector2 size = _font.GetStringSize(label, HorizontalAlignment.Left, -1, 12);
-        Vector2 at = new(Mathf.Round(feet.X - size.X / 2), Mathf.Round(feet.Y - 34));
-        DrawStringOutline(_font, at, label, HorizontalAlignment.Left, -1, 12, 4, Palette.Paper);
-        DrawString(_font, at, label, HorizontalAlignment.Left, -1, 12, p.Id == _localId ? Palette.Cinnabar : Palette.Ink);
-        // 榜首標記：告訴所有人現在炸誰最值得
-        if (leader) Effects.DrawCrown(this, feet + new Vector2(0, -52 + Mathf.Sin(_time * 4) * 2));
         // 僵直時頭上轉星星，讓人看得出現在炸不到也動不了
         if (p.Stunned) Effects.DrawStars(this, feet + new Vector2(0, -28), _time);
+    }
+
+    /// <summary>名字畫在所有角色之上。自己的先占位，擠在一起時其他人依高低往上疊，不互相蓋住。</summary>
+    private void DrawNames(int leader)
+    {
+        _names.Clear();
+        foreach (PlayerView p in _now.Players.OrderByDescending(p => p.Id == _localId).ThenByDescending(p => p.Pos.Y).ThenBy(p => p.Id))
+        {
+            Vector2 feet = PlayerPos(p.Id), size = _font.GetStringSize(p.Name, HorizontalAlignment.Left, -1, NameSize);
+            // 榜首連同皇冠一起占位
+            float crown = p.Id == leader ? 16 : 0;
+            var box = new Rect2(Mathf.Round(feet.X - size.X / 2), Mathf.Round(feet.Y - 45) - crown, size.X, NameSize + crown);
+            for (int i = 0; i < _names.Count; i++)
+            {
+                if (!box.Intersects(_names[i])) continue;
+                box.Position = new(box.Position.X, _names[i].Position.Y - box.Size.Y - 1);
+                i = -1; // 往上移後可能碰到別人，重新比對
+            }
+            _names.Add(box);
+            Vector2 at = new(box.Position.X, box.End.Y - 1);
+            DrawStringOutline(_font, at, p.Name, HorizontalAlignment.Left, -1, NameSize, 4, Palette.Paper);
+            DrawString(_font, at, p.Name, HorizontalAlignment.Left, -1, NameSize, p.Id == _localId ? Palette.Cinnabar : Palette.Ink);
+            // 榜首標記：告訴所有人現在炸誰最值得
+            if (p.Id == leader) Effects.DrawCrown(this, new(feet.X, at.Y - 18 + Mathf.Sin(_time * 4) * 2));
+        }
     }
 
     /// <summary>畫面外的榜首與自然氣運，在畫面邊緣指出方向。只用快照裡本來就有的資訊。</summary>
@@ -188,13 +212,11 @@ public partial class MatchView : Node2D
     {
         if (view.HasPoint(target)) return;
         // 讓開上方的時鐘、右側的氣運榜與下方的操作說明
-        float y = Mathf.Clamp(target.Y, view.Position.Y + 68, view.End.Y - 40);
+        float y = Mathf.Clamp(target.Y, view.Position.Y + 96, view.End.Y - 40);
         float right = y < view.Position.Y + BoardHeight ? BoardMargin + 26 : 26;
-        Vector2 at = new Vector2(Mathf.Clamp(target.X, view.Position.X + 26, view.End.X - right), y).Round(), dir = (target - at).Normalized(), side = dir.Orthogonal() * 6;
+        Vector2 at = new Vector2(Mathf.Clamp(target.X, view.Position.X + 26, view.End.X - right), y).Round(), dir = (target - at).Normalized();
         Effects.DrawBadge(this, at);
-        Vector2[] tip = [at + dir * 25, at + dir * 15 + side, at + dir * 15 - side];
-        DrawColoredPolygon(tip, Palette.Cinnabar);
-        DrawPolyline([.. tip, tip[0]], Palette.Ink, 1);
+        Effects.DrawArrow(this, at + dir * 15, dir);
         icon(at);
     }
 

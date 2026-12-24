@@ -307,6 +307,21 @@ public sealed class Effects
 
     public static void DrawBadge(CanvasItem c, Vector2 at) => Sprite(c, Badge, 1, 0, at);
 
+    /// <summary>逐像素填出的箭頭，任何角度都對齊像素格。</summary>
+    /// <param name="root">箭頭底邊中心，朝 <paramref name="dir"/> 伸出。</param>
+    public static void DrawArrow(CanvasItem c, Vector2 root, Vector2 dir)
+    {
+        const int Length = 10, HalfWidth = 6;
+        for (int y = -Length - 1; y <= Length + 1; y++)
+            for (int x = -Length - 1; x <= Length + 1; x++)
+            {
+                var pixel = new Vector2(x, y);
+                float along = pixel.Dot(dir), room = HalfWidth * (1 - along / Length) - Mathf.Abs(pixel.Dot(dir.Orthogonal()));
+                if (along < 0 || room < 0) continue;
+                c.DrawRect(new Rect2(root.Round() + pixel, Vector2.One), along < 1 || room < 1.2f ? Palette.Ink : Palette.Cinnabar);
+            }
+    }
+
     public static void DrawStars(CanvasItem c, Vector2 head, float time)
     {
         for (int i = 0; i < 3; i++)
