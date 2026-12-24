@@ -1,0 +1,53 @@
+using Luckfall.Shared;
+
+namespace Luckfall.Tests;
+
+public class LanTests
+{
+    private static readonly LanBeacon Sample = new(42, 7777, "柳三娘", 3, true, true);
+
+    [Fact]
+    public void Beacon_survives_a_round_trip() => Assert.Equal(Sample, LanBeacon.Decode(Sample.Encode()));
+
+    [Fact]
+    public void Broken_foreign_or_other_version_beacons_are_ignored()
+    {
+        byte[] good = Sample.Encode();
+        for (int n = 0; n < good.Length; n++) Assert.Null(LanBeacon.Decode(good[..n]));
+        byte[] other = [.. good];
+        other[8]++;
+        Assert.Null(LanBeacon.Decode(other));
+        Assert.Null(LanBeacon.Decode(new byte[5000]));
+        Assert.Null(LanBeacon.Decode((Sample with { Port = 0 }).Encode()));
+        var random = new Random(3);
+        for (int i = 0; i < 5000; i++)
+        {
+            byte[] noisy = [.. good];
+            for (int k = 0; k < 3; k++) noisy[random.Next(9, noisy.Length)] = (byte)random.Next(256);
+            LanBeacon.Decode(noisy);
+        }
+    }
+
+    [Fact]
+    public void Same_room_heard_on_two_addresses_is_listed_once_then_expires()
+    {
+        var list = new LanRoomList();
+        list.Heard(Sample, "192.168.0.5", 0);
+        list.Heard(Sample with { Humans = 7 }, "10.0.0.5", 1);
+        Assert.Equal([(Sample, "192.168.0.5")], list.Rooms);
+        list.Heard(Sample with { Humans = 4 }, "192.168.0.5", 2);
+        Assert.Equal(4, list.Rooms.Single().Beacon.Humans);
+        list.Expire(5);
+        Assert.Single(list.Rooms);
+        list.Expire(6);
+        Assert.Empty(list.Rooms);
+    }
+
+    [Fact]
+    public void A_flood_of_fake_rooms_cannot_grow_the_list()
+    {
+        var list = new LanRoomList();
+        for (ulong i = 0; i < 100; i++) list.Heard(Sample with { Id = i }, "192.168.0.9", 0);
+        Assert.Equal(LanRoomList.MaxRooms, list.Rooms.Count());
+    }
+}

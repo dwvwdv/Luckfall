@@ -18,6 +18,10 @@ public partial class ServerNode : Node
     public event Action? MatchFinished;
     private bool _finishedNotified;
 
+    /// <summary>第一間房的狀況，供區網公告使用。</summary>
+    public (int Humans, bool Playing, bool CanJoin) Status =>
+        _rooms.Rooms.Select(r => (r.Host.HumanCount, r.Host.Sim != null, r.Host.CanJoin)).FirstOrDefault((0, false, true));
+
     /// <param name="maxRooms">同時最多幾個房間；區網房主只需要一間。</param>
     public Error Start(int port, HostConfig config, int maxRooms = 1, GuardConfig? guard = null)
     {

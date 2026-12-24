@@ -6,15 +6,14 @@ namespace Luckfall.Client;
 /// <summary>主選單與連線大廳。</summary>
 public partial class MainMenu(Settings settings, string? notice) : Panel
 {
-    public event Action? SoloRequested, HostRequested, JoinRequested;
+    public event Action? SoloRequested, OnlineRequested;
 
     public MainMenu() : this(new(), null) { }
 
     public override void _Ready()
     {
         VBoxContainer box = Ui.Screen(this);
-        box.AddThemeConstantOverride("separation", 12);
-        box.AddChild(Ui.Centered("奪運", 84, Palette.Cinnabar));
+        box.AddChild(Ui.Centered("奪運", 108, Palette.Cinnabar));
         box.AddChild(Ui.Centered("沒有死亡，只有誰的運氣更好。八分鐘後，氣運最多的人贏。", 24, Palette.InkSoft));
         if (notice != null) box.AddChild(Ui.Centered(notice, 24, Palette.Cinnabar));
 
@@ -46,15 +45,7 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
 
         box.AddChild(new ProfessionPicker(settings));
 
-        LineEdit name = Ui.Field(settings.PlayerName, Wire.MaxNameLength, t => settings.PlayerName = Wire.CleanName(t));
-        LineEdit address = Ui.Field(settings.Address, 64, t => settings.Address = t.Trim());
-        LineEdit room = Ui.Field(settings.Room, Wire.MaxRoomLength, t => settings.Room = Wire.CleanRoom(t));
-        room.PlaceholderText = "可不填";
-        room.CustomMinimumSize = new(130, 0);
-        box.AddChild(Ui.Row(Ui.Text("名字", 24, Palette.Ink), name, Ui.Text("位址", 24, Palette.Ink), address,
-            Ui.Text("房號", 24, Palette.Ink), room));
-        box.AddChild(Ui.Row(Ui.Button("開房間", () => Go(HostRequested)), Ui.Button("加入", () => Go(JoinRequested)),
-            Ui.Button("離開遊戲", () => GetTree().Quit())));
+        box.AddChild(Ui.Row(Ui.Button("連線對戰", () => Go(OnlineRequested)), Ui.Button("離開遊戲", () => GetTree().Quit())));
         box.AddChild(Ui.Row(Ui.VolumeRow(settings), Ui.ControlsButton(this, settings)));
         solo.GrabFocus();
     }
@@ -66,6 +57,81 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
     }
 
     private string CountText() => $"{settings.PlayerCount} 人（{settings.PlayerCount - 1} 電腦）";
+}
+
+/// <summary>連線對戰：同一個網路的房間會自動列出，也可以手動輸入位址。</summary>
+public partial class OnlineMenu(Settings settings, string? notice) : Panel
+{
+    private readonly LanBrowser _browser = new();
+    private readonly (Button Button, LanBeacon Beacon, string Address)[] _slots = new (Button, LanBeacon, string)[LanRoomList.MaxRooms];
+    private Label _search = null!;
+
+    public event Action? HostRequested, JoinRequested, BackRequested;
+    public event Action<string, int>? LanRoomPicked;
+
+    public OnlineMenu() : this(new(), null) { }
+
+    public override void _Ready()
+    {
+        AddChild(_browser);
+        VBoxContainer box = Ui.Screen(this);
+        box.AddChild(Ui.Centered("連線對戰", 60, Palette.Cinnabar));
+        if (notice != null) box.AddChild(Ui.Centered(notice, 24, Palette.Cinnabar));
+
+        LineEdit name = Ui.Field(settings.PlayerName, Wire.MaxNameLength, t => settings.PlayerName = Wire.CleanName(t));
+        Button host = Ui.Button("開房間", () => Go(HostRequested));
+        box.AddChild(Ui.Row(Ui.Text("名字", 24, Palette.Ink), name, host));
+
+        box.AddChild(_search = Ui.Centered("", 24, Palette.InkSoft));
+        for (int i = 0; i < _slots.Length; i++)
+        {
+            int slot = i;
+            _slots[i].Button = Ui.Button("", () => { settings.Save(); LanRoomPicked?.Invoke(_slots[slot].Address, _slots[slot].Beacon.Port); });
+            _slots[i].Button.AddThemeFontSizeOverride("font_size", 24);
+            _slots[i].Button.CustomMinimumSize = new(560, 0);
+            _slots[i].Button.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+            _slots[i].Button.Visible = false;
+            box.AddChild(_slots[i].Button);
+        }
+
+        LineEdit address = Ui.Field(settings.Address, 64, t => settings.Address = t.Trim());
+        LineEdit room = Ui.Field(settings.Room, Wire.MaxRoomLength, t => settings.Room = Wire.CleanRoom(t));
+        room.PlaceholderText = "可不填";
+        room.CustomMinimumSize = new(130, 0);
+        box.AddChild(Ui.Row(Ui.Text("位址", 24, Palette.Ink), address, Ui.Text("房號", 24, Palette.Ink), room, Ui.Button("加入", () => Go(JoinRequested))));
+        box.AddChild(Ui.Row(Ui.Button("返回", () => Go(BackRequested))));
+        host.GrabFocus();
+    }
+
+    public override void _Process(double delta)
+    {
+        var rooms = _browser.Rooms.ToArray();
+        _search.Text = !_browser.Listening ? "無法搜尋同一個網路的房間，請手動輸入位址"
+            : rooms.Length == 0 ? "正在尋找同一個網路的房間……" : "同一個網路的房間";
+        for (int i = 0; i < _slots.Length; i++)
+        {
+            Button b = _slots[i].Button;
+            b.Visible = i < rooms.Length;
+            if (!b.Visible) continue;
+            (_slots[i].Beacon, _slots[i].Address) = rooms[i];
+            LanBeacon r = rooms[i].Beacon;
+            b.Text = $"{r.Host} 的房間　{r.Humans}/{MatchSim.MaxPlayers} 人　{(!r.CanJoin ? "已滿" : r.Playing ? "對局中，可接手電腦" : "等待中")}";
+            b.Disabled = !r.CanJoin;
+        }
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (!e.IsActionPressed(PlayerInput.Menu)) return;
+        GetViewport().SetInputAsHandled();
+        Go(BackRequested);
+    }
+
+    private void Go(Action? action)
+    {
+        settings.Save();
+        action?.Invoke();
+    }
 }
 
 public partial class LobbyMenu(NetSession session, Settings settings, string hint) : Panel
