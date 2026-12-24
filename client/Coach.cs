@@ -3,7 +3,7 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>第一次單機遊玩時的操作提示：做到一步才換下一步，不暫停也不擋操作。全部做完後不再出現。</summary>
+/// <summary>第一次遊玩時的操作提示，單機與連線都有：做到一步才換下一步，不暫停也不擋操作。全部做完後不再出現。</summary>
 public partial class Coach(Settings settings, Profession profession, int localId) : PanelContainer
 {
     private const int MinTicks = 45, PraiseTicks = 15, FarewellTicks = 120;
@@ -34,8 +34,8 @@ public partial class Coach(Settings settings, Profession profession, int localId
         // 圖示有大有小，固定高度才不會每換一步就跳一下
         row.CustomMinimumSize = new(0, 48);
         AddChild(row);
-        // 放在時鐘和左上角面板下方，長句才不會壓到面板；角色多半在畫面中下，放底部會擋住自己
-        SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop, LayoutPresetMode.Minsize, 144);
+        // 放在時鐘和左上角面板下方（連線時面板多一行延遲），長句才不會壓到面板；角色多半在畫面中下，放底部會擋住自己
+        SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop, LayoutPresetMode.Minsize, 180);
         GrowHorizontal = GrowDirection.Both;
         Visible = false;
         Show(0);
