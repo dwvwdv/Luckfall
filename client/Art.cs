@@ -103,6 +103,8 @@ public static class Art
     /// <summary>選職業用的半身像，取待機第一格。</summary>
     public static AtlasTexture Portrait(Profession p) => new() { Atlas = Skins[(int)p], Region = new(8, 4, 32, 36) };
 
+    public static AtlasTexture Icon(Item item) => new() { Atlas = Items, Region = new((int)item * 16, 0, 16, 16) };
+
     /// <summary>名單用的小頭像。</summary>
     public static AtlasTexture Head(Profession p) => new() { Atlas = Skins[(int)p], Region = new(15, 9, 18, 16) };
 

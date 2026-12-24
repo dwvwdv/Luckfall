@@ -6,7 +6,7 @@ namespace Luckfall.Client;
 /// <summary>第一次單機遊玩時的操作提示：做到一步才換下一步，不暫停也不擋操作。全部做完後不再出現。</summary>
 public partial class Coach(Settings settings, Profession profession, int localId) : PanelContainer
 {
-    private const int MinTicks = 45, FarewellTicks = 120;
+    private const int MinTicks = 45, PraiseTicks = 15, FarewellTicks = 120;
     private readonly (Func<string> Text, Func<Buttons, MatchSnapshot, bool> Done)[] _steps =
     [
         (() => PlayerInput.UsingPad ? "推左類比走動" : $"按 {Key(Buttons.Left)} / {Key(Buttons.Right)} 走動", (b, _) => (b & (Buttons.Left | Buttons.Right)) != 0),
@@ -16,19 +16,26 @@ public partial class Coach(Settings settings, Profession profession, int localId
         (() => $"按 {Key(Buttons.Skill)} 使用職業技能「{profession.Info().Skill}」", (b, _) => b.HasFlag(Buttons.Skill)),
         (() => "被炸的人會掉出氣運，走過去撿起來", (_, s) => s.Players[localId].Collected > 0),
     ];
-    private Label _text = null!;
+    private readonly Label _text = Ui.Text("", 24, Palette.Paper);
+    private readonly TextureRect _icon = Ui.Picture(Art.Head(profession), 2);
     private int _step, _shown;
-    private bool _done;
+    /// <summary>這一步最早可以換句的時間；還沒做到時為 null。</summary>
+    private int? _nextAt;
 
     public Coach() : this(new(), Profession.Commoner, 0) { }
 
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Ignore;
-        AddThemeStyleboxOverride("panel", Ui.Skin("plate_dark", 20, 14));
-        AddChild(_text = Ui.Text("", 24, Palette.Paper));
-        // 放在時鐘下方；角色多半在畫面中下，放底部會擋住自己
-        SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop, LayoutPresetMode.Minsize, 108);
+        AddThemeStyleboxOverride("panel", Ui.Skin("plate_dark", 20, 8));
+        HBoxContainer row = Ui.Row(_icon, _text);
+        row.AddThemeConstantOverride("separation", 12);
+        row.MouseFilter = MouseFilterEnum.Ignore;
+        // 圖示有大有小，固定高度才不會每換一步就跳一下
+        row.CustomMinimumSize = new(0, 48);
+        AddChild(row);
+        // 放在時鐘和左上角面板下方，長句才不會壓到面板；角色多半在畫面中下，放底部會擋住自己
+        SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop, LayoutPresetMode.Minsize, 144);
         GrowHorizontal = GrowDirection.Both;
         Visible = false;
         Show(0);
@@ -46,19 +53,38 @@ public partial class Coach(Settings settings, Profession profession, int localId
             return;
         }
         Prompt(); // 中途換成手把或鍵盤時跟著改
-        _done |= _steps[_step].Done(input, now);
-        // 太快換下一句會來不及讀
-        if (_done && _shown >= MinTicks) Show(_step + 1);
+        if (_nextAt == null && _steps[_step].Done(input, now))
+        {
+            // 做對了先亮一下；太快換下一句也會來不及讀
+            _text.LabelSettings.FontColor = Palette.Gold;
+            _nextAt = Math.Max(MinTicks, _shown + PraiseTicks);
+        }
+        if (_shown >= _nextAt) Show(_step + 1);
     }
 
     private static string Key(Buttons button) => PlayerInput.NameOf(button);
+
+    private void SetIcon(AtlasTexture icon)
+    {
+        _icon.Texture = icon;
+        // 技能圖本來就大，其餘的放大兩倍
+        _icon.CustomMinimumSize = icon.Region.Size * (icon.Region.Size.Y > 24 ? 1 : 2);
+    }
 
     private void Prompt() =>
         _text.Text = $"{_step + 1}/{_steps.Length}　{_steps[_step].Text()}";
 
     private void Show(int step)
     {
-        (_step, _shown, _done) = (step, 0, false);
+        (_step, _shown, _nextAt) = (step, 0, null);
+        _text.LabelSettings.FontColor = Palette.Paper;
+        SetIcon(step switch
+        {
+            2 or 3 => Art.Icon(Art.Item.Firecracker),
+            4 => Ui.SkillTexture(profession),
+            5 => Art.Icon(Art.Item.Coin),
+            _ => Art.Head(profession),
+        });
         if (step < _steps.Length) { Prompt(); return; }
         _text.Text = "都會了！時間到時氣運最多的人贏，頭上有金冠的就是榜首";
         settings.TutorialDone = true;

@@ -22,7 +22,12 @@ const RANKED_MIN = 2;
 /** 票證只用來進場，之後靠遊戲伺服器的重連憑證。 */
 const TICKET_SECONDS = 90;
 
-interface Stats { matches: number; wins: number; bestLuck: number }
+/** 每週一 00:00（台灣時間）換週，也就是 UTC 週日 16:00；兩個常數要一致。 */
+const WEEK_RESET = "0 16 * * 0";
+const WEEK_ORIGIN = 3 * 86400 + 16 * 3600;
+
+/** weekWins 只在 week 是本週時有效；早期的資料沒有這兩欄。 */
+interface Stats { matches: number; wins: number; bestLuck: number; week?: number; weekWins?: number }
 interface HistoryEntry { matchId: string; time: number; map: number; rank: number; players: number; luck: number; profession: number; ranked: boolean }
 interface GameServer { id: string; host: string; port: number; rooms: number; maxRooms: number; cert: string; time: number }
 interface Handoff { host: string; port: number; room: string; ticket: string; cert: string }
@@ -35,6 +40,8 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   // 勝場只增不減，用 BEST 才不會被同時回報的較舊數字蓋掉
   nk.leaderboardCreate("wins", true, nkruntime.SortOrder.DESCENDING, nkruntime.Operator.BEST, null, null, true);
   nk.leaderboardCreate("best_luck", true, nkruntime.SortOrder.DESCENDING, nkruntime.Operator.BEST, null, null, true);
+
+  nk.leaderboardCreate("week_wins", true, nkruntime.SortOrder.DESCENDING, nkruntime.Operator.BEST, WEEK_RESET, null, true);
 
   initializer.registerRpc("profile", rpcProfile);
   initializer.registerRpc("rename", rpcRename);
@@ -260,8 +267,8 @@ function rpcPlay(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime
 function rpcProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
   const account = nk.accountGetId(id);
-  const saved = readPlayers(nk, [id])[id];
-  return JSON.stringify({ name: account.user.displayName || "", email: account.email || "", stats: saved.stats, history: saved.history });
+  const saved = readPlayers(nk, [id])[id], s = saved.stats;
+  return JSON.stringify({ name: account.user.displayName || "", email: account.email || "", stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, history: saved.history });
 }
 
 function rpcRename(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
@@ -325,7 +332,7 @@ function readPlayers(nk: nkruntime.Nakama, ids: string[]): { [id: string]: Saved
 function rpcLeaderboard(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
   const board = parse(payload).board;
-  if (board !== "wins" && board !== "best_luck") throw fail(nkruntime.Codes.INVALID_ARGUMENT, "沒有這個排行榜");
+  if (board !== "week_wins" && board !== "wins" && board !== "best_luck") throw fail(nkruntime.Codes.INVALID_ARGUMENT, "沒有這個排行榜");
   const list = nk.leaderboardRecordsList(board, [id], BOARD_SIZE);
   const records = list.records || [], own = list.ownerRecords || [];
   const names = displayNames(nk, records.concat(own).map(function (r) { return r.ownerId; }));
@@ -336,6 +343,8 @@ function rpcLeaderboard(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
 }
 
 // ---- 對局結果 ----
+
+function weekOf(time: number): number { return Math.floor((time - WEEK_ORIGIN) / (7 * 86400)); }
 
 /** 只接受遊戲伺服器以 http_key 呼叫。同一個 matchId 重送多次，結果和送一次相同。 */
 function rpcReportMatch(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
@@ -351,10 +360,12 @@ function rpcReportMatch(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
   const duplicate = saveReport(nk, report, members, memberIds, ranked);
   // 排行榜由已存的戰績重算，所以重送時也能補上之前沒寫成功的部分
   if (ranked) {
-    const saved = readPlayers(nk, memberIds);
+    const saved = readPlayers(nk, memberIds), week = weekOf(Math.floor(Date.now() / 1000));
     memberIds.forEach(function (id) {
       const s = saved[id].stats;
       if (s.wins > 0) nk.leaderboardRecordWrite("wins", id, known[id], s.wins);
+      // 換週後才重送的舊結果，不能算進新的一週
+      if (s.week === week && s.weekWins) nk.leaderboardRecordWrite("week_wins", id, known[id], s.weekWins);
       if (s.bestLuck > 0) nk.leaderboardRecordWrite("best_luck", id, known[id], s.bestLuck);
     });
   }
@@ -377,9 +388,12 @@ function saveReport(nk: nkruntime.Nakama, report: Report, members: ReportedPlaye
       const id = p.userId as string, s = saved[id];
       if (ranked) {
         // 中途離開的人由電腦代打，不算他贏，也不計入最高氣運
+        const won = p.rank === 1 && !p.left ? 1 : 0, week = weekOf(time);
         const stats: Stats = {
           matches: s.stats.matches + 1,
-          wins: s.stats.wins + (p.rank === 1 && !p.left ? 1 : 0),
+          wins: s.stats.wins + won,
+          week: week,
+          weekWins: (s.stats.week === week ? s.stats.weekWins || 0 : 0) + won,
           bestLuck: p.left ? s.stats.bestLuck : Math.max(s.stats.bestLuck, p.luck),
         };
         writes.push({ collection: "player", key: "stats", userId: id, version: s.statsVersion, permissionRead: 1, permissionWrite: 0, value: stats });
