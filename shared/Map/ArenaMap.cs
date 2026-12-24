@@ -7,12 +7,13 @@ public enum Tile : byte
     Drum,
 }
 
-/// <summary>以字元圖描述的格子地圖。# 實心、= 可穿越平台、O 大鼓、^ 上升氣流、P 出生點、L 氣運生成點、. 空。</summary>
+/// <summary>以字元圖描述的格子地圖。# 實心、= 可穿越平台、O 大鼓、^ 上升氣流、&gt; 與 &lt; 滾貨道（實心）、P 出生點、L 氣運生成點、. 空。</summary>
 public sealed class ArenaMap
 {
     public const int TileSize = 16;
     private readonly Tile[] _tiles;
     private readonly bool[] _wind;
+    private readonly sbyte[] _belt;
 
     public string Name { get; }
     public int Width { get; }
@@ -31,6 +32,7 @@ public sealed class ArenaMap
         Width = rows[0].Length;
         _tiles = new Tile[Width * Height];
         _wind = new bool[_tiles.Length];
+        _belt = new sbyte[_tiles.Length];
         var players = new List<Vec2>();
         var luck = new List<Vec2>();
         for (int y = 0; y < Height; y++)
@@ -44,6 +46,8 @@ public sealed class ArenaMap
                     case '#': _tiles[y * Width + x] = Tile.Solid; break;
                     case '=': _tiles[y * Width + x] = Tile.OneWay; break;
                     case 'O': _tiles[y * Width + x] = Tile.Drum; break;
+                    case '>': _tiles[y * Width + x] = Tile.Solid; _belt[y * Width + x] = 1; break;
+                    case '<': _tiles[y * Width + x] = Tile.Solid; _belt[y * Width + x] = -1; break;
                     case '^': _wind[y * Width + x] = true; break;
                     case 'P': players.Add(new((x + .5f) * TileSize, (y + 1) * TileSize)); break;
                     case 'L': luck.Add(new((x + .5f) * TileSize, (y + .5f) * TileSize)); break;
@@ -58,7 +62,7 @@ public sealed class ArenaMap
 
     /// <summary>只寫左半邊，右半邊鏡射，保證兩側公平。</summary>
     public static ArenaMap Mirrored(string name, params string[] leftHalf) =>
-        new(name, leftHalf.Select(r => r + new string(r.Reverse().ToArray())).ToArray());
+        new(name, leftHalf.Select(r => r + new string(r.Reverse().Select(c => c switch { '>' => '<', '<' => '>', _ => c }).ToArray())).ToArray());
 
     /// <summary>地圖外一律視為實心，任何實體都離不開場地。</summary>
     public Tile At(int x, int y) =>
@@ -66,6 +70,9 @@ public sealed class ArenaMap
 
     /// <summary>上升氣流：在裡面按住跳躍會一路往上。不影響其他東西。</summary>
     public bool WindAt(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height && _wind[y * Width + x];
+
+    /// <summary>滾貨道的方向：1 往右、-1 往左、0 不會動。上面的人、爆竹與氣運都會被帶著走。</summary>
+    public int BeltAt(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height ? _belt[y * Width + x] : 0;
 
     public static int ToTile(float p) => (int)MathF.Floor(p / TileSize);
 

@@ -8,6 +8,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 {
     /// <summary>等這麼久還沒湊到人，就進公開房由電腦補位。</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
+    /// <summary>好友名單一列的高度，含列距。</summary>
+    private const int FriendRow = 62;
     private readonly CancellationTokenSource _closed = new();
     private BackendClient? _backend;
     private CancellationTokenSource? _search;
@@ -127,9 +129,10 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Page("好友");
         var rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         rows.AddThemeConstantOverride("separation", 2);
-        var scroll = new ScrollContainer { CustomMinimumSize = new(820, 270), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
+        var scroll = new ScrollContainer { CustomMinimumSize = new(820, FriendRow * 5 - 2), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
         scroll.AddChild(rows);
         LineEdit room = Ui.Field(settings.Room, Wire.MaxRoomLength, t => settings.Room = Wire.CleanRoom(t));
+        room.PlaceholderText = "和朋友約好";
         room.CustomMinimumSize = new(170, 0);
         Button enter = Small("進房", () => Enter(settings.Room)), back = Small("返回", () => ShowHome());
         Friend[] shown = [];
@@ -191,6 +194,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             {
                 Button b = Small(label, pressed);
                 b.Name = kind + f.Id;
+                // 要做的事用深色，移除留在淺色，一眼分得出來
+                if (kind == "yes") Ui.Dress(b, Ui.Look.Dark);
                 return b;
             }
         }
