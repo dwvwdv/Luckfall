@@ -44,7 +44,8 @@ public partial class GimmickHint(ArenaMap map) : Node2D
                 : map.BeltAt(spot.X, spot.Y) != 0 ? "滾貨道會帶著人和爆竹走"
                 : map.PassageAt(spot.X, spot.Y) ? "走進洞口，從對面出來" : "踩上大鼓會彈起";
             // 洞口貼著場地邊緣，字往場內移才不會被切掉
-            at = new Vector2(Mathf.Clamp((spot.X + .5f) * S, 80, map.PixelWidth - 80), me.Pos.Y - 52);
+            // 高度要讓過頭上的名字與箭頭
+            at = new Vector2(Mathf.Clamp((spot.X + .5f) * S, 80, map.PixelWidth - 80), me.Pos.Y - 60);
         }
         if (_drumKnown && _windKnown && _beltKnown && _passageKnown) text = "";
         // 在成排的機關上走動時，字留在原地，不要一格一格跟著跳
