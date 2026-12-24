@@ -165,6 +165,38 @@ test("刪除帳號會清掉個人資料，別人的紀錄不受影響", async ()
   assert.equal((await b.rpc("profile")).body.stats.matches, 1);
 });
 
+test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async () => {
+  const [a, b, c] = await Promise.all(["甲", "乙", "丙"].map(login));
+  const list = async u => (await u.rpc("friends")).body;
+  const code = (await list(b)).code;
+  assert.match(code, /^[2-9A-HJ-NP-Z]{6}$/);
+  assert.equal((await list(b)).code, code, "代碼不會變");
+  for (const [bad, status] of [["ZZZZZZZ", 404], ["", 404], [5, 404], [(await list(a)).code, 400]]) assert.equal((await a.rpc("friend_add", { code: bad })).status, status);
+
+  assert.deepEqual((await a.rpc("friend_add", { code: ` ${code.toLowerCase()} ` })).body, { name: "乙" });
+  assert.equal((await a.rpc("friend_add", { code })).status, 200, "重複送出不會壞");
+  assert.deepEqual((await list(a)).friends, [{ id: b.id, name: "乙", state: "asked", place: "", room: "" }], "對方答應前看不到狀態");
+  assert.deepEqual((await list(b)).friends, [{ id: a.id, name: "甲", state: "asking", place: "", room: "" }]);
+  assert.equal((await a.rpc("friend_invite", { id: b.id, room: "R1" })).status, 403);
+
+  assert.equal((await a.rpc("friend_accept", { id: b.id })).status, 404, "不能替對方答應");
+  assert.equal((await b.rpc("friend_accept", { id: a.id })).status, 200);
+  assert.deepEqual((await list(a)).friends, [{ id: b.id, name: "乙", state: "friend", place: "menu", room: "" }]);
+  assert.equal((await a.rpc("friend_invite", { id: b.id, room: " r-1 " })).status, 200);
+  assert.equal((await a.rpc("friend_invite", { id: b.id, room: "" })).status, 400);
+  assert.equal((await a.rpc("friend_invite", { id: c.id, room: "R1" })).status, 403);
+  await a.rpc("play", { room: "R1" });
+  assert.deepEqual((await list(b)).friends, [{ id: a.id, name: "甲", state: "friend", place: "game", room: "R1" }]);
+  await report(match(player(a.id, 1, 1)));
+  assert.equal((await list(b)).friends[0].place, "offline", "打完就不再是對局中");
+
+  assert.equal((await b.rpc("friend_remove", { id: a.id })).status, 200);
+  assert.deepEqual([(await list(a)).friends, (await list(b)).friends], [[], []]);
+  const auth = { Authorization: `Bearer ${a.token}` };
+  assert.equal((await post(`/v2/friend?ids=${b.id}`, {}, auth)).status, 403);
+  assert.equal((await fetch(`${base}/v2/user?ids=${b.id}`, { headers: auth })).status, 403);
+});
+
 test("玩家不能偽造結果，也碰不到關閉的入口", async () => {
   const u = await login("壞");
   const auth = { Authorization: `Bearer ${u.token}` };

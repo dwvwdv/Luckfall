@@ -109,6 +109,22 @@ public class BackendClientTests : IAsyncLifetime
     }
 
     [BackendFact]
+    public async Task Friends_are_added_by_code_and_can_be_invited_to_a_room()
+    {
+        BackendClient a = await SignIn("甲"), b = await SignIn("乙");
+        Assert.Equal("找不到這個帳號", (await Assert.ThrowsAsync<BackendException>(() => a.AddFriend("ZZZZZZZ"))).Message);
+        Assert.Equal("乙", await a.AddFriend((await b.Friends()).Code));
+        Friend request = Assert.Single((await b.Friends()).Friends);
+        Assert.Equal(("甲", "asking"), (request.Name, request.State));
+        await b.AcceptFriend(request.Id);
+        await b.InviteFriend(request.Id, "ABC");
+        Friend host = Assert.Single((await a.Friends()).Friends);
+        Assert.Equal(("friend", "menu", "ABC"), (host.State, host.Place, host.Room));
+        await a.RemoveFriend(host.Id);
+        Assert.Empty((await b.Friends()).Friends);
+    }
+
+    [BackendFact]
     public async Task Leaderboards_and_direct_rooms_are_readable()
     {
         BackendClient a = await SignIn("甲");

@@ -10,6 +10,11 @@ public sealed record PastMatch(long Time, int Map, int Rank, int Players, int Lu
 public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History);
 public sealed record BoardRow(int Rank, string Name, int Score, bool Me);
 public sealed record Board(BoardRow[] Records, BoardRow? Own);
+/// <param name="State">friend 互為好友、asked 我送出還沒答應、asking 對方送來的。</param>
+/// <param name="Place">menu 在線上配對的選單、game 對局中、offline 離線；還不是好友時空白。</param>
+/// <param name="Room">對方邀請我去的房號，沒有就空白。</param>
+public sealed record Friend(string Id, string Name, string State, string Place, string Room);
+public sealed record FriendList(string Code, Friend[] Friends);
 /// <summary>配對結果：要連到哪台遊戲伺服器、哪個房間、入場票證，以及那台伺服器的憑證。</summary>
 public sealed record Handoff(string Host, int Port, string Room, string Ticket, string Cert);
 
@@ -85,6 +90,21 @@ public sealed class BackendClient
 
     public Task<Board> Leaderboard(string board, CancellationToken cancel = default) => Guard(() => Call<Board>("leaderboard", new { board }, cancel));
 
+    /// <summary>好友名單與自己的代碼。定時呼叫，好友才看得到你在線上。</summary>
+    public Task<FriendList> Friends(CancellationToken cancel = default) => Guard(() => Call<FriendList>("friends", new { }, cancel));
+
+    /// <summary>用代碼送出好友邀請，回傳對方的名字。</summary>
+    public Task<string> AddFriend(string code, CancellationToken cancel = default) =>
+        Guard(async () => (await Call<Dictionary<string, string>>("friend_add", new { code }, cancel))["name"]);
+
+    public Task AcceptFriend(string id, CancellationToken cancel = default) => Guard(() => Call<Dictionary<string, string>>("friend_accept", new { id }, cancel));
+
+    /// <summary>移除好友、收回或拒絕邀請。</summary>
+    public Task RemoveFriend(string id, CancellationToken cancel = default) => Guard(() => Call<Dictionary<string, string>>("friend_remove", new { id }, cancel));
+
+    /// <summary>請好友到這個房號，三分鐘內有效。</summary>
+    public Task InviteFriend(string id, string room, CancellationToken cancel = default) => Guard(() => Call<Dictionary<string, string>>("friend_invite", new { id, room }, cancel));
+
     /// <summary>不等配對直接進場；房號空白為公開房。</summary>
     public Task<Handoff> Play(string room, CancellationToken cancel = default) => Guard(() => Call<Handoff>("play", new { room }, cancel));
 
@@ -144,6 +164,7 @@ public sealed class BackendClient
                 3 => "格式不正確。密碼至少要 8 個字",
                 5 => "找不到這個帳號",
                 8 => "嘗試太多次，請稍後再試",
+                9 => "其中一方的好友已經滿 50 人",
                 6 => "這個信箱已經被別的帳號使用",
                 14 => NoServer,
                 16 => "帳號或密碼不對",
