@@ -25,10 +25,15 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         box.AddChild(Ui.Centered("邀請好友", 48, Palette.Cinnabar));
         box.AddChild(_status = Ui.Centered("讀取中……", 24, Palette.InkSoft));
         _rows.AddThemeConstantOverride("separation", 2);
-        var scroll = new ScrollContainer { CustomMinimumSize = new(700, 330), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
+        var scroll = new ScrollContainer { CustomMinimumSize = new(700, BackendMenu.FriendRow * 5 - 2), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
         scroll.AddChild(_rows);
         box.AddChild(Ui.Plate(scroll, "inset", 8));
-        box.AddChild(Ui.Row(_back = Ui.Button("返回", Close)));
+        // 不在線上、或還沒加好友的人，用聊天軟體傳房號最快
+        box.AddChild(Ui.Row(_back = Ui.Button("返回", Close), Ui.Button("複製房號", () =>
+        {
+            DisplayServer.ClipboardSet(room);
+            Say($"已複製房號 {room}，朋友在「線上配對」輸入就能進來");
+        })));
         _back.GrabFocus();
     }
 
@@ -54,7 +59,10 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         Friend[] friends = [.. BackendMenu.Sorted(all).Where(f => f.State == "friend")];
         // 沒有變化就不重畫，才不會打斷正在操作的人
         if (_shown != null && friends.SequenceEqual(_shown)) return;
-        if (_shown == null) Say($"按「邀請」，好友在「線上配對」按「加入」就會到房號 {room}");
+        bool anyone = friends.Any(CanInvite);
+        // 只在有沒有人可以邀請改變時換說明，才不會蓋掉剛按下的結果
+        if (_shown == null || anyone != _shown.Any(CanInvite))
+            Say(anyone ? $"按「邀請」，好友在「線上配對」按「加入」就會到房號 {room}" : $"現在沒有能邀請的好友，可以直接把房號 {room} 傳給朋友");
         _shown = friends;
         string? focused = GetViewport().GuiGetFocusOwner() is { } f && _rows.IsAncestorOf(f) ? f.Name : null;
         foreach (Node child in _rows.GetChildren()) { _rows.RemoveChild(child); child.QueueFree(); }
@@ -62,6 +70,9 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         foreach (Friend friend in friends) _rows.AddChild(Row(friend));
         if (focused != null) ((_rows.FindChild(focused, true, false) as Control) ?? _back).GrabFocus();
     }
+
+    /// <summary>不在選單的人看不到邀請。</summary>
+    private static bool CanInvite(Friend f) => f.Place == "menu";
 
     private PanelContainer Row(Friend f)
     {
@@ -75,8 +86,7 @@ public partial class InvitePanel(BackendClient backend, string room, string host
             if (IsInstanceValid(invite)) invite.Text = "再邀一次";
             Say($"已邀請 {f.Name}，三分鐘內有效");
         });
-        // 不在選單的人看不到邀請；留著按鈕的位置，名單才不會跳動
-        invite.Visible = f.Place == "menu";
+        invite.Visible = CanInvite(f);
         return BackendMenu.Line(false, BackendMenu.Cell(f.Name, 226), BackendMenu.Cell(text, 200, color), new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new(0, 56) }, invite);
     }
 
