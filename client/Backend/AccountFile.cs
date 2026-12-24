@@ -8,7 +8,10 @@ namespace Luckfall.Client;
 public sealed class AccountFile
 {
     private const string Path = "user://account.cfg";
-    public string Url { get; set; } = "http://127.0.0.1:7350";
+    private const string LocalUrl = "http://127.0.0.1:7350";
+    public string Url { get; set; } = LocalUrl;
+    /// <summary>沒有人指定過後端在哪裡。</summary>
+    public bool Unconfigured => Url == LocalUrl;
     public string DeviceId { get; set; } = NewDeviceId();
     private bool _temporary;
 
@@ -21,11 +24,19 @@ public sealed class AccountFile
     {
         var file = new ConfigFile();
         var a = new AccountFile();
-        if (file.Load(Path) != Error.Ok) { a.Save(); return a; }
+        if (file.Load(Path) != Error.Ok) { a.Url = Bundled(); a.Save(); return a; }
         a.Url = file.GetValue("backend", "url", a.Url).AsString();
+        if (a.Unconfigured) a.Url = Bundled();
         string id = file.GetValue("backend", "device", "").AsString();
         if (Guid.TryParse(id, out _)) a.DeviceId = id; else a.Save();
         return a;
+    }
+
+    /// <summary>執行檔旁的 server.cfg 可以指定預設後端，發給朋友的版本就不用各自輸入。</summary>
+    private static string Bundled()
+    {
+        var file = new ConfigFile();
+        return file.Load(OS.GetExecutablePath().GetBaseDir().PathJoin("server.cfg")) == Error.Ok ? file.GetValue("backend", "url", LocalUrl).AsString() : LocalUrl;
     }
 
     public void Save()

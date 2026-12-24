@@ -23,6 +23,8 @@ public partial class Main : Node
     private int _shownMatch;
     /// <summary>離開目前這間房後回到哪一頁。</summary>
     private Action<string?> _leaveRoom = null!;
+    /// <summary>大廳裡告訴房主怎麼找朋友進來；不是房主時為空。</summary>
+    private Func<string> _hint = () => "";
 
     public override void _Ready()
     {
@@ -40,7 +42,7 @@ public partial class Main : Node
             _settings.PlayerName = _dev.Name ?? _settings.PlayerName;
             ShowMatchmaking(null);
         }
-        else if (_dev.Connect != null) Join(_dev.Connect, "", _dev.Room);
+        else if (_dev.Connect != null) Join(_dev.Connect, _dev.Room);
         else if (_dev.Demo) StartSolo();
         else ShowMenu();
     }
@@ -83,9 +85,9 @@ public partial class Main : Node
         menu.JoinRequested += () =>
         {
             if (_settings.Address == "") ShowOnline("先填朋友給你的位址");
-            else Join(_settings.Address, "", _settings.Room);
+            else Join(_settings.Address, _settings.Room);
         };
-        menu.LanRoomPicked += (address, port) => { LeaveEverything(); Connect(address, "", "", port); };
+        menu.LanRoomPicked += (address, port) => { LeaveEverything(); Connect(address, "", port); };
         menu.BackRequested += ShowMenu;
         SetMenu(menu);
     }
@@ -98,15 +100,16 @@ public partial class Main : Node
         menu.Matched += h =>
         {
             LeaveEverything();
-            Connect(h.Host, "", h.Room, h.Port, h.Ticket, h.Cert);
+            Connect(h.Host, h.Room, h.Port, h.Ticket, h.Cert);
             _leaveRoom = ShowMatchmaking;
         };
         menu.ResumeRequested += r =>
         {
             LeaveEverything();
-            Connect(r.Host, "", "", r.Port, "", r.Cert, r.Token);
+            Connect(r.Host, "", r.Port, "", r.Cert, r.Token);
             _leaveRoom = ShowMatchmaking;
         };
+        menu.DirectRequested += () => ShowOnline(null);
         menu.BackRequested += ShowMenu;
         SetMenu(menu);
     }
@@ -135,30 +138,37 @@ public partial class Main : Node
         if (server.Start(_dev.Port, new() { MapIndex = _dev.Map, BotLevel = _dev.Bots ?? _settings.BotLevel }) != Error.Ok) { server.Free(); ShowOnline($"無法開房：UDP {_dev.Port} 已被占用"); return; }
         AddChild(_server = server);
         server.AddChild(new LanAdvertiser(server, _dev.Port, _settings.PlayerName));
-        string ips = string.Join("、", IP.GetLocalAddresses().Where(LanAdvertiser.IsPrivate).Take(3));
-        Connect("127.0.0.1", $"同一個網路的朋友會在「連線對戰」看到這間房，也可以輸入位址：{(ips == "" ? "（找不到區網位址）" : ips)}");
+        PortMapper? mapper = _settings.OpenToInternet ? new(_dev.Port) : null;
+        if (mapper != null) server.AddChild(mapper);
+        // 虛擬區網（Tailscale）的位址也列出來，用它的朋友看不到自動公告
+        string ips = string.Join("、", IP.GetLocalAddresses().Where(a => NetAddress.IsLan(a) || NetAddress.IsShared(a)).Take(3));
+        string lan = $"同一個網路的朋友會在「連線對戰」看到這間房，也可以輸入位址：{(ips == "" ? "（找不到區網位址）" : ips)}";
+        Connect("127.0.0.1");
+        _hint = () => mapper?.Status ?? lan;
     }
 
-    private void Join(string address, string hint, string room = "")
+    private void Join(string text, string room = "")
     {
         LeaveEverything();
-        Connect(address, hint, room);
+        var (address, port) = NetAddress.Parse(text, _dev.Port);
+        Connect(address, room, port);
     }
 
-    private void Connect(string address, string hint, string room = "", int? port = null, string? ticket = null, string cert = "", ulong seat = 0)
+    private void Connect(string address, string room = "", int? port = null, string? ticket = null, string cert = "", ulong seat = 0)
     {
         _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert) { Seat = seat, RememberSeat = cert != "" && _dev.Online == null };
         AddChild(_session);
         _match = _session;
         _leaveRoom = ShowOnline;
         _shownMatch = 0;
-        ShowLobby(hint);
+        _hint = () => "";
+        ShowLobby();
     }
 
-    private void ShowLobby(string hint)
+    private void ShowLobby()
     {
         CloseMatchView();
-        var lobby = new LobbyMenu(_session!, _settings, hint);
+        var lobby = new LobbyMenu(_session!, _settings, () => _hint());
         lobby.LeaveRequested += () => _leaveRoom(null);
         SetMenu(lobby);
     }
@@ -258,7 +268,7 @@ public partial class Main : Node
         }
         if (_session.Reconnecting) _hud?.Notice("重新連線中……");
         NetClient client = _session.Client;
-        if (client.State == NetState.Lobby && _view != null) ShowLobby("");
+        if (client.State == NetState.Lobby && _view != null) ShowLobby();
         if (client.State == NetState.Playing && client.MatchNumber != _shownMatch)
         {
             _shownMatch = client.MatchNumber;

@@ -18,13 +18,7 @@ public partial class LanAdvertiser(ServerNode server, int port, string host) : N
     {
         _udp.SetBroadcastEnabled(true);
         // 有多張網卡時 255.255.255.255 只會走其中一張，所以每個區網網段再各送一次（以常見的 /24 估算）
-        _targets = [.. IP.GetLocalAddresses().Where(IsPrivate).Select(a => a[..a.LastIndexOf('.')] + ".255").Distinct(), "255.255.255.255", "127.0.0.1"];
-    }
-
-    public static bool IsPrivate(string address)
-    {
-        string[] p = address.Split('.');
-        return p.Length == 4 && int.TryParse(p[1], out int second) && (p[0] == "10" || p[0] == "192" && second == 168 || p[0] == "172" && second is >= 16 and < 32);
+        _targets = [.. IP.GetLocalAddresses().Where(NetAddress.IsLan).Select(a => a[..a.LastIndexOf('.')] + ".255").Distinct(), "255.255.255.255", "127.0.0.1"];
     }
 
     public override void _Process(double delta)
