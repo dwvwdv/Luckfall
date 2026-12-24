@@ -1,0 +1,62 @@
+using Godot;
+using Luckfall.Shared;
+
+namespace Luckfall.Client;
+
+/// <summary>靠近地圖機關時，在機關旁邊寫出用法；這一局用過一次就不再出現。單機與連線都有。</summary>
+public partial class GimmickHint(ArenaMap map) : Node2D
+{
+    private const int S = ArenaMap.TileSize, Reach = 4, FontSize = 12;
+    /// <summary>連續被氣流托住這麼多 tick 才算學會，路過跳一下不算。</summary>
+    private const int LearnTicks = 8;
+    private bool _drumKnown, _windKnown;
+    private int _riding;
+    private Vector2 _at;
+    private string _text = "";
+
+    public GimmickHint() : this(Maps.Courtyard) { }
+
+    /// <summary>每個 tick 以自己的角色呼叫一次。</summary>
+    public void Advance(PlayerView me)
+    {
+        _drumKnown |= me.Vel.Y < -PlayerMotion.JumpSpeed - 30;
+        _riding = Mathf.IsEqualApprox(me.Vel.Y, -PlayerMotion.WindSpeed) ? _riding + 1 : 0;
+        _windKnown |= _riding >= LearnTicks;
+
+        string text = "";
+        Vector2 at = _at;
+        // 站著才找，跳躍途中不讓字跟著跳動
+        if (!me.OnGround) text = _text;
+        else if (Nearest(me.Pos) is { } spot)
+        {
+            text = map.WindAt(spot.X, spot.Y) ? $"按住 {PlayerInput.NameOf(Buttons.Jump)} 乘風而上" : "踩上大鼓會彈起";
+            at = new Vector2((spot.X + .5f) * S, me.Pos.Y - 52);
+        }
+        if (_drumKnown && _windKnown) text = "";
+        if (text == _text && at == _at) return;
+        (_text, _at) = (text, at);
+        QueueRedraw();
+    }
+
+    /// <summary>同一層上最近、而且還沒學會的機關。</summary>
+    private Vector2I? Nearest(Vec2 feet)
+    {
+        int cx = ArenaMap.ToTile(feet.X), floor = ArenaMap.ToTile(feet.Y + 1);
+        for (int d = 0; d <= Reach; d++)
+            foreach (int x in (int[])[cx - d, cx + d])
+            {
+                if (!_windKnown && map.WindAt(x, floor - 1)) return new(x, floor - 1);
+                if (!_drumKnown && map.At(x, floor) == Tile.Drum) return new(x, floor);
+            }
+        return null;
+    }
+
+    public override void _Draw()
+    {
+        if (_text == "") return;
+        Font font = ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
+        Vector2 at = (_at - new Vector2(font.GetStringSize(_text, HorizontalAlignment.Left, -1, FontSize).X / 2, 0)).Round();
+        DrawStringOutline(font, at, _text, HorizontalAlignment.Left, -1, FontSize, 4, Palette.Ink);
+        DrawString(font, at, _text, HorizontalAlignment.Left, -1, FontSize, Palette.Paper);
+    }
+}

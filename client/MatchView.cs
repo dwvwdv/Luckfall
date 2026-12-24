@@ -21,6 +21,7 @@ public partial class MatchView : Node2D
     private float _alpha, _time, _hurt;
     private Camera2D _camera = null!;
     private Backdrop _backdrop = null!;
+    private GimmickHint _hint = null!;
     private Font _font = null!;
     private Audio? _audio;
 
@@ -35,6 +36,7 @@ public partial class MatchView : Node2D
         AddChild(_backdrop);
         AddChild(new ArenaView(map) { ZIndex = -10 });
         AddChild(new WindView(map) { ZIndex = -9 });
+        AddChild(_hint = new GimmickHint(map) { ZIndex = 1 });
         _camera = new Camera2D
         {
             Zoom = Vector2.One * Zoom, LimitLeft = 0, LimitTop = 0,
@@ -53,6 +55,7 @@ public partial class MatchView : Node2D
         foreach (OrbView o in _now.Orbs) _orbPrev[o.Id] = V(o.Pos);
         _prev = _now;
         _now = next;
+        if (next.Phase == MatchPhase.Playing) _hint.Advance(next.Players[_localId]);
         foreach (BombView b in next.Bombs)
             if (!_bombPrev.ContainsKey(b.Id)) _poses[b.OwnerId] = (Art.Pose.Throw, _time);
         foreach (GameEvent e in events)
