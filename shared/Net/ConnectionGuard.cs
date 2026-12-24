@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+
 namespace Luckfall.Shared;
 
 public sealed record GuardConfig
@@ -32,10 +35,19 @@ public sealed class ConnectionGuard(GuardConfig config)
     /// <returns>false 表示應該立刻斷線。</returns>
     public bool Accept(int connection, string address)
     {
+        address = Network(address);
         int tries = _attempts[address] = _attempts.GetValueOrDefault(address) + 1;
         if (tries > config.ConnectsPerWindow || _links.Values.Count(l => l.Address == address) >= config.MaxPerAddress) { Refused++; return false; }
         _links[connection] = new() { Address = address, Budget = config.PacketBurst };
         return true;
+    }
+
+    /// <summary>一條 IPv6 線路通常分到整個 /64，可以任意換位址，所以以網段計算；區網內部的網段大家相同，不合併。</summary>
+    private static string Network(string address)
+    {
+        if (!IPAddress.TryParse(address, out IPAddress? ip) || ip.AddressFamily != AddressFamily.InterNetworkV6
+            || ip.IsIPv4MappedToIPv6 || ip.IsIPv6LinkLocal || ip.IsIPv6UniqueLocal || IPAddress.IsLoopback(ip)) return address;
+        return Convert.ToHexString(ip.GetAddressBytes(), 0, 8);
     }
 
     public void Closed(int connection) => _links.Remove(connection);

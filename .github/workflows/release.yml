@@ -1,0 +1,32 @@
+name: 準備發布
+# 手動執行：把 master 最新一次通過 CI 的匯出檔包成草稿 Release。草稿不公開，要到 Releases 頁按 Publish 才會公開。
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 取得這個版本通過 CI 的匯出檔
+        run: |
+          run=$(gh run list --workflow=ci.yml --commit="$GITHUB_SHA" --status=success --limit=1 --json databaseId --jq '.[0].databaseId // empty')
+          test -n "$run" || { echo "這個 commit 還沒有通過 CI"; exit 1; }
+          gh run download "$run" --dir dist
+      - name: 建立草稿
+        run: |
+          version=$(sed -n 's#^config/version="\(.*\)"#\1#p' project.godot)
+          test -n "$version"
+          mv dist/Luckfall-windows "dist/Luckfall-$version"
+          (cd dist && zip -qr "Luckfall-$version-windows.zip" "Luckfall-$version")
+          mv dist/Luckfall-linux/Luckfall-linux.tar.gz "dist/Luckfall-$version-linux.tar.gz"
+          gh release create "v$version" --draft --target "$GITHUB_SHA" --title "奪運 Luckfall $version" \
+            --notes-file docs/試玩說明.txt "dist/Luckfall-$version-windows.zip" "dist/Luckfall-$version-linux.tar.gz"

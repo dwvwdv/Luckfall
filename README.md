@@ -8,6 +8,8 @@
 
 每次合併到 master，CI 都會匯出 Windows 與 Linux 版。到 [Actions](https://github.com/dwvwdv/luckfall/actions/workflows/ci.yml?query=branch%3Amaster) 點最新一次成功的執行，在頁面底部的 Artifacts 下載（需登入 GitHub，保留 30 天）。執行檔與 `data_` 資料夾要放在一起。
 
+給朋友看的說明在 [docs/試玩說明.txt](docs/試玩說明.txt)，下載檔裡也有一份。要發布新版本時，先改 `project.godot` 的 `config/version`，合併後在 Actions 執行「準備發布」，它會建立一份不公開的草稿 Release。
+
 ## 從原始碼執行
 
 需要 [Godot 4.8 .NET 版](https://godotengine.org/download) 與 .NET SDK 10。

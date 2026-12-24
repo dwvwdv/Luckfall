@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Luckfall.Shared;
@@ -19,6 +20,7 @@ public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int
     public static readonly IReadOnlyList<int> Lengths = [8 * 60, 5 * 60, 3 * 60];
 }
 /// <param name="MapIndex">這一局的地圖；輪替時也會先公布。</param>
+/// <param name="SecondsLeft">0 表示還沒開始倒數。</param>
 /// <param name="LocalSeat">收件者自己的座位。</param>
 public sealed record LobbyInfo(LobbySeat[] Seats, int SecondsLeft, int MapIndex, string Room,
     RoomSettings Settings, int HostSeat, int LocalSeat, bool MapLocked, bool LengthLocked)
@@ -59,18 +61,20 @@ public static class Wire
         return ((MessageKind)r.ReadByte(), r);
     }
 
-    /// <summary>去掉控制字元與頭尾空白，並限制長度。</summary>
+    /// <summary>去掉控制字元、換行與頭尾空白，並限制長度。</summary>
     public static string CleanName(string? name)
     {
         var clean = new StringBuilder();
         int count = 0;
         foreach (Rune rune in (name ?? "").Trim().EnumerateRunes())
         {
-            if (Rune.IsControl(rune) || Rune.GetUnicodeCategory(rune) == System.Globalization.UnicodeCategory.Format) continue;
+            if (Rune.IsControl(rune) || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator) continue;
             clean.Append(rune);
             if (++count == MaxNameLength) break;
         }
-        return count == 0 ? "無名氏" : clean.ToString();
+        // 去掉看不見的字元後，頭尾可能又露出空白
+        string result = clean.ToString().Trim();
+        return result == "" ? "無名氏" : result;
     }
 
     /// <summary>房號只留文字與數字，不分大小寫。</summary>

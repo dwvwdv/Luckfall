@@ -89,6 +89,10 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
         page.AddThemeConstantOverride("separation", 48);
         center.AddChild(page);
         AddChild(center);
+        // 版本不同不能連線，要讓朋友對得起來
+        Label version = Ui.Text($"版本 {ProjectSettings.GetSetting("application/config/version")}", 24, Palette.InkSoft, Palette.Paper);
+        version.Position = new(16, 8);
+        AddChild(version);
         // 往右先到職業與單機設定，否則會直接跳到最底下的音量
         solo.FocusNeighborRight = solo.GetPathTo(picker.Selected);
         online.FocusNeighborRight = online.GetPathTo(count);
@@ -222,9 +226,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         HBoxContainer middle = Ui.Row(Ui.Plate(seats, "inset", 12), picker);
         middle.AddThemeConstantOverride("separation", 28);
         box.AddChild(middle);
-        _map = Setting(s => s with { MapIndex = s.MapIndex is not { } m ? 0 : m + 1 < Maps.All.Count ? m + 1 : null });
-        _level = Setting(s => s with { BotLevel = (BotLevel)(((int)s.BotLevel + 1) % BotTuning.All.Count) });
-        _length = Setting(s => s with { MatchSeconds = RoomSettings.Lengths[(RoomSettings.Lengths.ToList().IndexOf(s.MatchSeconds) + 1) % RoomSettings.Lengths.Count] });
+        _map = Setting("場地", s => s with { MapIndex = s.MapIndex is not { } m ? 0 : m + 1 < Maps.All.Count ? m + 1 : null });
+        _level = Setting("電腦", s => s with { BotLevel = (BotLevel)(((int)s.BotLevel + 1) % BotTuning.All.Count) });
+        _length = Setting("時間", s => s with { MatchSeconds = RoomSettings.Lengths[(RoomSettings.Lengths.ToList().IndexOf(s.MatchSeconds) + 1) % RoomSettings.Lengths.Count] });
         box.AddChild(Ui.Row(_map, _level, _length));
         // 電腦有好幾個區網位址時這行很長，讓它換行而不是撐寬紙牌
         _tip = Ui.Centered("", 24, Palette.InkSoft);
@@ -238,9 +242,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     private LobbyInfo? Lobby => session.Client.State == NetState.Lobby ? session.Client.Lobby : null;
 
     /// <summary>每按一次換下一個值的設定按鈕。顯示的永遠是伺服器回報的設定。</summary>
-    private Button Setting(Func<RoomSettings, RoomSettings> next)
+    private Button Setting(string label, Func<RoomSettings, RoomSettings> next)
     {
-        Button b = Ui.Small("", () => { if (Lobby is { } l) session.Client.SetRoom(next(l.Settings)); });
+        Button b = Ui.Small(label, () => { if (Lobby is { } l) session.Client.SetRoom(next(l.Settings)); });
         b.Disabled = true;
         return b;
     }
@@ -252,7 +256,12 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _tip.Visible = _tip.Text != "";
         LobbyInfo? lobby = Lobby;
         _ready.Disabled = lobby == null;
-        if (lobby == null) return;
+        if (lobby == null)
+        {
+            _status.Text = session.Reconnecting ? "和伺服器失去連線，重新連線中……" : "連線中……";
+            _map.Disabled = _level.Disabled = _length.Disabled = true;
+            return;
+        }
         // 改設定會取消所有人的準備，所以以伺服器的狀態為準
         _ready.Text = lobby.Seats[lobby.LocalSeat].Ready ? "取消準備" : "準備";
         RoomSettings room = lobby.Settings;
@@ -262,7 +271,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _level.Disabled = !lobby.IsHost;
         _map.Disabled = !lobby.IsHost || lobby.MapLocked;
         _length.Disabled = !lobby.IsHost || lobby.LengthLocked;
-        _status.Text = $"房號 {lobby.Room}，場地「{Maps.All[lobby.MapIndex].Name}」。全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局，空位由電腦補上";
+        string start = lobby.SecondsLeft > 0 ? $"全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局"
+            : lobby.LengthLocked ? "有人準備後開始倒數"
+            : lobby.IsHost ? "人到齊後按「準備」開始" : "等房主準備後開始";
+        _status.Text = $"房號 {lobby.Room}，場地「{Maps.All[lobby.MapIndex].Name}」。{start}，空位由電腦補上";
         for (int i = 0; i < _seats.Length; i++)
         {
             _seats[i].Visible = i < lobby.Seats.Length;
