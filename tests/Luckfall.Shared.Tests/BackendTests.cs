@@ -106,6 +106,19 @@ public class BackendTests
     }
 
     [Fact]
+    public void Only_connected_accounts_count_as_playing()
+    {
+        var s = new Server(5 * MatchConfig.TickRate);
+        s.Join(Ticket(A, "甲", "R1")).Client.SetReady(true);
+        (int c, NetClient b) = s.Join(Ticket(B, "乙", "R2"));
+        b.SetReady(true);
+        for (int i = 0; i < 10; i++) s.Rooms.Tick();
+        Assert.Equal([A, B], s.Rooms.Users.Order());
+        s.Leave(c);
+        Assert.Equal([A], s.Rooms.Users);
+    }
+
+    [Fact]
     public void Four_friends_without_bots_still_count()
     {
         var s = new Server(5 * 60 * MatchConfig.TickRate);
@@ -209,11 +222,12 @@ public class BackendTests
     {
         var http = new FakeBackend(HttpStatusCode.ServiceUnavailable, HttpStatusCode.OK);
         using var api = new BackendApi("http://nakama:7350", "k", http);
-        var info = new ServerInfo(A, "game.test", 7777, 1, 10, "CERT");
+        var info = new ServerInfo(A, "game.test", 7777, 1, 10, "CERT", [A]);
         Assert.Equal("HTTP 503", await api.Heartbeat(info));
         Assert.Null(await api.Heartbeat(info));
         Assert.Equal("/v2/rpc/server_heartbeat?unwrap&http_key=k", http.Url!.PathAndQuery);
         Assert.Equal(10, JsonDocument.Parse(http.Bodies[1]).RootElement.GetProperty("maxRooms").GetInt32());
+        Assert.Equal(A, JsonDocument.Parse(http.Bodies[1]).RootElement.GetProperty("players")[0].GetGuid());
     }
 
     [Fact]

@@ -51,6 +51,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
     public bool Closing { get; set; }
     public int RoomCount => _rooms.Count;
     public int HumanCount => _rooms.Sum(r => r.Host.HumanCount);
+    public IEnumerable<Guid> Users => _rooms.SelectMany(r => r.Host.Users);
     public int BadPackets => _badHellos + _closedBadPackets + _rooms.Sum(r => r.Host.BadPackets);
     public IEnumerable<(string Code, MatchHost Host)> Rooms => _rooms.Select(r => (r.Code, r.Host));
 

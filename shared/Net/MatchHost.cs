@@ -98,6 +98,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
 
     public MatchSim? Sim { get; private set; }
     public int HumanCount => _seats.Count(s => s.Connection != null);
+    /// <summary>在線的人的後端帳號。</summary>
+    public IEnumerable<Guid> Users => _seats.Where(s => s.Connection != null).Select(s => s.UserId).OfType<Guid>();
     public bool HasSeat(ulong token) => _seats.Exists(s => s.Token == token);
     /// <summary>新玩家現在進得來：有空位，而且對局中的話要有電腦座位可接手。</summary>
     public bool CanJoin => _seats.Count < MatchSim.MaxPlayers && (Sim is null or { Phase: MatchPhase.Finished } || BotToReplace() >= 0);

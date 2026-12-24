@@ -28,8 +28,8 @@ const CODE_LETTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE = /^[2-9A-HJ-NP-Z]{6}$/;
 /** 選單每 5 秒讀一次好友名單，這麼久沒讀就當作離線。 */
 const PRESENCE_SECONDS = 20;
-/** 對局中不會讀名單；含等人的時間，打完回報結果時提早清掉。 */
-const PLAYING_SECONDS = 900;
+/** 進房後由遊戲伺服器的登記續期，離開房間或閃退後這麼久就不再是對局中。 */
+const PLAYING_SECONDS = 40;
 const INVITE_SECONDS = 180;
 
 /** 每週一 00:00（台灣時間）換週，也就是 UTC 週日 16:00；兩個常數要一致。 */
@@ -237,8 +237,10 @@ function rpcServerHeartbeat(ctx: nkruntime.Context, logger: nkruntime.Logger, nk
   if (ctx.userId) throw fail(nkruntime.Codes.PERMISSION_DENIED, "只有遊戲伺服器能登記");
   const s = parse(payload);
   if (typeof s.id !== "string" || !UUID.test(s.id) || typeof s.host !== "string" || !/^[0-9A-Za-z.:-]{1,253}$/.test(s.host) ||
-      !isInt(s.port, 1, 65535) || !isInt(s.rooms, 0, 10000) || !isInt(s.maxRooms, 0, 10000) || typeof s.cert !== "string" || s.cert.length > 4096 || s.version !== undefined && !isInt(s.version, 1, 255))
+      !isInt(s.port, 1, 65535) || !isInt(s.rooms, 0, 10000) || !isInt(s.maxRooms, 0, 10000) || typeof s.cert !== "string" || s.cert.length > 4096 || s.version !== undefined && !isInt(s.version, 1, 255) ||
+      !Array.isArray(s.players || []) || (s.players || []).length > 1000 || !(s.players || []).every(function (id: any) { return typeof id === "string" && UUID.test(id); }))
     throw fail(nkruntime.Codes.INVALID_ARGUMENT, "伺服器資料格式不合");
+  (s.players || []).forEach(function (id: string) { setPlace(nk, id, "game"); });
   const now = Math.floor(Date.now() / 1000);
   const key = { collection: "servers", key: s.id, userId: SYSTEM_USER };
   if (s.maxRooms === 0) { nk.storageDelete([key]); return "{}"; }
@@ -536,7 +538,6 @@ function rpcReportMatch(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
   const members = report.players.filter(function (p) { return p.userId !== null && known[p.userId] !== undefined; });
   const memberIds = members.map(function (p) { return p.userId as string; });
   const ranked = !report.casual && members.filter(function (p) { return !p.idle; }).length >= RANKED_MIN;
-  memberIds.forEach(function (id) { nk.localcacheDelete("place:" + id); });
 
   const duplicate = saveReport(nk, report, members, memberIds, ranked);
   // 排行榜由已存的戰績重算，所以重送時也能補上之前沒寫成功的部分
