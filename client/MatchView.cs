@@ -163,7 +163,7 @@ public partial class MatchView : Node2D
         // 腳下色圈對應氣運榜顏色，同造型的玩家也分得出來
         Effects.DrawFoot(this, feet, color);
         (Art.Pose pose, float since) = _poses.GetValueOrDefault(p.Id);
-        Art.DrawPlayer(this, p, feet, _time, new Color(1, 1, 1, color.A), pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since);
+        Art.DrawPlayer(this, p, feet, _time, new Color(1, 1, 1, color.A), pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color);
 
         if (p.Warded) Effects.DrawWard(this, feet + new Vector2(0, -12), _time);
 
