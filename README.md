@@ -2,6 +2,10 @@
 
 沒有死亡、以氣運掠奪為核心的中式 2D 橫版亂鬥。4–8 人、一局 5 分鐘、各自為戰：把別人炸得氣運四散，搶到最後的人贏。
 
+| ![主選單](docs/images/menu.png) | ![燈會](docs/images/lanterns.png) |
+|---|---|
+| ![懸山](docs/images/peaks.png) | ![市集](docs/images/market.png) |
+
 目前進度：Phase 2，單機與區網連線可玩，空位由電腦補滿，並有四種職業與八張地圖可選。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)，職業見 [docs/04_professions.md](docs/04_professions.md)。
 
 ## 直接試玩
