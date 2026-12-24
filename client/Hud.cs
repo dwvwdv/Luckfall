@@ -284,15 +284,8 @@ public partial class Hud : CanvasLayer
             row.AddChild(cell);
         }
         PanelContainer line = Ui.Plate(row);
-        line.AddThemeStyleboxOverride("panel", RowBox(mine, 8, 3));
+        line.AddThemeStyleboxOverride("panel", Ui.RowBox(mine, 8, 3));
         return line;
-    }
-
-    private static StyleBoxFlat RowBox(bool mine, int marginX, int marginY)
-    {
-        StyleBoxFlat box = Ui.Box(mine ? new Color(Palette.Gold, .35f) : Colors.Transparent, 0);
-        (box.ContentMarginLeft, box.ContentMarginRight, box.ContentMarginTop, box.ContentMarginBottom) = (marginX, marginX, marginY, marginY);
-        return box;
     }
 
     private static AtlasTexture Coin() => new() { Atlas = Art.Items, Region = new((int)Art.Item.Coin * 16, 0, 16, 16) };
@@ -300,7 +293,7 @@ public partial class Hud : CanvasLayer
     /// <summary>氣運榜的一列：名次、頭像、名字、氣運。整張榜寬度固定，MatchView 靠它留出右側空間。</summary>
     private sealed partial class BoardRow : PanelContainer
     {
-        private static readonly StyleBoxFlat Mine = RowBox(true, 4, 1), Other = RowBox(false, 4, 1);
+        private static readonly StyleBoxFlat Mine = Ui.RowBox(true, 4, 1), Other = Ui.RowBox(false, 4, 1);
         private readonly Label _rank = Ui.Text("", 24, Palette.InkSoft), _name = Ui.Text("", 24, Palette.Ink), _luck = Ui.Text("", 24, Palette.Ink);
         private readonly AtlasTexture _head = Art.Head(Profession.Commoner);
         private Profession? _job;
