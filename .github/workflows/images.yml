@@ -58,3 +58,15 @@ jobs:
         run: |
           docker push "$IMAGES-nakama:$LUCKFALL_VERSION"
           docker push "$IMAGES-game:$LUCKFALL_VERSION"
+      # 版本早就有時也會跑，所以重新執行這個流程就能檢查放上去的映像
+      - name: 不登入，把放上去的映像拉下來啟動
+        if: github.event_name != 'pull_request' || !steps.v.outputs.build
+        working-directory: backend
+        run: |
+          docker logout ghcr.io
+          if [ -e .env ]; then docker compose down --rmi all; else ./setup.sh; fi
+          docker compose pull
+          docker compose up -d --no-build --wait
+          sleep 5
+          docker compose logs game | tee game.log
+          grep -q "已向後端登記" game.log

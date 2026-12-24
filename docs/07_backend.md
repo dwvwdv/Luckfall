@@ -80,7 +80,7 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 - 防火牆開放 TCP 80、TCP 443 與 UDP 7777。
 - 一個 A 記錄指到主機的網域。用 Cloudflare 時要設成「僅 DNS」，它的代理與 Tunnel 不能轉送遊戲用的 UDP。
 
-映像放在 GHCR，標籤就是遊戲版本，只有 x86_64。套件是私有的話，主機要先登入一次：到 GitHub 的 Settings → Developer settings → Personal access tokens → Tokens (classic) 建立只有 `read:packages` 權限的權杖，執行下一行，密碼貼上權杖。
+映像放在 GHCR，標籤就是遊戲版本，只有 x86_64。目前是公開的，不用登入。之後改成私有的話，主機要先登入一次：到 GitHub 的 Settings → Developer settings → Personal access tokens → Tokens (classic) 建立只有 `read:packages` 權限的權杖，執行下一行，密碼貼上權杖。
 
 ```bash
 docker login ghcr.io -u 你的GitHub帳號
@@ -137,7 +137,7 @@ docker compose up -d --no-build
 
 新舊版的遊戲可能連不起來，記得同時把新版遊戲發給朋友。拿著舊版的人登入後會看到「請更新到最新版」。
 
-改版本號的 PR 合併後，`映像` 工作流程會用那個 commit 建置兩個映像、確認整套能啟動，再放到 GHCR。已經有的版本不會覆寫。
+改版本號的 PR 合併後，`映像` 工作流程會用那個 commit 建置兩個映像、確認整套能啟動，再放到 GHCR，最後不登入拉下來啟動一次。已經有的版本不會覆寫。
 
 ## 備份與還原
 
