@@ -98,4 +98,43 @@ public class ArenaSafetyTests(ITestOutputHelper output)
             if (y <= feet.Y - PlayerMotion.Height + e) return false;
         }
     }
+
+    /// <summary>每個氣運點都要有人願意去、也去得了。四人局最空，最容易露出死角。</summary>
+    [Theory, MemberData(nameof(MapIndexes))]
+    public void Every_luck_point_gets_picked_up_in_a_four_player_match(int mapIndex)
+    {
+        ArenaMap map = Maps.All[mapIndex];
+        var nav = new NavGraph(map);
+        for (int n = 0; n < nav.Count; n++) nav.CostTo(0, n);
+        var dropped = new int[map.LuckSpawns.Count];
+        var taken = new int[map.LuckSpawns.Count];
+        Parallel.For(0, 40, m =>
+        {
+            var sim = new MatchSim(map, ["a", "b", "c", "d"], (ulong)m + 500, new() { MatchTicks = 5 * 60 * MatchConfig.TickRate });
+            BotBrain[] bots = [.. Enumerable.Range(0, 4).Select(i => new BotBrain(i, nav, (ulong)(m * 9 + i), BotLevel.Normal))];
+            var inputs = new Buttons[4];
+            var waiting = new List<(int Point, int Tick, HashSet<int> Orbs)>();
+            while (sim.Phase != MatchPhase.Finished)
+            {
+                for (int i = 0; i < 4; i++) inputs[i] = bots[i].Think(sim);
+                sim.Step(inputs);
+                foreach (GameEvent e in sim.Events)
+                    if (e.Kind == EventKind.NaturalSpawned)
+                        waiting.Add((map.LuckSpawns.ToList().IndexOf(e.Pos), sim.Tick, [.. sim.Orbs.Where(o => o.Natural && o.Life >= sim.Config.NaturalLifeTicks - 1).Select(o => o.Id)]));
+                if (waiting.Count == 0) continue;
+                HashSet<int> left = [.. sim.Orbs.Select(o => o.Id)];
+                waiting.RemoveAll(w =>
+                {
+                    bool any = w.Orbs.Overlaps(left), expired = sim.Tick - w.Tick >= sim.Config.NaturalLifeTicks / 2;
+                    if (any && !expired) return false;
+                    Interlocked.Increment(ref dropped[w.Point]);
+                    if (!w.Orbs.IsSubsetOf(left)) Interlocked.Increment(ref taken[w.Point]);
+                    return true;
+                });
+            }
+        });
+        output.WriteLine($"{map.Name} {string.Join(" ", taken.Zip(dropped, (t, d) => $"{t}/{d}"))}");
+        for (int i = 0; i < taken.Length; i++)
+            Assert.True(dropped[i] > 0 && taken[i] >= dropped[i] * .8, $"{map.Name} 的氣運點 {map.LuckSpawns[i]} 只有 {taken[i]}/{dropped[i]} 次在半分鐘內有人去撿");
+    }
 }
