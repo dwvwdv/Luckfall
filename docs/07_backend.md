@@ -74,13 +74,34 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 
 ## 公開架設
 
-需要一台有固定 IP 的 Linux 主機（建議 2 核心、記憶體 2 GB 以上，可同時開 10 間滿房，量測見 [06_network_protocol.md](06_network_protocol.md)）、一個指到它的網域，並開放 TCP 80、443 與 UDP 7777：
+需要：
+
+- 一台有固定 IP 的 Linux 主機，裝好 Docker 與 Compose。建議 2 核心、記憶體 2 GB 以上，可同時開 10 間滿房，量測見 [06_network_protocol.md](06_network_protocol.md)。
+- 防火牆開放 TCP 80、TCP 443 與 UDP 7777。
+- 一個 A 記錄指到主機的網域。用 Cloudflare 時要設成「僅 DNS」，它的代理與 Tunnel 不能轉送遊戲用的 UDP。
 
 ```bash
+git clone https://github.com/dwvwdv/Luckfall.git
+cd Luckfall
+git checkout 版本                # 要和發給朋友的遊戲同一版，見下表
 cd backend
 ./setup.sh play.example.com
 docker compose up -d --build
 ```
+
+| 遊戲版本 | 對應的程式碼 |
+|---|---|
+| 1.0.3 | `503c5c4` |
+
+確認成功：
+
+```bash
+docker compose ps                                # 五個服務都在執行
+docker compose logs game | grep 已向後端登記
+curl -i https://play.example.com/healthcheck     # 回 200
+```
+
+這些確認不到 UDP；要實際進遊戲按「開始配對」，能進到對局才算通。
 
 會多啟動一個 Caddy，自動申請 HTTPS 憑證，並擋下只給遊戲伺服器用的入口。Nakama 本身只留在本機。玩家不必自己輸入網址：在發給朋友的遊戲資料夾裡，執行檔旁邊放一個 `server.cfg`，內容如下。玩家自己改過網址時以他的為準。
 
@@ -91,12 +112,15 @@ url="https://play.example.com"
 
 `.env` 已經存在時 `setup.sh` 不會覆寫（換掉密鑰會讓資料庫連不上），請自行加上或修改：`GAME_HOST=網域`、`BIND_ADDRESS=0.0.0.0`、`PROXY_COUNT=1`、`API_BIND=127.0.0.1`、`DOMAIN=網域`、`COMPOSE_PROFILES=public`。改用其他反向代理時不需要後兩項，`PROXY_COUNT` 填代理層數。
 
+沒有網域時可以先這樣試：`./setup.sh` 不加網域，把 `.env` 的 `GAME_HOST` 改成主機的 IP、`BIND_ADDRESS` 改成 `0.0.0.0` 再啟動，防火牆開放 TCP 7350 與 UDP 7777，`server.cfg` 填 `http://主機IP:7350`。這樣登入資料沒有加密，只適合短期測試。
+
 這套設定只在本機以 `localhost` 的自簽憑證測過，還沒有在真正的網域上跑過。
 
 ## 更新版本
 
 ```bash
-git pull
+git fetch
+git checkout 版本
 docker compose build
 docker compose up -d
 ```
