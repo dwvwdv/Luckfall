@@ -34,6 +34,8 @@ public partial class NetSession(string host, int port, Settings settings, string
     public string? Failure { get; private set; }
     private bool _triedAgain;
     public bool Reconnecting => _retries > 0 && !_connected;
+    /// <summary>第幾次重連／最多幾次，等待時才看得出還要多久。</summary>
+    public string Attempt => $"{_retries}/{MaxRetries}";
 
     public override void _Ready()
     {
@@ -117,7 +119,7 @@ public partial class NetSession(string host, int port, Settings settings, string
         bool canResume = _client.Token != 0;
         // 線上配對的加密交握在掉包的網路上不一定一次就成；票證還沒用掉，換一條連線再試一次
         if (!canResume && !_connected && cert != "" && !_triedAgain) { _triedAgain = true; Open(0); return; }
-        if (!canResume || ++_retries > MaxRetries) { Failure = canResume ? "與伺服器中斷連線" : (cert != "" ? "連不上遊戲伺服器。可能是你的網路擋了 UDP，換個網路再試" : $"連不上這間房。請確認位址正確、房主已開房，且防火牆允許 UDP {port}"); return; }
+        if (!canResume || ++_retries > MaxRetries) { Failure = canResume ? (cert != "" ? "和伺服器失去連線，重連沒有成功。請檢查網路，稍後再試" : "和房主失去連線，重連沒有成功。房主可能已經關掉遊戲") : (cert != "" ? "連不上遊戲伺服器。可能是你的網路擋了 UDP，換個網路再試" : $"連不上這間房。請確認位址正確、房主已開房，且防火牆允許 UDP {port}"); return; }
         Open(_client.Token);
     }
 
