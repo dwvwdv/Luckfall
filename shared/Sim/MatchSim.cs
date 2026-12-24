@@ -125,7 +125,7 @@ public sealed class MatchSim
             case Profession.TalismanAdept:
                 List<BombState> mine = _bombs.FindAll(b => b.OwnerId == p.Id);
                 if (mine.Count == 0) return; // 沒有爆竹時不浪費冷卻
-                foreach (BombState b in mine) b.Fuse = 0;
+                foreach (BombState b in mine) b.Fuse = Math.Min(b.Fuse, Professions.TalismanFuseTicks);
                 break;
             case Profession.FormationMaster:
                 _zones.Add(new() { Id = _nextEntityId++, OwnerId = p.Id, Pos = p.Motion.Center, TicksLeft = Professions.ZoneTicks });

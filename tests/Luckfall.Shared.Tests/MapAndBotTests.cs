@@ -88,6 +88,30 @@ public class MapAndBotTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>同場混打，難度越高的平均氣運必須越多。</summary>
+    [Fact]
+    public void Higher_bot_levels_win_more()
+    {
+        const int matches = 16;
+        NavGraph nav = new(Maps.Courtyard);
+        for (int n = 0; n < nav.Count; n++) nav.CostTo(0, n);
+        var luck = new long[3];
+        Parallel.For(0, matches, m =>
+        {
+            var sim = new MatchSim(Maps.Courtyard, ["a", "b", "c", "d", "e", "f"], (ulong)m + 7, null, new Profession[6].Select(_ => Profession.Commoner).ToArray());
+            BotBrain[] bots = [.. Enumerable.Range(0, 6).Select(i => new BotBrain(i, nav, (ulong)(m * 9 + i), (BotLevel)(i % 3)))];
+            var inputs = new Buttons[6];
+            while (sim.Phase != MatchPhase.Finished)
+            {
+                for (int i = 0; i < 6; i++) inputs[i] = bots[i].Think(sim);
+                sim.Step(inputs);
+            }
+            foreach (PlayerState p in sim.Players) Interlocked.Add(ref luck[p.Id % 3], p.Luck);
+        });
+        output.WriteLine($"難度平均氣運 {string.Join(" / ", luck.Select(l => l / (matches * 2)))}");
+        Assert.True(luck[0] < luck[1] && luck[1] < luck[2]);
+    }
+
     [Fact]
     public void Same_seed_replays_identically()
     {

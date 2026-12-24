@@ -33,7 +33,15 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
             map.Text = MapText();
         });
         map.Text = MapText();
-        box.AddChild(Ui.Row(solo, count, map));
+        Button level = null!;
+        string LevelText() => $"電腦：{BotTuning.All[(int)settings.BotLevel].Name}";
+        level = Ui.Button("", () =>
+        {
+            settings.BotLevel = (BotLevel)(((int)settings.BotLevel + 1) % BotTuning.All.Count);
+            level.Text = LevelText();
+        });
+        level.Text = LevelText();
+        box.AddChild(Ui.Row(solo, count, level, map));
 
         box.AddChild(new ProfessionPicker(settings));
 

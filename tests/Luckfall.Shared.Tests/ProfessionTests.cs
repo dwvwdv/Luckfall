@@ -37,6 +37,10 @@ public class ProfessionTests(ITestOutputHelper output)
         sim.Step([Buttons.Bomb, Buttons.Bomb]);
         Move(sim, 0, 200);
         sim.Step([Buttons.Skill]);
+        Assert.DoesNotContain(sim.Events, e => e.Kind == EventKind.Exploded); // 對手有一瞬間能反應
+        int waited = 0;
+        while (sim.Events.All(e => e.Kind != EventKind.Exploded)) { sim.Step([]); waited++; }
+        Assert.InRange(waited, 1, Professions.TalismanFuseTicks);
         Assert.Contains(sim.Events, e => e.Kind == EventKind.Exploded && e.PlayerId == 0);
         Assert.Equal(1, Assert.Single(sim.Bombs).OwnerId);
         Assert.True(sim.Players[0].Motion.SkillCooldown > 0);
@@ -132,11 +136,13 @@ public class ProfessionTests(ITestOutputHelper output)
     }
 
     /// <summary>用大量 Bot 對局檢查沒有職業明顯過強。Bot 不等於真人，只用來抓離譜的數值。</summary>
-    [Fact]
-    public void No_profession_dominates_in_bot_matches()
+    [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(2)]
+    public void No_profession_dominates_in_bot_matches(int mapIndex)
     {
         const int matches = 60;
-        var nav = new NavGraph(Maps.Courtyard);
+        ArenaMap map = Maps.All[mapIndex];
+        var nav = new NavGraph(map);
         // 先算好所有路徑，之後各執行緒只讀
         for (int n = 0; n < nav.Count; n++) nav.CostTo(0, n);
         var luck = new long[4];
@@ -145,7 +151,7 @@ public class ProfessionTests(ITestOutputHelper output)
         Parallel.For(0, matches, m =>
         {
             Profession[] cast = [.. Enumerable.Range(0, 8).Select(i => (Profession)((i + m) % 4))];
-            var sim = new MatchSim(Maps.Courtyard, [.. cast.Select((_, i) => $"{i}")], (ulong)m + 1000, null, cast);
+            var sim = new MatchSim(map, [.. cast.Select((_, i) => $"{i}")], (ulong)m + 1000, null, cast);
             BotBrain[] bots = [.. Enumerable.Range(0, 8).Select(i => new BotBrain(i, nav, (ulong)(m * 50 + i)))];
             var inputs = new Buttons[8];
             while (sim.Phase != MatchPhase.Finished)
@@ -158,9 +164,9 @@ public class ProfessionTests(ITestOutputHelper output)
             foreach (RankEntry r in sim.Ranking().Where(r => r.Rank == 1)) Interlocked.Increment(ref wins[(int)cast[r.PlayerId]]);
         });
         for (int i = 0; i < 4; i++)
-            output.WriteLine($"{Professions.All[i].Name} 平均氣運={luck[i] / (matches * 2f):F0} 勝場={wins[i]}/{matches} 每場每人施放={casts[i] / (matches * 2f):F1}");
+            output.WriteLine($"{map.Name} {Professions.All[i].Name} 平均氣運={luck[i] / (matches * 2f):F0} 勝場={wins[i]}/{matches} 每場每人施放={casts[i] / (matches * 2f):F1}");
         double average = luck.Average();
-        Assert.All(luck, l => Assert.InRange(l / average, .7, 1.3));
+        Assert.All(luck, l => Assert.InRange(l / average, .75, 1.25));
         Assert.All(casts, c => Assert.True(c > matches));
     }
 }
