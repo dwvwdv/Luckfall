@@ -9,7 +9,8 @@ public enum RejectReason : byte { WrongVersion = 1, Full, BadToken }
 public readonly record struct PlayerCard(string Name, Profession Profession);
 public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready);
 /// <param name="Room">房號；空字串為快速配對。</param>
-public readonly record struct HelloInfo(byte Version, ulong Token, Profession Profession, string Name, string Room);
+/// <param name="Ticket">後端簽發的票證；沒有後端時為空字串。</param>
+public readonly record struct HelloInfo(byte Version, ulong Token, Profession Profession, string Name, string Room, string Ticket);
 public sealed record LobbyInfo(LobbySeat[] Seats, int SecondsLeft, int MapIndex, string Room);
 public sealed record MatchStartInfo(int LocalId, int MapIndex, PlayerCard[] Cards);
 /// <summary>伺服器快照。Own 是收件者自己的完整移動狀態，供預測回溯；AckSeq 是伺服器已套用到的輸入序號。</summary>
@@ -21,7 +22,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 4;
+    public const byte Version = 5;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -85,20 +86,21 @@ public static class Wire
 
     // ---- Client → Server ----
 
-    public static byte[] Hello(string name, ulong token, Profession profession, string room = "") => Write(MessageKind.Hello, w =>
+    public static byte[] Hello(string name, ulong token, Profession profession, string room = "", string ticket = "") => Write(MessageKind.Hello, w =>
     {
         w.Write(Version);
         w.Write(token);
         w.Write((byte)profession);
         WriteText(w, name);
         WriteText(w, CleanRoom(room));
+        WriteText(w, ticket);
     });
 
     public static HelloInfo ReadHello(BinaryReader r)
     {
         byte version = r.ReadByte();
         // 版本不同時後面的格式不可信，不再往下讀
-        return version != Version ? new(version, 0, default, "", "") : new(version, r.ReadUInt64(), ReadProfession(r), CleanName(ReadText(r)), CleanRoom(ReadText(r)));
+        return version != Version ? new(version, 0, default, "", "", "") : new(version, r.ReadUInt64(), ReadProfession(r), CleanName(ReadText(r)), CleanRoom(ReadText(r)), ReadText(r));
     }
 
     private static Profession ReadProfession(BinaryReader r)

@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: ./setup.sh
-      - run: docker compose up -d --build --wait
+      - run: docker compose up -d --build --wait nakama
       - run: node --test tests/smoke.mjs
       - if: failure()
         run: docker compose logs
