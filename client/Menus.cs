@@ -261,6 +261,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     {
         Button b = Ui.Small(label, () => { if (Lobby is { } l) session.Client.SetRoom(next(l.Settings)); });
         b.Disabled = true;
+        // 不能改的人還是要看得清楚這間房怎麼打，所以是一般文字，不是灰掉的按鈕
+        b.AddThemeStyleboxOverride("disabled", new StyleBoxEmpty());
+        b.AddThemeColorOverride("font_disabled_color", Palette.InkSoft);
         return b;
     }
 
@@ -296,7 +299,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         for (int i = 0; i < _seats.Length; i++)
         {
             _seats[i].Visible = i < lobby.Seats.Length;
-            if (_seats[i].Visible) _seats[i].Show(lobby.Seats[i], i == lobby.HostSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
+            if (_seats[i].Visible) _seats[i].Show(lobby.Seats[i], i == lobby.HostSeat, i == lobby.LocalSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
         }
         // 焦點所在的請離按鈕跟著座位消失時，手把不能沒有落點
         if (focus is { } f && IsAncestorOf(f) && !f.IsVisibleInTree()) _ready.GrabFocus();
@@ -310,6 +313,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         private Button _evict = null!;
         /// <summary>按過一次，再按才真的請離，免得手滑。</summary>
         private bool _armed;
+        private bool _mine;
 
         public Seat() : this(_ => { }) { }
 
@@ -342,8 +346,14 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             foreach (Control c in (Control[])[Ui.Picture(_head, 2), _name, _state, _evict]) AddChild(c);
         }
 
-        public void Show(LobbySeat s, bool host, bool canEvict)
+        public override void _Draw()
         {
+            if (_mine) DrawRect(new(-6, 0, Size.X + 12, Size.Y), new Color(Palette.Gold, .4f));
+        }
+
+        public void Show(LobbySeat s, bool host, bool mine, bool canEvict)
+        {
+            if (_mine != mine) { _mine = mine; QueueRedraw(); }
             // 前面有人離開時整列會換成別人，不能沿用剛才的確認
             if (_armed && _name.Text != s.Name) Arm(false);
             _evict.Visible = canEvict;
