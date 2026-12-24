@@ -300,7 +300,8 @@ public sealed class Effects
     public static void DrawBomb(CanvasItem c, Vector2 at, int fuse, float time)
     {
         bool flash = fuse < 15 && fuse % 4 < 2;
-        Art.DrawItem(c, Art.Item.Firecracker, at + new Vector2(0, -3), flash ? new Color(3, 3, 3) : null);
+        // 紙白描邊讓深紅的爆竹在暗色場地也看得見
+        Art.DrawItem(c, Art.Item.Firecracker, at + new Vector2(0, -3), flash ? new Color(3, 3, 3) : null, Palette.Paper);
         Sprite(c, Spark, 3, (int)(time * 16) % 3, at + new Vector2(2, -11));
     }
 

@@ -19,8 +19,9 @@ public static class Art
     private static readonly string[] SkinNames = ["talisman_adept", "formation_master", "fortune_teller", "commoner"];
     private static readonly Texture2D[] Skins = [.. SkinNames.Select(n => Load($"characters/{n}"))];
     /// <summary>角色外緣一像素的白色描邊，格子與 <see cref="Skins"/> 相同，由遊戲以玩家顏色著色。</summary>
-    private static readonly Texture2D[] Rims = [.. Skins.Select(Rim)];
+    private static readonly Texture2D[] Rims = [.. Skins.Select(s => Rim(s, Cell))];
     public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum");
+    private static readonly Texture2D ItemRims = Rim(Items, 16);
 
     /// <summary>快照看不出來、要由呼叫端依事件指定的動作。放爆竹與施法播完會自動回到 Auto。</summary>
     public enum Pose { Auto, Throw, Cast, Victory }
@@ -65,9 +66,9 @@ public static class Art
 
     private static Texture2D Load(string path) => GD.Load<Texture2D>($"res://assets/{path}.png");
 
-    private static ImageTexture Rim(Texture2D skin)
+    private static ImageTexture Rim(Texture2D sheet, int cell)
     {
-        Image from = skin.GetImage();
+        Image from = sheet.GetImage();
         if (from.IsCompressed()) from.Decompress();
         from.Convert(Image.Format.Rgba8);
         int w = from.GetWidth(), h = from.GetHeight();
@@ -76,9 +77,9 @@ public static class Art
             for (int x = 0; x < w; x++)
             {
                 // 只看同一格，相鄰影格才不會互相描到
-                int cx = x % Cell, cy = y % Cell;
-                if (Solid(x, y) || !(cx > 0 && Solid(x - 1, y) || cx < Cell - 1 && Solid(x + 1, y)
-                    || cy > 0 && Solid(x, y - 1) || cy < Cell - 1 && Solid(x, y + 1))) continue;
+                int cx = x % cell, cy = y % cell;
+                if (Solid(x, y) || !(cx > 0 && Solid(x - 1, y) || cx < cell - 1 && Solid(x + 1, y)
+                    || cy > 0 && Solid(x, y - 1) || cy < cell - 1 && Solid(x, y + 1))) continue;
                 rim.AsSpan((y * w + x) * 4, 4).Fill(255);
             }
         return ImageTexture.CreateFromImage(Image.CreateFromData(w, h, false, Image.Format.Rgba8, rim));
@@ -145,9 +146,12 @@ public static class Art
         portrait.Region = new(8 + frame * Cell, 4 + row * Cell, 32, 36);
     }
 
-    public static void DrawItem(CanvasItem c, Item item, Vector2 center, Color? tint = null) =>
-        c.DrawTextureRectRegion(Items, new Rect2((center - new Vector2(8, 8)).Round(), new(16, 16)),
-            new Rect2((int)item * 16, 0, 16, 16), tint);
+    public static void DrawItem(CanvasItem c, Item item, Vector2 center, Color? tint = null, Color? rim = null)
+    {
+        Rect2 to = new((center - new Vector2(8, 8)).Round(), new(16, 16)), from = new((int)item * 16, 0, 16, 16);
+        if (rim is { } color) c.DrawTextureRectRegion(ItemRims, to, from, color);
+        c.DrawTextureRectRegion(Items, to, from, tint);
+    }
 
     /// <param name="foot">擺飾底部中心；懸掛物則是頂部中心。</param>
     public static void DrawProp(CanvasItem c, Prop prop, Vector2 foot, bool hanging = false)
