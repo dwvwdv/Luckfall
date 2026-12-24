@@ -34,6 +34,8 @@ services:
       LUCKFALL_BACKEND_URL: http://nakama:7350
       LUCKFALL_HTTP_KEY: ${NAKAMA_HTTP_KEY:?}
       LUCKFALL_TICKET_SECRET: ${TICKET_SECRET:?}
+      LUCKFALL_PUBLIC_HOST: ${GAME_HOST:-127.0.0.1}
+      LUCKFALL_PUBLIC_PORT: ${GAME_PORT:-7777}
     depends_on: { nakama: { condition: service_healthy } }
     ports: ["${BIND_ADDRESS:-127.0.0.1}:${GAME_PORT:-7777}:7777/udp"]
     restart: unless-stopped

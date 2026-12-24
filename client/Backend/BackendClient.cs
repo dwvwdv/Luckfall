@@ -10,8 +10,8 @@ public sealed record PastMatch(long Time, int Map, int Rank, int Players, int Lu
 public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History);
 public sealed record BoardRow(int Rank, string Name, int Score, bool Me);
 public sealed record Board(BoardRow[] Records, BoardRow? Own);
-/// <summary>配對結果：要連到哪台遊戲伺服器、哪個房間，以及入場票證。</summary>
-public sealed record Handoff(string Host, int Port, string Room, string Ticket);
+/// <summary>配對結果：要連到哪台遊戲伺服器、哪個房間、入場票證，以及那台伺服器的憑證。</summary>
+public sealed record Handoff(string Host, int Port, string Room, string Ticket, string Cert);
 
 /// <summary>可以直接顯示給玩家的後端錯誤。</summary>
 public sealed class BackendException(string message, Exception? inner = null) : Exception(message, inner);
@@ -24,7 +24,8 @@ public sealed class BackendClient
 {
     /// <summary>內建的公開識別，要和後端的 NAKAMA_SERVER_KEY 相同。</summary>
     public const string ServerKey = "luckfall";
-    private const int MatchedCode = 100;
+    private const int MatchedCode = 100, NoServerCode = 101;
+    private const string NoServer = "目前沒有可用的遊戲伺服器";
     private readonly Nakama.Client _client;
     private ISession? _session;
 
@@ -87,6 +88,7 @@ public sealed class BackendClient
         ISocket socket = Socket.From(_client, new WebSocketStdlibAdapter());
         socket.ReceivedNotification += n =>
         {
+            if (n.Code == NoServerCode) matched.TrySetException(new BackendException(NoServer));
             if (n.Code != MatchedCode) return;
             try { matched.TrySetResult(Parse<Handoff>(n.Content)); }
             catch (JsonException e) { matched.TrySetException(e); }
@@ -135,6 +137,7 @@ public sealed class BackendClient
                 5 => "找不到這個帳號",
                 8 => "嘗試太多次，請稍後再試",
                 6 => "這個信箱已經被別的帳號使用",
+                14 => NoServer,
                 16 => "帳號或密碼不對",
                 _ => $"後端拒絕了這個操作（{e.StatusCode}）",
             }, e);

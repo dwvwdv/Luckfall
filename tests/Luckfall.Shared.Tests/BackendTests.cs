@@ -141,7 +141,7 @@ public class BackendTests
     public async Task Report_is_retried_until_the_backend_accepts_it()
     {
         var http = new FakeBackend(HttpStatusCode.ServiceUnavailable, HttpStatusCode.InternalServerError, HttpStatusCode.OK);
-        using var reporter = new ResultReporter("http://nakama:7350/", "k&y", http) { FirstDelay = TimeSpan.FromMilliseconds(1) };
+        using var reporter = new BackendApi("http://nakama:7350/", "k&y", http) { FirstDelay = TimeSpan.FromMilliseconds(1) };
         Assert.True(await reporter.Send(Sample));
         Assert.Equal(3, http.Bodies.Count);
         Assert.Equal("/v2/rpc/report_match?unwrap&http_key=k%26y", http.Url!.PathAndQuery);
@@ -151,11 +151,23 @@ public class BackendTests
     }
 
     [Fact]
+    public async Task Heartbeat_reports_failure_without_retrying()
+    {
+        var http = new FakeBackend(HttpStatusCode.ServiceUnavailable, HttpStatusCode.OK);
+        using var api = new BackendApi("http://nakama:7350", "k", http);
+        var info = new ServerInfo(A, "game.test", 7777, 1, 10, "CERT");
+        Assert.Equal("HTTP 503", await api.Heartbeat(info));
+        Assert.Null(await api.Heartbeat(info));
+        Assert.Equal("/v2/rpc/server_heartbeat?unwrap&http_key=k", http.Url!.PathAndQuery);
+        Assert.Equal(10, JsonDocument.Parse(http.Bodies[1]).RootElement.GetProperty("maxRooms").GetInt32());
+    }
+
+    [Fact]
     public async Task Report_the_backend_calls_invalid_is_dropped_without_leaking_the_key()
     {
         var http = new FakeBackend(HttpStatusCode.BadRequest);
         var log = new List<string>();
-        using var reporter = new ResultReporter("http://nakama:7350", "secret", http) { Log = log.Add };
+        using var reporter = new BackendApi("http://nakama:7350", "secret", http) { Log = log.Add };
         Assert.False(await reporter.Send(Sample));
         Assert.Single(http.Bodies);
         Assert.DoesNotContain("secret", Assert.Single(log));

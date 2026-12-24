@@ -48,7 +48,7 @@ docker compose up -d --build
 
 地圖每局輪替，加上 `--map=0`（廟埕）、`1`（市集）、`2`（懸山）、`3`（石窟）或 `4`（龍舟渡）可固定；`--bots=0`（輕鬆）、`1`（普通）或 `2`（困難）設定補位電腦的難度。
 
-協定與已知限制見 [docs/06_network_protocol.md](docs/06_network_protocol.md)。目前沒有加密與帳號驗證，請只在信任的網路使用。
+協定與已知限制見 [docs/06_network_protocol.md](docs/06_network_protocol.md)。這種直接連線沒有加密與帳號驗證，請只在信任的網路使用；下面的線上配對兩者都有。
 
 ## 帳號與配對後端
 

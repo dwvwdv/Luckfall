@@ -1,16 +1,29 @@
 using Luckfall.Client;
+using Luckfall.Shared;
 
 namespace Luckfall.Tests;
 
-/// <summary>需要執行中的後端，用環境變數 LUCKFALL_TEST_BACKEND 指定位址；沒設定就略過。</summary>
+/// <summary>需要執行中的後端，用環境變數 LUCKFALL_TEST_BACKEND 與 LUCKFALL_HTTP_KEY 指定；沒設定就略過。</summary>
 public sealed class BackendFactAttribute : FactAttribute
 {
     public static readonly string Url = Environment.GetEnvironmentVariable("LUCKFALL_TEST_BACKEND") ?? "";
     public BackendFactAttribute() { if (Url == "") Skip = "沒有設定 LUCKFALL_TEST_BACKEND"; }
 }
 
-public class BackendClientTests
+public class BackendClientTests : IAsyncLifetime
 {
+    // 假的遊戲伺服器，讓後端有地方可以分配
+    private readonly BackendApi _api = new(BackendFactAttribute.Url, Environment.GetEnvironmentVariable("LUCKFALL_HTTP_KEY") ?? "");
+    private readonly ServerInfo _server = new(Guid.NewGuid(), "game.test", 7999, 0, 5, "CERT");
+
+    public async Task InitializeAsync() { if (BackendFactAttribute.Url != "") Assert.Null(await _api.Heartbeat(_server)); }
+
+    public async Task DisposeAsync()
+    {
+        if (BackendFactAttribute.Url != "") await _api.Heartbeat(_server with { MaxRooms = 0 });
+        _api.Dispose();
+    }
+
     private static string NewId() => Guid.NewGuid().ToString();
 
     private static async Task<BackendClient> SignIn(string name, string? device = null)

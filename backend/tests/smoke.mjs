@@ -1,6 +1,6 @@
 // 對執行中的後端做端到端檢查：node tests/smoke.mjs（需要 Node 22，會讀 ../.env）。
 // 每次都用新帳號，不影響既有資料。
-import { test } from "node:test";
+import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -41,6 +41,27 @@ function openTicket(ticket) {
   return { user: parts[0], expires: Number(parts[1]), room: parts[2], name: Buffer.from(parts[3], "base64url").toString("utf8") };
 }
 
+// 假的遊戲伺服器，讓交接有對象；跑完就下線
+const beat = (extra = {}, key = env.NAKAMA_HTTP_KEY) => post(`/v2/rpc/server_heartbeat?unwrap&http_key=${key}`, { id: fake, host: "game.test", port: 7999, rooms: 0, maxRooms: 5, cert: "CERT", ...extra });
+const fake = randomUUID();
+before(async () => assert.equal((await beat()).status, 200));
+after(() => beat({ maxRooms: 0 }));
+
+test("遊戲伺服器登記後才分配，下線與格式不合的不會", async () => {
+  const u = await login("甲");
+  assert.equal((await u.rpc("server_heartbeat", {})).status, 403);
+  assert.equal((await beat({}, "wrong")).status, 401);
+  for (const bad of [{ host: "a b" }, { port: 0 }, { id: "x" }, { cert: "x".repeat(5000) }, { maxRooms: -1 }]) assert.equal((await beat(bad)).status, 400);
+  const other = randomUUID();
+  await beat({ id: other, port: 7998 });
+  const where = async room => (await u.rpc("play", { room })).body.port;
+  const ports = await Promise.all(Array.from({ length: 24 }, (_, i) => where(`R${i}`)));
+  assert.ok(new Set(ports).size > 1, "不同房號會分散到各台");
+  assert.deepEqual(await Promise.all(Array.from({ length: 24 }, (_, i) => where(`R${i}`))), ports, "同房號永遠同一台");
+  await beat({ id: other, maxRooms: 0 });
+  assert.ok(!(await Promise.all(Array.from({ length: 24 }, (_, i) => where(`R${i}`)))).includes(7998));
+});
+
 test("改名會清理內容，資料可讀回", async () => {
   const u = await login();
   assert.equal((await u.rpc("profile")).body.name, "");
@@ -54,7 +75,8 @@ test("改名會清理內容，資料可讀回", async () => {
 test("快速開始給公開房的票證", async () => {
   const u = await login("小滿");
   const h = (await u.rpc("play")).body;
-  assert.deepEqual([h.host, h.port, h.room], [env.GAME_HOST, Number(env.GAME_PORT), ""]);
+  assert.equal(h.room, "");
+  assert.ok(h.host && h.port > 0 && h.cert, "要有位址與憑證");
   const t = openTicket(h.ticket);
   assert.deepEqual([t.user, t.room, t.name], [u.id.replaceAll("-", ""), "", "小滿"]);
   assert.equal(openTicket((await u.rpc("play", { room: " 福.ab-1234567" })).body.ticket).room, "福AB123");
