@@ -11,6 +11,8 @@ public sealed class Settings
     public string Address { get; set; } = "127.0.0.1";
     /// <summary>空白為快速配對。</summary>
     public string Room { get; set; } = "";
+    /// <summary>開房間時請路由器開放外網連線。會改動路由器設定，所以預設關閉。</summary>
+    public bool OpenToInternet { get; set; }
     public int PlayerCount { get; set; } = MatchSim.MaxPlayers;
 
     public Profession Profession { get; set; } = Profession.Commoner;
@@ -34,6 +36,7 @@ public sealed class Settings
         if (file.Load(Path) != Error.Ok) return s;
         s.PlayerName = Wire.CleanName(file.GetValue("player", "name", s.PlayerName).AsString());
         s.Address = file.GetValue("net", "address", s.Address).AsString();
+        s.OpenToInternet = file.GetValue("net", "internet", false).AsBool();
         s.PlayerCount = Math.Clamp(file.GetValue("solo", "players", s.PlayerCount).AsInt32(), MatchSim.MinPlayers, MatchSim.MaxPlayers);
         s.SoundVolume = Math.Clamp(file.GetValue("audio", "sound", s.SoundVolume).AsSingle(), 0, 1);
         s.MusicVolume = Math.Clamp(file.GetValue("audio", "music", s.MusicVolume).AsSingle(), 0, 1);
@@ -56,6 +59,7 @@ public sealed class Settings
         file.SetValue("player", "tutorial_done", TutorialDone);
         file.SetValue("net", "address", Address);
         file.SetValue("net", "room", Room);
+        file.SetValue("net", "internet", OpenToInternet);
         file.SetValue("solo", "players", PlayerCount);
         file.SetValue("solo", "map", Map);
         file.SetValue("solo", "level", (int)BotLevel);

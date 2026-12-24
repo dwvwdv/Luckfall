@@ -44,7 +44,7 @@ public partial class NetSession(string host, int port, Settings settings, string
         _timer = 0;
         _peer = new();
         _client = new(nameOverride ?? settings.PlayerName, token, settings.Profession, room, ticket) { Send = Send, Clock = () => Time.GetTicksUsec() / 1000.0 };
-        if (_peer.CreateClient(host, port) != Error.Ok) { Failure = "位址無效"; return; }
+        if (_peer.CreateClient(host, port) != Error.Ok) { Failure = "找不到這個位址，請檢查有沒有打錯"; return; }
         if (cert == "") return;
         var trusted = new X509Certificate();
         if (trusted.LoadFromString(cert) != Error.Ok || _peer.Host.DtlsClientSetup(Luckfall.Server.ServerNode.TlsName, TlsOptions.Client(trusted)) != Error.Ok) Failure = "伺服器的憑證無效";
@@ -77,7 +77,7 @@ public partial class NetSession(string host, int port, Settings settings, string
                 if (_client.State == NetState.Rejected)
                     Failure = _client.Rejection switch
                     {
-                        RejectReason.WrongVersion => "遊戲版本與伺服器不同",
+                        RejectReason.WrongVersion => "遊戲版本和對方不同，請都更新到最新版",
                         RejectReason.Full => "房間已滿，或伺服器已開滿房間",
                         RejectReason.BadToken when _client.Token != 0 => "那場對局已經結束",
                         RejectReason.BadToken => "這台伺服器只收線上配對的玩家，或入場憑證已過期",
@@ -109,7 +109,7 @@ public partial class NetSession(string host, int port, Settings settings, string
     {
         _peer.Close();
         bool canResume = _client.Token != 0;
-        if (!canResume || ++_retries > MaxRetries) { Failure = canResume ? "與伺服器中斷連線" : "連不上伺服器"; return; }
+        if (!canResume || ++_retries > MaxRetries) { Failure = canResume ? "與伺服器中斷連線" : (cert != "" ? "連不上遊戲伺服器。可能是你的網路擋了 UDP，換個網路再試" : $"連不上這間房。請確認位址正確、房主已開房，且防火牆允許 UDP {port}"); return; }
         Open(_client.Token);
     }
 

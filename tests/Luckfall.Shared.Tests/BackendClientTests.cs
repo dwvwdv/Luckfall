@@ -38,7 +38,7 @@ public class BackendClientTests : IAsyncLifetime
     {
         var client = new BackendClient("http://127.0.0.1:9");
         var e = await Assert.ThrowsAsync<BackendException>(() => client.SignIn(NewId(), "甲")).WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.Equal("連不上後端", e.Message);
+        Assert.Equal("連不上線上伺服器，請確認網路後再試", e.Message);
         Assert.Throws<BackendException>(() => new BackendClient("127.0.0.1"));
     }
 

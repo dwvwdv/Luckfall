@@ -152,7 +152,7 @@ public sealed class BackendClient
         }
         catch (JsonException e) { throw new BackendException("後端的回覆看不懂，版本可能不同", e); }
         // SDK 逾時也是丟取消例外，和玩家自己取消的區分開
-        catch (OperationCanceledException e) when (!e.CancellationToken.IsCancellationRequested) { throw new BackendException("連不上後端", e); }
-        catch (Exception e) when (e is HttpRequestException or IOException or System.Net.WebSockets.WebSocketException or System.Net.Sockets.SocketException or TimeoutException) { throw new BackendException("連不上後端", e); }
+        catch (OperationCanceledException e) when (!e.CancellationToken.IsCancellationRequested) { throw new BackendException("連不上線上伺服器，請確認網路後再試", e); }
+        catch (Exception e) when (e is HttpRequestException or IOException or System.Net.WebSockets.WebSocketException or System.Net.Sockets.SocketException or TimeoutException) { throw new BackendException("連不上線上伺服器，請確認網路後再試", e); }
     }
 }
