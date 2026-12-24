@@ -70,3 +70,22 @@ jobs:
           sleep 5
           docker compose logs game | tee game.log
           grep -q "已向後端登記" game.log
+      # 1.0.3 是第一個放上 GHCR 的版本，照文件的步驟更新，帳號要還在
+      - name: 從 1.0.3 更新到這一版
+        if: github.event_name != 'pull_request' || !steps.v.outputs.build
+        working-directory: backend
+        run: |
+          docker compose down -v
+          sed -i 's/^LUCKFALL_VERSION=.*/LUCKFALL_VERSION=1.0.3/' .env
+          # 工作流程的環境變數會蓋過 .env
+          new=$LUCKFALL_VERSION; unset LUCKFALL_VERSION
+          docker compose pull
+          docker compose up -d --no-build --wait
+          login() { curl -sSf -u luckfall: "http://127.0.0.1:7350/v2/account/authenticate/device?create=$1" -d '{"id":"update-test-0001"}' > /dev/null; }
+          login true
+          ./update.sh "$new"
+          docker compose images | tee images.log
+          test "$(grep -c "luckfall-.* $new " images.log)" = 2
+          login false
+          if ./update.sh 0.0.0-none; then echo "拉不到映像卻沒有停下來"; exit 1; fi
+          grep -qx "LUCKFALL_VERSION=$new" .env

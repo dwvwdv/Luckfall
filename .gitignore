@@ -8,4 +8,5 @@ build/
 .idea/
 node_modules/
 backend/.env
+backend/.env.new
 backend/backups/
