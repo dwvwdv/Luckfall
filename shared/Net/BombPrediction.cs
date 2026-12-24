@@ -8,6 +8,8 @@ internal sealed class BombPrediction
 {
     /// <summary>這麼多 tick 都等不到伺服器的答覆就先收掉。</summary>
     private const int PatienceTicks = 45;
+    /// <summary>預測與伺服器穿過密道的時間最多差這麼多 tick，再久就是走了不同側。</summary>
+    private const int CrossingSlack = 4;
     // 對局長度以外的規則不隨房間改變，所以不必由伺服器告知
     private static readonly MatchConfig Rules = new();
 
@@ -32,7 +34,23 @@ internal sealed class BombPrediction
         {
             age = Math.Clamp(age, 0, Path.Length - 1);
             int i = Math.Min((int)age, Path.Length - 2);
-            return Path[i] + (Path[i + 1] - Path[i]) * (float)(age - i);
+            // 穿過密道的那一步直接到對面
+            return Crosses(i) ? Path[i] : Path[i] + (Path[i + 1] - Path[i]) * (float)(age - i);
+        }
+
+        private bool Crosses(int i) => Path[i].DistanceTo(Path[i + 1]) > ArenaMap.Teleport;
+
+        /// <summary>伺服器在 age 那一刻的位置。</summary>
+        public void Correct(double age, Vec2 real)
+        {
+            Vec2 gap = real - At(age);
+            if (gap.Length <= ArenaMap.Teleport) { Target = gap; return; }
+            // 兩邊穿過密道的時間差幾個 tick，等都到了同一側再比
+            int now = (int)Math.Clamp(age, 0, Path.Length - 1);
+            for (int i = Math.Max(0, now - CrossingSlack); i < Math.Min(Path.Length - 1, now + CrossingSlack); i++) if (Crosses(i)) return;
+            // 真的走了不同側：之後的軌跡作廢，改跟著伺服器的位置
+            Array.Fill(Path, real, now, Path.Length - now);
+            Offset = Target = Vec2.Zero;
         }
     }
 
@@ -93,7 +111,7 @@ internal sealed class BombPrediction
                 entry = _entries.Where(e => e.RealId == null && e.Seq <= packet.AckSeq).MinBy(e => Math.Abs(e.Placed - _lastPlaced));
                 if (entry != null) (entry.RealId, entry.Placed, entry.FirstSeen) = (b.Id, _lastPlaced, s.Tick);
             }
-            if (entry != null) entry.Target = b.Pos - entry.At(s.Tick - entry.Placed + 1);
+            if (entry != null) entry.Correct(s.Tick - entry.Placed + 1, b.Pos);
         }
         Refused += _entries.RemoveAll(e => e.RealId == null && (e.Seq <= packet.AckSeq || s.Phase != MatchPhase.Playing));
         foreach (Entry e in _entries) if (e.RealId == null) e.Placed = Expected(packet, e.Seq);
