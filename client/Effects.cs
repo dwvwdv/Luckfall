@@ -307,6 +307,14 @@ public sealed class Effects
 
     public static void DrawBadge(CanvasItem c, Vector2 at) => Sprite(c, Badge, 1, 0, at);
 
+    /// <summary>自己頭上朝下的小三角。</summary>
+    public static void DrawMarker(CanvasItem c, Vector2 tip, Color color)
+    {
+        tip = tip.Round();
+        for (int i = 0; i < 6; i++) c.DrawRect(new Rect2(tip.X - i - 1, tip.Y - i, i * 2 + 3, 1), Palette.Ink);
+        for (int i = 1; i < 5; i++) c.DrawRect(new Rect2(tip.X - i + 1, tip.Y - i, i * 2 - 1, 1), color);
+    }
+
     /// <summary>逐像素填出的箭頭，任何角度都對齊像素格。</summary>
     /// <param name="root">箭頭底邊中心，朝 <paramref name="dir"/> 伸出。</param>
     public static void DrawArrow(CanvasItem c, Vector2 root, Vector2 dir)

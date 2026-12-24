@@ -177,8 +177,8 @@ public partial class MatchView : Node2D
         foreach (PlayerView p in _now.Players.OrderByDescending(p => p.Id == _localId).ThenByDescending(p => p.Pos.Y).ThenBy(p => p.Id))
         {
             Vector2 feet = PlayerPos(p.Id), size = _font.GetStringSize(p.Name, HorizontalAlignment.Left, -1, NameSize);
-            // 榜首連同皇冠一起占位
-            float crown = p.Id == leader ? 16 : 0;
+            // 榜首連同皇冠、自己連同箭頭一起占位
+            float crown = p.Id == leader ? 16 : p.Id == _localId ? 9 : 0;
             var box = new Rect2(Mathf.Round(feet.X - size.X / 2), Mathf.Round(feet.Y - 45) - crown, size.X, NameSize + crown);
             for (int i = 0; i < _names.Count; i++)
             {
@@ -189,7 +189,9 @@ public partial class MatchView : Node2D
             _names.Add(box);
             Vector2 at = new(box.Position.X, box.End.Y - 1);
             DrawStringOutline(_font, at, p.Name, HorizontalAlignment.Left, -1, NameSize, 4, Palette.Paper);
-            DrawString(_font, at, p.Name, HorizontalAlignment.Left, -1, NameSize, p.Id == _localId ? Palette.Cinnabar : Palette.Ink);
+            DrawString(_font, at, p.Name, HorizontalAlignment.Left, -1, NameSize, Palette.Players[p.Id].Darkened(.3f));
+            // 名字用氣運榜的顏色；自己另有箭頭，當上榜首時換成皇冠
+            if (p.Id == _localId && p.Id != leader) Effects.DrawMarker(this, new(feet.X, at.Y - 13), Palette.Players[p.Id]);
             // 榜首標記：告訴所有人現在炸誰最值得
             if (p.Id == leader) Effects.DrawCrown(this, new(feet.X, at.Y - 18 + Mathf.Sin(_time * 4) * 2));
         }
