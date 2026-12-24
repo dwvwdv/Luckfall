@@ -35,7 +35,7 @@
 ## 新增地圖
 
 1. 在 `Maps.cs` 加上字元圖，並放到 `Maps.All` 最後面（順序就是網路編號）。
-2. 在 `client/Art.cs` 的 `Themes` 同樣位置加上圖塊、遠景與擺飾。擺飾只要列出用哪幾種，位置會依地形自動安排，純裝飾不影響碰撞。
+2. 在 `client/Art.cs` 的 `Themes` 同樣位置加上圖塊、遠景與擺飾。擺飾只要列出用哪幾種，位置會依地形自動安排，純裝飾不影響碰撞。再到 `client/MapCard.cs` 的 `Blurbs` 補一句特色；選單縮圖會自動由地圖資料畫出。
 3. 跑測試。每張地圖都會檢查：所有出生點與氣運點走得到、任何位置都走得出來、整場電腦對戰不違反規則。
 4. 在 `ProfessionTests.No_profession_dominates_in_bot_matches` 加上新編號，把 60 場的結果補進 [職業](04_professions.md) 的平衡表。
 

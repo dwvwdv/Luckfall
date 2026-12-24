@@ -21,14 +21,17 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
             count.Text = CountText();
         });
         count.Text = CountText();
+        var card = new MapCard();
         Button map = null!;
         string MapText() => settings.Map < 0 ? "場地：隨機" : $"場地：{Maps.All[settings.Map].Name}";
         map = Ui.Small("", () =>
         {
             settings.Map = settings.Map + 1 < Maps.All.Count ? settings.Map + 1 : -1;
             map.Text = MapText();
+            card.Show(settings.Map);
         });
         map.Text = MapText();
+        card.Show(settings.Map);
         Button level = null!;
         string LevelText() => $"電腦：{BotTuning.All[(int)settings.BotLevel].Name}";
         level = Ui.Small("", () =>
@@ -66,6 +69,7 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
         right.AddChild(picker);
         right.AddChild(Ui.Text("單機設定", 24, Palette.Cinnabar));
         right.AddChild(Ui.Row(count, level, map));
+        right.AddChild(card);
         right.AddChild(Ui.Text("聲音與操作", 24, Palette.Cinnabar));
         right.AddChild(Ui.Row(Ui.VolumeRow(settings), Ui.ControlsButton(this, settings)));
         foreach (Button b in (Button[])[count, level, map]) b.CustomMinimumSize = new(210, 0);
