@@ -61,6 +61,9 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     public void Pick(Profession p) => Send(Wire.Pick(p), true);
     public void SetReady(bool ready) => Send(Wire.Ready(ready), true);
 
+    /// <summary>只有房主的會被接受。</summary>
+    public void SetRoom(RoomSettings settings) => Send(Wire.Room(settings), true);
+
     public void Receive(byte[] packet)
     {
         var (kind, r) = Wire.Open(packet);

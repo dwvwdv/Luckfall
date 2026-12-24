@@ -106,6 +106,159 @@ public class RoomTests
         Assert.Equal(0, lan.Rooms.RoomCount);
     }
 
+    private static readonly RoomSettings Custom = new(2, BotLevel.Hard, 3 * 60);
+
+    [Fact]
+    public void Lobby_and_settings_survive_a_round_trip()
+    {
+        foreach (RoomSettings s in (RoomSettings[])[Custom, new(null, BotLevel.Easy, 8 * 60)])
+        {
+            var (kind, r) = Wire.Open(Wire.Room(s));
+            Assert.Equal((MessageKind.Room, s), (kind, Wire.ReadRoom(r)));
+        }
+        var info = new LobbyInfo([new("甲", Profession.Commoner, true), new("乙", Profession.Commoner, false)], 12, 1, "ABC", Custom, 1, 0, true, false);
+        byte[] packet = Wire.Lobby(info);
+        LobbyInfo back = Wire.ReadLobby(Wire.Open(packet).Body);
+        Assert.Equal(info.Seats, back.Seats);
+        Assert.Equal(info, back with { Seats = info.Seats });
+        for (int n = 1; n < packet.Length; n++) Assert.ThrowsAny<IOException>(() => Wire.ReadLobby(Wire.Open(packet[..n]).Body));
+        Assert.Throws<InvalidDataException>(() => Wire.ReadLobby(Wire.Open(Wire.Lobby(info with { HostSeat = 2 })).Body));
+        Assert.Throws<InvalidDataException>(() => Wire.ReadLobby(Wire.Open(Wire.Lobby(info with { LocalSeat = 2 })).Body));
+    }
+
+    [Fact]
+    public void Oldest_player_is_host_and_the_next_one_takes_over()
+    {
+        var lan = new Lan(2);
+        (int c, NetClient a) = lan.Join("家");
+        NetClient b = lan.Join("家").Client, third = lan.Join("家").Client;
+        Assert.Equal([true, false, false], ((NetClient[])[a, b, third]).Select(x => x.Lobby!.IsHost));
+        b.SetRoom(Custom);
+        Assert.Equal(new(null, BotLevel.Normal, 8 * 60), a.Lobby!.Settings);
+        a.SetRoom(Custom);
+        Assert.Equal(Custom, b.Lobby!.Settings);
+
+        lan.Leave(c);
+        Assert.Equal([true, false], ((NetClient[])[b, third]).Select(x => x.Lobby!.IsHost));
+        Assert.Equal(Custom, b.Lobby!.Settings);
+        b.SetRoom(Custom with { MapIndex = 0 });
+        Assert.Equal(0, third.Lobby!.Settings.MapIndex);
+        Assert.Equal(0, lan.Rooms.BadPackets);
+    }
+
+    [Fact]
+    public void Host_who_drops_mid_match_hands_over_and_gets_it_back_on_return()
+    {
+        var lan = new Lan(2, new() { ResultTicks = 5, Match = new() { CountdownTicks = 2, MatchTicks = 90 } });
+        (int c, NetClient a) = lan.Join("家");
+        NetClient b = lan.Join("家").Client;
+        void Play()
+        {
+            a.SetReady(true);
+            b.SetReady(true);
+            lan.Tick(5);
+            Assert.Equal(NetState.Playing, b.State);
+        }
+        Play();
+        lan.Leave(c);
+        (c, a) = lan.Join("", a.Token);
+        lan.Tick(120);
+        Assert.Equal((true, false), (a.Lobby!.IsHost, b.Lobby!.IsHost));
+        Play();
+        lan.Leave(c);
+        lan.Tick(120);
+        Assert.Equal((NetState.Lobby, true), (b.State, b.Lobby!.IsHost));
+    }
+
+    [Fact]
+    public void Changing_a_setting_clears_ready_but_repeating_it_does_not()
+    {
+        var lan = new Lan(2);
+        NetClient a = lan.Join("家").Client, b = lan.Join("家").Client;
+        b.SetReady(true);
+        a.SetRoom(a.Lobby!.Settings);
+        Assert.True(a.Lobby!.Seats[1].Ready);
+        a.SetRoom(Custom);
+        Assert.False(b.Lobby!.Seats[1].Ready);
+        a.SetReady(true);
+        lan.Tick(5);
+        Assert.Equal(NetState.Lobby, a.State);
+        b.SetReady(true);
+        lan.Tick(1);
+        Assert.Equal(NetState.Playing, a.State);
+    }
+
+    [Fact]
+    public void Match_uses_the_chosen_settings_and_keeps_them_for_the_next_one()
+    {
+        var lan = new Lan(2, new() { ResultTicks = 5, Match = new() { CountdownTicks = 2, StartingLuck = 77 } });
+        NetClient a = lan.Join("家").Client;
+        a.SetRoom(Custom);
+        Assert.Equal(2, a.Lobby!.MapIndex);
+        a.SetReady(true);
+        lan.Tick(1);
+        MatchSim sim = lan.Rooms.Rooms.Single().Host.Sim!;
+        Assert.Same(Maps.All[2], sim.Map);
+        Assert.Equal((3 * 60 * 30, 77), (sim.Config.MatchTicks, sim.Config.StartingLuck));
+        // 對局中改設定無效
+        a.SetRoom(Custom with { MapIndex = 0 });
+        lan.Tick(2 + 3 * 60 * 30 + 10);
+        Assert.Equal((NetState.Lobby, Custom, 2), (a.State, a.Lobby!.Settings, a.Lobby.MapIndex));
+        a.SetRoom(Custom with { MapIndex = null });
+        Assert.Equal(2, a.Lobby.MapIndex);
+    }
+
+    [Fact]
+    public void Bad_settings_are_counted_and_change_nothing()
+    {
+        var lan = new Lan(2);
+        (int c, NetClient a) = lan.Join("家");
+        RoomSettings before = a.Lobby!.Settings;
+        byte[][] bad =
+        [
+            Wire.Room(before with { MapIndex = Maps.All.Count }), Wire.Room(before with { BotLevel = (BotLevel)3 }),
+            Wire.Room(before with { MatchSeconds = 0 }), Wire.Room(before with { MatchSeconds = 4 * 60 }), Wire.Room(before with { MatchSeconds = 65535 }),
+            [(byte)MessageKind.Room], Wire.Room(Custom)[..4],
+        ];
+        foreach (byte[] packet in bad) lan.Rooms.Receive(c, packet);
+        Assert.Equal(bad.Length, lan.Rooms.BadPackets);
+        Assert.Equal(before, a.Lobby.Settings);
+
+        var rng = new DetRandom(4);
+        for (int i = 0; i < 5000; i++)
+            lan.Rooms.Receive(c, [(byte)MessageKind.Room, .. Enumerable.Range(0, rng.Range(0, 8)).Select(_ => (byte)rng.Range(0, 255))]);
+        Assert.Contains(a.Lobby.Settings.MatchSeconds, RoomSettings.Lengths);
+        Assert.Equal(NetState.Lobby, a.State);
+    }
+
+    [Fact]
+    public void Public_rooms_keep_the_normal_length_but_a_lan_host_may_shorten_it()
+    {
+        NetClient stranger = new Lan(2).Join().Client;
+        Assert.True(stranger.Lobby!.LengthLocked);
+        stranger.SetRoom(Custom);
+        Assert.Equal(8 * 60, stranger.Lobby.Settings.MatchSeconds);
+        stranger.SetRoom(Custom with { MatchSeconds = 8 * 60 });
+        Assert.Equal((2, BotLevel.Hard), (stranger.Lobby.Settings.MapIndex, stranger.Lobby.Settings.BotLevel));
+
+        NetClient lan = new Lan(1).Join().Client;
+        Assert.False(lan.Lobby!.LengthLocked);
+        lan.SetRoom(Custom);
+        Assert.Equal(Custom, lan.Lobby.Settings);
+    }
+
+    [Fact]
+    public void Values_fixed_by_the_server_stay_locked()
+    {
+        NetClient a = new Lan(1, new() { MapIndex = 1, Match = new() { MatchTicks = 20 * 30 } }).Join().Client;
+        Assert.Equal((true, true, new RoomSettings(1, BotLevel.Normal, 20)), (a.Lobby!.MapLocked, a.Lobby.LengthLocked, a.Lobby.Settings));
+        a.SetRoom(a.Lobby.Settings with { MapIndex = null });
+        a.SetRoom(a.Lobby.Settings with { MatchSeconds = 3 * 60 });
+        Assert.Equal(new(1, BotLevel.Normal, 20), a.Lobby.Settings);
+        a.SetRoom(a.Lobby.Settings with { BotLevel = BotLevel.Easy });
+        Assert.Equal(new(1, BotLevel.Easy, 20), a.Lobby.Settings);
+    }
+
     [Fact]
     public void Dropped_player_finds_the_same_room_again_then_empty_rooms_close()
     {
