@@ -45,24 +45,54 @@ public partial class ArenaView(ArenaMap map) : Node2D
         if (map.At(x, y - 1) != Tile.Solid) Blit(x, y, 4);
     }
 
-    /// <summary>擺飾由地形推算：平台兩端下方掛燈籠，地面空曠處擺石獅、香爐等。純裝飾，不影響碰撞。</summary>
+    /// <summary>
+    /// 擺飾由地形推算：實心地面每隔幾格擺一件，平台兩端與實心樓板下方掛東西。純裝飾，不影響碰撞。
+    /// 地圖左右對稱，所以只算左半邊，右半邊照鏡射位置再畫一次。
+    /// </summary>
     private void DrawDecor()
     {
-        Art.Prop[] ground = [Art.Prop.Lion, Art.Prop.Bonsai, Art.Prop.Burner, Art.Prop.Urn, Art.Prop.Banner, Art.Prop.Censer];
-        int floor = map.Height - 2;
-        for (int x = 3, i = 0; x < map.Width / 2; x += 5, i++)
+        Art.Theme theme = Art.ThemeOf(map);
+        int standing = 0, hanging = 0;
+        for (int y = map.Height - 1; y > 0; y--)
         {
-            Art.DrawProp(this, ground[i % ground.Length], new((x + .5f) * S, floor * S));
-            Art.DrawProp(this, ground[i % ground.Length], new((map.Width - x - .5f) * S, floor * S));
-        }
-        for (int y = 0; y < map.Height; y++)
-            for (int x = 1; x < map.Width - 1; x++)
+            // 每層錯開起點，上下層才不會排成一直線
+            int sinceStanding = y / 2 % 3, sinceHanging = y / 2 % 4;
+            for (int x = 1; x < map.Width / 2; x++)
             {
-                if (map.At(x, y) != Tile.OneWay) continue;
-                bool end = map.At(x - 1, y) != Tile.OneWay || map.At(x + 1, y) != Tile.OneWay;
-                int inward = map.At(x - 1, y) != Tile.OneWay ? 1 : -1;
-                if (end && y % 4 == 0) Art.DrawProp(this, Art.Prop.Lantern, new((x + inward + .5f) * S, y * S + 5), hanging: true);
+                Tile tile = map.At(x, y);
+                if (tile == Tile.OneWay)
+                {
+                    bool left = map.At(x - 1, y) == Tile.OneWay, right = map.At(x + 1, y) == Tile.OneWay;
+                    if (y % 4 == 0 && left != right) Place(theme.Hanging, hanging++, x + (left ? -1 : 1), y * S + 5, true);
+                }
+                if (tile != Tile.Solid) continue;
+                // 兩格高的空間才放得下，左右一格也要是同一片地面或天花板
+                if (Flat(x, y, -1) && ++sinceStanding >= 5)
+                {
+                    Place(theme.Standing, standing++, x, y * S, false);
+                    sinceStanding = 0;
+                }
+                if (y > 3 && Flat(x, y, 1) && ++sinceHanging >= 6)
+                {
+                    Place(theme.Hanging, hanging++, x, (y + 1) * S, true);
+                    sinceHanging = 0;
+                }
             }
+        }
+    }
+
+    private bool Flat(int x, int y, int side)
+    {
+        for (int i = -1; i <= 1; i++)
+            if (map.At(x + i, y) != Tile.Solid || map.At(x + i, y + side) != Tile.Empty || map.At(x + i, y + side * 2) != Tile.Empty) return false;
+        return true;
+    }
+
+    private void Place(Art.Prop[] set, int index, int x, float y, bool hanging)
+    {
+        Art.Prop prop = set[index % set.Length];
+        Art.DrawProp(this, prop, new((x + .5f) * S, y), hanging);
+        Art.DrawProp(this, prop, new((map.Width - x - .5f) * S, y), hanging);
     }
 }
 
