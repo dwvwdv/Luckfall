@@ -8,6 +8,7 @@ public sealed record HostConfig
     public int? MapIndex { get; init; }
     /// <summary>開局時用電腦補到這個人數。</summary>
     public int FillTo { get; init; } = MatchSim.MaxPlayers;
+    public string RoomCode { get; init; } = "";
     public BotLevel BotLevel { get; init; } = BotLevel.Normal;
     public int LobbyTicks { get; init; } = 30 * MatchConfig.TickRate;
     public int ResultTicks { get; init; } = 15 * MatchConfig.TickRate;
@@ -19,7 +20,7 @@ public sealed record HostConfig
 /// 一個房間的伺服器邏輯：大廳 → 對局 → 結算 → 回大廳。不知道底層用什麼傳輸，
 /// 只透過 <see cref="Send"/> 送、<see cref="Receive"/> 收，所以能在測試裡模擬延遲與掉包。
 /// </summary>
-public sealed class MatchHost(HostConfig config, ulong seed)
+public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, NavGraph>? sharedNavs = null)
 {
     private const int MaxQueuedInputs = 3;
     private static readonly string[] BotNames = ["阿福", "錢半仙", "柳三娘", "鐵算盤", "小滿", "黑貓", "老茶", "雲遊客"];
@@ -40,7 +41,7 @@ public sealed class MatchHost(HostConfig config, ulong seed)
     private readonly DetRandom _rng = new(seed);
     private readonly List<Seat> _seats = [];
     private readonly Dictionary<int, int> _pending = [];
-    private readonly Dictionary<int, NavGraph> _navs = [];
+    private readonly Dictionary<int, NavGraph> _navs = sharedNavs ?? [];
     private int _map = config.MapIndex ?? 0;
     private BotBrain[] _bots = [];
     private PlayerCard[] _cards = [];
@@ -53,6 +54,9 @@ public sealed class MatchHost(HostConfig config, ulong seed)
 
     public MatchSim? Sim { get; private set; }
     public int HumanCount => _seats.Count(s => s.Connection != null);
+    public bool HasSeat(ulong token) => _seats.Exists(s => s.Token == token);
+    /// <summary>新玩家現在進得來：有空位，而且對局中的話要有電腦座位可接手。</summary>
+    public bool CanJoin => _seats.Count < MatchSim.MaxPlayers && (Sim is null or { Phase: MatchPhase.Finished } || BotToReplace() >= 0);
     /// <summary>被丟棄的不合法封包數。</summary>
     public int BadPackets { get; private set; }
 
@@ -117,7 +121,7 @@ public sealed class MatchHost(HostConfig config, ulong seed)
         }
     }
 
-    private void Join(int connection, (byte Version, ulong Token, Profession Profession, string Name) hello)
+    private void Join(int connection, HelloInfo hello)
     {
         if (hello.Version != Wire.Version) { Refuse(connection, RejectReason.WrongVersion); return; }
         Seat? seat = hello.Token == 0 ? null : _seats.Find(s => s.Token == hello.Token);
@@ -128,7 +132,7 @@ public sealed class MatchHost(HostConfig config, ulong seed)
             seat.Inputs.Clear();
             seat.AckSeq = 0;
         }
-        else if (_seats.Count >= MatchSim.MaxPlayers || (Sim is { Phase: not MatchPhase.Finished } && BotToReplace() < 0)) { Refuse(connection, RejectReason.Full); return; }
+        else if (!CanJoin) { Refuse(connection, RejectReason.Full); return; }
         else
         {
             seat = new() { Name = UniqueName(hello.Name), Token = BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8)) | 1 };
@@ -195,7 +199,7 @@ public sealed class MatchHost(HostConfig config, ulong seed)
     private void SendLobby()
     {
         var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready))],
-            Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 0, 255), _map);
+            Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 0, 255), _map, config.RoomCode);
         Broadcast(Wire.Lobby(info));
     }
 

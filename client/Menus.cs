@@ -47,7 +47,11 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
 
         LineEdit name = Ui.Field(settings.PlayerName, Wire.MaxNameLength, t => settings.PlayerName = Wire.CleanName(t));
         LineEdit address = Ui.Field(settings.Address, 64, t => settings.Address = t.Trim());
-        box.AddChild(Ui.Row(Ui.Text("名字", 24, Palette.Ink), name, Ui.Text("位址", 24, Palette.Ink), address));
+        LineEdit room = Ui.Field(settings.Room, Wire.MaxRoomLength, t => settings.Room = Wire.CleanRoom(t));
+        room.PlaceholderText = "可不填";
+        room.CustomMinimumSize = new(130, 0);
+        box.AddChild(Ui.Row(Ui.Text("名字", 24, Palette.Ink), name, Ui.Text("位址", 24, Palette.Ink), address,
+            Ui.Text("房號", 24, Palette.Ink), room));
         box.AddChild(Ui.Row(Ui.Button("開房間", () => Go(HostRequested)), Ui.Button("加入", () => Go(JoinRequested)),
             Ui.Button("離開遊戲", () => GetTree().Quit()), Ui.VolumeRow(settings)));
         solo.GrabFocus();
@@ -99,7 +103,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, string hin
         _ready.Disabled = lobby == null;
         _ready.Text = _isReady ? "取消準備" : "準備";
         if (lobby == null) return;
-        _status.Text = $"場地「{Maps.All[lobby.MapIndex].Name}」。全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局，空位由電腦補上";
+        _status.Text = $"房號 {lobby.Room}，場地「{Maps.All[lobby.MapIndex].Name}」。全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局，空位由電腦補上";
         for (int i = 0; i < _seats.Length; i++)
         {
             _seats[i].Visible = i < lobby.Seats.Length;

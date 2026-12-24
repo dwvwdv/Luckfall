@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Luckfall</RootNamespace>
-    <DefaultItemExcludes>$(DefaultItemExcludes);shared/**;tests/**;build/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);shared/**;tests/**;tools/**;build/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="shared/Luckfall.Shared.csproj" />

@@ -4,7 +4,7 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>ENet 連線加上 NetClient。對局中斷線會自動用原本的座位重連。</summary>
-public partial class NetSession(string host, int port, Settings settings, string? nameOverride) : Node, IMatchSource
+public partial class NetSession(string host, int port, Settings settings, string? nameOverride, string room) : Node, IMatchSource
 {
     private const int MaxRetries = 5;
     private const double RetryDelay = 2, ConnectTimeout = 6;
@@ -14,7 +14,7 @@ public partial class NetSession(string host, int port, Settings settings, string
     private double _timer;
     private int _retries;
 
-    public NetSession() : this("127.0.0.1", 7777, new(), null) { }
+    public NetSession() : this("127.0.0.1", 7777, new(), null, "") { }
 
     public NetClient Client => _client;
     public ArenaMap Map => _client.Map;
@@ -32,7 +32,7 @@ public partial class NetSession(string host, int port, Settings settings, string
         _connected = false;
         _timer = 0;
         _peer = new();
-        _client = new(nameOverride ?? settings.PlayerName, token, settings.Profession) { Send = Send };
+        _client = new(nameOverride ?? settings.PlayerName, token, settings.Profession, room) { Send = Send };
         if (_peer.CreateClient(host, port) != Error.Ok) Failure = "位址無效";
     }
 
@@ -63,7 +63,7 @@ public partial class NetSession(string host, int port, Settings settings, string
                     Failure = _client.Rejection switch
                     {
                         RejectReason.WrongVersion => "遊戲版本與伺服器不同",
-                        RejectReason.Full => "房間已滿",
+                        RejectReason.Full => "房間已滿，或伺服器已開滿房間",
                         _ => "伺服器拒絕連線",
                     };
                 break;

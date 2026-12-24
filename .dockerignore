@@ -1,0 +1,6 @@
+.git
+.godot
+build
+**/bin
+**/obj
+tests

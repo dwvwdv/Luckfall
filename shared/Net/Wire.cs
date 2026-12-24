@@ -8,7 +8,9 @@ public enum RejectReason : byte { WrongVersion = 1, Full, BadToken }
 
 public readonly record struct PlayerCard(string Name, Profession Profession);
 public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready);
-public sealed record LobbyInfo(LobbySeat[] Seats, int SecondsLeft, int MapIndex);
+/// <param name="Room">房號；空字串為快速配對。</param>
+public readonly record struct HelloInfo(byte Version, ulong Token, Profession Profession, string Name, string Room);
+public sealed record LobbyInfo(LobbySeat[] Seats, int SecondsLeft, int MapIndex, string Room);
 public sealed record MatchStartInfo(int LocalId, int MapIndex, PlayerCard[] Cards);
 /// <summary>伺服器快照。Own 是收件者自己的完整移動狀態，供預測回溯；AckSeq 是伺服器已套用到的輸入序號。</summary>
 public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionState Own);
@@ -19,8 +21,9 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 3;
+    public const byte Version = 4;
     public const int MaxNameLength = 8;
+    public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
     private const float PosScale = 32f, VelScale = 16f;
     private const Buttons AllButtons = (Buttons)127;
@@ -55,6 +58,10 @@ public static class Wire
         return count == 0 ? "無名氏" : clean.ToString();
     }
 
+    /// <summary>房號只留文字與數字，不分大小寫。</summary>
+    public static string CleanRoom(string? room) =>
+        new([.. (room ?? "").Where(char.IsLetterOrDigit).Take(MaxRoomLength).Select(char.ToUpperInvariant)]);
+
     private static void WriteText(BinaryWriter w, string s)
     {
         byte[] bytes = Encoding.UTF8.GetBytes(s);
@@ -78,19 +85,20 @@ public static class Wire
 
     // ---- Client → Server ----
 
-    public static byte[] Hello(string name, ulong token, Profession profession) => Write(MessageKind.Hello, w =>
+    public static byte[] Hello(string name, ulong token, Profession profession, string room = "") => Write(MessageKind.Hello, w =>
     {
         w.Write(Version);
         w.Write(token);
         w.Write((byte)profession);
         WriteText(w, name);
+        WriteText(w, CleanRoom(room));
     });
 
-    public static (byte Version, ulong Token, Profession Profession, string Name) ReadHello(BinaryReader r)
+    public static HelloInfo ReadHello(BinaryReader r)
     {
         byte version = r.ReadByte();
         // 版本不同時後面的格式不可信，不再往下讀
-        return version != Version ? (version, 0, default, "") : (version, r.ReadUInt64(), ReadProfession(r), CleanName(ReadText(r)));
+        return version != Version ? new(version, 0, default, "", "") : new(version, r.ReadUInt64(), ReadProfession(r), CleanName(ReadText(r)), CleanRoom(ReadText(r)));
     }
 
     private static Profession ReadProfession(BinaryReader r)
@@ -129,6 +137,7 @@ public static class Wire
     {
         w.Write((byte)info.SecondsLeft);
         w.Write((byte)info.MapIndex);
+        WriteText(w, info.Room);
         w.Write((byte)info.Seats.Length);
         foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write((byte)s.Profession); w.Write(s.Ready); }
     });
@@ -137,9 +146,10 @@ public static class Wire
     {
         int seconds = r.ReadByte(), map = r.ReadByte();
         if (map >= Maps.All.Count) throw new InvalidDataException("未知的地圖");
+        string room = CleanRoom(ReadText(r));
         var seats = new LobbySeat[ReadCount(r, MatchSim.MaxPlayers)];
         for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean());
-        return new(seats, seconds, map);
+        return new(seats, seconds, map, room);
     }
 
     public static byte[] MatchStart(MatchStartInfo info) => Write(MessageKind.MatchStart, w =>
