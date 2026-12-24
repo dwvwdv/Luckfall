@@ -6,3 +6,4 @@ build
 tests
 **/.env
 **/node_modules
+backend/backups

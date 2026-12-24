@@ -46,6 +46,15 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 1g
 
+  backup:
+    image: postgres:17-alpine
+    entrypoint: ["sh", "/backup.sh"]
+    environment: { PGPASSWORD: "${POSTGRES_PASSWORD:?}" }
+    depends_on: { nakama: { condition: service_healthy } }
+    volumes: ["./backup.sh:/backup.sh:ro", "./backups:/backups"]
+    init: true
+    restart: unless-stopped
+
   # 只有 ./setup.sh 帶網域時才啟動
   https:
     image: caddy:2.11.2-alpine
