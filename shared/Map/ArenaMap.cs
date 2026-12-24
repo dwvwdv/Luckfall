@@ -1,8 +1,13 @@
 namespace Luckfall.Shared;
 
-public enum Tile : byte { Empty, Solid, OneWay }
+public enum Tile : byte
+{
+    Empty, Solid, OneWay,
+    /// <summary>大鼓：和平台一樣可從下方穿過，玩家踩上去會自動彈起，不能站立。</summary>
+    Drum,
+}
 
-/// <summary>以字元圖描述的格子地圖。# 實心、= 可穿越平台、P 出生點、L 氣運生成點、. 空。</summary>
+/// <summary>以字元圖描述的格子地圖。# 實心、= 可穿越平台、O 大鼓、P 出生點、L 氣運生成點、. 空。</summary>
 public sealed class ArenaMap
 {
     public const int TileSize = 16;
@@ -36,6 +41,7 @@ public sealed class ArenaMap
                 {
                     case '#': _tiles[y * Width + x] = Tile.Solid; break;
                     case '=': _tiles[y * Width + x] = Tile.OneWay; break;
+                    case 'O': _tiles[y * Width + x] = Tile.Drum; break;
                     case 'P': players.Add(new((x + .5f) * TileSize, (y + 1) * TileSize)); break;
                     case 'L': luck.Add(new((x + .5f) * TileSize, (y + .5f) * TileSize)); break;
                     case '.': break;

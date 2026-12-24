@@ -24,6 +24,13 @@ public partial class ArenaView(ArenaMap map) : Node2D
                     bool left = map.At(x - 1, y) == Tile.OneWay, right = map.At(x + 1, y) == Tile.OneWay;
                     Blit(x, y, !left ? 5 : !right ? 7 : 6);
                 }
+                // 一面鼓兩格寬，相連的鼓由左往右兩格一組
+                else if (tile == Tile.Drum)
+                {
+                    int first = x;
+                    while (map.At(first - 1, y) == Tile.Drum) first--;
+                    DrawTextureRectRegion(Art.Drum, new Rect2(x * S, y * S, S, S), new Rect2((x - first) % 2 * S, 0, S, S));
+                }
             }
         // 場外（右側留給排行榜的空間）
         // 沿用牆面圖塊再壓暗，看起來是同一座牆往外延伸
@@ -42,7 +49,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
         if (map.At(x - 1, y) != Tile.Solid) DrawRect(new Rect2(at, new(1, S)), Palette.Ink);
         if (map.At(x + 1, y) != Tile.Solid) DrawRect(new Rect2(at + new Vector2(S - 1, 0), new(1, S)), Palette.Ink);
         if (map.At(x, y + 1) != Tile.Solid) DrawRect(new Rect2(at + new Vector2(0, S - 1), new(S, 1)), Palette.Ink);
-        if (map.At(x, y - 1) != Tile.Solid) Blit(x, y, 4);
+        if (map.At(x, y - 1) is not (Tile.Solid or Tile.Drum)) Blit(x, y, 4);
     }
 
     /// <summary>
