@@ -5,9 +5,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Luckfall</RootNamespace>
-    <DefaultItemExcludes>$(DefaultItemExcludes);shared/**;tests/**;tools/**;build/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);shared/**;tests/**;tools/**;build/**;backend/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="NakamaClient" Version="3.24.0" />
     <ProjectReference Include="shared/Luckfall.Shared.csproj" />
   </ItemGroup>
 </Project>

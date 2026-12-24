@@ -6,47 +6,83 @@ namespace Luckfall.Client;
 /// <summary>主選單與連線大廳。</summary>
 public partial class MainMenu(Settings settings, string? notice) : Panel
 {
-    public event Action? SoloRequested, OnlineRequested;
+    public event Action? SoloRequested, OnlineRequested, MatchmakingRequested;
 
     public MainMenu() : this(new(), null) { }
 
     public override void _Ready()
     {
-        VBoxContainer box = Ui.Screen(this);
-        box.AddChild(Ui.Centered("奪運", 108, Palette.Cinnabar));
-        box.AddChild(Ui.Centered("沒有死亡，只有誰的運氣更好。八分鐘後，氣運最多的人贏。", 24, Palette.InkSoft));
-        if (notice != null) box.AddChild(Ui.Centered(notice, 24, Palette.Cinnabar));
-
-        Button solo = Ui.Button("單機對戰", () => Go(SoloRequested));
+        Ui.Backdrop(this);
+        Button solo = Ui.Dress(Ui.Button("單機對戰", () => Go(SoloRequested)), Ui.Look.Main);
         Button count = null!;
-        count = Ui.Button("", () =>
+        count = Ui.Small("", () =>
         {
             settings.PlayerCount = settings.PlayerCount == MatchSim.MaxPlayers ? MatchSim.MinPlayers : settings.PlayerCount + 1;
             count.Text = CountText();
         });
         count.Text = CountText();
+        var card = new MapCard();
         Button map = null!;
         string MapText() => settings.Map < 0 ? "場地：隨機" : $"場地：{Maps.All[settings.Map].Name}";
-        map = Ui.Button("", () =>
+        map = Ui.Small("", () =>
         {
             settings.Map = settings.Map + 1 < Maps.All.Count ? settings.Map + 1 : -1;
             map.Text = MapText();
+            card.Show(settings.Map);
         });
         map.Text = MapText();
+        card.Show(settings.Map);
         Button level = null!;
         string LevelText() => $"電腦：{BotTuning.All[(int)settings.BotLevel].Name}";
-        level = Ui.Button("", () =>
+        level = Ui.Small("", () =>
         {
             settings.BotLevel = (BotLevel)(((int)settings.BotLevel + 1) % BotTuning.All.Count);
             level.Text = LevelText();
         });
         level.Text = LevelText();
-        box.AddChild(Ui.Row(solo, count, level, map));
 
-        box.AddChild(new ProfessionPicker(settings));
+        // 左邊是標題與主要行動，右邊紙牌放出戰前的選擇
+        var left = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        left.AddThemeConstantOverride("separation", 14);
+        left.AddChild(Ui.Picture(Ui.Image("title")));
+        left.AddChild(Slogan("沒有死亡，只有誰的運氣更好"));
+        left.AddChild(Slogan("八分鐘後，氣運最多的人贏"));
+        if (notice != null)
+        {
+            Label warning = Ui.Centered(notice, 24, Palette.Cinnabar);
+            warning.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            left.AddChild(Ui.Plate(warning));
+        }
+        left.AddChild(new Control { CustomMinimumSize = new(0, 6) });
+        Button online = Ui.Button("連線對戰", () => Go(OnlineRequested));
+        foreach (Button b in (Button[])[solo, Ui.Button("線上配對", () => Go(MatchmakingRequested)), online, Ui.Small("離開遊戲", () => GetTree().Quit())])
+        {
+            b.CustomMinimumSize = new(320, 0);
+            b.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+            left.AddChild(b);
+        }
 
-        box.AddChild(Ui.Row(Ui.Button("連線對戰", () => Go(OnlineRequested)), Ui.Button("離開遊戲", () => GetTree().Quit())));
-        box.AddChild(Ui.Row(Ui.VolumeRow(settings), Ui.ControlsButton(this, settings)));
+        var right = new VBoxContainer();
+        right.AddThemeConstantOverride("separation", 12);
+        right.AddChild(Ui.Text("選擇職業", 24, Palette.Cinnabar));
+        var picker = new ProfessionPicker(settings);
+        right.AddChild(picker);
+        right.AddChild(Ui.Text("單機設定", 24, Palette.Cinnabar));
+        right.AddChild(Ui.Row(count, level, map));
+        right.AddChild(card);
+        right.AddChild(Ui.Text("聲音與操作", 24, Palette.Cinnabar));
+        right.AddChild(Ui.Row(Ui.VolumeRow(settings), Ui.ControlsButton(this, settings)));
+        foreach (Button b in (Button[])[count, level, map]) b.CustomMinimumSize = new(210, 0);
+
+        var center = new CenterContainer();
+        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        HBoxContainer page = Ui.Row(left, Ui.Plate(right, "plate", 24));
+        page.AddThemeConstantOverride("separation", 48);
+        center.AddChild(page);
+        AddChild(center);
+        // 往右先到職業與單機設定，否則會直接跳到最底下的音量
+        solo.FocusNeighborRight = solo.GetPathTo(picker.Selected);
+        online.FocusNeighborRight = online.GetPathTo(count);
         solo.GrabFocus();
     }
 
@@ -54,6 +90,13 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
     {
         settings.Save();
         action?.Invoke();
+    }
+
+    private static Label Slogan(string text)
+    {
+        Label label = Ui.Text(text, 24, Palette.Ink, Palette.Paper);
+        label.HorizontalAlignment = HorizontalAlignment.Center;
+        return label;
     }
 
     private string CountText() => $"{settings.PlayerCount} 人（{settings.PlayerCount - 1} 電腦）";
@@ -75,23 +118,27 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
     {
         AddChild(_browser);
         VBoxContainer box = Ui.Screen(this);
-        box.AddChild(Ui.Centered("連線對戰", 60, Palette.Cinnabar));
+        // 四間房加一行通知時剛好放得進 720
+        box.AddThemeConstantOverride("separation", 10);
+        box.AddChild(Ui.Centered("連線對戰", 48, Palette.Cinnabar));
         if (notice != null) box.AddChild(Ui.Centered(notice, 24, Palette.Cinnabar));
 
         LineEdit name = Ui.Field(settings.PlayerName, Wire.MaxNameLength, t => settings.PlayerName = Wire.CleanName(t));
-        Button host = Ui.Button("開房間", () => Go(HostRequested));
+        Button host = Ui.Dress(Ui.Button("開房間", () => Go(HostRequested)), Ui.Look.Main);
         box.AddChild(Ui.Row(Ui.Text("名字", 24, Palette.Ink), name, host));
 
         box.AddChild(_search = Ui.Centered("", 24, Palette.InkSoft));
+        var list = new VBoxContainer();
+        list.AddThemeConstantOverride("separation", 4);
+        box.AddChild(list);
         for (int i = 0; i < _slots.Length; i++)
         {
             int slot = i;
-            _slots[i].Button = Ui.Button("", () => { settings.Save(); LanRoomPicked?.Invoke(_slots[slot].Address, _slots[slot].Beacon.Port); });
-            _slots[i].Button.AddThemeFontSizeOverride("font_size", 24);
-            _slots[i].Button.CustomMinimumSize = new(560, 0);
+            _slots[i].Button = Ui.Small("", () => { settings.Save(); LanRoomPicked?.Invoke(_slots[slot].Address, _slots[slot].Beacon.Port); });
+            _slots[i].Button.CustomMinimumSize = new(600, 0);
             _slots[i].Button.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
             _slots[i].Button.Visible = false;
-            box.AddChild(_slots[i].Button);
+            list.AddChild(_slots[i].Button);
         }
 
         LineEdit address = Ui.Field(settings.Address, 64, t => settings.Address = t.Trim());
@@ -99,7 +146,7 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
         room.PlaceholderText = "可不填";
         room.CustomMinimumSize = new(130, 0);
         box.AddChild(Ui.Row(Ui.Text("位址", 24, Palette.Ink), address, Ui.Text("房號", 24, Palette.Ink), room, Ui.Button("加入", () => Go(JoinRequested))));
-        box.AddChild(Ui.Row(Ui.Button("返回", () => Go(BackRequested))));
+        box.AddChild(Ui.Row(Ui.Small("返回", () => Go(BackRequested))));
         host.GrabFocus();
     }
 
@@ -148,19 +195,27 @@ public partial class LobbyMenu(NetSession session, Settings settings, string hin
     public override void _Ready()
     {
         VBoxContainer box = Ui.Screen(this);
-        box.AddChild(Ui.Centered("大廳", 60, Palette.Cinnabar));
+        box.AddThemeConstantOverride("separation", 12);
+        box.AddChild(Ui.Centered("大廳", 48, Palette.Cinnabar));
         box.AddChild(_status = Ui.Centered("連線中……", 24, Palette.Ink));
-        // 兩欄排列，滿 8 人時整頁仍放得進畫面
-        var seats = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
-        seats.AddThemeConstantOverride("h_separation", 60);
+        // 座位直排在職業牌旁邊，滿 8 人也不會把整頁撐高
+        var seats = new VBoxContainer { CustomMinimumSize = new(370, 0) };
+        seats.AddThemeConstantOverride("separation", 0);
         _seats = [.. Enumerable.Range(0, MatchSim.MaxPlayers).Select(_ => Ui.Text("", 24, Palette.Ink))];
         foreach (Label seat in _seats) seats.AddChild(seat);
-        box.AddChild(seats);
         var picker = new ProfessionPicker(settings);
         picker.Picked += p => { if (session.Client.State == NetState.Lobby) session.Client.Pick(p); };
-        box.AddChild(picker);
-        if (hint != "") box.AddChild(Ui.Centered(hint, 24, Palette.InkSoft));
-        _ready = Ui.Button("準備", () => { _isReady = !_isReady; session.Client.SetReady(_isReady); });
+        HBoxContainer middle = Ui.Row(Ui.Plate(seats, "inset", 12), picker);
+        middle.AddThemeConstantOverride("separation", 28);
+        box.AddChild(middle);
+        if (hint != "")
+        {
+            // 電腦有好幾個區網位址時這行很長，讓它換行而不是撐寬紙牌
+            Label tip = Ui.Centered(hint, 24, Palette.InkSoft);
+            (tip.AutowrapMode, tip.CustomMinimumSize) = (TextServer.AutowrapMode.WordSmart, new(1000, 0));
+            box.AddChild(tip);
+        }
+        _ready = Ui.Dress(Ui.Button("準備", () => { _isReady = !_isReady; session.Client.SetReady(_isReady); }), Ui.Look.Main);
         box.AddChild(Ui.Row(_ready, Ui.Button("離開", () => LeaveRequested?.Invoke())));
         _ready.GrabFocus();
     }

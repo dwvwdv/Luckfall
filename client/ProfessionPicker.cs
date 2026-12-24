@@ -6,46 +6,71 @@ namespace Luckfall.Client;
 /// <summary>四選一的職業牌，主選單與大廳共用。</summary>
 public partial class ProfessionPicker(Settings settings) : VBoxContainer
 {
-    private Label _summary = null!;
+    private readonly List<(Profession Job, Label Name)> _names = [];
+    private Label _summary = null!, _skill = null!;
+    private TextureRect _icon = null!;
+
+    private readonly ButtonGroup _group = new();
+
+    private readonly Dictionary<Profession, AtlasTexture> _portraits = [];
+    /// <summary>選定目前職業後過了幾秒；一開始直接待機。</summary>
+    private float _chosen = 1;
 
     public event Action<Profession>? Picked;
+    public Button Selected => (Button)_group.GetPressedButton();
 
     public ProfessionPicker() : this(new()) { }
 
     public override void _Ready()
     {
         AddThemeConstantOverride("separation", 10);
-        var group = new ButtonGroup();
-        AddChild(Ui.Row([.. Enum.GetValues<Profession>().Select(p => Card(p, group))]));
-        AddChild(_summary = Ui.Centered("", 24, Palette.InkSoft));
+        AddChild(Ui.Row([.. Enum.GetValues<Profession>().Select(p => Card(p))]));
+        _icon = Ui.SkillIcon(settings.Profession);
+        _skill = Ui.Text("", 24, Palette.Cinnabar);
+        _summary = Ui.Text("", 24, Palette.InkSoft);
+        _summary.AutowrapMode = TextServer.AutowrapMode.Arbitrary;
+        // 固定兩行高，換職業時版面才不會跳動
+        _summary.CustomMinimumSize = new(572, 68);
+        var words = new VBoxContainer();
+        words.AddThemeConstantOverride("separation", 0);
+        words.AddChild(_skill);
+        words.AddChild(_summary);
+        _icon.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        AddChild(Ui.Row(_icon, words));
         Describe();
     }
 
-    private Button Card(Profession p, ButtonGroup group)
+    private Button Card(Profession p)
     {
-        Button card = Ui.Button(p.Info().Name, () => Choose(p));
-        card.Icon = Art.Portrait(p);
-        card.IconAlignment = HorizontalAlignment.Center;
-        card.VerticalIconAlignment = VerticalAlignment.Top;
-        card.ExpandIcon = true;
-        card.CustomMinimumSize = new(150, 170);
-        (card.ToggleMode, card.ButtonGroup, card.ButtonPressed) = (true, group, p == settings.Profession);
-        card.AddThemeFontSizeOverride("font_size", 24);
-        foreach (string state in (string[])["font_color", "font_hover_color", "font_focus_color"])
-            card.AddThemeColorOverride(state, Palette.Ink);
-        card.AddThemeColorOverride("font_hover_pressed_color", Palette.Paper);
-        card.AddThemeStyleboxOverride("normal", Ui.Box(Palette.PaperShade, 8));
-        card.AddThemeStyleboxOverride("hover", Ui.Box(Palette.Paper.Lightened(.4f), 8));
-        card.AddThemeStyleboxOverride("pressed", Ui.Box(Palette.Jade, 8));
-        card.AddThemeStyleboxOverride("hover_pressed", Ui.Box(Palette.Jade, 8));
-        card.AddThemeStyleboxOverride("focus", Ui.Box(Colors.Transparent, 8, Palette.Gold));
+        Button card = Ui.Button("", () => Choose(p));
+        card.CustomMinimumSize = new(148, 152);
+        (card.ToggleMode, card.ButtonGroup, card.ButtonPressed) = (true, _group, p == settings.Profession);
+        card.AddThemeStyleboxOverride("normal", Ui.Skin("card", 8));
+        card.AddThemeStyleboxOverride("hover", Ui.Skin("quiet_hover", 8));
+        card.AddThemeStyleboxOverride("pressed", Ui.Skin("card_on", 8));
+        card.AddThemeStyleboxOverride("hover_pressed", Ui.Skin("card_on", 8));
+
+        AtlasTexture frames = Art.Portrait(p);
+        _portraits[p] = frames;
+        TextureRect portrait = Ui.Picture(frames, 3);
+        portrait.Position = new(26, 8);
+        card.AddChild(portrait);
+        Label name = Ui.Centered(p.Info().Name, 24, Palette.Ink);
+        name.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomWide, LayoutPresetMode.Minsize, 10);
+        card.AddChild(name);
+        _names.Add((p, name));
         return card;
     }
+
+    /// <summary>選中的那張牌會動，其他人站著等。</summary>
+    public override void _Process(double delta) => Art.AnimatePortrait(_portraits[settings.Profession], _chosen += (float)delta);
 
     private void Choose(Profession p)
     {
         if (settings.Profession == p) return;
+        _portraits[settings.Profession].Region = Art.Portrait(p).Region;
         settings.Profession = p;
+        _chosen = 0;
         settings.Save();
         Describe();
         Picked?.Invoke(p);
@@ -54,6 +79,9 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
     private void Describe()
     {
         ProfessionInfo info = settings.Profession.Info();
-        _summary.Text = $"{info.Skill}：{info.Summary}（冷卻 {info.CooldownTicks / MatchConfig.TickRate} 秒）";
+        foreach (var (job, name) in _names) name.LabelSettings.FontColor = job == settings.Profession ? Palette.Paper : Palette.Ink;
+        _icon.Texture = Ui.SkillTexture(settings.Profession);
+        _skill.Text = $"{info.Skill}　冷卻 {info.CooldownTicks / MatchConfig.TickRate} 秒";
+        _summary.Text = info.Summary;
     }
 }

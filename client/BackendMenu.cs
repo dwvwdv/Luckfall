@@ -1,0 +1,257 @@
+using Godot;
+using Luckfall.Shared;
+
+namespace Luckfall.Client;
+
+/// <summary>線上配對：登入後端、改名、找對手、和朋友同房，以及戰績、排行榜與信箱帳號。</summary>
+public partial class BackendMenu(Settings settings, AccountFile account, string? notice, bool autoStart = false) : Panel
+{
+    /// <summary>等這麼久還沒湊到人，就進公開房由電腦補位。</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
+    private readonly CancellationTokenSource _closed = new();
+    private BackendClient? _backend;
+    private CancellationTokenSource? _search;
+    private double _searchTime;
+    private bool _busy;
+    private VBoxContainer _box = null!;
+    private Label _status = null!;
+
+    public event Action<Handoff>? Matched;
+    public event Action? BackRequested;
+
+    public BackendMenu() : this(new(), new(), null) { }
+
+    public override void _Ready()
+    {
+        _box = Ui.Screen(this);
+        _box.AddThemeConstantOverride("separation", 12);
+        Connect();
+    }
+
+    public override void _ExitTree()
+    {
+        _closed.Cancel();
+        _search?.Cancel();
+    }
+
+    // ---- 頁面 ----
+
+    /// <summary>清空頁面並放上標題與狀態列。</summary>
+    private void Page(string title, string status = "", bool warn = false)
+    {
+        foreach (Node child in _box.GetChildren()) { _box.RemoveChild(child); child.QueueFree(); }
+        _box.AddChild(Ui.Centered(title, 48, Palette.Cinnabar));
+        _box.AddChild(_status = Ui.Centered("", 24, Palette.InkSoft));
+        Say(status, warn);
+    }
+
+    private void Say(string text, bool warn = false)
+    {
+        _status.Text = text;
+        _status.LabelSettings.FontColor = warn ? Palette.Cinnabar : Palette.InkSoft;
+    }
+
+    private void Add(params Control[] row) => _box.AddChild(Ui.Row(row));
+
+    private void ShowOffline(string reason)
+    {
+        Page("線上配對", reason, true);
+        LineEdit url = Ui.Field(account.Url, 100, t => account.Url = t.Trim());
+        url.CustomMinimumSize = new(480, 0);
+        Add(Ui.Text("後端位址", 24, Palette.Ink), url);
+        _box.AddChild(Ui.Centered("沒有後端也能玩：單機對戰，或在「連線對戰」和同一個網路的朋友開房間", 24, Palette.InkSoft));
+        Button retry = Ui.Button("重試", () => { account.Save(); Connect(); });
+        Add(retry, Ui.Button("返回", Back));
+        retry.GrabFocus();
+    }
+
+    private void ShowHome(string? message = null)
+    {
+        Profile me = _backend!.Profile!;
+        PlayerStats s = me.Stats;
+        Page("線上配對", message ?? (s.Matches == 0 ? "還沒有真人對局的戰績" : $"真人對局 {s.Matches} 場　奪運 {s.Wins} 次　單局最高氣運 {s.BestLuck}"), message != null);
+
+        string typed = me.Name;
+        LineEdit name = Ui.Field(me.Name, Wire.MaxNameLength, t => typed = t);
+        Add(Ui.Text("名字", 24, Palette.Ink), name, Small("改名", () => Run("改名中……", async () =>
+        {
+            await _backend.Rename(typed, _closed.Token);
+            settings.PlayerName = _backend.Profile!.Name;
+            settings.Save();
+            ShowHome();
+        })));
+
+        _box.AddChild(new ProfessionPicker(settings));
+        Button start = Ui.Dress(Ui.Button("開始配對", StartSearch), Ui.Look.Main);
+
+        LineEdit room = Ui.Field(settings.Room, Wire.MaxRoomLength, t => settings.Room = Wire.CleanRoom(t));
+        room.PlaceholderText = "和朋友約好";
+        room.CustomMinimumSize = new(170, 0);
+        Add(start, Ui.Text("房號", 24, Palette.Ink), room, Small("進房", () =>
+        {
+            settings.Save();
+            if (settings.Room == "") { Say("先填房號，朋友填一樣的就會同房", true); return; }
+            Run("進房中……", async () => Matched?.Invoke(await _backend.Play(settings.Room, _closed.Token)));
+        }));
+        Add(Small("排行榜", () => ShowBoard("wins")), Small("最近對局", ShowHistory), Small("帳號", () => ShowAccount()), Small("返回", Back));
+        start.GrabFocus();
+    }
+
+    private void ShowBoard(string board) => Run("讀取中……", async () =>
+    {
+        Board b = await _backend!.Leaderboard(board, _closed.Token);
+        bool wins = board == "wins";
+        Page("排行榜", b.Records.Length == 0 ? "還沒有人上榜" : wins ? "真人對局的奪運次數" : "真人對局的單局最高氣運");
+        // 分兩欄，前 20 名才放得進畫面
+        var columns = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        columns.AddThemeConstantOverride("separation", 72);
+        foreach (BoardRow[] half in b.Records.Chunk(10)) columns.AddChild(Table(3, half.SelectMany(r => Cells(r.Me, $"{r.Rank}", r.Name, $"{r.Score}"))));
+        _box.AddChild(columns);
+        if (b.Own is { } own && !b.Records.Any(r => r.Me)) _box.AddChild(Ui.Centered($"你是第 {own.Rank} 名，{own.Score}", 24, Palette.Jade));
+        Button other = Small(wins ? "看最高氣運" : "看奪運次數", () => ShowBoard(wins ? "best_luck" : "wins"));
+        Add(other, Small("返回", () => ShowHome()));
+        other.GrabFocus();
+    });
+
+    private void ShowHistory()
+    {
+        PastMatch[] all = _backend!.Profile!.History;
+        Page("最近對局", all.Length == 0 ? "還沒有打完的對局" : "至少兩名真人的對局才列入戰績");
+        if (all.Length > 0) _box.AddChild(Table(6, all.Take(10).SelectMany(m => Cells(m.Ranked && m.Rank == 1,
+            DateTimeOffset.FromUnixTimeSeconds(m.Time).LocalDateTime.ToString("MM/dd HH:mm"),
+            m.Map < Maps.All.Count ? Maps.All[m.Map].Name : "？",
+            m.Profession < Professions.All.Count ? Professions.All[m.Profession].Name : "？",
+            $"第 {m.Rank} 名／{m.Players} 人", $"氣運 {m.Luck}", m.Ranked ? "列入戰績" : "只有電腦"))));
+        Button back = Small("返回", () => ShowHome());
+        Add(back);
+        back.GrabFocus();
+    }
+
+    private void ShowAccount()
+    {
+        string email = _backend!.Profile!.Email;
+        Page("帳號", email != "" ? $"已綁定 {email}" : "目前的帳號只存在這台電腦，綁定信箱後可以在別台電腦登入");
+        string address = "", password = "";
+        LineEdit mail = Ui.Field("", 100, t => address = t.Trim()), secret = Ui.Field("", 64, t => password = t);
+        secret.Secret = true;
+        secret.PlaceholderText = "至少 8 個字";
+        Add(Ui.Text("信箱", 24, Palette.Ink), mail);
+        Add(Ui.Text("密碼", 24, Palette.Ink), secret);
+        Button link = email == ""
+            ? Small("綁定到目前帳號", () => Run("綁定中……", async () => { await _backend.LinkEmail(address, password, _closed.Token); ShowAccount(); }))
+            : Small("把密碼改成上面這個", () => Run("更改中……", async () => { await _backend.ChangePassword(password, _closed.Token); Say("密碼已更改"); }));
+        bool warned = false;
+        Button login = null!;
+        login = Small("用信箱登入別的帳號", () =>
+        {
+            // 沒綁信箱的帳號換掉就找不回來，要再按一次才繼續
+            if (email == "" && !warned) { warned = true; Say("目前的帳號沒有綁定信箱，換掉後就找不回來。確定的話再按一次", true); return; }
+            Run("登入中……", async () =>
+            {
+                string device = AccountFile.NewDeviceId();
+                await _backend.SwitchToEmail(address, password, device, _closed.Token);
+                account.DeviceId = device;
+                account.Save();
+                settings.PlayerName = _backend.Profile!.Name;
+                settings.Save();
+                ShowHome();
+            });
+        });
+        Add(link, login);
+        Add(Small("返回", () => ShowHome()));
+        mail.GrabFocus();
+    }
+
+    // ---- 動作 ----
+
+    private void Connect()
+    {
+        Page("線上配對");
+        Add(Ui.Button("返回", Back));
+        Run("連線到後端……", async () =>
+        {
+            _backend = new(account.Url);
+            await _backend.SignIn(account.DeviceId, settings.PlayerName, _closed.Token);
+            ShowHome(notice);
+            notice = null;
+            if (autoStart) Callable.From(StartSearch).CallDeferred();
+        }, ShowOffline);
+    }
+
+    private async void StartSearch()
+    {
+        if (_search != null || _busy) return;
+        settings.Save();
+        var search = _search = new();
+        _searchTime = 0;
+        Page("線上配對");
+        Button cancel = Ui.Button("取消", search.Cancel);
+        Add(cancel);
+        cancel.GrabFocus();
+        string? problem = null;
+        Handoff? found = null;
+        try { found = await _backend!.FindMatch(Patience, search.Token); }
+        catch (OperationCanceledException) { }
+        catch (BackendException e) { problem = e.Message; }
+        _search = null;
+        if (_closed.IsCancellationRequested) return;
+        // 剛好在成局時按下取消，仍以取消為準
+        if (found != null && !search.IsCancellationRequested) Matched?.Invoke(found);
+        else ShowHome(problem);
+    }
+
+    /// <summary>執行後端動作：進行中不接受其他動作，失敗就顯示原因並留在原頁。</summary>
+    private async void Run(string doing, Func<Task> action, Action<string>? failed = null)
+    {
+        if (_busy) return;
+        _busy = true;
+        Say(doing);
+        try { await action(); }
+        catch (OperationCanceledException) { }
+        catch (BackendException e)
+        {
+            if (_closed.IsCancellationRequested) return;
+            if (failed != null) failed(e.Message); else Say(e.Message, true);
+        }
+        finally { _busy = false; }
+    }
+
+    private void Back()
+    {
+        settings.Save();
+        BackRequested?.Invoke();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_search == null) return;
+        _searchTime += delta;
+        Say($"尋找對手中…… {(int)_searchTime} 秒。{Patience.TotalSeconds:0} 秒內沒有人，就由電腦補位");
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (!e.IsActionPressed(PlayerInput.Menu)) return;
+        GetViewport().SetInputAsHandled();
+        if (_search != null) _search.Cancel(); else Back();
+    }
+
+    // ---- 元件 ----
+
+    private static Button Small(string text, Action pressed)
+    {
+        Button b = Ui.Small(text, pressed);
+        b.CustomMinimumSize = new(140, 0);
+        return b;
+    }
+
+    private static IEnumerable<Label> Cells(bool highlight, params string[] texts) => texts.Select(t => Ui.Text(t, 24, highlight ? Palette.Jade : Palette.Ink));
+
+    private static GridContainer Table(int columns, IEnumerable<Label> cells)
+    {
+        var grid = new GridContainer { Columns = columns, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+        grid.AddThemeConstantOverride("h_separation", 36);
+        foreach (Label cell in cells) grid.AddChild(cell);
+        return grid;
+    }
+}

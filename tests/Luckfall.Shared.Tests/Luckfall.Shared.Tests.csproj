@@ -7,13 +7,15 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="NakamaClient" Version="3.24.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
-    <!-- 客戶端唯一不依賴 Godot 的邏輯，直接編進來測 -->
+    <!-- 客戶端不依賴 Godot 的邏輯，直接編進來測 -->
     <Compile Include="../../client/KeyMap.cs" Link="KeyMap.cs" />
+    <Compile Include="../../client/Backend/BackendClient.cs" Link="BackendClient.cs" />
     <ProjectReference Include="../../shared/Luckfall.Shared.csproj" />
   </ItemGroup>
 </Project>

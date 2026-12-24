@@ -1,0 +1,50 @@
+# 帳號與配對後端。先執行 ./setup.sh 產生 .env，再 docker compose up -d --build。
+name: luckfall-backend
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: nakama
+      POSTGRES_DB: nakama
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?請先執行 ./setup.sh}
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nakama -d nakama"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+
+  nakama:
+    build: ./nakama
+    env_file: .env
+    depends_on: { postgres: { condition: service_healthy } }
+    # 7351 是管理後台，只開給本機
+    ports: ["${BIND_ADDRESS:-127.0.0.1}:7350:7350", "127.0.0.1:7351:7351"]
+    healthcheck:
+      test: ["CMD", "/nakama/nakama", "healthcheck"]
+      interval: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  game:
+    build: ..
+    command: ["--port=7777", "--rooms=10"]
+    environment:
+      LUCKFALL_BACKEND_URL: http://nakama:7350
+      LUCKFALL_HTTP_KEY: ${NAKAMA_HTTP_KEY:?}
+      LUCKFALL_TICKET_SECRET: ${TICKET_SECRET:?}
+      LUCKFALL_PUBLIC_HOST: ${GAME_HOST:-127.0.0.1}
+      LUCKFALL_PUBLIC_PORT: ${GAME_PORT:-7777}
+    depends_on: { nakama: { condition: service_healthy } }
+    ports: ["${BIND_ADDRESS:-127.0.0.1}:${GAME_PORT:-7777}:7777/udp"]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp", "/home/luckfall:uid=1000,gid=1000"]
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+
+volumes:
+  postgres:

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://qvuqh8syfy7d"
-path="res://.godot/imported/props.png-bef6e9b27f84819eeb9bc478f7df0996.ctex"
+uid="uid://1padmbr4v767"
+path="res://.godot/imported/crown.png-db46f90f2d65aa1ce84ca73120296212.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/props/props.png"
-dest_files=["res://.godot/imported/props.png-bef6e9b27f84819eeb9bc478f7df0996.ctex"]
+source_file="res://assets/fx/crown.png"
+dest_files=["res://.godot/imported/crown.png-db46f90f2d65aa1ce84ca73120296212.ctex"]
 
 [params]
 

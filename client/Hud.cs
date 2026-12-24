@@ -5,12 +5,17 @@ namespace Luckfall.Client;
 
 public partial class Hud : CanvasLayer
 {
-    private Label _timer = null!, _center = null!, _own = null!, _skill = null!, _help = null!;
+    private Label _timer = null!, _center = null!, _own = null!, _place = null!, _skill = null!, _help = null!;
     private ProgressBar _cooldown = null!;
-    private Label[] _rows = [];
+    private TextureRect _skillIcon = null!;
+    private BoardRow[] _rows = [];
     private Control _root = null!;
     private Panel? _overlay;
-    private int _localId;
+    private PanelContainer _strip = null!;
+    private float _pop;
+    private int _localId, _fullTicks, _refreshes;
+    /// <summary>操作說明開場顯示這麼久後收起，免得擋住地面上的人；開選單時會再出現。</summary>
+    private const int HelpTicks = 20 * MatchConfig.TickRate;
     /// <summary>結算後過這麼久按鈕才有反應，免得還在按跳躍就誤觸重開。</summary>
     private const double ResultDelay = 1;
 
@@ -34,13 +39,32 @@ public partial class Hud : CanvasLayer
         clock.GrowHorizontal = Control.GrowDirection.Both;
         _root.AddChild(clock);
 
-        _own = Ui.Text("", 36, Palette.Cinnabar, Palette.Paper);
+        Profession job = first.Players[localId].Profession;
+        _own = Ui.Text("", 36, Palette.Cinnabar);
+        _place = Ui.Text("", 24, Palette.InkSoft);
+        _place.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
         _skill = Ui.Text("", 24, Palette.Ink);
-        _cooldown = new() { ShowPercentage = false, CustomMinimumSize = new(0, 10), MouseFilter = Control.MouseFilterEnum.Ignore };
-        _cooldown.AddThemeStyleboxOverride("background", Ui.Box(Palette.PaperShade, 0));
-        _cooldown.AddThemeStyleboxOverride("fill", Ui.Box(Palette.Jade, 0));
-        var status = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        foreach (Control c in (Control[])[_own, _skill, _cooldown]) status.AddChild(c);
+        _skillIcon = Ui.SkillIcon(job);
+        _cooldown = new() { ShowPercentage = false, CustomMinimumSize = new(170, 12), MouseFilter = Control.MouseFilterEnum.Ignore };
+        _cooldown.AddThemeStyleboxOverride("background", Ui.Box(Palette.Ink, 0));
+        StyleBoxFlat fill = Ui.Box(Palette.Jade, 0);
+        // 四周露出 2 像素的底色當外框
+        fill.SetExpandMarginAll(-2);
+        _cooldown.AddThemeStyleboxOverride("fill", fill);
+        var bar = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        foreach (Control c in (Control[])[_skill, _cooldown]) bar.AddChild(c);
+        HBoxContainer luck = Ui.Row(Ui.Picture(Coin(), 2), _own, _place), skill = Ui.Row(_skillIcon, bar);
+        var lines = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        lines.AddThemeConstantOverride("separation", 4);
+        foreach (HBoxContainer row in (HBoxContainer[])[luck, skill])
+        {
+            (row.Alignment, row.MouseFilter) = (BoxContainer.AlignmentMode.Begin, Control.MouseFilterEnum.Ignore);
+            row.AddThemeConstantOverride("separation", 8);
+            lines.AddChild(row);
+        }
+        HBoxContainer status = Ui.Row(Ui.Plate(Ui.Picture(Art.Portrait(job), 2), "inset", 8), lines);
+        status.MouseFilter = Control.MouseFilterEnum.Ignore;
+        status.AddThemeConstantOverride("separation", 12);
         PanelContainer own = Ui.Plate(status);
         own.Position = new(16, 12);
         _root.AddChild(own);
@@ -54,55 +78,70 @@ public partial class Hud : CanvasLayer
         _root.AddChild(_center);
 
         var list = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        PanelContainer board = Ui.Plate(list);
-        board.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight, Control.LayoutPresetMode.Minsize, 16);
+        PanelContainer board = Ui.Plate(list, "plate", 10);
+        board.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight, Control.LayoutPresetMode.Minsize, 12);
         board.GrowHorizontal = Control.GrowDirection.Begin;
-        list.AddThemeConstantOverride("separation", 2);
-        list.AddChild(Ui.Text("氣運榜", 24, Palette.Ink));
-        _rows = [.. first.Players.Select(_ => Ui.Text("", 24, Palette.Ink))];
-        foreach (Label row in _rows) { row.CustomMinimumSize = new(210, 0); list.AddChild(row); }
+        list.AddThemeConstantOverride("separation", 0);
+        list.AddChild(Ui.Centered("氣運榜", 24, Palette.Cinnabar));
+        _rows = [.. first.Players.Select(_ => new BoardRow())];
+        foreach (BoardRow row in _rows) list.AddChild(row);
         _root.AddChild(board);
 
-        _help = Ui.Text(PlayerInput.HelpText, 24, Palette.Paper, Palette.Ink);
-        _help.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterBottom, Control.LayoutPresetMode.Minsize, 6);
-        _help.GrowHorizontal = Control.GrowDirection.Both;
-        _help.GrowVertical = Control.GrowDirection.Begin;
-        _root.AddChild(_help);
+        _help = Ui.Text(PlayerInput.HelpText, 24, Palette.PaperShade);
+        PanelContainer strip = _strip = Ui.Plate(_help);
+        // 半透明墨條壓在地面圖塊上，只留一行字的高度
+        StyleBoxFlat ink = Ui.Box(new Color(Palette.Ink, .82f), 0);
+        (ink.ContentMarginLeft, ink.ContentMarginRight, ink.ContentMarginTop, ink.ContentMarginBottom) = (18, 18, 2, 2);
+        strip.AddThemeStyleboxOverride("panel", ink);
+        strip.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterBottom, Control.LayoutPresetMode.Minsize);
+        strip.GrowHorizontal = Control.GrowDirection.Both;
+        strip.GrowVertical = Control.GrowDirection.Begin;
+        _root.AddChild(strip);
+        // 中途加入時不知道整局多長，就不顯示開場字樣
+        _fullTicks = first.Phase == MatchPhase.Countdown ? first.TicksLeft : int.MaxValue;
         Refresh(first);
     }
 
     public void Refresh(MatchSnapshot s)
     {
         _help.Text = PlayerInput.HelpText;
+        _strip.Visible = _overlay != null || ++_refreshes < HelpTicks;
         int seconds = (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
         _timer.Text = $"{seconds / 60}:{seconds % 60:00}";
         _timer.LabelSettings.FontColor = seconds <= 60 ? Palette.Cinnabar : Palette.Ink;
 
         List<RankEntry> ranking = s.Ranking();
-        for (int i = 0; i < _rows.Length; i++)
-        {
-            RankEntry r = ranking[i];
-            _rows[i].Text = $"{r.Rank}. {r.Name}　{r.Luck}";
-            _rows[i].LabelSettings.FontColor = Palette.Players[r.PlayerId];
-            _rows[i].LabelSettings.OutlineSize = r.PlayerId == _localId ? 6 : 0;
-        }
+        for (int i = 0; i < _rows.Length; i++) _rows[i].Show(ranking[i], s.Players[ranking[i].PlayerId].Profession, ranking[i].PlayerId == _localId);
         RankEntry me = ranking.First(r => r.PlayerId == _localId);
-        _own.Text = $"氣運 {me.Luck}　第 {me.Rank} 名";
+        _own.Text = $"{me.Luck}";
+        _place.Text = $"第 {me.Rank} 名";
 
         ProfessionInfo job = s.Players[_localId].Profession.Info();
         _cooldown.MaxValue = job.CooldownTicks;
         _cooldown.Value = job.CooldownTicks - s.SkillCooldown;
         _skill.Text = s.SkillCooldown == 0 ? $"{job.Skill}　可用" : $"{job.Skill}　{(s.SkillCooldown - 1) / MatchConfig.TickRate + 1} 秒";
         _skill.LabelSettings.FontColor = s.SkillCooldown == 0 ? Palette.Jade : Palette.InkSoft;
+        _skillIcon.Modulate = s.SkillCooldown == 0 ? Colors.White : new(.5f, .48f, .5f);
 
-        int sinceStart = 8 * 60 * MatchConfig.TickRate - s.TicksLeft;
-        _center.Text = s.Phase switch
+        int sinceStart = _fullTicks - s.TicksLeft;
+        string big = s.Phase switch
         {
             MatchPhase.Countdown => ((s.CountdownLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate).ToString(),
             MatchPhase.Playing when sinceStart < MatchConfig.TickRate => "奪運！",
             MatchPhase.Playing when seconds <= 10 => seconds.ToString(),
             _ => "",
         };
+        if (big != "" && big != _center.Text) _pop = 1;
+        _center.Text = big;
+    }
+
+    /// <summary>倒數每跳一個數字，字就放大再縮回。</summary>
+    public override void _Process(double delta)
+    {
+        if (_pop <= 0) return;
+        _pop = Mathf.Max(0, _pop - (float)delta * 5);
+        _center.PivotOffset = _center.Size / 2;
+        _center.Scale = Vector2.One * (1 + _pop * _pop * .6f);
     }
 
     public void StartCoach(Profession profession) => _root.AddChild(_coach = new(Settings, profession, _localId));
@@ -122,17 +161,22 @@ public partial class Hud : CanvasLayer
         int mine = ranking.First(r => r.PlayerId == _localId).Rank;
         box.AddChild(Ui.Centered(mine == 1 ? "鴻運當頭！" : $"第 {mine} 名", 60, Palette.Cinnabar));
 
-        var grid = new GridContainer { Columns = 7, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
-        grid.AddThemeConstantOverride("h_separation", 34);
-        foreach (string h in (string[])["名次", "玩家", "職業", "氣運", "炸中", "被炸", "撿取"]) grid.AddChild(Ui.Text(h, 24, Palette.InkSoft));
+        HBoxContainer podium = Ui.Row([.. ((int[])[1, 0, 2]).Where(i => i < ranking.Count).Select(i => Step(s.Players[ranking[i].PlayerId], ranking[i].Rank))]);
+        podium.AddThemeConstantOverride("separation", 6);
+        podium.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
+
+        var table = new VBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        table.AddThemeConstantOverride("separation", 2);
+        table.AddChild(Line(["", "玩家", "職業", "氣運", "炸中", "被炸", "撿取"], Palette.InkSoft, false));
         foreach (RankEntry r in ranking)
         {
             PlayerView p = s.Players[r.PlayerId];
-            Color c = Palette.Players[p.Id];
-            foreach (string cell in (string[])[$"{r.Rank}", p.Name, p.Profession.Info().Name, $"{r.Luck}", $"{p.HitsLanded}", $"{p.HitsTaken}", $"{p.Collected}"])
-                grid.AddChild(Ui.Text(cell, 24, c));
+            table.AddChild(Line([$"{r.Rank}", p.Name, p.Profession.Info().Name, $"{r.Luck}", $"{p.HitsLanded}", $"{p.HitsTaken}", $"{p.Collected}"],
+                Palette.Players[p.Id], p.Id == _localId));
         }
-        box.AddChild(grid);
+        HBoxContainer board = Ui.Row(podium, table);
+        board.AddThemeConstantOverride("separation", 36);
+        box.AddChild(board);
         if (Online)
         {
             box.AddChild(Ui.Centered("稍後自動回到大廳", 24, Palette.InkSoft));
@@ -141,9 +185,112 @@ public partial class Hud : CanvasLayer
         else AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()));
     }
 
+    /// <summary>頒獎台的一階：名次越前面站得越高。</summary>
+    private static VBoxContainer Step(PlayerView p, int rank)
+    {
+        var step = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
+        step.AddThemeConstantOverride("separation", 0);
+        if (rank == 1) step.AddChild(Ui.Picture(Ui.Image("crown"), 2));
+        step.AddChild(new Winner(p));
+        Label number = Ui.Centered($"{rank}", 48, rank == 1 ? new("f0c860") : Palette.Paper);
+        number.VerticalAlignment = VerticalAlignment.Center;
+        PanelContainer block = Ui.Plate(number, rank == 1 ? "main" : "button", 8);
+        block.CustomMinimumSize = new(112, rank switch { 1 => 132, 2 => 100, _ => 72 });
+        step.AddChild(block);
+        return step;
+    }
+
+    /// <summary>頒獎台上反覆做勝利動作的角色，放大三倍。</summary>
+    private partial class Winner(PlayerView player) : Control
+    {
+        private const int Scaling = 3;
+        private float _time;
+
+        public Winner() : this(default) { }
+
+        public override void _Ready()
+        {
+            CustomMinimumSize = new Vector2(32, 34) * Scaling;
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+            MouseFilter = MouseFilterEnum.Ignore;
+        }
+
+        public override void _Process(double delta)
+        {
+            _time += (float)delta;
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            DrawSetTransform(Vector2.Zero, 0, Vector2.One * Scaling);
+            Art.DrawPlayer(this, player, new(16, 34), _time, Colors.White, Art.Pose.Victory);
+        }
+    }
+
+    private static readonly int[] ColumnWidths = [30, 130, 80, 60, 60, 60, 64];
+
+    /// <summary>成績表的一列；自己那列襯底色。</summary>
+    private static PanelContainer Line(string[] cells, Color color, bool mine)
+    {
+        var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        row.AddThemeConstantOverride("separation", 10);
+        for (int i = 0; i < cells.Length; i++)
+        {
+            Label cell = Ui.Text(cells[i], 24, color);
+            cell.CustomMinimumSize = new(ColumnWidths[i], 0);
+            // 名字與職業靠左，數字靠右對齊
+            if (i is not (1 or 2)) cell.HorizontalAlignment = HorizontalAlignment.Right;
+            if (i == 1) (cell.ClipText, cell.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
+            row.AddChild(cell);
+        }
+        PanelContainer line = Ui.Plate(row);
+        line.AddThemeStyleboxOverride("panel", RowBox(mine, 8, 3));
+        return line;
+    }
+
+    private static StyleBoxFlat RowBox(bool mine, int marginX, int marginY)
+    {
+        StyleBoxFlat box = Ui.Box(mine ? new Color(Palette.Gold, .35f) : Colors.Transparent, 0);
+        (box.ContentMarginLeft, box.ContentMarginRight, box.ContentMarginTop, box.ContentMarginBottom) = (marginX, marginX, marginY, marginY);
+        return box;
+    }
+
+    private static AtlasTexture Coin() => new() { Atlas = Art.Items, Region = new((int)Art.Item.Coin * 16, 0, 16, 16) };
+
+    /// <summary>氣運榜的一列：名次、頭像、名字、氣運。整張榜寬度固定，MatchView 靠它留出右側空間。</summary>
+    private sealed partial class BoardRow : PanelContainer
+    {
+        private static readonly StyleBoxFlat Mine = RowBox(true, 4, 1), Other = RowBox(false, 4, 1);
+        private readonly Label _rank = Ui.Text("", 24, Palette.InkSoft), _name = Ui.Text("", 24, Palette.Ink), _luck = Ui.Text("", 24, Palette.Ink);
+        private readonly AtlasTexture _head = new() { Region = new(15, 9, 18, 16) };
+        private Profession? _job;
+
+        public BoardRow()
+        {
+            MouseFilter = MouseFilterEnum.Ignore;
+            CustomMinimumSize = new(204, 0);
+            _rank.CustomMinimumSize = new(14, 0);
+            (_name.ClipText, _name.TextOverrunBehavior, _name.SizeFlagsHorizontal) = (true, TextServer.OverrunBehavior.TrimEllipsis, SizeFlags.ExpandFill);
+            var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+            row.AddThemeConstantOverride("separation", 4);
+            foreach (Control c in (Control[])[_rank, Ui.Picture(_head, 2), _name, _luck]) row.AddChild(c);
+            AddChild(row);
+        }
+
+        public void Show(RankEntry r, Profession job, bool mine)
+        {
+            if (_job != job) (_job, _head.Atlas) = (job, Art.Portrait(job).Atlas);
+            (_rank.Text, _name.Text, _luck.Text) = ($"{r.Rank}", r.Name, $"{r.Luck}");
+            _name.LabelSettings.FontColor = _luck.LabelSettings.FontColor = Palette.Players[r.PlayerId];
+            AddThemeStyleboxOverride("panel", mine ? Mine : Other);
+        }
+    }
+
     public void ShowPause()
     {
         VBoxContainer box = OpenOverlay();
+        _strip.Visible = true;
         box.AddChild(Ui.Centered(Online ? "對局仍在進行" : "暫停", 60, Palette.Ink));
         box.AddChild(Ui.Row(Ui.VolumeRow(Settings), Ui.ControlsButton(_overlay!, Settings)));
         if (Online) AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("離開房間", () => MenuRequested?.Invoke()));
@@ -165,7 +312,7 @@ public partial class Hud : CanvasLayer
     {
         HBoxContainer row = Ui.Row([.. buttons.Select(b => Ui.Button(b.Text, b.Pressed))]);
         box.AddChild(row);
-        Button first = row.GetChild<Button>(0);
+        Button first = Ui.Dress(row.GetChild<Button>(0), Ui.Look.Main);
         if (delay <= 0) { first.CallDeferred(Control.MethodName.GrabFocus); return; }
         foreach (Button b in row.GetChildren().Cast<Button>()) b.Disabled = true;
         row.GetTree().CreateTimer(delay).Timeout += () =>

@@ -3,8 +3,8 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>ENet 連線加上 NetClient。對局中斷線會自動用原本的座位重連。</summary>
-public partial class NetSession(string host, int port, Settings settings, string? nameOverride, string room) : Node, IMatchSource
+/// <summary>ENet 連線加上 NetClient。有憑證時以 DTLS 加密，只接受那張憑證的伺服器。對局中斷線會自動用原本的座位重連。</summary>
+public partial class NetSession(string host, int port, Settings settings, string? nameOverride, string room, string ticket = "", string cert = "") : Node, IMatchSource
 {
     private const int MaxRetries = 5;
     private const double RetryDelay = 2, ConnectTimeout = 6;
@@ -32,8 +32,11 @@ public partial class NetSession(string host, int port, Settings settings, string
         _connected = false;
         _timer = 0;
         _peer = new();
-        _client = new(nameOverride ?? settings.PlayerName, token, settings.Profession, room) { Send = Send };
-        if (_peer.CreateClient(host, port) != Error.Ok) Failure = "位址無效";
+        _client = new(nameOverride ?? settings.PlayerName, token, settings.Profession, room, ticket) { Send = Send };
+        if (_peer.CreateClient(host, port) != Error.Ok) { Failure = "位址無效"; return; }
+        if (cert == "") return;
+        var trusted = new X509Certificate();
+        if (trusted.LoadFromString(cert) != Error.Ok || _peer.Host.DtlsClientSetup(Luckfall.Server.ServerNode.TlsName, TlsOptions.Client(trusted)) != Error.Ok) Failure = "伺服器的憑證無效";
     }
 
     private void Send(byte[] packet, bool reliable)
@@ -64,6 +67,7 @@ public partial class NetSession(string host, int port, Settings settings, string
                     {
                         RejectReason.WrongVersion => "遊戲版本與伺服器不同",
                         RejectReason.Full => "房間已滿，或伺服器已開滿房間",
+                        RejectReason.BadToken => "這台伺服器只收線上配對的玩家，或入場憑證已過期",
                         _ => "伺服器拒絕連線",
                     };
                 break;

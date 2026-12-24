@@ -63,7 +63,7 @@ public class GuardTests
         guard.Accept(1, "x");
         Assert.False(guard.Allow(1, 5000, out _));
         Assert.False(guard.Allow(2, 10, out _));
-        byte[] hello = Wire.Hello(string.Concat(Enumerable.Repeat("𠮷", Wire.MaxNameLength)), ulong.MaxValue, Profession.Commoner, new string('號', 50));
+        byte[] hello = Wire.Hello(string.Concat(Enumerable.Repeat("𠮷", Wire.MaxNameLength)), ulong.MaxValue, Profession.Commoner, new string('號', 50), new string('x', TicketVerifier.MaxLength));
         Assert.True(guard.Allow(1, hello.Length, out _));
     }
 }

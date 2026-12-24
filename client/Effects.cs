@@ -1,0 +1,344 @@
+using Godot;
+using Luckfall.Shared;
+
+namespace Luckfall.Client;
+
+/// <summary>
+/// 對局特效：由快照與事件產生，不影響規則。圖格由 tools/make_fx.py 產生。
+/// 所有位置都取整到世界像素，2 倍縮放下才會和場景的像素對齊。
+/// </summary>
+public sealed class Effects
+{
+    private const int BlastFrames = 8, PuffFrames = 6, PulseFrames = 6, TaijiFrames = 16, WardFrames = 9, WardLoop = 4;
+    /// <summary>同時存在的碎屑上限，超過時先丟最舊的。</summary>
+    private const int MaxBits = 130;
+    /// <summary>離自己超過這個距離就在畫面外，不必產生碎屑。</summary>
+    private const float Nearby = 420;
+    /// <summary>別人之間的傷害數字只顯示這個距離內的。</summary>
+    private const float OthersRange = 230;
+    /// <summary>同一人在這段時間內再受擊，數字累加而不另開一個。</summary>
+    private const float MergeWindow = .6f;
+
+    private static readonly Texture2D Blast = Load("blast"), Reach = Load("reach"), Zone = Load("zone"), Taiji = Load("taiji"),
+        Ward = Load("ward"), Puff = Load("puff"), Pulse = Load("pulse"), Talisman = Load("talisman"), Spark = Load("spark"),
+        Star = Load("star"), Crown = Load("crown"), Foot = Load("foot"), Badge = Load("badge");
+    private static readonly Color LossColor = Palette.Cinnabar, DealtColor = new("c25a14"), GainColor = new("a86a00");
+
+    private enum BitKind { Paper, Spark, Dust, Talisman }
+
+    private sealed class Bit
+    {
+        public required BitKind Kind;
+        public required Vector2 Pos, Vel;
+        public required float Life;
+        public required Color Color;
+        public float Age, Seed;
+    }
+
+    private sealed class Clip
+    {
+        public required Texture2D Sheet;
+        public required int First, Count, Frames;
+        public required Vector2 Pos;
+        public required float Life;
+        public bool Flip, Above;
+        public float Age;
+    }
+
+    private sealed class Number
+    {
+        public required int PlayerId, Size;
+        public required Vector2 Pos;
+        public required Color Color;
+        public required float Life;
+        public string? Text;
+        public int Amount;
+        public float Age;
+    }
+
+    private readonly record struct Ghost(PlayerView Player, float Time, float Born);
+
+    private readonly List<Bit> _bits = [];
+    private readonly List<Clip> _clips = [];
+    private readonly List<Number> _numbers = [];
+    private readonly List<Ghost> _ghosts = [];
+    private float _time;
+
+    /// <summary>畫面震動幅度（世界像素）。</summary>
+    public float Shake { get; private set; }
+
+    private static Texture2D Load(string name) => GD.Load<Texture2D>($"res://assets/fx/{name}.png");
+
+    public void Advance(MatchSnapshot prev, MatchSnapshot now, IReadOnlyList<GameEvent> events, int localId)
+    {
+        Vector2 ear = V(now.Players[localId].Pos);
+        foreach (GameEvent e in events) Spawn(e, now, ear, localId);
+        for (int i = 0; i < now.Players.Length; i++)
+        {
+            PlayerView p = now.Players[i];
+            Vector2 feet = V(p.Pos);
+            if (feet.DistanceTo(ear) > Nearby) continue;
+            if (p.Rolling)
+            {
+                _ghosts.Add(new(p, _time, _time));
+                if (p.OnGround) Dust(feet, -p.Facing * 40);
+            }
+            if (!prev.Players[i].OnGround && p.OnGround && prev.Players[i].Vel.Y >= 150)
+            {
+                Dust(feet + new Vector2(-4, 0), -34);
+                Dust(feet + new Vector2(4, 0), 34);
+            }
+        }
+    }
+
+    /// <summary>踩上大鼓彈起的一圈鼓波。</summary>
+    public void Drum(Vector2 at)
+    {
+        _clips.Add(new() { Sheet = Pulse, First = 0, Count = PulseFrames, Frames = PulseFrames, Pos = at, Life = .3f });
+        for (int i = 0; i < 6; i++) Scatter(BitKind.Spark, at, 110, .35f, Palette.Gold);
+    }
+
+    private void Spawn(GameEvent e, MatchSnapshot now, Vector2 ear, int localId)
+    {
+        Vector2 at = V(e.Pos);
+        float far = at.DistanceTo(ear);
+        bool near = far < Nearby;
+        switch (e.Kind)
+        {
+            case EventKind.Exploded:
+                _clips.Add(new() { Sheet = Blast, First = 0, Count = BlastFrames, Frames = BlastFrames, Pos = at, Life = .56f, Flip = GD.Randf() < .5f });
+                if (far < 260) Shake = Mathf.Max(Shake, far < 120 ? 7 : 4);
+                if (!near) break;
+                for (int i = 0; i < 5; i++) Scatter(BitKind.Spark, at, 230, .35f, Palette.Gold);
+                for (int i = 0; i < 12; i++) Scatter(BitKind.Paper, at, 270, 1.1f, i % 5 == 0 ? Palette.Gold : Palette.Cinnabar);
+                break;
+            case EventKind.PlayerHit:
+                bool mine = e.PlayerId == localId, dealt = e.OtherId == localId;
+                if (mine || dealt) Count(e.PlayerId, -e.Amount, at + new Vector2(0, -20), 24, mine ? LossColor : DealtColor, 1.1f);
+                else if (far < OthersRange) Count(e.PlayerId, -e.Amount, at + new Vector2(0, -20), 12, new(LossColor, .75f), .8f);
+                break;
+            case EventKind.LuckPicked when near:
+                for (int i = 0; i < 3; i++) Scatter(BitKind.Spark, at, 70, .3f, Palette.Gold);
+                if (e.PlayerId == localId) Count(localId, e.Amount, at + new Vector2(0, -22), 12, GainColor, .7f);
+                break;
+            case EventKind.SkillUsed when near:
+                Profession job = (Profession)e.Amount;
+                if (job == Profession.TalismanAdept) CastTalismans(e.PlayerId, at, now);
+                // 只標自己的招式名，八個人同時出招才不會滿畫面是字
+                if (e.PlayerId == localId)
+                    Say(job.Info().Skill, at + new Vector2(0, -36), job == Profession.TalismanAdept ? Palette.Cinnabar : Palette.Jade);
+                break;
+            case EventKind.Warded:
+                _clips.Add(new() { Sheet = Ward, First = WardLoop, Count = WardFrames - WardLoop, Frames = WardFrames, Pos = at, Life = .4f, Above = true });
+                if (near) for (int i = 0; i < 8; i++) Scatter(BitKind.Spark, at, 170, .4f, Palette.Jade);
+                if (far < OthersRange) Say("化解", at + new Vector2(0, -32), Palette.Jade);
+                break;
+            case EventKind.NaturalSpawned:
+                _clips.Add(new() { Sheet = Pulse, First = 0, Count = PulseFrames, Frames = PulseFrames, Pos = at, Life = .5f });
+                break;
+        }
+    }
+
+    /// <summary>符紙從符師飛向他放出的每個爆竹，看得出哪些會被引爆；另有幾張在身邊飄散。</summary>
+    private void CastTalismans(int owner, Vector2 from, MatchSnapshot now)
+    {
+        const float flight = .18f;
+        foreach (BombView b in now.Bombs)
+            if (b.OwnerId == owner) Add(new() { Kind = BitKind.Talisman, Pos = from, Vel = (V(b.Pos) - from) / flight, Life = flight, Color = Colors.White });
+        for (int i = 0; i < 4; i++)
+        {
+            Vector2 dir = Vector2.FromAngle(-Mathf.Pi * (i + .5f) / 4);
+            Add(new() { Kind = BitKind.Talisman, Pos = from + dir * 8, Vel = dir * 62, Life = .5f, Color = Colors.White, Seed = i * .3f });
+        }
+    }
+
+    private void Dust(Vector2 feet, float speed) => Add(new()
+    {
+        Kind = BitKind.Dust, Pos = feet + new Vector2(0, -4), Vel = new(speed, -6), Life = .36f, Color = new(Palette.Paper, .95f),
+    });
+
+    private void Scatter(BitKind kind, Vector2 at, float speed, float life, Color color) => Add(new()
+    {
+        Kind = kind, Pos = at, Vel = Vector2.FromAngle(GD.Randf() * Mathf.Tau) * speed * (.35f + GD.Randf() * .65f),
+        Life = life * (.6f + GD.Randf() * .4f), Color = color, Seed = GD.Randf(),
+    });
+
+    private void Add(Bit bit)
+    {
+        if (_bits.Count >= MaxBits) _bits.RemoveAt(0);
+        _bits.Add(bit);
+    }
+
+    private void Count(int player, int amount, Vector2 at, int size, Color color, float life)
+    {
+        Number? open = _numbers.Find(n => n.Text == null && n.PlayerId == player && n.Age < MergeWindow && Math.Sign(n.Amount) == Math.Sign(amount));
+        if (open == null) { _numbers.Add(new() { PlayerId = player, Pos = Free(at, size), Size = size, Color = color, Life = life, Amount = amount }); return; }
+        open.Amount += amount;
+        open.Age = Mathf.Min(open.Age, .1f);
+        if (size > open.Size) (open.Size, open.Color, open.Life) = (size, color, life);
+    }
+
+    private void Say(string text, Vector2 at, Color color) =>
+        _numbers.Add(new() { PlayerId = -1, Pos = Free(at, 12), Size = 12, Color = color, Life = .8f, Text = text });
+
+    /// <summary>往上找一個不壓到其他字的位置。</summary>
+    private Vector2 Free(Vector2 at, int size)
+    {
+        for (int i = 0; i < 5 && _numbers.Exists(n => Mathf.Abs(n.Pos.X - at.X) < 30 && Mathf.Abs(n.Pos.Y - at.Y) < (n.Size + size) / 2f); i++) at.Y -= 12;
+        return at;
+    }
+
+    public void Update(float delta)
+    {
+        _time += delta;
+        Shake = Mathf.Max(0, Shake - delta * 24);
+        foreach (Bit b in _bits)
+        {
+            b.Age += delta;
+            b.Pos += b.Vel * delta;
+            switch (b.Kind)
+            {
+                // 紙屑先被炸開，再慢慢飄落
+                case BitKind.Paper: b.Vel = b.Vel.Lerp(new(Mathf.Sin(b.Age * 7 + b.Seed * 9) * 22, 48), 1 - Mathf.Exp(-3.5f * delta)); break;
+                case BitKind.Spark: b.Vel += new Vector2(0, 260) * delta; break;
+                case BitKind.Dust: b.Vel *= Mathf.Exp(-5 * delta); break;
+            }
+        }
+        foreach (Clip c in _clips) c.Age += delta;
+        foreach (Number n in _numbers)
+        {
+            n.Age += delta;
+            n.Pos += new Vector2(0, -24) * delta;
+        }
+        _bits.RemoveAll(b => b.Age >= b.Life);
+        _clips.RemoveAll(c => c.Age >= c.Life);
+        _numbers.RemoveAll(n => n.Age >= n.Life);
+        _ghosts.RemoveAll(g => _time - g.Born > .22f);
+    }
+
+    /// <summary>角色底下的一層：爆炸、碎屑、翻滾殘影。</summary>
+    public void DrawBelow(CanvasItem c)
+    {
+        foreach (Clip k in _clips) if (!k.Above) DrawClip(c, k);
+        foreach (Bit b in _bits) if (b.Kind != BitKind.Talisman) DrawBit(c, b);
+        foreach (Ghost g in _ghosts)
+            Art.DrawPlayer(c, g.Player, V(g.Player.Pos), g.Time, new Color(.6f, 1.1f, .95f, .7f * (1 - (_time - g.Born) / .22f)));
+    }
+
+    /// <summary>角色上面的一層：符紙、化解、數字。</summary>
+    public void DrawAbove(CanvasItem c, Font font)
+    {
+        foreach (Clip k in _clips) if (k.Above) DrawClip(c, k);
+        foreach (Bit b in _bits) if (b.Kind == BitKind.Talisman) DrawBit(c, b);
+        foreach (Number n in _numbers)
+        {
+            // 前段完全不透明，最後三分之一才淡出
+            float alpha = Mathf.Min(1, (1 - n.Age / n.Life) * 3) * n.Color.A;
+            string text = n.Text ?? (n.Amount > 0 ? $"+{n.Amount}" : $"{n.Amount}");
+            Vector2 at = (n.Pos - new Vector2(font.GetStringSize(text, HorizontalAlignment.Left, -1, n.Size).X / 2, 0)).Round();
+            c.DrawStringOutline(font, at, text, HorizontalAlignment.Left, -1, n.Size, n.Size / 4, new Color(Palette.Paper, alpha));
+            c.DrawString(font, at, text, HorizontalAlignment.Left, -1, n.Size, new Color(n.Color, alpha));
+        }
+    }
+
+    private static void DrawClip(CanvasItem c, Clip k) =>
+        Sprite(c, k.Sheet, k.Frames, k.First + Math.Min(k.Count - 1, (int)(k.Age / k.Life * k.Count)), k.Pos, null, k.Flip);
+
+    private static void DrawBit(CanvasItem c, Bit b)
+    {
+        float left = 1 - b.Age / b.Life;
+        switch (b.Kind)
+        {
+            case BitKind.Dust:
+                Sprite(c, Puff, PuffFrames, (int)((1 - left) * PuffFrames), b.Pos, b.Color);
+                break;
+            case BitKind.Talisman:
+                Sprite(c, Talisman, 4, (int)((b.Age + b.Seed) * 18) % 4, b.Pos, new Color(1, 1, 1, Mathf.Min(1, left * 4)));
+                break;
+            case BitKind.Paper:
+                // 翻面時變窄，看起來是薄紙
+                var size = new Vector2(Mathf.Abs(Mathf.Cos(b.Age * 9 + b.Seed * 5)) > .5f ? 3 : 1, 2);
+                c.DrawRect(new Rect2(b.Pos.Round(), size), new Color(b.Color, Mathf.Min(1, left * 3)));
+                break;
+            default:
+                c.DrawRect(new Rect2(b.Pos.Round(), left > .5f ? new(2, 2) : Vector2.One), b.Color);
+                break;
+        }
+    }
+
+    /// <summary>聚運陣：隊伍色的八卦外圈，中央太極旋轉。最後一秒閃爍，提醒陣法將散。</summary>
+    public static void DrawZone(CanvasItem c, ZoneView z, float time)
+    {
+        int age = Professions.ZoneTicks - z.TicksLeft;
+        float alpha = Mathf.Min(1, (age + 1) / 6f);
+        if (z.TicksLeft < MatchConfig.TickRate && z.TicksLeft % 8 < 3) alpha *= .35f;
+        Sprite(c, Zone, 1, 0, V(z.Pos), new Color(Palette.Players[z.OwnerId], .85f * alpha));
+        Sprite(c, Taiji, TaijiFrames, (int)(time * 14) % TaijiFrames, V(z.Pos), new Color(1, 1, 1, .45f * alpha));
+    }
+
+    /// <summary>自然氣運即將降臨的位置。</summary>
+    public static void DrawOmen(CanvasItem c, Vector2 at, float time)
+    {
+        Sprite(c, Pulse, PulseFrames, (int)(time * 8) % 4, at);
+        Sprite(c, Star, 2, (int)(time * 8) % 2, at);
+    }
+
+    /// <summary>爆炸範圍：引信長時是淡虛線，快爆時變成閃爍的粗線。</summary>
+    public static void DrawReach(CanvasItem c, Vector2 at, int fuse, float time)
+    {
+        float urgency = 1 - Mathf.Clamp(fuse / 48f, 0, 1);
+        bool soon = fuse < 15;
+        bool thick = soon && fuse % 4 < 2;
+        Sprite(c, Reach, 3, thick ? 2 : (int)(time * 6) % 2, at, new Color(Palette.Cinnabar, thick ? .9f : .3f + urgency * .4f));
+    }
+
+    public static void DrawBomb(CanvasItem c, Vector2 at, int fuse, float time)
+    {
+        bool flash = fuse < 15 && fuse % 4 < 2;
+        Art.DrawItem(c, Art.Item.Firecracker, at + new Vector2(0, -3), flash ? new Color(3, 3, 3) : null);
+        Sprite(c, Spark, 3, (int)(time * 16) % 3, at + new Vector2(2, -11));
+    }
+
+    public static void DrawFoot(CanvasItem c, Vector2 feet, Color color) => Sprite(c, Foot, 1, 0, feet, color);
+
+    public static void DrawWard(CanvasItem c, Vector2 body, float time) => Sprite(c, Ward, WardFrames, (int)(time * 14) % WardLoop, body);
+
+    public static void DrawCrown(CanvasItem c, Vector2 at) => Sprite(c, Crown, 1, 0, at);
+
+    public static void DrawBadge(CanvasItem c, Vector2 at) => Sprite(c, Badge, 1, 0, at);
+
+    /// <summary>逐像素填出的箭頭，任何角度都對齊像素格。</summary>
+    /// <param name="root">箭頭底邊中心，朝 <paramref name="dir"/> 伸出。</param>
+    public static void DrawArrow(CanvasItem c, Vector2 root, Vector2 dir)
+    {
+        const int Length = 10, HalfWidth = 6;
+        for (int y = -Length - 1; y <= Length + 1; y++)
+            for (int x = -Length - 1; x <= Length + 1; x++)
+            {
+                var pixel = new Vector2(x, y);
+                float along = pixel.Dot(dir), room = HalfWidth * (1 - along / Length) - Mathf.Abs(pixel.Dot(dir.Orthogonal()));
+                if (along < 0 || room < 0) continue;
+                c.DrawRect(new Rect2(root.Round() + pixel, Vector2.One), along < 1 || room < 1.2f ? Palette.Ink : Palette.Cinnabar);
+            }
+    }
+
+    public static void DrawStars(CanvasItem c, Vector2 head, float time)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            float turn = time * 6 + i * Mathf.Tau / 3;
+            // 轉到後方的星星比較小
+            Sprite(c, Star, 2, Mathf.Sin(turn) < 0 ? 1 : 0, head + new Vector2(Mathf.Cos(turn) * 11, Mathf.Sin(turn) * 3));
+        }
+    }
+
+    private static void Sprite(CanvasItem c, Texture2D sheet, int frames, int frame, Vector2 center, Color? tint = null, bool flip = false)
+    {
+        int w = sheet.GetWidth() / frames, h = sheet.GetHeight();
+        Vector2 corner = center.Round() - new Vector2(w / 2, h / 2);
+        // 寬度給負值即水平翻轉
+        c.DrawTextureRectRegion(sheet, new Rect2(corner, flip ? -w : w, h), new Rect2(frame * w, 0, w, h), tint);
+    }
+
+    private static Vector2 V(Vec2 v) => new(v.X, v.Y);
+}

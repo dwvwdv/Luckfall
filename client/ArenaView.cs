@@ -24,6 +24,13 @@ public partial class ArenaView(ArenaMap map) : Node2D
                     bool left = map.At(x - 1, y) == Tile.OneWay, right = map.At(x + 1, y) == Tile.OneWay;
                     Blit(x, y, !left ? 5 : !right ? 7 : 6);
                 }
+                // 一面鼓兩格寬，相連的鼓由左往右兩格一組
+                else if (tile == Tile.Drum)
+                {
+                    int first = x;
+                    while (map.At(first - 1, y) == Tile.Drum) first--;
+                    DrawTextureRectRegion(Art.Drum, new Rect2(x * S, y * S, S, S), new Rect2((x - first) % 2 * S, 0, S, S));
+                }
             }
         // 場外（右側留給排行榜的空間）
         // 沿用牆面圖塊再壓暗，看起來是同一座牆往外延伸
@@ -42,27 +49,113 @@ public partial class ArenaView(ArenaMap map) : Node2D
         if (map.At(x - 1, y) != Tile.Solid) DrawRect(new Rect2(at, new(1, S)), Palette.Ink);
         if (map.At(x + 1, y) != Tile.Solid) DrawRect(new Rect2(at + new Vector2(S - 1, 0), new(1, S)), Palette.Ink);
         if (map.At(x, y + 1) != Tile.Solid) DrawRect(new Rect2(at + new Vector2(0, S - 1), new(S, 1)), Palette.Ink);
-        if (map.At(x, y - 1) != Tile.Solid) Blit(x, y, 4);
+        if (map.At(x, y - 1) is not (Tile.Solid or Tile.Drum)) Blit(x, y, 4);
     }
 
-    /// <summary>擺飾由地形推算：平台兩端下方掛燈籠，地面空曠處擺石獅、香爐等。純裝飾，不影響碰撞。</summary>
+    /// <summary>
+    /// 擺飾由地形推算：實心地面每隔幾格擺一件，平台兩端與實心樓板下方掛東西。純裝飾，不影響碰撞。
+    /// 地圖左右對稱，所以只算左半邊，右半邊照鏡射位置再畫一次。
+    /// </summary>
     private void DrawDecor()
     {
-        Art.Prop[] ground = [Art.Prop.Lion, Art.Prop.Bonsai, Art.Prop.Burner, Art.Prop.Urn, Art.Prop.Banner, Art.Prop.Censer];
-        int floor = map.Height - 2;
-        for (int x = 3, i = 0; x < map.Width / 2; x += 5, i++)
+        Art.Theme theme = Art.ThemeOf(map);
+        int standing = 0, hanging = 0;
+        for (int y = map.Height - 1; y > 0; y--)
         {
-            Art.DrawProp(this, ground[i % ground.Length], new((x + .5f) * S, floor * S));
-            Art.DrawProp(this, ground[i % ground.Length], new((map.Width - x - .5f) * S, floor * S));
-        }
-        for (int y = 0; y < map.Height; y++)
-            for (int x = 1; x < map.Width - 1; x++)
+            // 每層錯開起點，上下層才不會排成一直線
+            int sinceStanding = y / 2 % 3, sinceHanging = y / 2 % 4;
+            for (int x = 1; x < map.Width / 2; x++)
             {
-                if (map.At(x, y) != Tile.OneWay) continue;
-                bool end = map.At(x - 1, y) != Tile.OneWay || map.At(x + 1, y) != Tile.OneWay;
-                int inward = map.At(x - 1, y) != Tile.OneWay ? 1 : -1;
-                if (end && y % 4 == 0) Art.DrawProp(this, Art.Prop.Lantern, new((x + inward + .5f) * S, y * S + 5), hanging: true);
+                Tile tile = map.At(x, y);
+                if (tile == Tile.OneWay)
+                {
+                    bool left = map.At(x - 1, y) == Tile.OneWay, right = map.At(x + 1, y) == Tile.OneWay;
+                    if (y % 4 == 0 && left != right) Place(theme.Hanging, hanging++, x + (left ? -1 : 1), y * S + 5, true);
+                }
+                if (tile != Tile.Solid) continue;
+                // 兩格高的空間才放得下，左右一格也要是同一片地面或天花板
+                if (Flat(x, y, -1) && ++sinceStanding >= 5)
+                {
+                    Place(theme.Standing, standing++, x, y * S, false);
+                    sinceStanding = 0;
+                }
+                if (y > 3 && Flat(x, y, 1) && ++sinceHanging >= 6)
+                {
+                    Place(theme.Hanging, hanging++, x, (y + 1) * S, true);
+                    sinceHanging = 0;
+                }
             }
+        }
+    }
+
+    private bool Flat(int x, int y, int side)
+    {
+        for (int i = -1; i <= 1; i++)
+            if (map.At(x + i, y) != Tile.Solid || map.At(x + i, y + side) != Tile.Empty || map.At(x + i, y + side * 2) != Tile.Empty) return false;
+        return true;
+    }
+
+    private void Place(Art.Prop[] set, int index, int x, float y, bool hanging)
+    {
+        Art.Prop prop = set[index % set.Length];
+        Art.DrawProp(this, prop, new((x + .5f) * S, y), hanging);
+        Art.DrawProp(this, prop, new((map.Width - x - .5f) * S, y), hanging);
+    }
+}
+
+/// <summary>上升氣流：淡色風紋與幾片葉子不停往上飄。</summary>
+public partial class WindView(ArenaMap map) : Node2D
+{
+    private const int S = ArenaMap.TileSize;
+    private const float Speed = 120;
+    private readonly List<Rect2> _columns = [.. Columns(map)];
+    private float _time;
+
+    public WindView() : this(Maps.Courtyard) { }
+
+    /// <summary>把相鄰的氣流格併成直條；中間隔著一層平台的上下兩段也算同一條。</summary>
+    private static IEnumerable<Rect2> Columns(ArenaMap map)
+    {
+        bool Wind(int x, int y) => map.WindAt(x, y) || (map.At(x, y) == Tile.OneWay && map.WindAt(x, y - 1) && map.WindAt(x, y + 1));
+        for (int x = 0; x < map.Width; x++)
+            for (int y = 0; y < map.Height; y++)
+            {
+                if (!Wind(x, y) || Wind(x - 1, y) || Wind(x, y - 1)) continue;
+                int right = x, bottom = y;
+                while (Wind(right, y)) right++;
+                while (Wind(x, bottom)) bottom++;
+                yield return new Rect2(x * S, y * S, (right - x) * S, (bottom - y) * S);
+            }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_columns.Count == 0) return;
+        _time += (float)delta;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        foreach (Rect2 c in _columns)
+        {
+            DrawRect(c, new Color(Palette.Jade, .16f));
+            int count = (int)(c.Size.Y / 11);
+            for (int i = 0; i < count; i++)
+            {
+                // 每條風紋的位置、長度與快慢固定，只隨時間往上循環
+                float speed = Speed * (.8f + i * 7 % 5 * .1f), length = 12 + i * 5 % 4 * 5;
+                float travelled = Mathf.PosMod(_time * speed + i * .618f % 1 * c.Size.Y, c.Size.Y);
+                float x = c.Position.X + 3 + i * 7 % ((int)c.Size.X - 5), y = c.End.Y - travelled;
+                float fade = Mathf.Min(1, Mathf.Min(travelled, c.Size.Y - travelled) / 40);
+                if (i % 5 == 0)
+                {
+                    float sway = Mathf.Sin(_time * 5 + i) * 4;
+                    DrawRect(new Rect2(new Vector2(x + sway, y).Round(), new(3, 2)), new Color(Palette.Jade, .8f * fade));
+                }
+                else DrawRect(new Rect2(new Vector2(x, y).Round(), new(i % 3 == 0 ? 2 : 1, Mathf.Min(length, c.End.Y - y))), new Color(1, 1, 1, .85f * fade));
+            }
+        }
     }
 }
 

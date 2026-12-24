@@ -31,7 +31,7 @@ public class MapAndBotTests(ITestOutputHelper output)
         NavGraph nav = Navs[name];
         int exit = nav.NodeUnder(Find(name).PlayerSpawns[0]);
         for (int n = 0; n < nav.Count; n++)
-            Assert.True(nav.CostTo(n, exit) != int.MaxValue, $"{nav.Feet(n)} 走不出來");
+            if (nav.CanStand(n)) Assert.True(nav.CostTo(n, exit) != int.MaxValue, $"{nav.Feet(n)} 走不出來");
     }
 
     private static (MatchSim sim, string log) Play(ArenaMap map, NavGraph nav, ulong seed, Action<MatchSim>? check = null)

@@ -3,47 +3,79 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>圖集與切格。角色圖每格 48x48，四列依序是待機、跑、跳、受擊，全部面向右。</summary>
+/// <summary>圖集與切格。角色圖每格 48x48，七列依序是待機、跑、跳、受擊、放爆竹、施法、勝利，全部面向右。</summary>
 public static class Art
 {
     private const int Cell = 48;
+    /// <summary>跑步每前進這麼多像素換一格。跟著位移走，被陣法減速時腳步也會跟著變慢，不會滑步。</summary>
+    private const float RunStride = 8;
     /// <summary>角色腳底在格子內的 y。</summary>
     private const int FootY = 38;
+    /// <summary>腰線在格子內的 y，上下半身分開畫時從這裡切。</summary>
+    private const int WaistY = 31;
     private static readonly string[] SkinNames = ["talisman_adept", "formation_master", "fortune_teller", "commoner"];
     private static readonly Texture2D[] Skins = [.. SkinNames.Select(n => Load($"characters/{n}"))];
-    public static readonly Texture2D Props = Load("props/props"), Items = Load("props/items");
+    public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum");
 
+    /// <summary>快照看不出來、要由呼叫端依事件指定的動作。放爆竹與施法播完會自動回到 Auto。</summary>
+    public enum Pose { Auto, Throw, Cast, Victory }
     public enum Item { Firecracker, Coin, Ingot }
-    public enum Prop { Censer = 6, Lantern = 7, Lion = 11, Burner = 12, Bonsai = 13, Banner = 14, Urn = 15 }
+    /// <summary>scenery.png 的格子順序，每列 8 格。</summary>
+    public enum Prop
+    {
+        Buddha, LotusLamp, Sutra, BrokenStatue, SandPot, Stupa, Bell, PrayerBanner,
+        OilLamp, DragonProw, Drum, Mooring, FishBarrel, FishTrap, Zongzi, FishKite,
+        FishingNet, Oars, Steamer, Oranges, RiceSacks, Signboard, Curtain, Hawthorn,
+        TeaTable, Pine, Stele, StoneLantern, Bamboo, Vine, Crane, Rocks,
+        Censer, Lion, Flowers, Lantern, WeaponRack, Cart, WineJar, BambooFence,
+    }
 
-    /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右。</summary>
-    public sealed record Theme(Texture2D Tiles, Texture2D Backdrop, Color Sky);
+    /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右；擺飾分放在地上與掛在平台下的。</summary>
+    public sealed record Theme(Texture2D Tiles, Texture2D Backdrop, Color Sky, Prop[] Standing, Prop[] Hanging);
 
     // 順序與 Maps.All 相同
     private static readonly Theme[] Themes =
     [
-        new(Load("tiles/temple"), Load("backgrounds/ink_mountains"), new("e4dac0")),
-        new(Load("tiles/market"), Load("backgrounds/night_market"), new("6a6776")),
-        new(Load("tiles/cliff"), Load("backgrounds/karst_mountains"), new("cecfb9")),
+        new(Load("tiles/temple"), Load("backgrounds/ink_mountains"), new("e4dac0"),
+            [Prop.Lion, Prop.Censer, Prop.Pine, Prop.WeaponRack, Prop.StoneLantern, Prop.Flowers], [Prop.Lantern]),
+        new(Load("tiles/market"), Load("backgrounds/night_market"), new("6a6776"),
+            [Prop.Signboard, Prop.Oranges, Prop.Steamer, Prop.WineJar, Prop.Cart, Prop.Hawthorn, Prop.TeaTable, Prop.RiceSacks], [Prop.Lantern, Prop.Curtain]),
+        new(Load("tiles/cliff"), Load("backgrounds/karst_mountains"), new("cecfb9"),
+            [Prop.Pine, Prop.Rocks, Prop.Bamboo, Prop.Crane, Prop.Stele, Prop.BambooFence], [Prop.Vine]),
+        new(Load("tiles/grotto"), Load("backgrounds/cave_buddha"), new("695d4d"),
+            [Prop.Buddha, Prop.LotusLamp, Prop.Sutra, Prop.BrokenStatue, Prop.SandPot, Prop.Stupa], [Prop.PrayerBanner, Prop.OilLamp, Prop.Bell]),
+        new(Load("tiles/ferry"), Load("backgrounds/river_ferry"), new("dfe7d9"),
+            [Prop.Mooring, Prop.FishBarrel, Prop.DragonProw, Prop.FishTrap, Prop.Oars], [Prop.Zongzi, Prop.FishKite, Prop.FishingNet]),
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map)) % Themes.Length];
 
     private static Texture2D Load(string path) => GD.Load<Texture2D>($"res://assets/{path}.png");
 
-    public static void DrawPlayer(CanvasItem c, PlayerView p, Vector2 feet, float time, Color tint)
+    /// <param name="poseTime">指定的動作已經播了幾秒。</param>
+    public static void DrawPlayer(CanvasItem c, PlayerView p, Vector2 feet, float time, Color tint, Pose pose = Pose.Auto, float poseTime = 0)
     {
         // 每人錯開相位，站在一起時才不會整齊劃一地呼吸
         float t = time + p.Id * .37f;
+        // 爆竹一按就出手，所以動作跳過前兩格預備姿勢
+        int step = 2 + (int)(poseTime * (pose == Pose.Throw ? 14 : 11));
+        bool running = p.OnGround && Mathf.Abs(p.Vel.X) > 12;
+        int stride = Mathf.PosMod(Mathf.FloorToInt(feet.X * p.Facing / RunStride) + p.Id, 6);
+        // 邊跑邊放爆竹時只取出手那兩格，之後立刻接回跑步
+        bool runningThrow = pose == Pose.Throw && running && step < 4 && !p.Stunned && !p.Rolling;
         (int row, int frame) = p switch
         {
+            _ when pose == Pose.Victory => (6, 2 + (int)(t * 8) % 5),
             { Rolling: true } => (2, 4),
             { Stunned: true } => (3, 2 + (int)(t * 8) % 3),
+            _ when pose == Pose.Throw && step < (running ? 4 : 6) => (4, step),
+            _ when pose == Pose.Cast && step < 7 => (5, Math.Min(step, 5)),
             { OnGround: false } => (2, p.Vel.Y < -120 ? 3 : p.Vel.Y < 120 ? 4 : 5),
-            _ when Mathf.Abs(p.Vel.X) > 12 => (1, (int)(t * 13) % 6),
+            _ when running => (1, stride),
             _ => (0, (int)(t * 4) % 4),
         };
-        if (p.Rolling)
+        bool rolling = p.Rolling && pose != Pose.Victory;
+        if (rolling)
         {
             // 繞著身體中心打滾
             c.DrawSetTransform(feet + new Vector2(0, -11), t * 22 * p.Facing);
@@ -51,12 +83,29 @@ public static class Art
         }
         // 寬度給負值即水平翻轉
         var at = new Rect2(Mathf.Round(feet.X) - Cell / 2, Mathf.Round(feet.Y) - FootY, p.Facing < 0 ? -Cell : Cell, Cell);
-        c.DrawTextureRectRegion(Skins[(int)p.Profession], at, new Rect2(frame * Cell, row * Cell, Cell, Cell), tint);
-        if (p.Rolling) c.DrawSetTransform(Vector2.Zero);
+        if (runningThrow)
+        {
+            // 上半身出手，下半身繼續跑
+            Slice(row, frame, 0, WaistY);
+            Slice(1, stride, WaistY, Cell - WaistY);
+        }
+        else Slice(row, frame, 0, Cell);
+        if (rolling) c.DrawSetTransform(Vector2.Zero);
+
+        void Slice(int row, int frame, int top, int height) => c.DrawTextureRectRegion(Skins[(int)p.Profession],
+            new Rect2(at.Position + new Vector2(0, top), at.Size.X, height), new Rect2(frame * Cell, row * Cell + top, Cell, height), tint);
     }
 
     /// <summary>選職業用的半身像，取待機第一格。</summary>
     public static AtlasTexture Portrait(Profession p) => new() { Atlas = Skins[(int)p], Region = new(8, 4, 32, 36) };
+
+    /// <summary>讓半身像動起來：<paramref name="cheer"/> 是選定後過了幾秒，先做一次勝利動作，再回到待機呼吸。</summary>
+    public static void AnimatePortrait(AtlasTexture portrait, float cheer)
+    {
+        int step = (int)(cheer * 9);
+        (int row, int frame) = step < 7 ? (6, step) : (0, (int)(cheer * 4) % 4);
+        portrait.Region = new(8 + frame * Cell, 4 + row * Cell, 32, 36);
+    }
 
     public static void DrawItem(CanvasItem c, Item item, Vector2 center, Color? tint = null) =>
         c.DrawTextureRectRegion(Items, new Rect2((center - new Vector2(8, 8)).Round(), new(16, 16)),
@@ -66,7 +115,7 @@ public static class Art
     public static void DrawProp(CanvasItem c, Prop prop, Vector2 foot, bool hanging = false)
     {
         int i = (int)prop;
-        c.DrawTextureRectRegion(Props, new Rect2(foot + new Vector2(-16, hanging ? 0 : -32), new(32, 32)),
-            new Rect2(i % 4 * 32, i / 4 * 32, 32, 32), new Color(1, 1, 1, .5f)); // 半透明退到背景，不和角色搶視線
+        c.DrawTextureRectRegion(Scenery, new Rect2(foot + new Vector2(-16, hanging ? 0 : -32), new(32, 32)),
+            new Rect2(i % 8 * 32, i / 8 * 32, 32, 32), new Color(1, 1, 1, .5f)); // 半透明退到背景，不和角色搶視線
     }
 }

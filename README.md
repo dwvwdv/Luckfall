@@ -2,7 +2,7 @@
 
 沒有死亡、以氣運掠奪為核心的中式 2D 橫版亂鬥。4–8 人、8 分鐘、各自為戰：把別人炸得氣運四散，搶到最後的人贏。
 
-目前進度：Phase 2，單機與區網連線可玩，空位由電腦補滿，並有四種職業與三張地圖可選。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)，職業見 [docs/04_professions.md](docs/04_professions.md)。
+目前進度：Phase 2，單機與區網連線可玩，空位由電腦補滿，並有四種職業與五張地圖可選。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)，職業見 [docs/04_professions.md](docs/04_professions.md)。
 
 ## 直接試玩
 
@@ -46,9 +46,13 @@ docker compose up -d --build
 
 一台伺服器預設最多 10 間房（`--rooms=N`）。房號留空會自動配對；填相同房號就能和朋友同房。
 
-地圖每局輪替，加上 `--map=0`（廟埕）、`1`（市集）或 `2`（懸山）可固定；`--bots=0`（輕鬆）、`1`（普通）或 `2`（困難）設定補位電腦的難度。
+地圖每局輪替，加上 `--map=0`（廟埕）、`1`（市集）、`2`（懸山）、`3`（石窟）或 `4`（龍舟渡）可固定；`--bots=0`（輕鬆）、`1`（普通）或 `2`（困難）設定補位電腦的難度。
 
-協定與已知限制見 [docs/06_network_protocol.md](docs/06_network_protocol.md)。目前沒有加密與帳號驗證，請只在信任的網路使用。
+協定與已知限制見 [docs/06_network_protocol.md](docs/06_network_protocol.md)。這種直接連線沒有加密與帳號驗證，請只在信任的網路使用；下面的線上配對兩者都有。
+
+## 帳號與配對後端
+
+選用。以 Nakama 與 PostgreSQL 提供帳號、配對、戰績與排行榜，可用 Docker 在本機執行，見 [docs/07_backend.md](docs/07_backend.md)。啟動後在主選單按「線上配對」。沒有後端也能照常單機與區網遊玩。
 
 ## 測試
 
@@ -70,7 +74,8 @@ godot --path . -- --demo --seed=5 --speed=60 --shots=/tmp/shots --shot-ticks=420
 | `server/` | ENet 伺服器節點，可 headless 執行，也可由客戶端開房時內嵌 |
 | `client/` | 畫面、介面、輸入。只讀 `MatchSnapshot`，不改規則 |
 | `tools/` | 產生素材的腳本 |
-| `assets/` | 圖片、字型與聲音。角色圖每格 48x48，四列依序為待機、跑、跳、受擊 |
+| `assets/` | 圖片、字型與聲音。角色圖每格 48x48，七列依序為待機、跑、跳、受擊、放爆竹、施法、勝利，以 `tools/pack_characters.py` 組成 |
+| `backend/` | Nakama 後端與本機 Docker 設定 |
 | `tests/` | 規則與完整 Bot 對局測試 |
 
-字型為 [Fusion Pixel](https://github.com/TakWolf/fusion-pixel-font)，採 OFL 1.1 授權，授權文件在 `assets/fonts/`。美術素材以 PixelLab 產生。音效與音樂由 `tools/make_audio.py` 合成（需要 numpy 與 ffmpeg），修改後重跑即可。
+字型為 [Fusion Pixel](https://github.com/TakWolf/fusion-pixel-font)，採 OFL 1.1 授權，授權文件在 `assets/fonts/`。角色、場景等美術以 PixelLab 產生。介面圖與特效由 `tools/make_ui.py`、`tools/make_fx.py` 產生（需要 Pillow）。音效與音樂由 `tools/make_audio.py` 合成（需要 numpy 與 ffmpeg），修改後重跑即可。
