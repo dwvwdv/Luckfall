@@ -92,7 +92,7 @@ public class MapAndBotTests(ITestOutputHelper output)
     [Fact]
     public void Higher_bot_levels_win_more()
     {
-        const int matches = 16;
+        const int matches = 48; // 16 場的雜訊大到會排錯順序
         NavGraph nav = new(Maps.Courtyard);
         for (int n = 0; n < nav.Count; n++) nav.CostTo(0, n);
         var luck = new long[3];

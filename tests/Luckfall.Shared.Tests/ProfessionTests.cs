@@ -135,6 +135,22 @@ public class ProfessionTests(ITestOutputHelper output)
         Assert.True(sim.Players[0].Motion.Stun < sim.Config.StunTicks);
     }
 
+    [Theory]
+    [InlineData(Profession.Commoner, true)] [InlineData(Profession.TalismanAdept, false)]
+    public void Commoner_picks_up_from_further_away(Profession profession, bool reaches)
+    {
+        MatchSim sim = Duel(profession);
+        // 讓對手自炸掉出氣運，再把其中一顆放到兩種撿取距離之間
+        sim.Step([Buttons.None, Buttons.Bomb]);
+        while (sim.Orbs.Count == 0) sim.Step([]);
+        LuckOrb orb = sim.Orbs[0];
+        int value = orb.Value;
+        orb.PickupDelay = 0;
+        orb.Body = new() { Pos = new(sim.Players[0].Motion.Pos.X + sim.Config.PickupRadius * 1.2f, 92) };
+        sim.Step([]);
+        Assert.Equal(reaches ? 100 + value : 100, sim.Players[0].Luck);
+    }
+
     /// <summary>用大量 Bot 對局檢查沒有職業明顯過強。Bot 不等於真人，只用來抓離譜的數值。</summary>
     [Theory]
     [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)]
