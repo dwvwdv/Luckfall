@@ -39,6 +39,8 @@ services:
     depends_on: { nakama: { condition: service_healthy } }
     ports: ["${BIND_ADDRESS:-127.0.0.1}:${GAME_PORT:-7777}:7777/udp"]
     restart: unless-stopped
+    # 停止時會等進行中的對局打完並送出結果；沒有人在玩就立刻結束
+    stop_grace_period: 10m
     read_only: true
     tmpfs: ["/tmp", "/home/luckfall:uid=1000,gid=1000"]
     init: true

@@ -139,3 +139,7 @@ jobs:
           test "$(docker compose ps --status running -q | wc -l)" = 1
           grep -q "監聽 UDP 7777" server.log
           ! grep -E "ERROR|Exception" server.log
+          # 沒有人在玩時，停止不必等
+          timeout 30 docker compose stop
+          docker compose logs | grep -q "準備關閉，等 0 間房打完"
+          test "$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -aq)")" = 0

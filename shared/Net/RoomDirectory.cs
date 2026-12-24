@@ -47,6 +47,8 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
     public Func<string, EntryPass?>? Redeem { private get; init; }
     public Action<MatchReport>? MatchEnded { private get; init; }
 
+    /// <summary>準備關閉：不開新房，已經開打的打完並看完結算才關房。</summary>
+    public bool Closing { get; set; }
     public int RoomCount => _rooms.Count;
     public int HumanCount => _rooms.Sum(r => r.Host.HumanCount);
     public int BadPackets => _badHellos + _closedBadPackets + _rooms.Sum(r => r.Host.BadPackets);
@@ -128,6 +130,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
 
     private Room? Open(string code)
     {
+        if (Closing) return null;
         if (_rooms.Count >= maxRooms)
         {
             if (_rooms.Where(r => r.EmptyTicks >= ReclaimTicks).MaxBy(r => r.EmptyTicks) is not { } abandoned) return null;
@@ -184,7 +187,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
             room.Bars.RemoveAll(b => _now >= b.Until);
             room.EmptyTicks = room.Host.HumanCount > 0 ? 0 : room.EmptyTicks + 1;
             // 大廳沒人就沒有座位可重連，不必等
-            if (room.EmptyTicks < (room.Host.Sim == null ? RefuseTicks * 2 : KeepEmptyTicks)) continue;
+            if (!(Closing && room.Host.Sim == null) && room.EmptyTicks < (room.Host.Sim == null ? RefuseTicks * 2 : KeepEmptyTicks)) continue;
             Close(room);
         }
     }

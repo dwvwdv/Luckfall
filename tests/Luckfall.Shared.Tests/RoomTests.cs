@@ -55,6 +55,30 @@ public class RoomTests
     }
 
     [Fact]
+    public void Closing_empties_lobbies_but_lets_a_running_match_finish_once()
+    {
+        var lan = new Lan(5, new() { Match = new() { MatchTicks = 3 * MatchConfig.TickRate } });
+        var (id, playing) = lan.Join("A");
+        var (waiting, _) = lan.Join("B");
+        playing.SetReady(true);
+        lan.Tick(1);
+        Assert.Equal(NetState.Playing, playing.State);
+
+        lan.Rooms.Closing = true;
+        lan.Tick(1);
+        Assert.Equal([waiting], lan.Kicked);
+        Assert.Equal(RejectReason.Full, lan.Join("C").Client.Rejection);
+        // 斷線的人還回得來
+        lan.Leave(id);
+        NetClient back = lan.Join("A", playing.Token).Client;
+        lan.Tick(30);
+        Assert.Equal(NetState.Playing, back.State);
+        lan.Tick(30 * MatchConfig.TickRate);
+        Assert.Equal(0, lan.Rooms.RoomCount);
+        Assert.Equal(1, back.MatchNumber);
+    }
+
+    [Fact]
     public void Friends_wait_for_the_host_before_the_countdown()
     {
         var lan = new Lan(1);
