@@ -166,11 +166,23 @@ public partial class Hud : CanvasLayer
 
     public void AdvanceCoach(Buttons input, MatchSnapshot now)
     {
-        if (IsInstanceValid(_coach)) _coach!.Advance(input, now);
+        if (!IsInstanceValid(_coach)) return;
+        _coach!.Advance(input, now);
+        HideCoachBehindText();
     }
 
     /// <summary>畫面中央的臨時訊息，下一次 Refresh 會蓋掉。</summary>
-    public void Notice(string text) => _center.Text = text;
+    public void Notice(string text)
+    {
+        _center.Text = text;
+        HideCoachBehindText();
+    }
+
+    /// <summary>中央的大字和教學提示位置重疊，有大字時先收起提示；字消失後 Coach 會自己再出現。</summary>
+    private void HideCoachBehindText()
+    {
+        if (_center.Text != "" && IsInstanceValid(_coach)) _coach!.Visible = false;
+    }
 
     /// <summary>先停在最後一刻讓人看清楚，再翻出結算。</summary>
     public void ShowResult(MatchSnapshot s)
