@@ -133,6 +133,13 @@ test("只有一名真人的對局留在歷史，不進戰績", async () => {
   assert.deepEqual([p.stats.matches, p.history.length, p.history[0].ranked], [0, 1, false]);
 });
 
+test("掛機的帳號不算真人，不能拿來刷戰績", async () => {
+  const [a, b, c] = await Promise.all(["甲", "掛", "丙"].map(login));
+  assert.equal((await report(match(player(a.id, 1, 5), player(b.id, 2, 1, { idle: true })))).body.ranked, false);
+  assert.equal((await a.rpc("profile")).body.stats.wins, 0);
+  assert.equal((await report(match(player(a.id, 1, 5), player(b.id, 2, 1, { idle: true }), player(c.id, 3, 1)))).body.ranked, true);
+});
+
 test("同一人的多場結果同時送達也不會漏算", async () => {
   const [a, b] = await Promise.all(["甲", "乙"].map(login));
   const results = await Promise.all([1, 2, 3].map(i => report(match(player(a.id, 1, i * 100), player(b.id, 2, 1)))));

@@ -6,7 +6,8 @@ namespace Luckfall.Shared;
 
 /// <param name="UserId">電腦與沒有帳號的玩家為 null。</param>
 /// <param name="Left">終局時不在線上，由電腦代打。</param>
-public sealed record ReportedPlayer(Guid? UserId, string Name, int Profession, int Luck, int Rank, int Hits, int Taken, bool Left);
+/// <param name="Idle">幾乎沒有操作，包含一開場就離線的人；不算一名真人。</param>
+public sealed record ReportedPlayer(Guid? UserId, string Name, int Profession, int Luck, int Rank, int Hits, int Taken, bool Left, bool Idle);
 
 /// <summary>一場對局的最終結果，欄位名稱與後端的 report_match 對應。</summary>
 public sealed record MatchReport(Guid MatchId, int Map, int Seconds, ReportedPlayer[] Players);

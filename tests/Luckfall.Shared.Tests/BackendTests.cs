@@ -132,6 +132,22 @@ public class BackendTests
         Assert.Equal([B], second.Players.Where(p => p.Left).Select(p => p.UserId!.Value));
     }
 
+    [Fact]
+    public void Someone_who_never_touches_the_controls_is_reported_idle()
+    {
+        var s = new Server(4 * MatchConfig.TickRate);
+        NetClient a = s.Join(Ticket(A, "甲", "R")).Client;
+        s.Join(Ticket(B, "乙", "R"));
+        a.SetReady(true);
+        for (int i = 0; i < 60 * MatchConfig.TickRate && s.Reports.Count == 0; i++)
+        {
+            s.Rooms.Tick();
+            if (a.State == NetState.Playing) a.Step(i / 10 % 2 == 0 ? Buttons.Left : Buttons.Right);
+        }
+        MatchReport report = Assert.Single(s.Reports);
+        Assert.Equal([B], report.Players.Where(p => p.Idle).Select(p => p.UserId!.Value));
+    }
+
     private sealed class FakeBackend(params HttpStatusCode[] replies) : HttpMessageHandler
     {
         public readonly List<string> Bodies = [];
@@ -145,7 +161,7 @@ public class BackendTests
         }
     }
 
-    private static readonly MatchReport Sample = new(A, 1, 480, [new(B, "乙", 2, 900, 1, 3, 4, false), new(null, "阿福", 0, 5, 2, 0, 0, false)]);
+    private static readonly MatchReport Sample = new(A, 1, 480, [new(B, "乙", 2, 900, 1, 3, 4, false, false), new(null, "阿福", 0, 5, 2, 0, 0, false, false)]);
 
     [Fact]
     public async Task Report_is_retried_until_the_backend_accepts_it()

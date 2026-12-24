@@ -250,14 +250,14 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private void ShowHistory()
     {
         PastMatch[] all = _backend!.Profile!.History;
-        Page("最近對局", all.Length == 0 ? "還沒有打完的對局" : "至少兩名真人的對局才列入戰績");
+        Page("最近對局", all.Length == 0 ? "還沒有打完的對局" : "至少兩名真人的對局才列入戰績，掛著不動的不算");
         if (all.Length > 0) _box.AddChild(Ui.Row(List(all.Take(10).Select(m => Line(m.Ranked && m.Rank == 1,
             Cell(DateTimeOffset.FromUnixTimeSeconds(m.Time).LocalDateTime.ToString("MM/dd HH:mm"), 140, Palette.InkSoft),
             Ui.Picture(Art.Head(m.Profession < Professions.All.Count ? (Profession)m.Profession : Profession.Commoner), 2),
             Cell(m.Map < Maps.All.Count ? Maps.All[m.Map].Name : "？", 84),
             Cell($"第 {m.Rank} 名／{m.Players} 人", 168, m.Rank == 1 ? Palette.Cinnabar : Palette.Ink),
             Cell($"氣運 {m.Luck}", 130, Palette.Ink, true),
-            Cell(m.Ranked ? "列入戰績" : "只有電腦", 110, m.Ranked ? Palette.Jade : Palette.InkSoft, true))))));
+            Cell(m.Ranked ? "列入戰績" : "不列入", 110, m.Ranked ? Palette.Jade : Palette.InkSoft, true))))));
         Button back = Small("返回", () => ShowHome());
         Add(back);
         back.GrabFocus();

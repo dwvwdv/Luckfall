@@ -41,6 +41,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private const int SpareTicks = 150;
     /// <summary>大廳名單可以連續送出的次數，用完後每 <see cref="LobbyRefillTicks"/> 補一次。</summary>
     private const int LobbyBurst = 16, LobbyRefillTicks = 3;
+    /// <summary>換過按鍵的秒數不到全場的幾分之一就算掛機。正常玩幾乎每秒都在換。</summary>
+    private const int IdleShare = 4;
     private static readonly string[] BotNames = ["阿福", "錢半仙", "柳三娘", "鐵算盤", "小滿", "黑貓", "老茶", "雲遊客"];
 
     private sealed class Seat
@@ -56,6 +58,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         public uint AckSeq;
         public Buttons Last;
         public int Spare;
+        /// <summary>這場有幾秒換過按鍵，以及最近一次是第幾秒。</summary>
+        public int BusySeconds, BusyAt = -1;
         public readonly SortedDictionary<uint, Buttons> Inputs = [];
     }
 
@@ -286,7 +290,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         for (int i = 0; i < _seats.Count; i++)
         {
             Seat s = _seats[i];
-            (s.PlayerId, s.AckSeq, s.Last) = (i, 0, Buttons.None);
+            (s.PlayerId, s.AckSeq, s.Last, s.BusySeconds, s.BusyAt) = (i, 0, Buttons.None, 0, -1);
             s.Inputs.Clear();
             SendStart(s);
         }
@@ -304,7 +308,11 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         for (int i = 0; i < inputs.Length; i++)
         {
             Seat? seat = _seats.Find(s => s.PlayerId == i);
-            inputs[i] = seat?.Connection != null ? NextInput(seat) : _bots[i].Think(Sim!);
+            if (seat?.Connection == null) { inputs[i] = _bots[i].Think(Sim!); continue; }
+            Buttons before = seat.Last;
+            inputs[i] = NextInput(seat);
+            int second = Sim!.Tick / MatchConfig.TickRate;
+            if (seat.Last != before && second != seat.BusyAt) (seat.BusySeconds, seat.BusyAt) = (seat.BusySeconds + 1, second);
         }
         Sim!.Step(inputs);
 
@@ -324,7 +332,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     {
         PlayerState p = Sim!.Players[r.PlayerId];
         Seat? seat = _seats.Find(s => s.PlayerId == r.PlayerId);
-        return new(seat?.UserId, r.Name, (int)p.Profession, r.Luck, r.Rank, p.HitsLanded, p.HitsTaken, seat is { Connection: null });
+        return new(seat?.UserId, r.Name, (int)p.Profession, r.Luck, r.Rank, p.HitsLanded, p.HitsTaken, seat is { Connection: null },
+            seat != null && seat.BusySeconds * IdleShare < Sim.Config.MatchTicks / MatchConfig.TickRate);
     }
 
     /// <summary>每人一份：算命師看得到別人看不到的東西，不能共用同一個封包。</summary>

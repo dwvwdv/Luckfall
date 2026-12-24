@@ -5,7 +5,7 @@ using Nakama;
 namespace Luckfall.Client;
 
 public sealed record PlayerStats(int Matches, int Wins, int BestLuck);
-/// <param name="Ranked">至少兩名真人的對局才列入戰績。</param>
+/// <param name="Ranked">至少兩名沒有掛機的真人才列入戰績。</param>
 public sealed record PastMatch(long Time, int Map, int Rank, int Players, int Luck, int Profession, bool Ranked);
 public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History);
 public sealed record BoardRow(int Rank, string Name, int Score, bool Me);
