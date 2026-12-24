@@ -160,7 +160,7 @@ public partial class Main : Node
         _view = new();
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
-        _hud = new() { Online = _session != null, Settings = _settings };
+        _hud = new() { Online = _session != null, Settings = _settings, Instant = _dev.Demo };
         AddChild(_hud);
         _hud.Setup(first, _match.LocalId);
         _curtain.Sweep();

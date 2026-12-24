@@ -22,6 +22,8 @@ public partial class Hud : CanvasLayer
     /// <summary>連線對局不能暫停或重開，選單只留必要選項。</summary>
     public bool Online { get; init; }
     public Settings Settings { get; init; } = new();
+    /// <summary>結算直接顯示完整結果，供自動截圖使用。</summary>
+    public bool Instant { get; init; }
     private Coach? _coach;
 
     public event Action? RestartRequested, MenuRequested, ResumeRequested;
@@ -159,7 +161,8 @@ public partial class Hud : CanvasLayer
         List<RankEntry> ranking = s.Ranking();
         VBoxContainer box = OpenOverlay();
         int mine = ranking.First(r => r.PlayerId == _localId).Rank;
-        box.AddChild(Ui.Centered(mine == 1 ? "鴻運當頭！" : $"第 {mine} 名", 60, Palette.Cinnabar));
+        Label title = Ui.Centered(mine == 1 ? "鴻運當頭！" : $"第 {mine} 名", 60, Palette.Cinnabar);
+        box.AddChild(title);
 
         HBoxContainer podium = Ui.Row([.. ((int[])[1, 0, 2]).Where(i => i < ranking.Count).Select(i => Step(s.Players[ranking[i].PlayerId], ranking[i].Rank))]);
         podium.AddThemeConstantOverride("separation", 6);
@@ -177,12 +180,35 @@ public partial class Hud : CanvasLayer
         HBoxContainer board = Ui.Row(podium, table);
         board.AddThemeConstantOverride("separation", 36);
         box.AddChild(board);
+        if (!Instant) Reveal(title, table, podium);
         if (Online)
         {
             box.AddChild(Ui.Centered("稍後自動回到大廳", 24, Palette.InkSoft));
             AddButtons(box, ResultDelay, ("離開房間", () => MenuRequested?.Invoke()));
         }
         else AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()));
+    }
+
+    /// <summary>從最後一名往上逐列揭曉，頒獎台跟著第三、二、一名亮起，最後才公布自己的名次。</summary>
+    private static void Reveal(Label title, VBoxContainer table, HBoxContainer podium)
+    {
+        string verdict = title.Text;
+        title.Text = "時辰到！";
+        Tween show = title.CreateTween();
+        // 只改透明度，版面從一開始就固定
+        void Next(Control item, float seconds)
+        {
+            item.Modulate = Colors.Transparent;
+            show.TweenProperty(item, "modulate", Colors.White, seconds);
+        }
+        // 頒獎台由左到右是第二、一、三名；只有兩人時沒有第三名
+        Control[] steps = [.. ((int[])[1, 0, 2]).Where(i => i < podium.GetChildCount()).Select(i => podium.GetChild<Control>(i))];
+        for (int row = table.GetChildCount() - 1; row >= 1; row--)
+        {
+            Next(table.GetChild<Control>(row), .1f);
+            if (row <= steps.Length) Next(steps[row - 1], .15f);
+        }
+        show.TweenCallback(Callable.From(() => title.Text = verdict));
     }
 
     /// <summary>頒獎台的一階：名次越前面站得越高。</summary>
