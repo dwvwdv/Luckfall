@@ -16,7 +16,11 @@ public sealed record MatchReport(Guid MatchId, int Map, int Seconds, bool Casual
 /// <summary>遊戲伺服器的登記資料，欄位名稱與後端的 server_heartbeat 對應。</summary>
 /// <param name="MaxRooms">0 表示下線，後端會立刻移除。</param>
 /// <param name="Cert">這次啟動產生的憑證，後端轉交給配對到這裡的玩家，用來確認連到的是真的伺服器。</param>
-public sealed record ServerInfo(Guid Id, string Host, int Port, int Rooms, int MaxRooms, string Cert);
+public sealed record ServerInfo(Guid Id, string Host, int Port, int Rooms, int MaxRooms, string Cert)
+{
+    /// <summary>後端只把同版本的玩家分配過來。</summary>
+    public byte Version { get; init; } = Wire.Version;
+}
 
 /// <summary>遊戲伺服器呼叫後端的入口。</summary>
 public sealed class BackendApi(string url, string httpKey, HttpMessageHandler? handler = null) : IDisposable
