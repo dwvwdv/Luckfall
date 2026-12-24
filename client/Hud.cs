@@ -302,7 +302,7 @@ public partial class Hud : CanvasLayer
     {
         private static readonly StyleBoxFlat Mine = RowBox(true, 4, 1), Other = RowBox(false, 4, 1);
         private readonly Label _rank = Ui.Text("", 24, Palette.InkSoft), _name = Ui.Text("", 24, Palette.Ink), _luck = Ui.Text("", 24, Palette.Ink);
-        private readonly AtlasTexture _head = new() { Region = new(15, 9, 18, 16) };
+        private readonly AtlasTexture _head = Art.Head(Profession.Commoner);
         private Profession? _job;
 
         public BoardRow()
