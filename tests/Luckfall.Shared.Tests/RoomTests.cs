@@ -167,7 +167,7 @@ public class RoomTests
         Assert.Equal(0, lan.Rooms.RoomCount);
     }
 
-    private static readonly RoomSettings Custom = new(2, BotLevel.Hard, 3 * 60);
+    private static readonly RoomSettings Custom = new(2, BotLevel.Hard, 3 * 60, 5);
 
     [Fact]
     public void Lobby_and_settings_survive_a_round_trip()
@@ -177,7 +177,7 @@ public class RoomTests
             var (kind, r) = Wire.Open(Wire.Room(s));
             Assert.Equal((MessageKind.Room, s), (kind, Wire.ReadRoom(r)));
         }
-        var info = new LobbyInfo([new("甲", Profession.Commoner, true), new("乙", Profession.Commoner, false)], 12, 1, "ABC", Custom, 1, 0, true, false, true);
+        var info = new LobbyInfo([new("甲", Profession.Commoner, true), new("乙", Profession.Commoner, false)], 12, 1, "ABC", Custom, 1, 0, true, false, true, false);
         byte[] packet = Wire.Lobby(info);
         LobbyInfo back = Wire.ReadLobby(Wire.Open(packet).Body);
         Assert.Equal(info.Seats, back.Seats);
@@ -279,6 +279,7 @@ public class RoomTests
         [
             Wire.Room(before with { MapIndex = Maps.All.Count }), Wire.Room(before with { BotLevel = (BotLevel)3 }),
             Wire.Room(before with { MatchSeconds = 0 }), Wire.Room(before with { MatchSeconds = 4 * 60 }), Wire.Room(before with { MatchSeconds = 65535 }),
+            Wire.Room(before with { FillTo = 3 }), Wire.Room(before with { FillTo = 9 }),
             [(byte)MessageKind.Room], Wire.Room(Custom)[..4],
         ];
         foreach (byte[] packet in bad) lan.Rooms.Receive(c, packet);
@@ -287,8 +288,9 @@ public class RoomTests
 
         var rng = new DetRandom(4);
         for (int i = 0; i < 5000; i++)
-            lan.Rooms.Receive(c, [(byte)MessageKind.Room, .. Enumerable.Range(0, rng.Range(0, 8)).Select(_ => (byte)rng.Range(0, 255))]);
+            lan.Rooms.Receive(c, [(byte)MessageKind.Room, .. Enumerable.Range(0, rng.Range(0, 9)).Select(_ => (byte)rng.Range(0, 255))]);
         Assert.Contains(a.Lobby.Settings.MatchSeconds, RoomSettings.Lengths);
+        Assert.InRange(a.Lobby.Settings.FillTo, MatchSim.MinPlayers, MatchSim.MaxPlayers);
         Assert.Equal(NetState.Lobby, a.State);
     }
 
@@ -300,6 +302,8 @@ public class RoomTests
         stranger.SetRoom(Custom);
         Assert.Equal(5 * 60, stranger.Lobby.Settings.MatchSeconds);
         stranger.SetRoom(Custom with { MatchSeconds = 5 * 60 });
+        Assert.Equal((true, 8, (int?)null), (stranger.Lobby.FillLocked, stranger.Lobby.Settings.FillTo, stranger.Lobby.Settings.MapIndex));
+        stranger.SetRoom(Custom with { MatchSeconds = 5 * 60, FillTo = 8 });
         Assert.Equal((2, BotLevel.Hard), (stranger.Lobby.Settings.MapIndex, stranger.Lobby.Settings.BotLevel));
 
         NetClient lan = new Lan(1).Join().Client;
@@ -336,6 +340,31 @@ public class RoomTests
         lan.Leave(again);
         lan.Tick(RoomDirectory.KeepEmptyTicks + 1);
         Assert.Equal(1, lan.Rooms.RoomCount);
+    }
+
+    [Theory]
+    [InlineData(2, 6, 4)]
+    [InlineData(4, 4, 0)]
+    [InlineData(5, 4, 0)] // 真人比設定的多就全部上場
+    public void Host_chooses_how_many_players_bots_fill_up_to(int humans, int fill, int bots)
+    {
+        var lan = new Lan(1);
+        NetClient[] all = [.. Enumerable.Range(0, humans).Select(_ => lan.Join().Client)];
+        all[0].SetRoom(all[0].Lobby!.Settings with { FillTo = fill });
+        foreach (NetClient c in all) c.SetReady(true);
+        lan.Tick(5);
+        foreach (NetClient c in all) c.Step(Buttons.None);
+        Assert.All(all, c => Assert.Equal((NetState.Playing, humans + bots), (c.State, c.Current!.Players.Length)));
+        // 晚到的人只能接手電腦
+        Assert.Equal(bots > 0 ? NetState.Playing : NetState.Rejected, lan.Join().Client.State);
+    }
+
+    [Fact]
+    public void Fill_button_goes_through_every_choice()
+    {
+        int fill = MatchSim.MaxPlayers;
+        Assert.Equal([4, 5, 6, 7, 8], Enumerable.Range(0, 5).Select(_ => fill = RoomSettings.NextFill(fill)));
+        Assert.Equal(4, RoomSettings.NextFill(1));
     }
 
     [Fact]

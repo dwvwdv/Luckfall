@@ -106,6 +106,19 @@ public class BackendTests
     }
 
     [Fact]
+    public void Four_friends_without_bots_still_count()
+    {
+        var s = new Server(5 * 60 * MatchConfig.TickRate);
+        NetClient[] all = [.. Enumerable.Range(0, 4).Select(i => s.Join(Ticket(Guid.NewGuid(), $"友{i}", "R")).Client)];
+        all[0].SetRoom(all[0].Lobby!.Settings with { FillTo = 4 });
+        foreach (NetClient c in all) c.SetReady(true);
+        for (int i = 0; i < 320 * MatchConfig.TickRate && s.Reports.Count == 0; i++) s.Rooms.Tick();
+        MatchReport report = Assert.Single(s.Reports);
+        Assert.False(report.Casual);
+        Assert.Equal((4, 4), (report.Players.Length, report.Players.Count(p => p.UserId != null)));
+    }
+
+    [Fact]
     public void Reconnecting_needs_no_ticket_and_one_account_holds_one_seat()
     {
         var s = new Server(9000);

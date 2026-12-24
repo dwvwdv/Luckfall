@@ -27,7 +27,7 @@ public sealed record HostConfig
     /// <summary>連著線但按鍵這麼久都沒有變化，就由電腦代打。</summary>
     public int IdleTicks { get; init; } = 20 * MatchConfig.TickRate;
     public MatchConfig Match { get; init; } = new();
-    /// <summary>房主不能改對局長度，用於陌生人配對的公開房。</summary>
+    /// <summary>房主不能改對局長度與人數，用於陌生人配對的公開房。</summary>
     public bool LengthLocked { get; init; }
     public LobbyStart Start { get; init; }
 }
@@ -73,7 +73,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private readonly List<Seat> _seats = [];
     private readonly Dictionary<int, int> _pending = [];
     private readonly Dictionary<int, NavGraph> _navs = sharedNavs ?? [];
-    private RoomSettings _settings = new(config.MapIndex, config.BotLevel, config.Match.MatchTicks / MatchConfig.TickRate);
+    private RoomSettings _settings = new(config.MapIndex, config.BotLevel, config.Match.MatchTicks / MatchConfig.TickRate, config.FillTo);
     // 伺服器指定了特殊長度（--match-seconds）時也不讓房主改
     private readonly bool _lengthLocked = config.LengthLocked || !RoomSettings.Lengths.Contains(config.Match.MatchTicks / MatchConfig.TickRate);
     private int _map = config.MapIndex ?? 0;
@@ -167,6 +167,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 // 先驗證再看權限，格式不合一律計入壞封包
                 RoomSettings wanted = Wire.ReadRoom(r);
                 if (wanted.MatchSeconds != _settings.MatchSeconds && !RoomSettings.Lengths.Contains(wanted.MatchSeconds)) throw new InvalidDataException("不能選的對局長度");
+                if (wanted.FillTo != _settings.FillTo && wanted.FillTo is < MatchSim.MinPlayers or > MatchSim.MaxPlayers) throw new InvalidDataException("不能選的人數");
                 if (seat == _seats[HostSeat]) Change(wanted);
                 break;
             case MessageKind.Say when seat is { PlayerId: >= 0 } && Sim is { Phase: not MatchPhase.Finished }:
@@ -209,7 +210,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void Change(RoomSettings wanted)
     {
         if (wanted == _settings || config.MapIndex != null && wanted.MapIndex != _settings.MapIndex
-            || _lengthLocked && wanted.MatchSeconds != _settings.MatchSeconds) return;
+            || _lengthLocked && wanted.MatchSeconds != _settings.MatchSeconds
+            || config.LengthLocked && wanted.FillTo != _settings.FillTo) return;
         _settings = wanted;
         _map = wanted.MapIndex ?? _map;
         // 先前的準備是對舊設定的同意，不能沿用
@@ -309,14 +311,14 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _lobbyBudget -= LobbyRefillTicks;
         var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready))],
             Counting ? Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 1, 255) : 0, _map, config.RoomCode,
-            _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked, CanEvict);
+            _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked, config.LengthLocked, CanEvict);
         for (int i = 0; i < _seats.Count; i++)
             if (_seats[i].Connection is { } c) Send(c, Wire.Lobby(info with { LocalSeat = i }), true);
     }
 
     private void StartMatch()
     {
-        int total = Math.Clamp(Math.Max(config.FillTo, _seats.Count), 1, MatchSim.MaxPlayers);
+        int total = Math.Clamp(Math.Max(_settings.FillTo, _seats.Count), 1, MatchSim.MaxPlayers);
         List<PlayerCard> cards = [.. _seats.Select(s => new PlayerCard(s.Name, s.Profession))];
         // 電腦輪流補上目前最少人用的職業
         foreach (string bot in BotNames.Where(b => !_seats.Exists(s => s.Name == b)).Take(total - cards.Count))
