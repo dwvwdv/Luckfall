@@ -1,8 +1,35 @@
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using Godot;
 using Luckfall.Server;
 using Luckfall.Shared;
 
 namespace Luckfall.Client;
+
+/// <summary>這台電腦可以告訴朋友的位址。</summary>
+public static class LanAddress
+{
+    /// <summary>
+    /// 接著路由器的網卡才列出來。Docker、WSL 與虛擬機的網卡也有區網位址，但沒有閘道，朋友連不進來。
+    /// Tailscale 這類共用位址沒有閘道也保留。一個都挑不出來時全部列出，總比沒有好。
+    /// </summary>
+    public static string[] ForFriends()
+    {
+        string[] all = [.. IP.GetLocalAddresses().Where(a => NetAddress.IsLan(a) || NetAddress.IsShared(a)).Distinct()];
+        try
+        {
+            HashSet<string> routed = [.. NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up)
+                .Select(n => n.GetIPProperties())
+                .Where(p => p.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(System.Net.IPAddress.Any)))
+                .SelectMany(p => p.UnicastAddresses.Select(u => u.Address.ToString()))];
+            string[] best = [.. all.Where(a => routed.Contains(a) || NetAddress.IsShared(a))];
+            if (best.Any(NetAddress.IsLan)) return best;
+        }
+        catch (Exception e) when (e is NetworkInformationException or PlatformNotSupportedException) { /* 查不到網卡就照舊全部列出 */ }
+        return all;
+    }
+}
 
 /// <summary>開房期間每秒對區網公告一次。只有遊戲內開的房間會公告，專用伺服器不會。</summary>
 public partial class LanAdvertiser(ServerNode server, int port, string host) : Node
