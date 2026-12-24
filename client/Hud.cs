@@ -12,7 +12,7 @@ public partial class Hud : CanvasLayer
     private Control _root = null!;
     private Panel? _overlay;
     private PanelContainer _strip = null!;
-    private float _pop;
+    private float _pop, _tick;
     /// <summary>時辰到之後停留幾秒才翻結算。</summary>
     private const float LastLook = 1.2f;
     private int _localId, _connectionTicks, _fullTicks, _refreshes;
@@ -38,6 +38,8 @@ public partial class Hud : CanvasLayer
         AddChild(_root);
 
         _timer = Ui.Text("5:00", 48, Palette.Ink, Palette.Paper);
+        // 寬度固定，倒數到個位數時牌子才不會縮放
+        (_timer.HorizontalAlignment, _timer.CustomMinimumSize) = (HorizontalAlignment.Center, new(92, 0));
         PanelContainer clock = Ui.Plate(_timer);
         clock.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 12);
         clock.GrowHorizontal = Control.GrowDirection.Both;
@@ -77,6 +79,7 @@ public partial class Hud : CanvasLayer
         _root.AddChild(own);
 
         _center = Ui.Text("", 96, Palette.Cinnabar, Palette.Paper);
+        _center.LabelSettings.OutlineSize = 20; // 字的一格是 8 像素，描邊要夠粗才壓得住底下的平台
         _center.HorizontalAlignment = HorizontalAlignment.Center;
         // 放在角色上方，不擋住自己
         _center.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
@@ -114,7 +117,12 @@ public partial class Hud : CanvasLayer
         _help.Text = PlayerInput.HelpText;
         _strip.Visible = _overlay != null || ++_refreshes < HelpTicks;
         int seconds = (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
-        _timer.Text = $"{seconds / 60}:{seconds % 60:00}";
+        // 最後十秒直接在時鐘牌上放大倒數，不擋住場上的人
+        bool closing = s.Phase == MatchPhase.Playing && seconds <= 10;
+        string clock = closing ? $"{seconds}" : $"{seconds / 60}:{seconds % 60:00}";
+        if (closing && clock != _timer.Text) _tick = 1;
+        _timer.Text = clock;
+        _timer.LabelSettings.FontSize = closing ? 72 : 48;
         _timer.LabelSettings.FontColor = seconds <= 60 ? Palette.Cinnabar : Palette.Ink;
 
         List<RankEntry> ranking = s.Ranking();
@@ -135,7 +143,6 @@ public partial class Hud : CanvasLayer
         {
             MatchPhase.Countdown => ((s.CountdownLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate).ToString(),
             MatchPhase.Playing when sinceStart < MatchConfig.TickRate => "奪運！",
-            MatchPhase.Playing when seconds <= 10 => seconds.ToString(),
             MatchPhase.Finished => "時辰到！",
             _ => "",
         };
@@ -146,6 +153,12 @@ public partial class Hud : CanvasLayer
     /// <summary>倒數每跳一個數字，字就放大再縮回。</summary>
     public override void _Process(double delta)
     {
+        if (_tick > 0)
+        {
+            _tick = Mathf.Max(0, _tick - (float)delta * 5);
+            _timer.PivotOffset = _timer.Size / 2;
+            _timer.Scale = Vector2.One * (1 + _tick * _tick * .3f);
+        }
         if (_pop <= 0) return;
         _pop = Mathf.Max(0, _pop - (float)delta * 5);
         _center.PivotOffset = _center.Size / 2;
