@@ -6,7 +6,7 @@ namespace Luckfall.Client;
 /// <summary>
 /// 命令列參數（放在 -- 之後）。
 /// 專用伺服器：--server --port=7777 --rooms=10 --per-ip=8。直接連線：--connect=位址 --port=7777 --name=名字 --room=房號。
-/// 開發用：--match-seconds=N 縮短伺服器對局、--demo 自動對戰、--seed=N、--speed=N、--profession=0..3、--map=0..2（伺服器也適用，省略則輪替）、
+/// 開發用：--match-seconds=N 縮短伺服器對局、--demo 自動對戰、--seed=N、--speed=N、--profession=0..3、--map=0..3（伺服器也適用，省略則輪替）、
 /// --bots=0..2 電腦難度、
 /// --shots=資料夾 --shot-ticks=100,900 在指定 tick 截圖，結算畫面也會截一張後結束；
 /// --quit-on-finish 打完一場就結束，供 CI 使用。

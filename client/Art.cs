@@ -11,20 +11,33 @@ public static class Art
     private const int FootY = 38;
     private static readonly string[] SkinNames = ["talisman_adept", "formation_master", "fortune_teller", "commoner"];
     private static readonly Texture2D[] Skins = [.. SkinNames.Select(n => Load($"characters/{n}"))];
-    public static readonly Texture2D Props = Load("props/props"), Items = Load("props/items");
+    public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items");
 
     public enum Item { Firecracker, Coin, Ingot }
-    public enum Prop { Censer = 6, Lantern = 7, Lion = 11, Burner = 12, Bonsai = 13, Banner = 14, Urn = 15 }
+    /// <summary>scenery.png 的格子順序，每列 8 格。</summary>
+    public enum Prop
+    {
+        Buddha, LotusLamp, Sutra, BrokenStatue, SandPot, Stupa, Bell, PrayerBanner,
+        OilLamp, DragonProw, Drum, Mooring, FishBarrel, FishTrap, Zongzi, FishKite,
+        FishingNet, Oars, Steamer, Oranges, RiceSacks, Signboard, Curtain, Hawthorn,
+        TeaTable, Pine, Stele, StoneLantern, Bamboo, Vine, Crane, Rocks,
+        Censer, Lion, Flowers, Lantern, WeaponRack, Cart, WineJar, BambooFence,
+    }
 
-    /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右。</summary>
-    public sealed record Theme(Texture2D Tiles, Texture2D Backdrop, Color Sky);
+    /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右；擺飾分放在地上與掛在平台下的。</summary>
+    public sealed record Theme(Texture2D Tiles, Texture2D Backdrop, Color Sky, Prop[] Standing, Prop[] Hanging);
 
     // 順序與 Maps.All 相同
     private static readonly Theme[] Themes =
     [
-        new(Load("tiles/temple"), Load("backgrounds/ink_mountains"), new("e4dac0")),
-        new(Load("tiles/market"), Load("backgrounds/night_market"), new("6a6776")),
-        new(Load("tiles/cliff"), Load("backgrounds/karst_mountains"), new("cecfb9")),
+        new(Load("tiles/temple"), Load("backgrounds/ink_mountains"), new("e4dac0"),
+            [Prop.Lion, Prop.Censer, Prop.Pine, Prop.WeaponRack, Prop.StoneLantern, Prop.Flowers], [Prop.Lantern]),
+        new(Load("tiles/market"), Load("backgrounds/night_market"), new("6a6776"),
+            [Prop.Signboard, Prop.Oranges, Prop.Steamer, Prop.WineJar, Prop.Cart, Prop.Hawthorn, Prop.TeaTable, Prop.RiceSacks], [Prop.Lantern, Prop.Curtain]),
+        new(Load("tiles/cliff"), Load("backgrounds/karst_mountains"), new("cecfb9"),
+            [Prop.Pine, Prop.Rocks, Prop.Bamboo, Prop.Crane, Prop.Stele, Prop.BambooFence], [Prop.Vine]),
+        new(Load("tiles/grotto"), Load("backgrounds/cave_buddha"), new("695d4d"),
+            [Prop.Buddha, Prop.LotusLamp, Prop.Sutra, Prop.BrokenStatue, Prop.SandPot, Prop.Stupa], [Prop.PrayerBanner, Prop.OilLamp, Prop.Bell]),
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map)) % Themes.Length];
@@ -66,7 +79,7 @@ public static class Art
     public static void DrawProp(CanvasItem c, Prop prop, Vector2 foot, bool hanging = false)
     {
         int i = (int)prop;
-        c.DrawTextureRectRegion(Props, new Rect2(foot + new Vector2(-16, hanging ? 0 : -32), new(32, 32)),
-            new Rect2(i % 4 * 32, i / 4 * 32, 32, 32), new Color(1, 1, 1, .5f)); // 半透明退到背景，不和角色搶視線
+        c.DrawTextureRectRegion(Scenery, new Rect2(foot + new Vector2(-16, hanging ? 0 : -32), new(32, 32)),
+            new Rect2(i % 8 * 32, i / 8 * 32, 32, 32), new Color(1, 1, 1, .5f)); // 半透明退到背景，不和角色搶視線
     }
 }
