@@ -21,30 +21,32 @@ public partial class Hud : CanvasLayer
         AddChild(_root);
 
         _timer = Ui.Text("8:00", 48, Palette.Ink, Palette.Paper);
-        _timer.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 12);
-        _timer.GrowHorizontal = Control.GrowDirection.Both;
-        _root.AddChild(_timer);
+        PanelContainer clock = Ui.Plate(_timer);
+        clock.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 12);
+        clock.GrowHorizontal = Control.GrowDirection.Both;
+        _root.AddChild(clock);
 
         _own = Ui.Text("", 36, Palette.Cinnabar, Palette.Paper);
-        _own.Position = new(24, 16);
-        _root.AddChild(_own);
+        PanelContainer own = Ui.Plate(_own);
+        own.Position = new(16, 12);
+        _root.AddChild(own);
 
         _center = Ui.Text("", 96, Palette.Cinnabar, Palette.Paper);
         _center.HorizontalAlignment = HorizontalAlignment.Center;
-        _center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
-        _center.GrowHorizontal = _center.GrowVertical = Control.GrowDirection.Both;
+        // 放在角色上方，不擋住自己
+        _center.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
+        _center.OffsetTop = 110;
+        _center.GrowHorizontal = Control.GrowDirection.Both;
         _root.AddChild(_center);
 
-        var board = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        board.AddThemeStyleboxOverride("panel", Ui.Box(new Color(Palette.Paper, .88f), 10));
+        var list = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        PanelContainer board = Ui.Plate(list);
         board.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight, Control.LayoutPresetMode.Minsize, 16);
         board.GrowHorizontal = Control.GrowDirection.Begin;
-        var list = new VBoxContainer();
         list.AddThemeConstantOverride("separation", 2);
         list.AddChild(Ui.Text("氣運榜", 24, Palette.Ink));
         _rows = [.. first.Players.Select(_ => Ui.Text("", 24, Palette.Ink))];
         foreach (Label row in _rows) { row.CustomMinimumSize = new(210, 0); list.AddChild(row); }
-        board.AddChild(list);
         _root.AddChild(board);
 
         Label help = Ui.Text("A/D 移動　空白鍵 跳　S+空白鍵 下平台　J 放爆竹　W+J 拋出　Esc 選單", 24, Palette.Paper, Palette.Ink);
