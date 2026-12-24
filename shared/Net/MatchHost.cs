@@ -2,6 +2,17 @@ using System.Security.Cryptography;
 
 namespace Luckfall.Shared;
 
+/// <summary>大廳什麼時候開始倒數。全員準備時一律立刻開局。</summary>
+public enum LobbyStart
+{
+    /// <summary>有人進來就倒數，用於互不認識的公開房。</summary>
+    Always,
+    /// <summary>有人準備才倒數，用於後端配對的房間；沒有人能一直擋著大家。</summary>
+    AnyReady,
+    /// <summary>房主準備才倒數，用於朋友房，讓人來得及加入。</summary>
+    HostReady,
+}
+
 public sealed record HostConfig
 {
     /// <summary>固定使用的地圖，房主也不能改；null 表示每局輪替。</summary>
@@ -16,6 +27,7 @@ public sealed record HostConfig
     public MatchConfig Match { get; init; } = new();
     /// <summary>房主不能改對局長度，用於陌生人配對的公開房。</summary>
     public bool LengthLocked { get; init; }
+    public LobbyStart Start { get; init; }
 }
 
 /// <summary>
@@ -27,6 +39,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private const int MaxQueuedInputs = 3;
     /// <summary>佇列連續這麼多 tick 都有剩，就表示那一格緩衝是多餘的延遲。</summary>
     private const int SpareTicks = 150;
+    /// <summary>大廳名單可以連續送出的次數，用完後每 <see cref="LobbyRefillTicks"/> 補一次。</summary>
+    private const int LobbyBurst = 16, LobbyRefillTicks = 3;
     private static readonly string[] BotNames = ["阿福", "錢半仙", "柳三娘", "鐵算盤", "小滿", "黑貓", "老茶", "雲遊客"];
 
     private sealed class Seat
@@ -56,6 +70,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private BotBrain[] _bots = [];
     private PlayerCard[] _cards = [];
     private int _timer;
+    private int _lobbyBudget = LobbyBurst * LobbyRefillTicks;
+    private bool _lobbyStale, _counting;
 
     /// <summary>連線編號、封包、是否需要可靠送達。</summary>
     public required Action<int, byte[], bool> Send { private get; init; }
@@ -100,6 +116,13 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
 
     /// <summary>在房間最久而且在線的人。座位依加入順序排列。</summary>
     private int HostSeat => _seats.FindIndex(s => s.Connection != null);
+
+    private bool Counting => config.Start switch
+    {
+        LobbyStart.HostReady => HostSeat >= 0 && _seats[HostSeat].Ready,
+        LobbyStart.AnyReady => _seats.Exists(s => s.Ready),
+        _ => true,
+    };
 
     private Seat? Find(int connection) => _seats.Find(s => s.Connection == connection);
 
@@ -217,6 +240,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         foreach (int c in _pending.Keys.ToArray())
             if (--_pending[c] <= 0) { _pending.Remove(c); Kick(c); }
 
+        _lobbyBudget = Math.Min(_lobbyBudget + 1, LobbyBurst * LobbyRefillTicks);
         if (Sim == null) TickLobby();
         else if (Sim.Phase == MatchPhase.Finished) { if (--_timer <= 0) EndMatch(); }
         else TickMatch();
@@ -225,15 +249,23 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void TickLobby()
     {
         if (_seats.Count == 0) return;
-        _timer--;
+        // 沒在倒數時繞一圈重來，名單仍每秒送一次
+        if (--_timer <= 0 && !Counting) _timer = config.LobbyTicks;
         if (_timer <= 0 || _seats.TrueForAll(s => s.Ready)) StartMatch();
-        else if (_timer % MatchConfig.TickRate == 0) SendLobby();
+        else if (_timer % MatchConfig.TickRate == 0 || _lobbyStale) SendLobby();
     }
 
+    /// <summary>每次變動都要送給全房間，所以連續濫改時合併，之後的 tick 再補送最新狀態。</summary>
     private void SendLobby()
     {
+        // 準備、離線與換房主都會走到這裡；一開始倒數就給滿時間
+        if (Counting && !_counting) _timer = config.LobbyTicks;
+        _counting = Counting;
+        _lobbyStale = _lobbyBudget < LobbyRefillTicks;
+        if (_lobbyStale) return;
+        _lobbyBudget -= LobbyRefillTicks;
         var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready))],
-            Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 0, 255), _map, config.RoomCode,
+            Counting ? Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 1, 255) : 0, _map, config.RoomCode,
             _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked);
         for (int i = 0; i < _seats.Count; i++)
             if (_seats[i].Connection is { } c) Send(c, Wire.Lobby(info with { LocalSeat = i }), true);

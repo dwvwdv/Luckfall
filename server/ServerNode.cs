@@ -11,6 +11,11 @@ public partial class ServerNode : Node
     public const int DefaultPort = 7777;
     /// <summary>憑證上的名稱；客戶端比對的是憑證本身，名稱固定即可。</summary>
     public const string TlsName = "luckfall";
+    /// <summary>
+    /// 房間座位以外多留的連線位置。沒完成的連線會在 ENet 裡占住位置約半分鐘，而且引擎不讓我們看到，
+    /// 位置太少時單一位址幾個封包就能擋住所有人。
+    /// </summary>
+    private const int SpareSlots = 1024;
     private readonly ENetMultiplayerPeer _peer = new();
     private RoomDirectory _rooms = null!;
     private ConnectionGuard _guard = null!;
@@ -32,8 +37,8 @@ public partial class ServerNode : Node
     {
         (_backend, _port, _maxRooms) = (backend, port, maxRooms);
         _guard = new(guard ?? new());
-        // 多留幾個位置，讓超額的人收得到「已滿」而不是連不上
-        Error error = _peer.CreateServer(port, maxRooms * MatchSim.MaxPlayers + 8);
+        // 多留位置，讓超額的人收得到「已滿」而不是連不上
+        Error error = _peer.CreateServer(port, Math.Min(maxRooms * MatchSim.MaxPlayers + SpareSlots, 4095));
         if (error == Error.Ok && backend != null) error = _peer.Host.DtlsServerSetup(backend.Tls());
         if (error != Error.Ok) return error;
         _rooms = new(config, maxRooms, (ulong)Random.Shared.NextInt64())
@@ -44,6 +49,8 @@ public partial class ServerNode : Node
             Redeem = backend == null ? null : backend.Tickets.Redeem,
             MatchEnded = backend == null ? null : backend.Report,
         };
+        // 專用伺服器有很多房間，不能在對局中才算
+        if (maxRooms > 1) _rooms.Prepare();
         _peer.PeerConnected += id =>
         {
             ENetPacketPeer? peer = _peer.GetPeer((int)id);

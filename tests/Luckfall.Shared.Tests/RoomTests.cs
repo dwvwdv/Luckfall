@@ -55,6 +55,43 @@ public class RoomTests
     }
 
     [Fact]
+    public void Friends_wait_for_the_host_before_the_countdown()
+    {
+        var lan = new Lan(1);
+        (int hostId, NetClient host) = lan.Join();
+        lan.Tick(100 * MatchConfig.TickRate);
+        Assert.Equal((NetState.Lobby, 0), (host.State, host.Lobby!.SecondsLeft));
+        NetClient b = lan.Join().Client, c = lan.Join().Client;
+        b.SetReady(true);
+        lan.Tick(100 * MatchConfig.TickRate);
+        Assert.Equal((NetState.Lobby, 0), (b.State, b.Lobby!.SecondsLeft));
+
+        host.SetReady(true);
+        Assert.Equal(30, c.Lobby!.SecondsLeft);
+        lan.Tick(20 * MatchConfig.TickRate);
+        host.SetReady(false);
+        host.SetReady(true);
+        Assert.Equal(30, c.Lobby.SecondsLeft);
+        // 房主離開後由已準備的下一位接手，重新給滿時間
+        lan.Tick(20 * MatchConfig.TickRate);
+        host.SetReady(false);
+        lan.Leave(hostId);
+        Assert.Equal(30, c.Lobby.SecondsLeft);
+        lan.Tick(31 * MatchConfig.TickRate);
+        Assert.Equal((NetState.Playing, NetState.Playing), (b.State, c.State));
+    }
+
+    [Fact]
+    public void Public_rooms_count_down_on_their_own()
+    {
+        var lan = new Lan(2);
+        NetClient a = lan.Join().Client;
+        Assert.Equal(30, a.Lobby!.SecondsLeft);
+        lan.Tick(31 * MatchConfig.TickRate);
+        Assert.Equal(NetState.Playing, a.State);
+    }
+
+    [Fact]
     public void Lan_host_with_a_single_room_ignores_codes()
     {
         var lan = new Lan(1);
