@@ -15,6 +15,19 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 
 同時會啟動一台只收後端玩家的遊戲伺服器（首次建置約下載 1.3 GB；只要後端就加上 `nakama`）。玩家連線用 7350；管理後台在 <http://127.0.0.1:7351>，帳號 `admin`，密碼是 `.env` 的 `NAKAMA_CONSOLE_PASSWORD`。`docker compose down` 停止，加上 `-v` 會連同所有帳號資料一起刪除。
 
+## 在遊戲裡使用
+
+主選單的「線上配對」會自動建立帳號並登入，預設連本機的後端；連不上時可以在畫面上改位址。
+
+- 「開始配對」等 20 秒，沒湊到人就進公開房由電腦補位。填房號再按「進房」可以和朋友同房。
+- 帳號存在這台電腦的 `account.cfg`，裡面的裝置編號等同密碼，不要分享。綁定信箱後可以在別台電腦登入；目前沒有寄驗證信，也沒有忘記密碼的功能。
+
+給別台電腦的人玩時，修改 `backend/.env`：`GAME_HOST` 填他們連得到的位址，`BIND_ADDRESS` 改成 `0.0.0.0`，再執行一次 `docker compose up -d`。
+
+`backend/tests/match.sh` 會用兩個真正的客戶端從登入跑到結算。
+
+客戶端用官方 Nakama .NET SDK 3.24.0，全部包在 `client/Backend/BackendClient.cs`。SDK 預設的 WebSocket 轉接器在關閉 IPv6 的電腦上連不出去，所以改用內建的 `WebSocketStdlibAdapter`。
+
 ## 介面
 
 邏輯在 `backend/nakama/src/main.ts`。客戶端只用登入、配對、通知與下列 RPC，不直接碰 Nakama 的儲存與排行榜，日後要換後端時影響範圍小。

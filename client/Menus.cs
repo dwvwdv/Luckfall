@@ -6,7 +6,7 @@ namespace Luckfall.Client;
 /// <summary>主選單與連線大廳。</summary>
 public partial class MainMenu(Settings settings, string? notice) : Panel
 {
-    public event Action? SoloRequested, OnlineRequested;
+    public event Action? SoloRequested, OnlineRequested, MatchmakingRequested;
 
     public MainMenu() : this(new(), null) { }
 
@@ -45,7 +45,7 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
 
         box.AddChild(new ProfessionPicker(settings));
 
-        box.AddChild(Ui.Row(Ui.Button("連線對戰", () => Go(OnlineRequested)), Ui.Button("離開遊戲", () => GetTree().Quit())));
+        box.AddChild(Ui.Row(Ui.Button("線上配對", () => Go(MatchmakingRequested)), Ui.Button("連線對戰", () => Go(OnlineRequested)), Ui.Button("離開遊戲", () => GetTree().Quit())));
         box.AddChild(Ui.Row(Ui.VolumeRow(settings), Ui.ControlsButton(this, settings)));
         solo.GrabFocus();
     }

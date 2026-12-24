@@ -6,6 +6,7 @@ namespace Luckfall.Client;
 /// <summary>
 /// 命令列參數（放在 -- 之後）。
 /// 專用伺服器：--server --port=7777 --rooms=10 --per-ip=8。直接連線：--connect=位址 --port=7777 --name=名字 --room=房號 --ticket=票證。
+/// --online=後端位址 以一次性帳號登入並立刻配對。
 /// 開發用：--match-seconds=N 縮短伺服器對局、--demo 自動對戰、--seed=N、--speed=N、--profession=0..3、--map=0..3（伺服器也適用，省略則輪替）、
 /// --bots=0..2 電腦難度、
 /// --shots=資料夾 --shot-ticks=100,900 在指定 tick 截圖，結算畫面也會截一張後結束；
@@ -27,6 +28,7 @@ public sealed class DevOptions
     /// <summary>專用伺服器允許同一位址的連線數。</summary>
     public int PerAddress { get; private init; }
     public string Room { get; private init; } = "";
+    public string? Online { get; private init; }
     public string Ticket { get; private init; } = "";
     public BotLevel? Bots { get; private init; }
     public int MatchSeconds { get; private init; }
@@ -53,6 +55,7 @@ public sealed class DevOptions
             PerAddress = int.TryParse(Get("per-ip"), out int per) && per > 0 ? per : 8,
             Room = Wire.CleanRoom(Get("room")),
             Ticket = Get("ticket") ?? "",
+            Online = Get("online"),
             Bots = int.TryParse(Get("bots"), out int bots) && bots >= 0 && bots < BotTuning.All.Count ? (BotLevel)bots : null,
             Map = int.TryParse(Get("map"), out int map) && map >= 0 && map < Maps.All.Count ? map : null,
             Profession = int.TryParse(Get("profession"), out int job) && job >= 0 && job < Professions.All.Count ? (Profession)job : null,

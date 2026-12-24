@@ -20,6 +20,8 @@ public partial class Main : Node
     private Buttons _latched, _walk;
     private bool _menuOpen, _finished;
     private int _shownMatch;
+    /// <summary>離開目前這間房後回到哪一頁。</summary>
+    private Action<string?> _leaveRoom = null!;
 
     public override void _Ready()
     {
@@ -31,7 +33,12 @@ public partial class Main : Node
         PlayerInput.Register(_settings);
         // 無畫面模式（CI、測試用客戶端）不需要聲音
         if (DisplayServer.GetName() != "headless") AddChild(_audio = new Audio(_settings));
-        if (_dev.Connect != null) Join(_dev.Connect, "", _dev.Room);
+        if (_dev.Online != null)
+        {
+            _settings.PlayerName = _dev.Name ?? _settings.PlayerName;
+            ShowMatchmaking(null);
+        }
+        else if (_dev.Connect != null) Join(_dev.Connect, "", _dev.Room);
         else if (_dev.Demo) StartSolo();
         else ShowMenu();
     }
@@ -62,6 +69,7 @@ public partial class Main : Node
         var menu = new MainMenu(_settings, notice);
         menu.SoloRequested += StartSolo;
         menu.OnlineRequested += () => ShowOnline(null);
+        menu.MatchmakingRequested += () => ShowMatchmaking(null);
         SetMenu(menu);
     }
 
@@ -72,6 +80,21 @@ public partial class Main : Node
         menu.HostRequested += HostRoom;
         menu.JoinRequested += () => Join(_settings.Address, "", _settings.Room);
         menu.LanRoomPicked += (address, port) => { LeaveEverything(); Connect(address, "", "", port); };
+        menu.BackRequested += ShowMenu;
+        SetMenu(menu);
+    }
+
+    private void ShowMatchmaking(string? notice)
+    {
+        LeaveEverything();
+        AccountFile account = _dev.Online != null ? AccountFile.Temporary(_dev.Online) : AccountFile.Load();
+        var menu = new BackendMenu(_settings, account, notice, autoStart: _dev.Online != null && notice == null);
+        menu.Matched += h =>
+        {
+            LeaveEverything();
+            Connect(h.Host, "", h.Room, h.Port, h.Ticket);
+            _leaveRoom = ShowMatchmaking;
+        };
         menu.BackRequested += ShowMenu;
         SetMenu(menu);
     }
@@ -113,6 +136,7 @@ public partial class Main : Node
         _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket);
         AddChild(_session);
         _match = _session;
+        _leaveRoom = ShowOnline;
         _shownMatch = 0;
         ShowLobby(hint);
     }
@@ -121,7 +145,7 @@ public partial class Main : Node
     {
         CloseMatchView();
         var lobby = new LobbyMenu(_session!, _settings, hint);
-        lobby.LeaveRequested += () => ShowOnline(null);
+        lobby.LeaveRequested += () => _leaveRoom(null);
         SetMenu(lobby);
     }
 
@@ -212,8 +236,8 @@ public partial class Main : Node
     {
         if (_session!.Failure is { } reason)
         {
-            if (_dev.Connect != null && _dev.QuitOnFinish) { GD.PrintErr($"連線失敗：{reason}"); GetTree().Quit(1); }
-            ShowOnline(reason);
+            if ((_dev.Connect ?? _dev.Online) != null && _dev.QuitOnFinish) { GD.PrintErr($"連線失敗：{reason}"); GetTree().Quit(1); }
+            _leaveRoom(reason);
             return false;
         }
         if (_session.Reconnecting) _hud?.Notice("重新連線中……");
