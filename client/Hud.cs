@@ -13,6 +13,8 @@ public partial class Hud : CanvasLayer
     private Panel? _overlay;
     private PanelContainer _strip = null!;
     private float _pop;
+    /// <summary>時辰到之後停留幾秒才翻結算。</summary>
+    private const float LastLook = 1.2f;
     private int _localId, _connectionTicks, _fullTicks, _refreshes;
     /// <summary>操作說明開場顯示這麼久後收起，免得擋住地面上的人；開選單時會再出現。</summary>
     private const int HelpTicks = 20 * MatchConfig.TickRate;
@@ -134,6 +136,7 @@ public partial class Hud : CanvasLayer
             MatchPhase.Countdown => ((s.CountdownLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate).ToString(),
             MatchPhase.Playing when sinceStart < MatchConfig.TickRate => "奪運！",
             MatchPhase.Playing when seconds <= 10 => seconds.ToString(),
+            MatchPhase.Finished => "時辰到！",
             _ => "",
         };
         if (big != "" && big != _center.Text) _pop = 1;
@@ -169,8 +172,18 @@ public partial class Hud : CanvasLayer
     /// <summary>畫面中央的臨時訊息，下一次 Refresh 會蓋掉。</summary>
     public void Notice(string text) => _center.Text = text;
 
+    /// <summary>先停在最後一刻讓人看清楚，再翻出結算。</summary>
     public void ShowResult(MatchSnapshot s)
     {
+        if (Instant) { OpenResult(s); return; }
+        Tween pause = CreateTween();
+        pause.TweenInterval(LastLook);
+        pause.TweenCallback(Callable.From(() => OpenResult(s)));
+    }
+
+    private void OpenResult(MatchSnapshot s)
+    {
+        _center.Text = "";
         List<RankEntry> ranking = s.Ranking();
         VBoxContainer box = OpenOverlay();
         int mine = ranking.First(r => r.PlayerId == _localId).Rank;
