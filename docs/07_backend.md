@@ -101,12 +101,10 @@ docker compose up -d --no-build
 確認成功：
 
 ```bash
-docker compose ps                                # 五個服務都在執行
-docker compose logs game | grep 已向後端登記
-curl -i https://play.example.com/healthcheck     # 回 200
+./check.sh
 ```
 
-這些確認不到 UDP；要實際進遊戲按「開始配對」，能進到對局才算通。
+它會檢查服務、版本、登記、位址設定與 HTTPS，每一項不通過都會寫原因，不會印出密鑰，可以整段貼給別人看。UDP 有沒有被防火牆擋住檢查不到；要實際進遊戲按「開始配對」，能進到對局才算通。
 
 會多啟動一個 Caddy，自動申請 HTTPS 憑證，並擋下只給遊戲伺服器用的入口。Nakama 本身只留在本機。玩家不必自己輸入網址：在發給朋友的遊戲資料夾裡，執行檔旁邊放一個 `server.cfg`，內容如下。玩家自己改過網址時以他的為準。
 
