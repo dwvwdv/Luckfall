@@ -41,7 +41,7 @@ public partial class Main : Node
         Engine.MaxFps = 60;
         var server = new ServerNode();
         var match = new MatchConfig { MatchTicks = _dev.MatchSeconds * MatchConfig.TickRate };
-        if (server.Start(_dev.Port, new() { Match = match, MapIndex = _dev.Map, BotLevel = _dev.Bots ?? BotLevel.Normal }, _dev.Rooms) != Error.Ok)
+        if (server.Start(_dev.Port, new() { Match = match, MapIndex = _dev.Map, BotLevel = _dev.Bots ?? BotLevel.Normal }, _dev.Rooms, new() { MaxPerAddress = _dev.PerAddress }) != Error.Ok)
         {
             GD.PrintErr($"無法監聽 UDP {_dev.Port}，可能已被占用");
             GetTree().Quit(1);
