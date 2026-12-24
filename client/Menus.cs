@@ -13,7 +13,8 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
     public override void _Ready()
     {
         VBoxContainer box = Ui.Screen(this);
-        box.AddChild(Ui.Centered("奪運", 108, Palette.Cinnabar));
+        box.AddThemeConstantOverride("separation", 12);
+        box.AddChild(Ui.Centered("奪運", 84, Palette.Cinnabar));
         box.AddChild(Ui.Centered("沒有死亡，只有誰的運氣更好。八分鐘後，氣運最多的人贏。", 24, Palette.InkSoft));
         if (notice != null) box.AddChild(Ui.Centered(notice, 24, Palette.Cinnabar));
 
@@ -53,7 +54,8 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
         box.AddChild(Ui.Row(Ui.Text("名字", 24, Palette.Ink), name, Ui.Text("位址", 24, Palette.Ink), address,
             Ui.Text("房號", 24, Palette.Ink), room));
         box.AddChild(Ui.Row(Ui.Button("開房間", () => Go(HostRequested)), Ui.Button("加入", () => Go(JoinRequested)),
-            Ui.Button("離開遊戲", () => GetTree().Quit()), Ui.VolumeRow(settings)));
+            Ui.Button("離開遊戲", () => GetTree().Quit())));
+        box.AddChild(Ui.Row(Ui.VolumeRow(settings), Ui.ControlsButton(this, settings)));
         solo.GrabFocus();
     }
 

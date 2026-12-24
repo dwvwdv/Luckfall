@@ -27,8 +27,8 @@ public partial class Main : Node
         if (_dev.Server) { RunDedicatedServer(); return; }
 
         RenderingServer.SetDefaultClearColor(Palette.Ink);
-        PlayerInput.Register();
         _settings = Settings.Load();
+        PlayerInput.Register(_settings);
         // 無畫面模式（CI、測試用客戶端）不需要聲音
         if (DisplayServer.GetName() != "headless") AddChild(_audio = new Audio(_settings));
         if (_dev.Connect != null) Join(_dev.Connect, "", _dev.Room);

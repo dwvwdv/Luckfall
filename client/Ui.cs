@@ -72,6 +72,13 @@ public static class Ui
         VolumeButton("音效", () => settings.SoundVolume, v => { settings.SoundVolume = v; settings.Save(); }),
         VolumeButton("音樂", () => settings.MusicVolume, v => { settings.MusicVolume = v; settings.Save(); }));
 
+    public static Button ControlsButton(Node host, Settings settings)
+    {
+        Button b = Button("按鍵設定", () => host.AddChild(new ControlsMenu(settings)));
+        b.AddThemeFontSizeOverride("font_size", 24);
+        return b;
+    }
+
     /// <summary>鋪滿畫面的紙底選單，回傳置中的直排容器。</summary>
     public static VBoxContainer Screen(Panel panel, float opacity = 1)
     {

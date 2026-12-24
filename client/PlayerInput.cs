@@ -5,23 +5,29 @@ namespace Luckfall.Client;
 
 public static class PlayerInput
 {
-    private static readonly (string Name, Buttons Button, Key[] Keys, JoyButton[] Pad)[] Bindings =
+    public const string Menu = "lf_menu", Fullscreen = "lf_fullscreen";
+
+    /// <summary>玩家可以改的動作；順序就是設定檔裡的順序。</summary>
+    public static readonly (string Label, string Name, Buttons Button)[] Actions =
     [
-        ("lf_left", Buttons.Left, [Key.A, Key.Left], [JoyButton.DpadLeft]),
-        ("lf_right", Buttons.Right, [Key.D, Key.Right], [JoyButton.DpadRight]),
-        ("lf_up", Buttons.Up, [Key.W, Key.Up], [JoyButton.DpadUp]),
-        ("lf_down", Buttons.Down, [Key.S, Key.Down], [JoyButton.DpadDown]),
-        ("lf_jump", Buttons.Jump, [Key.Space, Key.K], [JoyButton.A]),
-        ("lf_bomb", Buttons.Bomb, [Key.J, Key.X], [JoyButton.X]),
-        ("lf_skill", Buttons.Skill, [Key.L, Key.C], [JoyButton.B]),
-        (Menu, Buttons.None, [Key.Escape], [JoyButton.Start]),
-        (Fullscreen, Buttons.None, [Key.F11], []),
+        ("向左", "lf_left", Buttons.Left), ("向右", "lf_right", Buttons.Right),
+        ("向上", "lf_up", Buttons.Up), ("向下", "lf_down", Buttons.Down),
+        ("跳躍", "lf_jump", Buttons.Jump), ("爆竹", "lf_bomb", Buttons.Bomb), ("技能", "lf_skill", Buttons.Skill),
     ];
 
-    public const string Menu = "lf_menu", Fullscreen = "lf_fullscreen";
+    public static readonly KeyMap Keys = new(ToInts<Key>(
+        [Key.A, Key.Left], [Key.D, Key.Right], [Key.W, Key.Up], [Key.S, Key.Down], [Key.Space, Key.K], [Key.J, Key.X], [Key.L, Key.C]));
+    public static readonly KeyMap Pad = new(ToInts<JoyButton>(
+        [JoyButton.DpadLeft], [JoyButton.DpadRight], [JoyButton.DpadUp], [JoyButton.DpadDown], [JoyButton.A], [JoyButton.X], [JoyButton.B]));
 
     /// <summary>最近一次操作來自手把。提示文字據此切換。</summary>
     public static bool UsingPad { get; private set; }
+
+    private static int[][] ToInts<T>(params T[][] keys) where T : struct, Enum => [.. keys.Select(k => k.Select(x => Convert.ToInt32(x)).ToArray())];
+
+    // 這幾個鍵固定給選單、全螢幕與系統
+    public static bool AllowedKey(int key) => key > 0 && (Key)key is not (Key.Escape or Key.F11 or Key.Meta);
+    public static bool AllowedPad(int button) => button is >= 0 and < (int)JoyButton.SdlMax && (JoyButton)button is not (JoyButton.Start or JoyButton.Guide);
 
     public static void Observe(InputEvent e)
     {
@@ -29,20 +35,77 @@ public static class PlayerInput
         else if (e is InputEventKey or InputEventMouseButton) UsingPad = false;
     }
 
-    public static string HelpText => UsingPad
-        ? "左類比 移動　A 跳　下+A 下平台　X 放爆竹　上+X 拋出　B 技能　Start 選單"
-        : "A/D 移動　空白鍵 跳　S+空白鍵 下平台　J 放爆竹　W+J 拋出　L 技能　Esc 選單";
+    /// <summary>目前裝置上某個動作的鍵名。</summary>
+    public static string NameOf(Buttons button) => NameOf(button, UsingPad);
 
-    public static void Register()
+    public static string NameOf(Buttons button, bool pad)
     {
+        int i = Array.FindIndex(Actions, a => a.Button == button);
+        return pad ? PadName((JoyButton)Pad[i][0]) : KeyName((Key)Keys[i][0]);
+    }
+
+    public static string KeyName(Key key)
+    {
+        // 對應到玩家實際鍵盤配置上印的字
+        Key shown = DisplayServer.GetName() == "headless" ? key : DisplayServer.KeyboardGetLabelFromPhysical(key);
+        if (shown == Key.None) shown = key;
+        return shown switch
+        {
+            Key.Space => "空白鍵", Key.Left => "←", Key.Right => "→", Key.Up => "↑", Key.Down => "↓",
+            _ => OS.GetKeycodeString(shown),
+        };
+    }
+
+    public static string PadName(JoyButton button) => button switch
+    {
+        JoyButton.DpadLeft => "十字←", JoyButton.DpadRight => "十字→", JoyButton.DpadUp => "十字↑", JoyButton.DpadDown => "十字↓",
+        JoyButton.LeftShoulder => "LB", JoyButton.RightShoulder => "RB", JoyButton.LeftStick => "L3", JoyButton.RightStick => "R3",
+        JoyButton.Back => "Back", _ => button.ToString(),
+    };
+
+    public static string HelpText
+    {
+        get
+        {
+            string jump = NameOf(Buttons.Jump), bomb = NameOf(Buttons.Bomb), skill = NameOf(Buttons.Skill);
+            return UsingPad
+                ? $"左類比 移動　{jump} 跳　下+{jump} 下平台　{bomb} 放爆竹　上+{bomb} 拋出　{skill} 技能　Start 選單"
+                : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 移動　{jump} 跳　{NameOf(Buttons.Down)}+{jump} 下平台　{bomb} 放爆竹　{NameOf(Buttons.Up)}+{bomb} 拋出　{skill} 技能　Esc 選單";
+        }
+    }
+
+    public static void Register(Settings settings)
+    {
+        Keys.Load(settings.Keys, AllowedKey);
+        Pad.Load(settings.Pad, AllowedPad);
         // Godot 內建的確認動作只有鍵盤，手把在選單按不了按鈕
         InputMap.ActionAddEvent("ui_accept", new InputEventJoypadButton { ButtonIndex = JoyButton.A });
-        foreach (var (name, button, keys, pad) in Bindings)
+        InputMap.AddAction(Menu);
+        InputMap.ActionAddEvent(Menu, new InputEventKey { PhysicalKeycode = Key.Escape });
+        InputMap.ActionAddEvent(Menu, new InputEventJoypadButton { ButtonIndex = JoyButton.Start });
+        InputMap.AddAction(Fullscreen);
+        InputMap.ActionAddEvent(Fullscreen, new InputEventKey { PhysicalKeycode = Key.F11 });
+        foreach (var (_, name, _) in Actions) InputMap.AddAction(name, .4f);
+        Apply();
+    }
+
+    /// <summary>改完對應表後呼叫，讓新的鍵生效並存進設定。</summary>
+    public static void Save(Settings settings)
+    {
+        (settings.Keys, settings.Pad) = (Keys.Save(), Pad.Save());
+        settings.Save();
+        Apply();
+    }
+
+    private static void Apply()
+    {
+        for (int i = 0; i < Actions.Length; i++)
         {
-            if (InputMap.HasAction(name)) continue;
-            InputMap.AddAction(name, .4f);
-            foreach (Key k in keys) InputMap.ActionAddEvent(name, new InputEventKey { PhysicalKeycode = k });
-            foreach (JoyButton b in pad) InputMap.ActionAddEvent(name, new InputEventJoypadButton { ButtonIndex = b });
+            var (_, name, button) = Actions[i];
+            InputMap.ActionEraseEvents(name);
+            foreach (int k in Keys[i]) InputMap.ActionAddEvent(name, new InputEventKey { PhysicalKeycode = (Key)k });
+            foreach (int b in Pad[i]) InputMap.ActionAddEvent(name, new InputEventJoypadButton { ButtonIndex = (JoyButton)b });
+            // 左類比固定用來移動，不開放更改
             (JoyAxis, float)? stick = button switch
             {
                 Buttons.Left => (JoyAxis.LeftX, -1), Buttons.Right => (JoyAxis.LeftX, 1),
@@ -62,7 +125,7 @@ public static class PlayerInput
     private static Buttons Collect(Func<string, bool> active)
     {
         Buttons result = Buttons.None;
-        foreach (var (name, button, _, _) in Bindings)
+        foreach (var (_, name, button) in Actions)
             if (active(name)) result |= button;
         return result;
     }

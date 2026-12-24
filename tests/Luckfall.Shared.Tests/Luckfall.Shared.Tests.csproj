@@ -12,6 +12,8 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <!-- 客戶端唯一不依賴 Godot 的邏輯，直接編進來測 -->
+    <Compile Include="../../client/KeyMap.cs" Link="KeyMap.cs" />
     <ProjectReference Include="../../shared/Luckfall.Shared.csproj" />
   </ItemGroup>
 </Project>
