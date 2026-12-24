@@ -242,6 +242,7 @@ public partial class Main : Node
 
         // 記住兩個 tick 之間按過又放開的鍵，快速點按才不會漏掉
         Buttons held = _menuOpen ? Buttons.None : PlayerInput.Held();
+        if (!_menuOpen && !_finished && PlayerInput.Shouted() is { } line) _match.Say(line);
         _latched |= _menuOpen ? Buttons.None : held | PlayerInput.Tapped();
         _accumulator += Math.Min(delta, .25) * _dev.Speed;
         while (_accumulator >= MatchConfig.Dt && !_finished)
@@ -253,9 +254,11 @@ public partial class Main : Node
             if (_match.Current is not { } now) continue;
             if (_view == null) OpenMatchView(now);
             _view!.Advance(now, _match.Events);
+            _view.Say(_match.Said);
             _hud!.Refresh(now);
             if (_session?.Client is { RoundTripMs: { } ms } client) _hud.ShowConnection(ms, client.SnapshotLoss);
             _hud.AdvanceCoach(input, now);
+            _hud.ShowCovered(_session?.Client.Covered == true && now.Phase == MatchPhase.Playing);
             if (now.Phase == MatchPhase.Finished) { _finished = true; _hud.ShowResult(now); }
             if (_dev.OnTick(this, now.Tick, _finished)) break;
         }

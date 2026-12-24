@@ -12,8 +12,19 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         public required bool Private;
         public required MatchHost Host;
         public int EmptyTicks;
+        public readonly List<Bar> Bars = [];
     }
 
+    /// <summary>被請離的人。Until 之前擋憑證與「同位址同名字」，AddressUntil 之前擋整個位址。</summary>
+    private readonly record struct Bar(ulong Token, string Name, string Address, int Until, int AddressUntil);
+
+    /// <summary>被請離的人這麼久不能回到同一間房。</summary>
+    public const int BarTicks = 60 * MatchConfig.TickRate;
+    /// <summary>
+    /// 同一個位址的其他名字只擋這麼久。一個家庭或宿舍共用外網位址，擋滿一分鐘會連累其他朋友；
+    /// 完全不擋的話，改個名字就能立刻回來。
+    /// </summary>
+    public const int AddressBarTicks = 15 * MatchConfig.TickRate;
     /// <summary>全員離線後保留多久，讓人有時間重連。</summary>
     public const int KeepEmptyTicks = 60 * MatchConfig.TickRate;
     /// <summary>房間開滿時，離線超過這麼久的空房可以先讓給新的人。比客戶端自動重連的間隔長。</summary>
@@ -26,7 +37,8 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
     private readonly Dictionary<int, int> _pending = [];
     // 尋路圖只和地圖有關，所有房間共用一份
     private readonly Dictionary<int, NavGraph> _navs = [];
-    private int _closedBadPackets, _badHellos;
+    private readonly Dictionary<int, string> _addresses = [];
+    private int _closedBadPackets, _badHellos, _now;
 
     public required Action<int, byte[], bool> Send { private get; init; }
     public required Action<int> Kick { private get; init; }
@@ -46,11 +58,17 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         for (int i = 0; i < Maps.All.Count; i++) _navs.TryAdd(i, new(Maps.All[i]));
     }
 
-    public void Connected(int connection) => _pending[connection] = config.HelloTimeoutTicks;
+    /// <param name="address">對方的位址，用來擋剛被請離的人；空白表示不知道。</param>
+    public void Connected(int connection, string address = "")
+    {
+        _pending[connection] = config.HelloTimeoutTicks;
+        if (address != "") _addresses[connection] = ConnectionGuard.Network(address);
+    }
 
     public void Disconnected(int connection)
     {
         _pending.Remove(connection);
+        _addresses.Remove(connection);
         if (_roomOf.Remove(connection, out Room? room)) room.Host.Disconnected(connection);
     }
 
@@ -90,10 +108,18 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
             ?? (hello.Room != "" ? _rooms.Find(r => r.Code == hello.Room) : QuickMatch())
             ?? Open(hello.Room);
         if (room == null) { Refuse(connection, RejectReason.Full); return; }
+        if (own == null && IsBarred(room, connection, hello)) { Refuse(connection, RejectReason.Barred); return; }
         _pending.Remove(connection);
         _roomOf[connection] = room;
         room.Host.Connected(connection);
         room.Host.Join(connection, hello, pass?.UserId);
+    }
+
+    private bool IsBarred(Room room, int connection, HelloInfo hello)
+    {
+        string address = _addresses.GetValueOrDefault(connection, "");
+        return room.Bars.Exists(b => _now < b.Until && (hello.Token == b.Token
+            || address != "" && address == b.Address && (hello.Name == b.Name || _now < b.AddressUntil)));
     }
 
     /// <summary>先找還沒開局的公開房，再找能接手電腦的，都沒有就回 null 另開一間。</summary>
@@ -111,7 +137,8 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         while (code == "" || _rooms.Exists(r => r.Code == code)) code = _rng.Range(1000, 9999).ToString();
         // 陌生人配對與會記戰績的房間一律打正常長度；區網房主的單間房都是自己人
         bool friends = isPrivate || maxRooms == 1;
-        var room = new Room
+        Room room = null!;
+        room = new()
         {
             Code = code, Private = isPrivate,
             Host = new(config with { RoomCode = code, LengthLocked = Redeem != null || !friends, Start = !friends ? LobbyStart.Always : Redeem != null ? LobbyStart.AnyReady : LobbyStart.HostReady }, _rng.NextULong(), _navs)
@@ -120,6 +147,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
                 Kick = c => { _roomOf.Remove(c); Kick(c); },
                 Log = text => Log?.Invoke($"[{code}] {text}"),
                 MatchEnded = MatchEnded,
+                Evicted = (c, token, name) => room.Bars.Add(new(token, name, _addresses.GetValueOrDefault(c, ""), _now + BarTicks, _now + AddressBarTicks)),
             },
         };
         _rooms.Add(room);
@@ -145,6 +173,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
 
     public void Tick()
     {
+        _now++;
         foreach (int c in _pending.Keys.ToArray())
             if (--_pending[c] <= 0) { _pending.Remove(c); Kick(c); }
 
@@ -152,6 +181,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         {
             Room room = _rooms[i];
             room.Host.Tick();
+            room.Bars.RemoveAll(b => _now >= b.Until);
             room.EmptyTicks = room.Host.HumanCount > 0 ? 0 : room.EmptyTicks + 1;
             // 大廳沒人就沒有座位可重連，不必等
             if (room.EmptyTicks < (room.Host.Sim == null ? RefuseTicks * 2 : KeepEmptyTicks)) continue;

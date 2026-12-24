@@ -10,6 +10,10 @@ public interface IMatchSource
     /// <summary>尚未收到任何狀態時為 null。</summary>
     MatchSnapshot? Current { get; }
     IReadOnlyList<GameEvent> Events { get; }
+    /// <summary>這一步新出現的喊話。</summary>
+    IReadOnlyList<Shout> Said { get; }
+    /// <summary>喊一句，太快的會被忽略。</summary>
+    void Say(int line);
     /// <summary>以固定 30Hz 前進一步。</summary>
     void Step(Buttons local);
 }

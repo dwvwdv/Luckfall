@@ -225,9 +225,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         box.AddChild(Ui.Centered("大廳", 48, Palette.Cinnabar));
         box.AddChild(_status = Ui.Centered("連線中……", 24, Palette.Ink));
         // 座位直排在職業牌旁邊，滿 8 人也不會把整頁撐高
-        var seats = new VBoxContainer { CustomMinimumSize = new(370, 0) };
+        var seats = new VBoxContainer { CustomMinimumSize = new(430, 0) };
         seats.AddThemeConstantOverride("separation", 0);
-        _seats = [.. Enumerable.Range(0, MatchSim.MaxPlayers).Select(_ => new Seat { Visible = false })];
+        _seats = [.. Enumerable.Range(0, MatchSim.MaxPlayers).Select(_ => new Seat(name => { session.Client.Evict(name); _ready.GrabFocus(); }) { Visible = false })];
         foreach (Seat seat in _seats) seats.AddChild(seat);
         var picker = new ProfessionPicker(settings);
         picker.Picked += p => { if (session.Client.State == NetState.Lobby) session.Client.Pick(p); };
@@ -289,28 +289,57 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             : lobby.LengthLocked ? "有人準備後開始倒數"
             : lobby.IsHost ? "人到齊後按「準備」開始" : "等房主準備後開始";
         _status.Text = $"房號 {lobby.Room}，場地「{Maps.All[lobby.MapIndex].Name}」。{start}，空位由電腦補上";
+        Control? focus = GetViewport().GuiGetFocusOwner();
         for (int i = 0; i < _seats.Length; i++)
         {
             _seats[i].Visible = i < lobby.Seats.Length;
-            if (_seats[i].Visible) _seats[i].Show(lobby.Seats[i], i == lobby.HostSeat);
+            if (_seats[i].Visible) _seats[i].Show(lobby.Seats[i], i == lobby.HostSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
         }
+        // 焦點所在的請離按鈕跟著座位消失時，手把不能沒有落點
+        if (focus is { } f && IsAncestorOf(f) && !f.IsVisibleInTree()) _ready.GrabFocus();
     }
 
-    /// <summary>座位的一列：頭像、名字、準備狀態。</summary>
-    private partial class Seat : HBoxContainer
+    /// <summary>座位的一列：頭像、名字、準備狀態，房主另有請離按鈕。</summary>
+    private partial class Seat(Action<string> evict) : HBoxContainer
     {
         private readonly AtlasTexture _head = Art.Head(Profession.Commoner);
         private readonly Label _name = Ui.Text("", 24, Palette.Ink), _state = Ui.Text("", 24, Palette.Ink);
+        private Button _evict = null!;
+        /// <summary>按過一次，再按才真的請離，免得手滑。</summary>
+        private bool _armed;
+
+        public Seat() : this(_ => { }) { }
+
+        private void Arm(bool armed)
+        {
+            _armed = armed;
+            _evict.Text = armed ? "確定？" : "請離";
+        }
 
         public override void _Ready()
         {
+            _evict = Ui.Small("", () =>
+            {
+                bool sure = _armed;
+                Arm(!sure);
+                if (sure) evict(_name.Text);
+            });
+            // 比一列的頭像矮，滿 8 人時整頁高度不變；寬度固定，換字才不會推擠
+            foreach (string state in (string[])["normal", "hover", "pressed"]) _evict.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 8, 0));
+            _evict.CustomMinimumSize = new(92, 0);
+            _evict.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            _evict.FocusExited += () => Arm(false);
+            Arm(false);
             AddThemeConstantOverride("separation", 10);
             _name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            foreach (Control c in (Control[])[Ui.Picture(_head, 2), _name, _state]) AddChild(c);
+            foreach (Control c in (Control[])[Ui.Picture(_head, 2), _name, _state, _evict]) AddChild(c);
         }
 
-        public void Show(LobbySeat s, bool host)
+        public void Show(LobbySeat s, bool host, bool canEvict)
         {
+            // 前面有人離開時整列會換成別人，不能沿用剛才的確認
+            if (_armed && _name.Text != s.Name) Arm(false);
+            _evict.Visible = canEvict;
             _head.Atlas = Art.Portrait(s.Profession).Atlas;
             (_name.Text, _state.Text) = (s.Name, (host ? "房主・" : "") + (s.Ready ? "已準備" : "等待中"));
             _state.LabelSettings.FontColor = s.Ready ? Palette.Jade : Palette.InkSoft;

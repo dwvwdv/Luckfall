@@ -11,7 +11,7 @@ public partial class Hud : CanvasLayer
     private BoardRow[] _rows = [];
     private Control _root = null!;
     private Panel? _overlay;
-    private PanelContainer _strip = null!;
+    private PanelContainer _strip = null!, _covered = null!;
     private float _pop, _tick;
     /// <summary>時辰到之後停留幾秒才翻結算。</summary>
     private const float LastLook = 1.2f;
@@ -97,6 +97,13 @@ public partial class Hud : CanvasLayer
         foreach (BoardRow row in _rows) list.AddChild(row);
         _root.AddChild(board);
 
+        // 和教學提示同一個位置，代打時教學先收起
+        _covered = Ui.Plate(Ui.Centered("電腦代打中，按任一操作鍵接手", 36, Palette.Paper), "plate_dark", 20);
+        _covered.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 180);
+        _covered.GrowHorizontal = Control.GrowDirection.Both;
+        _covered.Visible = false;
+        _root.AddChild(_covered);
+
         _help = Ui.Text(PlayerInput.HelpText, 24, Palette.PaperShade);
         PanelContainer strip = _strip = Ui.Plate(_help);
         // 半透明墨條壓在地面圖塊上，只留一行字的高度
@@ -173,6 +180,13 @@ public partial class Hud : CanvasLayer
         _connection.Text = $"延遲 {roundTripMs:0} ms{(lossy ? $"　掉包 {loss * 100:0}%" : "")}";
         _connection.LabelSettings.FontColor = lossy || roundTripMs > 250 ? Palette.Cinnabar : Palette.InkSoft;
         _connection.Visible = true;
+    }
+
+    /// <summary>太久沒操作而由電腦代打時的提示。</summary>
+    public void ShowCovered(bool covered)
+    {
+        _covered.Visible = covered;
+        if (covered && IsInstanceValid(_coach)) _coach!.Visible = false;
     }
 
     public void StartCoach(Profession profession) => _root.AddChild(_coach = new(Settings, profession, _localId));

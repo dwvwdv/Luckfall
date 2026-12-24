@@ -157,29 +157,28 @@ public sealed class MatchSim
         _zones.RemoveAll(z => z.TicksLeft <= 0);
     }
 
-    public int BombLimit(PlayerState p) =>
-        Config.MaxActiveBombs + (p.Profession == Profession.Commoner ? Professions.ExtraBombsCommoner : 0);
+    public int BombLimit(PlayerState p) => BombLimit(Config, p.Profession);
+    public static int BombLimit(MatchConfig rules, Profession profession) =>
+        rules.MaxActiveBombs + (profession == Profession.Commoner ? Professions.ExtraBombsCommoner : 0);
 
     private void TryPlaceBomb(PlayerState p, Buttons input)
     {
         if (p.BombCooldown > 0 || p.ActiveBombs >= BombLimit(p)) return;
         p.BombCooldown = Config.BombCooldownTicks;
         p.ActiveBombs++;
-        bool toss = input.HasFlag(Buttons.Up);
-        Vec2 pos = new(p.Motion.Pos.X, p.Motion.Pos.Y - (toss ? BombState.TossHeight : BombState.Radius));
-        Vec2 vel = toss ? new(p.Motion.Facing * BombState.TossSpeed + p.Motion.Vel.X * BombState.TossCarry, -BombState.TossLift) : Vec2.Zero;
+        Body body = BombState.Launch(p.Motion, input);
         _bombs.Add(new()
         {
-            Id = _nextEntityId++, OwnerId = p.Id, Fuse = Config.BombFuseTicks, Body = new() { Pos = pos, Vel = vel },
+            Id = _nextEntityId++, OwnerId = p.Id, Fuse = Config.BombFuseTicks, Body = body,
         });
-        _events.Add(new(EventKind.BombPlaced, pos, p.Id));
+        _events.Add(new(EventKind.BombPlaced, body.Pos, p.Id));
     }
 
     private void StepBombs()
     {
         foreach (BombState b in _bombs)
         {
-            b.Body.Step(Map, BombState.Radius, .35f);
+            b.Body.Step(Map, BombState.Radius, BombState.Bounce);
             b.Fuse--;
         }
         // 先取出本 tick 所有到期者，依 Id 順序結算；連鎖只縮短引信，下幾 tick 才爆
