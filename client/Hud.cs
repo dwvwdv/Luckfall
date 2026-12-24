@@ -231,7 +231,9 @@ public partial class Hud : CanvasLayer
         HBoxContainer board = Ui.Row(podium, table);
         board.AddThemeConstantOverride("separation", 36);
         box.AddChild(board);
-        if (!Instant) Reveal(title, table, podium);
+        // 自己奪冠才灑，和其他名次的結算分得開
+        Action cheer = () => { if (mine == 1) _overlay!.AddChild(new Fortune()); };
+        if (Instant) cheer(); else Reveal(title, table, podium, cheer);
         if (Online)
         {
             box.AddChild(Ui.Centered("稍後自動回到大廳", 24, Palette.InkSoft));
@@ -241,7 +243,7 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>從最後一名往上逐列揭曉，頒獎台跟著第三、二、一名亮起，最後才公布自己的名次。</summary>
-    private static void Reveal(Label title, VBoxContainer table, HBoxContainer podium)
+    private static void Reveal(Label title, VBoxContainer table, HBoxContainer podium, Action revealed)
     {
         string verdict = title.Text;
         title.Text = "時辰到！";
@@ -259,7 +261,7 @@ public partial class Hud : CanvasLayer
             Next(table.GetChild<Control>(row), .1f);
             if (row <= steps.Length) Next(steps[row - 1], .15f);
         }
-        show.TweenCallback(Callable.From(() => title.Text = verdict));
+        show.TweenCallback(Callable.From(() => { title.Text = verdict; revealed(); }));
     }
 
     /// <summary>頒獎台的一階：名次越前面站得越高。</summary>
