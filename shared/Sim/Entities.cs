@@ -61,10 +61,22 @@ public sealed class BombState
     public const float Radius = 5f;
     /// <summary>拋出時的水平與向上初速、離腳底的高度，以及帶入多少跑動速度。電腦估落點也用這組。</summary>
     public const float TossSpeed = 170f, TossLift = 230f, TossHeight = 16f, TossCarry = .3f;
+    public const float Bounce = .35f;
     public required int Id { get; init; }
     public required int OwnerId { get; init; }
     public Body Body;
     public int Fuse;
+
+    /// <summary>剛離手的位置與速度：按住上是拋，否則放在腳邊。伺服器與客戶端預測共用。</summary>
+    public static Body Launch(in MotionState by, Buttons input)
+    {
+        bool toss = input.HasFlag(Buttons.Up);
+        return new()
+        {
+            Pos = new(by.Pos.X, by.Pos.Y - (toss ? TossHeight : Radius)),
+            Vel = toss ? new(by.Facing * TossSpeed + by.Vel.X * TossCarry, -TossLift) : Vec2.Zero,
+        };
+    }
 }
 
 public sealed class LuckOrb

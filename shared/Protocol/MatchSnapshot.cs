@@ -20,7 +20,7 @@ public sealed class MatchSnapshot
     public required int TicksLeft { get; init; }
     public required Vec2? PendingNatural { get; init; }
     public required PlayerView[] Players { get; init; }
-    public required BombView[] Bombs { get; init; }
+    public required BombView[] Bombs { get; set; }
     public required OrbView[] Orbs { get; init; }
     public required ZoneView[] Zones { get; init; }
     /// <summary>收件者自己的技能剩餘冷卻。</summary>

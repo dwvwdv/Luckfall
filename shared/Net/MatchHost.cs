@@ -24,6 +24,8 @@ public sealed record HostConfig
     public int LobbyTicks { get; init; } = 30 * MatchConfig.TickRate;
     public int ResultTicks { get; init; } = 15 * MatchConfig.TickRate;
     public int HelloTimeoutTicks { get; init; } = 5 * MatchConfig.TickRate;
+    /// <summary>連著線但按鍵這麼久都沒有變化，就由電腦代打。</summary>
+    public int IdleTicks { get; init; } = 20 * MatchConfig.TickRate;
     public MatchConfig Match { get; init; } = new();
     /// <summary>房主不能改對局長度，用於陌生人配對的公開房。</summary>
     public bool LengthLocked { get; init; }
@@ -48,6 +50,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private sealed class Seat
     {
         public required string Name;
+        /// <summary>本人送來的名字；<see cref="Name"/> 可能為了不重複而加上編號。</summary>
+        public required string GivenName;
         public required ulong Token;
         /// <summary>後端帳號；沒有後端時為 null。</summary>
         public Guid? UserId;
@@ -60,6 +64,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         public int Spare;
         /// <summary>這場有幾秒換過按鍵，以及最近一次是第幾秒。</summary>
         public int BusySeconds, BusyAt = -1;
+        /// <summary>按鍵多久沒有變化。</summary>
+        public int Idle;
         public readonly SortedDictionary<uint, Buttons> Inputs = [];
     }
 
@@ -72,6 +78,11 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private readonly bool _lengthLocked = config.LengthLocked || !RoomSettings.Lengths.Contains(config.Match.MatchTicks / MatchConfig.TickRate);
     private int _map = config.MapIndex ?? 0;
     private BotBrain[] _bots = [];
+    // 種子錯開，不動用 _rng，開局的亂數順序才不變
+    private readonly BotShouts _botShouts = new(seed ^ 0x5348_4F55_5453);
+    /// <summary>每個角色最早可以再喊話的時間。跟著角色而不是連線，重連不會重新計算。</summary>
+    private readonly int[] _shoutReadyAt = new int[MatchSim.MaxPlayers];
+    private int _ticks;
     private PlayerCard[] _cards = [];
     private int _timer;
     private int _lobbyBudget = LobbyBurst * LobbyRefillTicks;
@@ -82,6 +93,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     public required Action<int> Kick { private get; init; }
     public Action<string>? Log { private get; init; }
     public Action<MatchReport>? MatchEnded { private get; init; }
+    /// <summary>房主請人離開：連線編號、那個座位的憑證、本人送來的名字。</summary>
+    public Action<int, ulong, string>? Evicted { private get; init; }
 
     public MatchSim? Sim { get; private set; }
     public int HumanCount => _seats.Count(s => s.Connection != null);
@@ -156,6 +169,16 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 if (wanted.MatchSeconds != _settings.MatchSeconds && !RoomSettings.Lengths.Contains(wanted.MatchSeconds)) throw new InvalidDataException("不能選的對局長度");
                 if (seat == _seats[HostSeat]) Change(wanted);
                 break;
+            case MessageKind.Say when seat is { PlayerId: >= 0 } && Sim is { Phase: not MatchPhase.Finished }:
+                int line = Wire.ReadSay(r);
+                if (_ticks < _shoutReadyAt[seat.PlayerId]) break;
+                _shoutReadyAt[seat.PlayerId] = _ticks + Shouts.HostGapTicks;
+                SendShout(new(seat.PlayerId, line), except: seat);
+                break;
+            case MessageKind.Evict when seat != null && Sim == null:
+                string name = Wire.ReadEvict(r);
+                if (CanEvict && seat == _seats[HostSeat] && _seats.Find(s => s.Name == name) is { } target && target != seat) Evict(target);
+                break;
             case MessageKind.Input when seat != null && Sim != null:
                 var (newest, recent) = Wire.ReadInput(r);
                 for (int i = 0; i < recent.Length; i++)
@@ -166,6 +189,21 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 }
                 break;
         }
+    }
+
+    /// <summary>朋友房才有真正的房主；公開房的房主只是最早進來的陌生人。</summary>
+    private bool CanEvict => config.Start == LobbyStart.HostReady;
+
+    private void Evict(Seat target)
+    {
+        _seats.Remove(target);
+        Log?.Invoke($"{target.Name} 被房主請離");
+        if (target.Connection is { } c)
+        {
+            Evicted?.Invoke(c, target.Token, target.GivenName);
+            Refuse(c, RejectReason.Evicted);
+        }
+        SendLobby();
     }
 
     private void Change(RoomSettings wanted)
@@ -191,12 +229,12 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             // 重連：舊連線若還掛著就換掉
             if (seat.Connection is { } old) Kick(old);
             seat.Inputs.Clear();
-            seat.AckSeq = 0;
+            (seat.AckSeq, seat.Last, seat.Idle) = (0, Buttons.None, 0);
         }
         else if (!CanJoin) { Refuse(connection, RejectReason.Full); return; }
         else
         {
-            seat = new() { Name = UniqueName(hello.Name), Token = BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8)) | 1, UserId = user };
+            seat = new() { Name = UniqueName(hello.Name), GivenName = hello.Name, Token = BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8)) | 1, UserId = user };
             seat.Profession = hello.Profession;
             _seats.Add(seat);
             if (Sim == null && _seats.Count == 1) _timer = config.LobbyTicks;
@@ -241,6 +279,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
 
     public void Tick()
     {
+        _ticks++;
         foreach (int c in _pending.Keys.ToArray())
             if (--_pending[c] <= 0) { _pending.Remove(c); Kick(c); }
 
@@ -270,7 +309,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _lobbyBudget -= LobbyRefillTicks;
         var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready))],
             Counting ? Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 1, 255) : 0, _map, config.RoomCode,
-            _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked);
+            _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked, CanEvict);
         for (int i = 0; i < _seats.Count; i++)
             if (_seats[i].Connection is { } c) Send(c, Wire.Lobby(info with { LocalSeat = i }), true);
     }
@@ -290,7 +329,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         for (int i = 0; i < _seats.Count; i++)
         {
             Seat s = _seats[i];
-            (s.PlayerId, s.AckSeq, s.Last, s.BusySeconds, s.BusyAt) = (i, 0, Buttons.None, 0, -1);
+            (s.PlayerId, s.AckSeq, s.Last, s.BusySeconds, s.BusyAt, s.Idle) = (i, 0, Buttons.None, 0, -1, 0);
             s.Inputs.Clear();
             SendStart(s);
         }
@@ -310,7 +349,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             Seat? seat = _seats.Find(s => s.PlayerId == i);
             if (seat?.Connection == null) { inputs[i] = _bots[i].Think(Sim!); continue; }
             Buttons before = seat.Last;
-            inputs[i] = NextInput(seat);
+            inputs[i] = Attended(seat) ?? _bots[i].Think(Sim!);
             int second = Sim!.Tick / MatchConfig.TickRate;
             if (seat.Last != before && second != seat.BusyAt) (seat.BusySeconds, seat.BusyAt) = (seat.BusySeconds + 1, second);
         }
@@ -319,6 +358,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         SendSnapshots(reliable: false);
         if (Sim.Events.Count > 0)
             foreach (GameEvent[] chunk in Sim.Events.Chunk(200)) Broadcast(Wire.Events(Sim.Tick, chunk));
+        // 斷線的人由電腦代打，但不替他說話
+        if (_botShouts.React(Sim.Events, id => !_seats.Exists(s => s.PlayerId == id)) is { } shout) SendShout(shout);
         if (Sim.Phase != MatchPhase.Finished) return;
 
         _timer = config.ResultTicks;
@@ -341,7 +382,27 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     {
         foreach (Seat s in _seats)
             if (s is { PlayerId: >= 0, Connection: { } c })
-                Send(c, Wire.Snapshot(MatchSnapshot.Capture(Sim!, s.PlayerId), s.AckSeq, Sim!.Players[s.PlayerId].Motion), reliable);
+                Send(c, Wire.Snapshot(MatchSnapshot.Capture(Sim!, s.PlayerId), s.AckSeq, Sim!.Players[s.PlayerId].Motion, Covered(s)), reliable);
+    }
+
+    private bool Covered(Seat s) => s.Idle >= config.IdleTicks;
+
+    /// <summary>
+    /// 本人這一格的輸入；掛機中為 null。只看按鍵有沒有變化，所以一直按住同一方向也算掛機：
+    /// 地圖有邊界，二十秒內真的在玩一定會轉向、跳或放爆竹，按住不變的多半是東西壓著鍵盤或類比卡住。
+    /// 誤判的代價也很小，放開或按下任何鍵就立刻還手。
+    /// </summary>
+    private Buttons? Attended(Seat s)
+    {
+        bool covered = Covered(s);
+        Buttons before = s.Last;
+        // 代打時照常消化輸入，還手才不會多一段排隊的延遲
+        if (Sim!.Phase == MatchPhase.Playing) s.Idle++;
+        Buttons input = NextInput(s);
+        if (Covered(s)) return null;
+        // 電腦上一格若正好按著同一個鍵，本人這一下會被當成還沒放開而失效，所以換回本人之前的按鍵
+        if (covered) Sim.Players[s.PlayerId].Motion.Prev = before;
+        return input;
     }
 
     /// <summary>
@@ -360,6 +421,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             (uint seq, Buttons b) = s.Inputs.First();
             s.Inputs.Remove(seq);
             s.AckSeq = seq;
+            if (b != s.Last) s.Idle = 0;
             s.Last = b;
             merged |= b & (Buttons.Jump | Buttons.Bomb | Buttons.Skill);
         }
@@ -376,6 +438,13 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _map = _settings.MapIndex ?? (_map + 1) % Maps.All.Count;
         _timer = config.LobbyTicks;
         SendLobby();
+    }
+
+    /// <param name="except">喊話的人自己已經先顯示了，不必再送。</param>
+    private void SendShout(Shout shout, Seat? except = null)
+    {
+        byte[] packet = Wire.Said(shout);
+        foreach (Seat s in _seats) if (s != except && s is { PlayerId: >= 0, Connection: { } c }) Send(c, packet, true);
     }
 
     private void Broadcast(byte[] packet)

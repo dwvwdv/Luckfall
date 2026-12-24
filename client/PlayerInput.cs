@@ -20,6 +20,13 @@ public static class PlayerInput
     public static readonly KeyMap Pad = new(ToInts<JoyButton>(
         [JoyButton.DpadLeft], [JoyButton.DpadRight], [JoyButton.DpadUp], [JoyButton.DpadDown], [JoyButton.A], [JoyButton.X], [JoyButton.B]));
 
+    /// <summary>喊話固定用這些鍵，手把用右類比的上、右、下、左。玩家把數字鍵改給別的動作時，以動作為準。</summary>
+    private static readonly (string Name, Key Key, JoyAxis Axis, float Side)[] ShoutKeys =
+    [
+        ("lf_shout1", Key.Key1, JoyAxis.RightY, -1), ("lf_shout2", Key.Key2, JoyAxis.RightX, 1),
+        ("lf_shout3", Key.Key3, JoyAxis.RightY, 1), ("lf_shout4", Key.Key4, JoyAxis.RightX, -1),
+    ];
+
     /// <summary>最近一次操作來自手把。提示文字據此切換。</summary>
     public static bool UsingPad { get; private set; }
 
@@ -69,8 +76,8 @@ public static class PlayerInput
         {
             string jump = NameOf(Buttons.Jump), bomb = NameOf(Buttons.Bomb), skill = NameOf(Buttons.Skill);
             return UsingPad
-                ? $"左類比 移動　{jump} 跳　下+{jump} 下平台　{bomb} 放爆竹　上+{bomb} 拋出　{skill} 技能　Start 選單"
-                : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 移動　{jump} 跳　{NameOf(Buttons.Down)}+{jump} 下平台　{bomb} 放爆竹　{NameOf(Buttons.Up)}+{bomb} 拋出　{skill} 技能　Esc 選單";
+                ? $"左類比 移動　{jump} 跳　下+{jump} 下平台　{bomb} 放爆竹　上+{bomb} 拋出　{skill} 技能　右類比 喊話　Start 選單"
+                : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 移動　{jump} 跳　{NameOf(Buttons.Down)}+{jump} 下平台　{bomb} 放爆竹　{NameOf(Buttons.Up)}+{bomb} 拋出　{skill} 技能　1-4 喊話　Esc 選單";
         }
     }
 
@@ -86,6 +93,7 @@ public static class PlayerInput
         InputMap.AddAction(Fullscreen);
         InputMap.ActionAddEvent(Fullscreen, new InputEventKey { PhysicalKeycode = Key.F11 });
         foreach (var (_, name, _) in Actions) InputMap.AddAction(name, .4f);
+        foreach (var (name, _, _, _) in ShoutKeys) InputMap.AddAction(name, .7f);
         Apply();
     }
 
@@ -114,6 +122,19 @@ public static class PlayerInput
             if (stick is { } s)
                 InputMap.ActionAddEvent(name, new InputEventJoypadMotion { Axis = s.Item1, AxisValue = s.Item2 });
         }
+        foreach (var (name, key, axis, side) in ShoutKeys)
+        {
+            InputMap.ActionEraseEvents(name);
+            if (Keys.ActionFor((int)key) < 0) InputMap.ActionAddEvent(name, new InputEventKey { PhysicalKeycode = key });
+            InputMap.ActionAddEvent(name, new InputEventJoypadMotion { Axis = axis, AxisValue = side });
+        }
+    }
+
+    /// <summary>這一幀要喊的話；沒有則為 null。</summary>
+    public static int? Shouted()
+    {
+        int i = Array.FindIndex(ShoutKeys, k => Input.IsActionJustPressed(k.Name));
+        return i < 0 ? null : i;
     }
 
     /// <summary>目前按住的鍵。</summary>

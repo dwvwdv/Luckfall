@@ -27,6 +27,7 @@ public partial class NetSession(string host, int port, Settings settings, string
     public int LocalId => _client.LocalId;
     public MatchSnapshot? Current => _client.Current;
     public IReadOnlyList<GameEvent> Events => _client.Events;
+    public IReadOnlyList<Shout> Said => _client.Said;
     /// <summary>無法繼續時的原因；null 表示仍在運作。</summary>
     public string? Failure { get; private set; }
     public bool Reconnecting => _retries > 0 && !_connected;
@@ -81,6 +82,8 @@ public partial class NetSession(string host, int port, Settings settings, string
                         RejectReason.Full => "房間已滿，或伺服器已開滿房間",
                         RejectReason.BadToken when _client.Token != 0 => "那場對局已經結束",
                         RejectReason.BadToken => "這台伺服器只收線上配對的玩家，或入場憑證已過期",
+                        RejectReason.Evicted => "房主請你離開了這間房",
+                        RejectReason.Barred => "你或同一個網路的人剛被請離這間房，請過一分鐘再試",
                         _ => "伺服器拒絕連線",
                     };
                 break;
@@ -114,6 +117,8 @@ public partial class NetSession(string host, int port, Settings settings, string
     }
 
     public void Step(Buttons local) => _client.Step(local);
+
+    public void Say(int line) => _client.Say(line);
 
     public override void _ExitTree() => _peer.Close();
 }

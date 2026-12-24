@@ -11,8 +11,8 @@ public partial class Hud : CanvasLayer
     private BoardRow[] _rows = [];
     private Control _root = null!;
     private Panel? _overlay;
-    private PanelContainer _strip = null!;
-    private float _pop;
+    private PanelContainer _strip = null!, _covered = null!;
+    private float _pop, _tick;
     /// <summary>時辰到之後停留幾秒才翻結算。</summary>
     private const float LastLook = 1.2f;
     private int _localId, _connectionTicks, _fullTicks, _refreshes;
@@ -38,6 +38,8 @@ public partial class Hud : CanvasLayer
         AddChild(_root);
 
         _timer = Ui.Text("5:00", 48, Palette.Ink, Palette.Paper);
+        // 寬度固定，倒數到個位數時牌子才不會縮放
+        (_timer.HorizontalAlignment, _timer.CustomMinimumSize) = (HorizontalAlignment.Center, new(92, 0));
         PanelContainer clock = Ui.Plate(_timer);
         clock.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 12);
         clock.GrowHorizontal = Control.GrowDirection.Both;
@@ -77,6 +79,7 @@ public partial class Hud : CanvasLayer
         _root.AddChild(own);
 
         _center = Ui.Text("", 96, Palette.Cinnabar, Palette.Paper);
+        _center.LabelSettings.OutlineSize = 20; // 字的一格是 8 像素，描邊要夠粗才壓得住底下的平台
         _center.HorizontalAlignment = HorizontalAlignment.Center;
         // 放在角色上方，不擋住自己
         _center.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
@@ -93,6 +96,13 @@ public partial class Hud : CanvasLayer
         _rows = [.. first.Players.Select(_ => new BoardRow())];
         foreach (BoardRow row in _rows) list.AddChild(row);
         _root.AddChild(board);
+
+        // 和教學提示同一個位置，代打時教學先收起
+        _covered = Ui.Plate(Ui.Centered("電腦代打中，按任一操作鍵接手", 36, Palette.Paper), "plate_dark", 20);
+        _covered.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 180);
+        _covered.GrowHorizontal = Control.GrowDirection.Both;
+        _covered.Visible = false;
+        _root.AddChild(_covered);
 
         _help = Ui.Text(PlayerInput.HelpText, 24, Palette.PaperShade);
         PanelContainer strip = _strip = Ui.Plate(_help);
@@ -114,7 +124,12 @@ public partial class Hud : CanvasLayer
         _help.Text = PlayerInput.HelpText;
         _strip.Visible = _overlay != null || ++_refreshes < HelpTicks;
         int seconds = (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
-        _timer.Text = $"{seconds / 60}:{seconds % 60:00}";
+        // 最後十秒直接在時鐘牌上放大倒數，不擋住場上的人
+        bool closing = s.Phase == MatchPhase.Playing && seconds <= 10;
+        string clock = closing ? $"{seconds}" : $"{seconds / 60}:{seconds % 60:00}";
+        if (closing && clock != _timer.Text) _tick = 1;
+        _timer.Text = clock;
+        _timer.LabelSettings.FontSize = closing ? 72 : 48;
         _timer.LabelSettings.FontColor = seconds <= 60 ? Palette.Cinnabar : Palette.Ink;
 
         List<RankEntry> ranking = s.Ranking();
@@ -135,7 +150,6 @@ public partial class Hud : CanvasLayer
         {
             MatchPhase.Countdown => ((s.CountdownLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate).ToString(),
             MatchPhase.Playing when sinceStart < MatchConfig.TickRate => "奪運！",
-            MatchPhase.Playing when seconds <= 10 => seconds.ToString(),
             MatchPhase.Finished => "時辰到！",
             _ => "",
         };
@@ -146,6 +160,12 @@ public partial class Hud : CanvasLayer
     /// <summary>倒數每跳一個數字，字就放大再縮回。</summary>
     public override void _Process(double delta)
     {
+        if (_tick > 0)
+        {
+            _tick = Mathf.Max(0, _tick - (float)delta * 5);
+            _timer.PivotOffset = _timer.Size / 2;
+            _timer.Scale = Vector2.One * (1 + _tick * _tick * .3f);
+        }
         if (_pop <= 0) return;
         _pop = Mathf.Max(0, _pop - (float)delta * 5);
         _center.PivotOffset = _center.Size / 2;
@@ -160,6 +180,13 @@ public partial class Hud : CanvasLayer
         _connection.Text = $"延遲 {roundTripMs:0} ms{(lossy ? $"　掉包 {loss * 100:0}%" : "")}";
         _connection.LabelSettings.FontColor = lossy || roundTripMs > 250 ? Palette.Cinnabar : Palette.InkSoft;
         _connection.Visible = true;
+    }
+
+    /// <summary>太久沒操作而由電腦代打時的提示。</summary>
+    public void ShowCovered(bool covered)
+    {
+        _covered.Visible = covered;
+        if (covered && IsInstanceValid(_coach)) _coach!.Visible = false;
     }
 
     public void StartCoach(Profession profession) => _root.AddChild(_coach = new(Settings, profession, _localId));
@@ -218,7 +245,9 @@ public partial class Hud : CanvasLayer
         HBoxContainer board = Ui.Row(podium, table);
         board.AddThemeConstantOverride("separation", 36);
         box.AddChild(board);
-        if (!Instant) Reveal(title, table, podium);
+        // 自己奪冠才灑，和其他名次的結算分得開
+        Action cheer = () => { if (mine == 1) _overlay!.AddChild(new Fortune()); };
+        if (Instant) cheer(); else Reveal(title, table, podium, cheer);
         if (Online)
         {
             box.AddChild(Ui.Centered("稍後自動回到大廳", 24, Palette.InkSoft));
@@ -228,7 +257,7 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>從最後一名往上逐列揭曉，頒獎台跟著第三、二、一名亮起，最後才公布自己的名次。</summary>
-    private static void Reveal(Label title, VBoxContainer table, HBoxContainer podium)
+    private static void Reveal(Label title, VBoxContainer table, HBoxContainer podium, Action revealed)
     {
         string verdict = title.Text;
         title.Text = "時辰到！";
@@ -246,7 +275,7 @@ public partial class Hud : CanvasLayer
             Next(table.GetChild<Control>(row), .1f);
             if (row <= steps.Length) Next(steps[row - 1], .15f);
         }
-        show.TweenCallback(Callable.From(() => title.Text = verdict));
+        show.TweenCallback(Callable.From(() => { title.Text = verdict; revealed(); }));
     }
 
     /// <summary>頒獎台的一階：名次越前面站得越高。</summary>
