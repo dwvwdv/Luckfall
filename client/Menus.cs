@@ -89,6 +89,10 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
         page.AddThemeConstantOverride("separation", 48);
         center.AddChild(page);
         AddChild(center);
+        // 版本不同不能連線，要讓朋友對得起來
+        Label version = Ui.Text($"版本 {ProjectSettings.GetSetting("application/config/version")}", 24, Palette.InkSoft, Palette.Paper);
+        version.Position = new(16, 8);
+        AddChild(version);
         // 往右先到職業與單機設定，否則會直接跳到最底下的音量
         solo.FocusNeighborRight = solo.GetPathTo(picker.Selected);
         online.FocusNeighborRight = online.GetPathTo(count);
@@ -222,9 +226,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         HBoxContainer middle = Ui.Row(Ui.Plate(seats, "inset", 12), picker);
         middle.AddThemeConstantOverride("separation", 28);
         box.AddChild(middle);
-        _map = Setting(s => s with { MapIndex = s.MapIndex is not { } m ? 0 : m + 1 < Maps.All.Count ? m + 1 : null });
-        _level = Setting(s => s with { BotLevel = (BotLevel)(((int)s.BotLevel + 1) % BotTuning.All.Count) });
-        _length = Setting(s => s with { MatchSeconds = RoomSettings.Lengths[(RoomSettings.Lengths.ToList().IndexOf(s.MatchSeconds) + 1) % RoomSettings.Lengths.Count] });
+        _map = Setting("場地", s => s with { MapIndex = s.MapIndex is not { } m ? 0 : m + 1 < Maps.All.Count ? m + 1 : null });
+        _level = Setting("電腦", s => s with { BotLevel = (BotLevel)(((int)s.BotLevel + 1) % BotTuning.All.Count) });
+        _length = Setting("時間", s => s with { MatchSeconds = RoomSettings.Lengths[(RoomSettings.Lengths.ToList().IndexOf(s.MatchSeconds) + 1) % RoomSettings.Lengths.Count] });
         box.AddChild(Ui.Row(_map, _level, _length));
         // 電腦有好幾個區網位址時這行很長，讓它換行而不是撐寬紙牌
         _tip = Ui.Centered("", 24, Palette.InkSoft);
@@ -238,9 +242,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     private LobbyInfo? Lobby => session.Client.State == NetState.Lobby ? session.Client.Lobby : null;
 
     /// <summary>每按一次換下一個值的設定按鈕。顯示的永遠是伺服器回報的設定。</summary>
-    private Button Setting(Func<RoomSettings, RoomSettings> next)
+    private Button Setting(string label, Func<RoomSettings, RoomSettings> next)
     {
-        Button b = Ui.Small("", () => { if (Lobby is { } l) session.Client.SetRoom(next(l.Settings)); });
+        Button b = Ui.Small(label, () => { if (Lobby is { } l) session.Client.SetRoom(next(l.Settings)); });
         b.Disabled = true;
         return b;
     }

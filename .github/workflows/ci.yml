@@ -90,15 +90,40 @@ jobs:
           ./build/linux/Luckfall.x86_64 --headless -- --demo --seed=5 --speed=200 --quit-on-finish 2>&1 | tee run.log
           grep -q "MATCH_FINISHED" run.log
           ! grep -E "ERROR|Exception" run.log
+      - uses: actions/upload-artifact@v4
+        with: { name: Luckfall-windows, path: build/windows, retention-days: "${{ github.ref == 'refs/heads/master' && 30 || 1 }}" }
       # 上傳會丟失執行權限，先包成 tar
       - if: github.ref == 'refs/heads/master'
         run: tar czf build/Luckfall-linux.tar.gz -C build/linux .
       - if: github.ref == 'refs/heads/master'
         uses: actions/upload-artifact@v4
-        with: { name: Luckfall-windows, path: build/windows, retention-days: 30 }
-      - if: github.ref == 'refs/heads/master'
-        uses: actions/upload-artifact@v4
         with: { name: Luckfall-linux, path: build/Luckfall-linux.tar.gz, retention-days: 30 }
+
+  windows:
+    needs: export
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Luckfall-windows, path: game }
+      - name: 在 Windows 上跑完一整場
+        run: |
+          ./game/Luckfall.console.exe --headless -- --demo --seed=5 --speed=200 --quit-on-finish 2>&1 | tee run.log
+          grep -q "MATCH_FINISHED" run.log
+          ! grep -E "ERROR|Exception" run.log
+      - name: 在 Windows 上開伺服器並讓四個客戶端連線打完
+        run: |
+          ./game/Luckfall.console.exe --headless -- --server --port=7800 --match-seconds=15 --quit-on-finish > server.log 2>&1 &
+          sleep 5
+          for i in 1 2 3 4; do
+            timeout 120 ./game/Luckfall.console.exe --headless --max-fps 60 -- --connect=127.0.0.1 --port=7800 --name=P$i --demo --ready-at=4 --quit-on-finish > client$i.log 2>&1 &
+          done
+          wait
+          cat server.log client*.log
+          test "$(grep -l MATCH_FINISHED client*.log | wc -l)" = 4
+          ! grep -E "ERROR|Exception" server.log client*.log
 
   docker:
     runs-on: ubuntu-latest
