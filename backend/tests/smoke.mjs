@@ -56,7 +56,7 @@ test("遊戲伺服器登記後才分配，下線與格式不合的不會", async
   const u = await login("甲");
   assert.equal((await u.rpc("server_heartbeat", {})).status, 403);
   assert.equal((await beat({}, "wrong")).status, 401);
-  for (const bad of [{ host: "a b" }, { port: 0 }, { id: "x" }, { cert: "x".repeat(5000) }, { maxRooms: -1 }]) assert.equal((await beat(bad)).status, 400);
+  for (const bad of [{ host: "a b" }, { port: 0 }, { id: "x" }, { cert: "x".repeat(5000) }, { maxRooms: -1 }, { players: ["x"] }, { players: "x" }]) assert.equal((await beat(bad)).status, 400);
   const other = randomUUID();
   await beat({ id: other, port: 7998 });
   const where = async room => (await u.rpc("play", { room })).body.port;
@@ -245,7 +245,11 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
   assert.deepEqual(board.records.map(r => [r.rank, r.score]), [[1, 3], [1, 3]], "只有好友和自己，同分同名次");
   assert.deepEqual([board.own.name, board.records.filter(r => r.me).length], ["乙", 1]);
   assert.deepEqual((await b.rpc("leaderboard", { board: "wins", friends: true })).body, { records: [], own: null });
-  assert.equal((await list(b)).friends[0].place, "offline", "打完就不再是對局中");
+  // 遊戲伺服器說誰在房裡就算數，不必等客戶端自己講
+  await a.rpc("friends");
+  assert.equal((await list(b)).friends[0].place, "menu");
+  await beat({ players: [a.id] });
+  assert.equal((await list(b)).friends[0].place, "game");
 
   assert.equal((await b.rpc("friend_remove", { id: a.id })).status, 200);
   assert.deepEqual([(await list(a)).friends, (await list(b)).friends], [[], []]);

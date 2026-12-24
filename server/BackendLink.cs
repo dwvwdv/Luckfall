@@ -44,7 +44,7 @@ public sealed class BackendLink(string url, string httpKey, string ticketSecret,
     }
 
     /// <summary>每幀呼叫，時間到才送出心跳。</summary>
-    public void Update(double delta, int port, int rooms, int maxRooms)
+    public void Update(double delta, int port, int rooms, int maxRooms, IEnumerable<Guid> players)
     {
         if (_sending.IsCompleted && _last != null && (_sending.Result == null) != _registered)
         {
@@ -53,7 +53,7 @@ public sealed class BackendLink(string url, string httpKey, string ticketSecret,
         }
         if ((_wait -= delta) > 0 || !_sending.IsCompleted) return;
         _wait = HeartbeatSeconds;
-        _last = new(_id, publicHost, publicPort ?? port, rooms, maxRooms, _identity.Cert.SaveToString());
+        _last = new(_id, publicHost, publicPort ?? port, rooms, maxRooms, _identity.Cert.SaveToString(), [.. players]);
         _sending = _api.Heartbeat(_last);
     }
 
@@ -72,7 +72,7 @@ public sealed class BackendLink(string url, string httpKey, string ticketSecret,
     /// <summary>通知後端下線，最多等一秒；沒送到的話後端也會因為沒有心跳而移除。</summary>
     public void Dispose()
     {
-        if (_last != null) Task.Run(() => _api.Heartbeat(_last with { MaxRooms = 0 })).Wait(1000);
+        if (_last != null) Task.Run(() => _api.Heartbeat(_last with { MaxRooms = 0, Players = [] })).Wait(1000);
         _api.Dispose();
     }
 

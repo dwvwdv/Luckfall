@@ -14,7 +14,7 @@ public class BackendClientTests : IAsyncLifetime
 {
     // 假的遊戲伺服器，讓後端有地方可以分配
     private readonly BackendApi _api = new(BackendFactAttribute.Url, Environment.GetEnvironmentVariable("LUCKFALL_HTTP_KEY") ?? "");
-    private readonly ServerInfo _server = new(Guid.NewGuid(), "game.test", 7999, 0, 5, "CERT");
+    private readonly ServerInfo _server = new(Guid.NewGuid(), "game.test", 7999, 0, 5, "CERT", []);
 
     public async Task InitializeAsync() { if (BackendFactAttribute.Url != "") Assert.Null(await _api.Heartbeat(_server)); }
 
