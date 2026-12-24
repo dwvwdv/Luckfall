@@ -46,7 +46,10 @@ public partial class ServerNode : Node
         };
         _peer.PeerConnected += id =>
         {
-            if (_guard.Accept((int)id, _peer.GetPeer((int)id)?.GetRemoteAddress() ?? "")) _rooms.Connected((int)id);
+            ENetPacketPeer? peer = _peer.GetPeer((int)id);
+            // ENet 看到延遲起伏就會自己丟掉不可靠封包；流量很小，不需要這種壅塞控制。設定會一併套用到對方
+            peer?.ThrottleConfigure(5000, 32, 0);
+            if (_guard.Accept((int)id, peer?.GetRemoteAddress() ?? "")) _rooms.Connected((int)id);
             else _peer.DisconnectPeer((int)id);
         };
         _peer.PeerDisconnected += id => { _guard.Closed((int)id); _rooms.Disconnected((int)id); };

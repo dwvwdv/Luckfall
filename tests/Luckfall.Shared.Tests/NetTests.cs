@@ -74,6 +74,8 @@ public class NetTests(ITestOutputHelper output)
         LobbyTicks = 60, ResultTicks = 30, Match = new() { CountdownTicks = 5, MatchTicks = 20 * 30 },
     };
 
+    private static readonly HostConfig Long = Short with { Match = new() { CountdownTicks = 5, MatchTicks = 120 * 30 } };
+
     private static (FakeNetwork, List<(int Connection, NetClient Client)>) StartMatch(int humans, HostConfig? config = null, Action<FakeNetwork>? setup = null)
     {
         var net = new FakeNetwork(config ?? Short);
@@ -187,13 +189,93 @@ public class NetTests(ITestOutputHelper output)
         net.Tick(10);
         PlayerState me = net.Host.Sim!.Players[0];
         uint seq = 0;
-        for (int t = 0; t < 120; t++)
+        for (int t = 0; t < 400; t++)
         {
             float before = me.Motion.Pos.X;
             for (int n = 0; n < 5; n++) { seq += 8; net.Host.Receive(clients[0].Connection, Wire.Input(seq, Enumerable.Repeat(Buttons.Right, 8).ToArray())); }
             net.Tick();
             if (!me.Stunned) Assert.True(me.Motion.Pos.X - before <= PlayerMotion.RunSpeed * MatchConfig.Dt + 8, "移動超過上限");
         }
+    }
+
+    [Theory]
+    [InlineData(1, 0, 0f, 2.2, .002)]    // 網路穩定時不必多等
+    [InlineData(1, 1, .02f, 4, .003)]
+    [InlineData(2, 3, .10f, 7, .007)]  // 抖動大時多緩衝，畫面不能凍住再跳
+    public void Playback_buffer_adapts_to_the_network(int delay, int jitter, float loss, double maxBehind, double maxFrozen)
+    {
+        var (net, clients) = StartMatch(4, Long, n => (n.Delay, n.Jitter, n.Loss) = (delay, jitter, loss));
+        var last = new double[4];
+        int frozen = 0, leaps = 0, samples = 0;
+        double behind = 0;
+        for (int t = 0; t < 1500; t++)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                NetClient c = clients[i].Client;
+                c.Step(Buttons.None);
+                double shown = c.PlaybackTick;
+                if (t > 90)
+                {
+                    samples++;
+                    if (shown - last[i] < .3) frozen++;
+                    if (shown - last[i] > 1.7) leaps++;
+                    behind += net.Host.Sim!.Tick - shown;
+                }
+                last[i] = shown;
+            }
+            net.Tick();
+        }
+        output.WriteLine($"平均落後={behind / samples:F2} 凍住={(double)frozen / samples:P2} 跳躍={leaps}");
+        Assert.True(behind / samples < maxBehind, $"落後 {behind / samples:F2} tick");
+        Assert.True((double)frozen / samples <= maxFrozen, $"凍住 {frozen}/{samples}");
+        Assert.True(leaps <= samples / 1000, $"跳躍 {leaps}/{samples}");
+    }
+
+    [Fact]
+    public void Input_delay_recovers_after_a_network_hiccup()
+    {
+        var (net, clients) = StartMatch(1, Long, n => n.Delay = 1);
+        NetClient me = clients[0].Client;
+        double Pending(int ticks)
+        {
+            int sum = 0;
+            for (int t = 0; t < ticks; t++) { me.Step(t % 40 < 20 ? Buttons.Right : Buttons.Left); net.Tick(); sum += me.PendingInputs; }
+            return (double)sum / ticks;
+        }
+        Pending(60);
+        double before = Pending(60);
+        net.Delay = 12;
+        Pending(12);
+        net.Delay = 1;
+        Pending(30);
+        double during = Pending(30);
+        Pending(700);
+        double after = Pending(60);
+        output.WriteLine($"未確認輸入：之前={before:F1} 卡頓後={during:F1} 恢復後={after:F1}");
+        Assert.True(during > before + 1); // 確實積了一段緩衝
+        Assert.True(after <= before + 1.1, $"延遲沒有收回：{before:F1} → {after:F1}");
+    }
+
+    [Theory]
+    [InlineData(0, 0f)]
+    [InlineData(2, 0f)]
+    [InlineData(2, .10f)]
+    public void Client_reports_round_trip_and_loss(int delay, float loss)
+    {
+        var (net, clients) = StartMatch(2, Long, n => (n.Delay, n.Loss) = (delay, loss));
+        NetClient me = clients[0].Client;
+        double totalLoss = 0;
+        for (int t = 0; t < 1200; t++) { me.Step(Buttons.Right); net.Tick(); if (t >= 200) totalLoss += me.SnapshotLoss / 1000; }
+        double expected = Math.Max(delay * 2 - 1, 1) * 1000.0 / MatchConfig.TickRate, reported = me.RoundTripMs!.Value;
+        output.WriteLine($"來回={reported:F0}ms（理想 {expected:F0}） 掉包={totalLoss:P1}");
+        Assert.InRange(reported, expected - 1, expected + 150);
+        Assert.InRange(totalLoss, loss * .5, loss * 1.6);
+
+        // 完全斷訊時數字要跟著變大，不能停在舊的好數字
+        net.Loss = 1;
+        for (int t = 0; t < 60; t++) { me.Step(Buttons.Right); net.Tick(); }
+        Assert.True(me.RoundTripMs > reported + 500);
     }
 
     [Fact]

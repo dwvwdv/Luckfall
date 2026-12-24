@@ -23,6 +23,8 @@ public sealed record HostConfig
 public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, NavGraph>? sharedNavs = null)
 {
     private const int MaxQueuedInputs = 3;
+    /// <summary>佇列連續這麼多 tick 都有剩，就表示那一格緩衝是多餘的延遲。</summary>
+    private const int SpareTicks = 150;
     private static readonly string[] BotNames = ["阿福", "錢半仙", "柳三娘", "鐵算盤", "小滿", "黑貓", "老茶", "雲遊客"];
 
     private sealed class Seat
@@ -37,6 +39,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         public int PlayerId = -1;
         public uint AckSeq;
         public Buttons Last;
+        public int Spare;
         public readonly SortedDictionary<uint, Buttons> Inputs = [];
     }
 
@@ -275,11 +278,14 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     /// <summary>
     /// 每 tick 只套用一格輸入，所以灌封包不會變快。沒收到就沿用上一格；
     /// 積太多時把舊的合併掉，按下的瞬間（跳、放爆竹）不會遺失。
+    /// 掉包或抖動會讓佇列變長當緩衝，網路恢復後一格一格收回，否則延遲會留到終局。
     /// </summary>
     private static Buttons NextInput(Seat s)
     {
-        if (s.Inputs.Count == 0) return s.Last;
+        if (s.Inputs.Count == 0) { s.Spare = 0; return s.Last; }
         Buttons merged = Buttons.None;
+        int keep = MaxQueuedInputs;
+        if (s.Spare >= SpareTicks) (keep, s.Spare) = (Math.Min(keep, Math.Max(s.Inputs.Count - 2, 0)), 0);
         do
         {
             (uint seq, Buttons b) = s.Inputs.First();
@@ -288,7 +294,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             s.Last = b;
             merged |= b & (Buttons.Jump | Buttons.Bomb | Buttons.Skill);
         }
-        while (s.Inputs.Count > MaxQueuedInputs);
+        while (s.Inputs.Count > keep);
+        s.Spare = s.Inputs.Count > 0 ? s.Spare + 1 : 0;
         return s.Last | merged;
     }
 

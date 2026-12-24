@@ -5,7 +5,7 @@ namespace Luckfall.Client;
 
 public partial class Hud : CanvasLayer
 {
-    private Label _timer = null!, _center = null!, _own = null!, _place = null!, _skill = null!, _help = null!;
+    private Label _timer = null!, _center = null!, _own = null!, _place = null!, _skill = null!, _help = null!, _connection = null!;
     private ProgressBar _cooldown = null!;
     private TextureRect _skillIcon = null!;
     private BoardRow[] _rows = [];
@@ -13,7 +13,7 @@ public partial class Hud : CanvasLayer
     private Panel? _overlay;
     private PanelContainer _strip = null!;
     private float _pop;
-    private int _localId, _fullTicks, _refreshes;
+    private int _localId, _connectionTicks, _fullTicks, _refreshes;
     /// <summary>操作說明開場顯示這麼久後收起，免得擋住地面上的人；開選單時會再出現。</summary>
     private const int HelpTicks = 20 * MatchConfig.TickRate;
     /// <summary>結算後過這麼久按鈕才有反應，免得還在按跳躍就誤觸重開。</summary>
@@ -64,6 +64,9 @@ public partial class Hud : CanvasLayer
             row.AddThemeConstantOverride("separation", 8);
             lines.AddChild(row);
         }
+        _connection = Ui.Text("", 24, Palette.InkSoft);
+        _connection.Visible = false;
+        lines.AddChild(_connection);
         HBoxContainer status = Ui.Row(Ui.Plate(Ui.Picture(Art.Portrait(job), 2), "inset", 8), lines);
         status.MouseFilter = Control.MouseFilterEnum.Ignore;
         status.AddThemeConstantOverride("separation", 12);
@@ -144,6 +147,16 @@ public partial class Hud : CanvasLayer
         _pop = Mathf.Max(0, _pop - (float)delta * 5);
         _center.PivotOffset = _center.Size / 2;
         _center.Scale = Vector2.One * (1 + _pop * _pop * .6f);
+    }
+
+    /// <summary>連線狀況，單機時不出現。掉包平常不顯示，多到有感才提醒。</summary>
+    public void ShowConnection(double roundTripMs, double loss)
+    {
+        if (_connectionTicks++ % 15 != 0) return; // 數字跳太快讀不到
+        bool lossy = loss > .05;
+        _connection.Text = $"延遲 {roundTripMs:0} ms{(lossy ? $"　掉包 {loss * 100:0}%" : "")}";
+        _connection.LabelSettings.FontColor = lossy || roundTripMs > 250 ? Palette.Cinnabar : Palette.InkSoft;
+        _connection.Visible = true;
     }
 
     public void StartCoach(Profession profession) => _root.AddChild(_coach = new(Settings, profession, _localId));

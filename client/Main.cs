@@ -229,6 +229,7 @@ public partial class Main : Node
             if (_view == null) OpenMatchView(now);
             _view!.Advance(now, _match.Events);
             _hud!.Refresh(now);
+            if (_session?.Client is { RoundTripMs: { } ms } client) _hud.ShowConnection(ms, client.SnapshotLoss);
             _hud.AdvanceCoach(input, now);
             if (now.Phase == MatchPhase.Finished) { _finished = true; _hud.ShowResult(now); }
             if (_dev.OnTick(this, now.Tick, _finished)) break;
