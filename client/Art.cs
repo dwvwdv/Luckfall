@@ -101,6 +101,9 @@ public static class Art
     /// <summary>選職業用的半身像，取待機第一格。</summary>
     public static AtlasTexture Portrait(Profession p) => new() { Atlas = Skins[(int)p], Region = new(8, 4, 32, 36) };
 
+    /// <summary>名單用的小頭像。</summary>
+    public static AtlasTexture Head(Profession p) => new() { Atlas = Skins[(int)p], Region = new(15, 9, 18, 16) };
+
     /// <summary>讓半身像動起來：<paramref name="cheer"/> 是選定後過了幾秒，先做一次勝利動作，再回到待機呼吸。</summary>
     public static void AnimatePortrait(AtlasTexture portrait, float cheer)
     {
