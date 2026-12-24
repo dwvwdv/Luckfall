@@ -44,6 +44,13 @@ public partial class Main : Node
             AddChild(_audio = new Audio(_settings));
             if (_settings.Fullscreen) Ui.ApplyFullscreen(_settings);
         }
+        // 自動測試不連後端
+        if (_dev is { Online: null, Connect: null, Demo: false } && DisplayServer.GetName() != "headless")
+        {
+            var friends = new FriendWatch(() => _session == null && _menu is not BackendMenu, () => _match != null && !_finished);
+            friends.Joined += EnterRoom;
+            AddChild(friends);
+        }
         if (_dev.Online != null)
         {
             _settings.PlayerName = _dev.Name ?? _settings.PlayerName;
@@ -118,13 +125,7 @@ public partial class Main : Node
         LeaveEverything();
         AccountFile account = _dev.Online != null ? AccountFile.Temporary(_dev.Online) : AccountFile.Load();
         var menu = new BackendMenu(_settings, account, notice, autoStart: _dev.Online != null && notice == null);
-        menu.Matched += (backend, h) =>
-        {
-            LeaveEverything();
-            Connect(h.Host, h.Room, h.Port, h.Ticket, h.Cert, invite: room => new InvitePanel(backend, room, h.Host, h.Port));
-            _hint = () => _session?.Client.Lobby is { LengthLocked: false } l && l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks ? "改過時間的對局不列入戰績" : "";
-            _leaveRoom = ShowMatchmaking;
-        };
+        menu.Matched += EnterRoom;
         menu.ResumeRequested += (backend, r) =>
         {
             LeaveEverything();
@@ -134,6 +135,15 @@ public partial class Main : Node
         menu.DirectRequested += () => ShowOnline(null);
         menu.BackRequested += ShowMenu;
         SetMenu(menu);
+    }
+
+    /// <summary>帶著後端給的票證進房。</summary>
+    private void EnterRoom(BackendClient backend, Handoff h)
+    {
+        LeaveEverything();
+        Connect(h.Host, h.Room, h.Port, h.Ticket, h.Cert, invite: room => new InvitePanel(backend, room, h.Host, h.Port));
+        _hint = () => _session?.Client.Lobby is { LengthLocked: false } l && l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks ? "改過時間的對局不列入戰績" : "";
+        _leaveRoom = ShowMatchmaking;
     }
 
     private void SetMenu(Control? menu)

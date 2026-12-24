@@ -13,7 +13,7 @@ public sealed record Profile(string Name, string Email, PlayerStats Stats, PastM
 public sealed record BoardRow(int Rank, string Name, int Score, bool Me);
 public sealed record Board(BoardRow[] Records, BoardRow? Own);
 /// <param name="State">friend 互為好友、asked 我送出還沒答應、asking 對方送來的。</param>
-/// <param name="Place">menu 在線上配對的選單、game 對局中、offline 離線；還不是好友時空白。</param>
+/// <param name="Place">menu 在選單或打單機，可以邀請、game 對局中、offline 離線；還不是好友時空白。</param>
 /// <param name="Room">對方邀請我去的房號，沒有就空白。</param>
 /// <param name="Open">對方在房間裡而且還有空位，可以直接加入。</param>
 public sealed record Friend(string Id, string Name, string State, string Place, string Room, bool Open);
@@ -52,6 +52,16 @@ public sealed class BackendClient
         _session = await _client.AuthenticateDeviceAsync(deviceId, canceller: cancel);
         await Load(cancel);
         if (Profile!.Name == "") await Rename(firstName, cancel);
+    });
+
+    /// <summary>只登入已經存在的帳號，不會建立新的。</summary>
+    /// <returns>false 表示這個裝置還沒有帳號。</returns>
+    public Task<bool> Resume(string deviceId, CancellationToken cancel = default) => Guard(async () =>
+    {
+        try { _session = await _client.AuthenticateDeviceAsync(deviceId, create: false, canceller: cancel); }
+        catch (ApiResponseException e) when (e.StatusCode == 404) { return false; }
+        await Load(cancel);
+        return true;
     });
 
     public Task Refresh(CancellationToken cancel = default) => Guard(() => Load(cancel));

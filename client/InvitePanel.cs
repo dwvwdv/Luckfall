@@ -62,7 +62,7 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         bool anyone = friends.Any(CanInvite);
         // 只在有沒有人可以邀請改變時換說明，才不會蓋掉剛按下的結果
         if (_shown == null || anyone != _shown.Any(CanInvite))
-            Say(anyone ? $"按「邀請」，好友在「線上配對」按「加入」就會到房號 {room}" : $"現在沒有能邀請的好友，可以直接把房號 {room} 傳給朋友");
+            Say(anyone ? $"按「邀請」，好友按「加入」就會到房號 {room}" : $"現在沒有能邀請的好友，可以直接把房號 {room} 傳給朋友");
         _shown = friends;
         string? focused = GetViewport().GuiGetFocusOwner() is { } f && _rows.IsAncestorOf(f) ? f.Name : null;
         foreach (Node child in _rows.GetChildren()) { _rows.RemoveChild(child); child.QueueFree(); }
@@ -71,7 +71,7 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         if (focused != null) ((_rows.FindChild(focused, true, false) as Control) ?? _back).GrabFocus();
     }
 
-    /// <summary>不在選單的人看不到邀請。</summary>
+    /// <summary>離線或在別的房間裡的人看不到邀請。</summary>
     private static bool CanInvite(Friend f) => f.Place == "menu";
 
     private PanelContainer Row(Friend f)
