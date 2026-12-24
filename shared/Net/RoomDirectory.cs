@@ -92,10 +92,11 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         if (_rooms.Count >= maxRooms) return null;
         bool isPrivate = code != "";
         while (code == "" || _rooms.Exists(r => r.Code == code)) code = _rng.Range(1000, 9999).ToString();
+        // 陌生人配對與會記戰績的房間一律打正常長度；區網房主的單間房都是自己人
         var room = new Room
         {
             Code = code, Private = isPrivate,
-            Host = new(config with { RoomCode = code }, _rng.NextULong(), _navs)
+            Host = new(config with { RoomCode = code, LengthLocked = Redeem != null || !isPrivate && maxRooms > 1 }, _rng.NextULong(), _navs)
             {
                 Send = Send,
                 Kick = c => { _roomOf.Remove(c); Kick(c); },

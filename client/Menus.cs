@@ -185,8 +185,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, string hin
 {
     private Label _status = null!;
     private Seat[] _seats = [];
-    private Button _ready = null!;
-    private bool _isReady;
+    private Button _ready = null!, _map = null!, _level = null!, _length = null!;
 
     public event Action? LeaveRequested;
 
@@ -208,6 +207,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, string hin
         HBoxContainer middle = Ui.Row(Ui.Plate(seats, "inset", 12), picker);
         middle.AddThemeConstantOverride("separation", 28);
         box.AddChild(middle);
+        _map = Setting(s => s with { MapIndex = s.MapIndex is not { } m ? 0 : m + 1 < Maps.All.Count ? m + 1 : null });
+        _level = Setting(s => s with { BotLevel = (BotLevel)(((int)s.BotLevel + 1) % BotTuning.All.Count) });
+        _length = Setting(s => s with { MatchSeconds = RoomSettings.Lengths[(RoomSettings.Lengths.ToList().IndexOf(s.MatchSeconds) + 1) % RoomSettings.Lengths.Count] });
+        box.AddChild(Ui.Row(_map, _level, _length));
         if (hint != "")
         {
             // 電腦有好幾個區網位址時這行很長，讓它換行而不是撐寬紙牌
@@ -215,22 +218,40 @@ public partial class LobbyMenu(NetSession session, Settings settings, string hin
             (tip.AutowrapMode, tip.CustomMinimumSize) = (TextServer.AutowrapMode.WordSmart, new(1000, 0));
             box.AddChild(tip);
         }
-        _ready = Ui.Dress(Ui.Button("準備", () => { _isReady = !_isReady; session.Client.SetReady(_isReady); }), Ui.Look.Main);
+        _ready = Ui.Dress(Ui.Button("準備", () => { if (Lobby is { } l) session.Client.SetReady(!l.Seats[l.LocalSeat].Ready); }), Ui.Look.Main);
         box.AddChild(Ui.Row(_ready, Ui.Button("離開", () => LeaveRequested?.Invoke())));
         _ready.GrabFocus();
     }
 
+    private LobbyInfo? Lobby => session.Client.State == NetState.Lobby ? session.Client.Lobby : null;
+
+    /// <summary>每按一次換下一個值的設定按鈕。顯示的永遠是伺服器回報的設定。</summary>
+    private Button Setting(Func<RoomSettings, RoomSettings> next)
+    {
+        Button b = Ui.Small("", () => { if (Lobby is { } l) session.Client.SetRoom(next(l.Settings)); });
+        b.Disabled = true;
+        return b;
+    }
+
     public override void _Process(double delta)
     {
-        LobbyInfo? lobby = session.Client.State == NetState.Lobby ? session.Client.Lobby : null;
+        LobbyInfo? lobby = Lobby;
         _ready.Disabled = lobby == null;
-        _ready.Text = _isReady ? "取消準備" : "準備";
         if (lobby == null) return;
+        // 改設定會取消所有人的準備，所以以伺服器的狀態為準
+        _ready.Text = lobby.Seats[lobby.LocalSeat].Ready ? "取消準備" : "準備";
+        RoomSettings room = lobby.Settings;
+        _map.Text = $"場地：{(room.MapIndex is { } m ? Maps.All[m].Name : "輪替")}";
+        _level.Text = $"電腦：{BotTuning.All[(int)room.BotLevel].Name}";
+        _length.Text = $"時間：{(room.MatchSeconds % 60 == 0 ? $"{room.MatchSeconds / 60} 分鐘" : $"{room.MatchSeconds} 秒")}{(room.MatchSeconds < RoomSettings.Lengths[0] ? "（練習）" : "")}";
+        _level.Disabled = !lobby.IsHost;
+        _map.Disabled = !lobby.IsHost || lobby.MapLocked;
+        _length.Disabled = !lobby.IsHost || lobby.LengthLocked;
         _status.Text = $"房號 {lobby.Room}，場地「{Maps.All[lobby.MapIndex].Name}」。全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局，空位由電腦補上";
         for (int i = 0; i < _seats.Length; i++)
         {
             _seats[i].Visible = i < lobby.Seats.Length;
-            if (_seats[i].Visible) _seats[i].Show(lobby.Seats[i]);
+            if (_seats[i].Visible) _seats[i].Show(lobby.Seats[i], i == lobby.HostSeat);
         }
     }
 
@@ -247,10 +268,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, string hin
             foreach (Control c in (Control[])[Ui.Picture(_head, 2), _name, _state]) AddChild(c);
         }
 
-        public void Show(LobbySeat s)
+        public void Show(LobbySeat s, bool host)
         {
             _head.Atlas = Art.Portrait(s.Profession).Atlas;
-            (_name.Text, _state.Text) = (s.Name, s.Ready ? "已準備" : "等待中");
+            (_name.Text, _state.Text) = (s.Name, (host ? "房主・" : "") + (s.Ready ? "已準備" : "等待中"));
             _state.LabelSettings.FontColor = s.Ready ? Palette.Jade : Palette.InkSoft;
         }
     }

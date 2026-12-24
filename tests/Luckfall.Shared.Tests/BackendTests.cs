@@ -82,6 +82,15 @@ public class BackendTests
     }
 
     [Fact]
+    public void Recorded_matches_cannot_be_shortened_by_the_host()
+    {
+        NetClient host = new Server(new MatchConfig().MatchTicks).Join(Ticket(A, room: "R")).Client;
+        Assert.True(host.Lobby is { IsHost: true, LengthLocked: true });
+        host.SetRoom(host.Lobby!.Settings with { MatchSeconds = 3 * 60 });
+        Assert.Equal(8 * 60, host.Lobby.Settings.MatchSeconds);
+    }
+
+    [Fact]
     public void Reconnecting_needs_no_ticket_and_one_account_holds_one_seat()
     {
         var s = new Server(9000);

@@ -4,7 +4,7 @@ namespace Luckfall.Shared;
 
 public sealed record HostConfig
 {
-    /// <summary>固定使用的地圖；null 表示每局輪替。</summary>
+    /// <summary>固定使用的地圖，房主也不能改；null 表示每局輪替。</summary>
     public int? MapIndex { get; init; }
     /// <summary>開局時用電腦補到這個人數。</summary>
     public int FillTo { get; init; } = MatchSim.MaxPlayers;
@@ -14,6 +14,8 @@ public sealed record HostConfig
     public int ResultTicks { get; init; } = 15 * MatchConfig.TickRate;
     public int HelloTimeoutTicks { get; init; } = 5 * MatchConfig.TickRate;
     public MatchConfig Match { get; init; } = new();
+    /// <summary>房主不能改對局長度，用於陌生人配對的公開房。</summary>
+    public bool LengthLocked { get; init; }
 }
 
 /// <summary>
@@ -47,6 +49,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private readonly List<Seat> _seats = [];
     private readonly Dictionary<int, int> _pending = [];
     private readonly Dictionary<int, NavGraph> _navs = sharedNavs ?? [];
+    private RoomSettings _settings = new(config.MapIndex, config.BotLevel, config.Match.MatchTicks / MatchConfig.TickRate);
+    // 伺服器指定了特殊長度（--match-seconds）時也不讓房主改
+    private readonly bool _lengthLocked = config.LengthLocked || !RoomSettings.Lengths.Contains(config.Match.MatchTicks / MatchConfig.TickRate);
     private int _map = config.MapIndex ?? 0;
     private BotBrain[] _bots = [];
     private PlayerCard[] _cards = [];
@@ -93,6 +98,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         }
     }
 
+    /// <summary>在房間最久而且在線的人。座位依加入順序排列。</summary>
+    private int HostSeat => _seats.FindIndex(s => s.Connection != null);
+
     private Seat? Find(int connection) => _seats.Find(s => s.Connection == connection);
 
     private void Handle(int connection, MessageKind kind, BinaryReader r)
@@ -115,6 +123,12 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 seat.Profession = pick;
                 SendLobby();
                 break;
+            case MessageKind.Room when seat != null && Sim == null:
+                // 先驗證再看權限，格式不合一律計入壞封包
+                RoomSettings wanted = Wire.ReadRoom(r);
+                if (wanted.MatchSeconds != _settings.MatchSeconds && !RoomSettings.Lengths.Contains(wanted.MatchSeconds)) throw new InvalidDataException("不能選的對局長度");
+                if (seat == _seats[HostSeat]) Change(wanted);
+                break;
             case MessageKind.Input when seat != null && Sim != null:
                 var (newest, recent) = Wire.ReadInput(r);
                 for (int i = 0; i < recent.Length; i++)
@@ -125,6 +139,17 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 }
                 break;
         }
+    }
+
+    private void Change(RoomSettings wanted)
+    {
+        if (wanted == _settings || config.MapIndex != null && wanted.MapIndex != _settings.MapIndex
+            || _lengthLocked && wanted.MatchSeconds != _settings.MatchSeconds) return;
+        _settings = wanted;
+        _map = wanted.MapIndex ?? _map;
+        // 先前的準備是對舊設定的同意，不能沿用
+        foreach (Seat s in _seats) s.Ready = false;
+        SendLobby();
     }
 
     /// <param name="user">已驗證的後端帳號。</param>
@@ -208,8 +233,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void SendLobby()
     {
         var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready))],
-            Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 0, 255), _map, config.RoomCode);
-        Broadcast(Wire.Lobby(info));
+            Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 0, 255), _map, config.RoomCode,
+            _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked);
+        for (int i = 0; i < _seats.Count; i++)
+            if (_seats[i].Connection is { } c) Send(c, Wire.Lobby(info with { LocalSeat = i }), true);
     }
 
     private void StartMatch()
@@ -221,8 +248,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             cards.Add(new(bot, Enum.GetValues<Profession>().MinBy(p => cards.Count(c => c.Profession == p))));
         _cards = [.. cards];
         if (!_navs.TryGetValue(_map, out NavGraph? nav)) _navs[_map] = nav = new(Maps.All[_map]);
-        Sim = new(Maps.All[_map], [.. _cards.Select(c => c.Name)], _rng.NextULong(), config.Match, [.. _cards.Select(c => c.Profession)]);
-        _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, nav, _rng.NextULong(), config.BotLevel))];
+        MatchConfig match = _lengthLocked ? config.Match : config.Match with { MatchTicks = _settings.MatchSeconds * MatchConfig.TickRate };
+        Sim = new(Maps.All[_map], [.. _cards.Select(c => c.Name)], _rng.NextULong(), match, [.. _cards.Select(c => c.Profession)]);
+        _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, nav, _rng.NextULong(), _settings.BotLevel))];
         for (int i = 0; i < _seats.Count; i++)
         {
             Seat s = _seats[i];
@@ -304,7 +332,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         Sim = null;
         _seats.RemoveAll(s => s.Connection == null);
         foreach (Seat s in _seats) { s.Ready = false; s.PlayerId = -1; }
-        _map = config.MapIndex ?? (_map + 1) % Maps.All.Count;
+        _map = _settings.MapIndex ?? (_map + 1) % Maps.All.Count;
         _timer = config.LobbyTicks;
         SendLobby();
     }

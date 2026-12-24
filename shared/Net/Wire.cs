@@ -2,7 +2,7 @@ using System.Text;
 
 namespace Luckfall.Shared;
 
-public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster }
+public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster }
 
 public enum RejectReason : byte { WrongVersion = 1, Full, BadToken }
 
@@ -11,7 +11,20 @@ public readonly record struct LobbySeat(string Name, Profession Profession, bool
 /// <param name="Room">房號；空字串為快速配對。</param>
 /// <param name="Ticket">後端簽發的票證；沒有後端時為空字串。</param>
 public readonly record struct HelloInfo(byte Version, ulong Token, Profession Profession, string Name, string Room, string Ticket);
-public sealed record LobbyInfo(LobbySeat[] Seats, int SecondsLeft, int MapIndex, string Room);
+/// <summary>房主可以改的對局設定。</summary>
+/// <param name="MapIndex">固定的地圖；null 為每局輪替。</param>
+public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int MatchSeconds)
+{
+    /// <summary>可選的對局秒數。8 分鐘是定案，較短的只供自訂房間練習。</summary>
+    public static readonly IReadOnlyList<int> Lengths = [8 * 60, 5 * 60, 3 * 60];
+}
+/// <param name="MapIndex">這一局的地圖；輪替時也會先公布。</param>
+/// <param name="LocalSeat">收件者自己的座位。</param>
+public sealed record LobbyInfo(LobbySeat[] Seats, int SecondsLeft, int MapIndex, string Room,
+    RoomSettings Settings, int HostSeat, int LocalSeat, bool MapLocked, bool LengthLocked)
+{
+    public bool IsHost => LocalSeat == HostSeat;
+}
 public sealed record MatchStartInfo(int LocalId, int MapIndex, PlayerCard[] Cards);
 /// <summary>伺服器快照。Own 是收件者自己的完整移動狀態，供預測回溯；AckSeq 是伺服器已套用到的輸入序號。</summary>
 public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionState Own);
@@ -22,11 +35,12 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 8;
+    public const byte Version = 9;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
     private const float PosScale = 32f, VelScale = 16f;
+    private const byte RotateMaps = 255;
     private const Buttons AllButtons = (Buttons)127;
 
     public static byte[] Write(MessageKind kind, Action<BinaryWriter>? body = null)
@@ -130,6 +144,24 @@ public static class Wire
 
     public static byte[] Ready(bool ready) => Write(MessageKind.Ready, w => w.Write(ready));
 
+    public static byte[] Room(RoomSettings settings) => Write(MessageKind.Room, w => WriteSettings(w, settings));
+    /// <summary>對局長度能不能選由房間判斷，因為伺服器可能指定了特殊長度。</summary>
+    public static RoomSettings ReadRoom(BinaryReader r) => ReadSettings(r);
+
+    private static void WriteSettings(BinaryWriter w, RoomSettings s)
+    {
+        w.Write((byte)(s.MapIndex ?? RotateMaps));
+        w.Write((byte)s.BotLevel);
+        w.Write((ushort)s.MatchSeconds);
+    }
+
+    private static RoomSettings ReadSettings(BinaryReader r)
+    {
+        byte map = r.ReadByte(), level = r.ReadByte();
+        if (map != RotateMaps && map >= Maps.All.Count || level >= BotTuning.All.Count) throw new InvalidDataException("房間設定不合法");
+        return new(map == RotateMaps ? null : map, (BotLevel)level, r.ReadUInt16());
+    }
+
     // ---- Server → Client ----
 
     public static byte[] Welcome(ulong token) => Write(MessageKind.Welcome, w => w.Write(token));
@@ -140,6 +172,11 @@ public static class Wire
         w.Write((byte)info.SecondsLeft);
         w.Write((byte)info.MapIndex);
         WriteText(w, info.Room);
+        WriteSettings(w, info.Settings);
+        w.Write(info.MapLocked);
+        w.Write(info.LengthLocked);
+        w.Write((byte)info.HostSeat);
+        w.Write((byte)info.LocalSeat);
         w.Write((byte)info.Seats.Length);
         foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write((byte)s.Profession); w.Write(s.Ready); }
     });
@@ -149,9 +186,13 @@ public static class Wire
         int seconds = r.ReadByte(), map = r.ReadByte();
         if (map >= Maps.All.Count) throw new InvalidDataException("未知的地圖");
         string room = CleanRoom(ReadText(r));
+        RoomSettings settings = ReadSettings(r);
+        bool mapLocked = r.ReadBoolean(), lengthLocked = r.ReadBoolean();
+        int host = r.ReadByte(), local = r.ReadByte();
         var seats = new LobbySeat[ReadCount(r, MatchSim.MaxPlayers)];
         for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean());
-        return new(seats, seconds, map, room);
+        if (host >= seats.Length || local >= seats.Length) throw new InvalidDataException("座位不合法");
+        return new(seats, seconds, map, room, settings, host, local, mapLocked, lengthLocked);
     }
 
     public static byte[] MatchStart(MatchStartInfo info) => Write(MessageKind.MatchStart, w =>
