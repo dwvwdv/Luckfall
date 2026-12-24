@@ -57,7 +57,7 @@ def blotch(shape, rng, cells):
 
 
 def blast():
-    """爆炸：閃光、火球、墨煙。外圈筆觸半徑 50，就是真實的爆炸半徑。"""
+    """爆炸：閃光、火球、白煙。外圈筆觸半徑 50，就是真實的爆炸半徑。"""
     rng = np.random.default_rng(7)
     s = Sheet(112, 112, 8)
     lobes = [(rng.uniform(0, math.tau), rng.uniform(.35, 1), rng.uniform(.7, 1.25)) for _ in range(20)]
@@ -79,19 +79,32 @@ def blast():
         for mask, color in (((c < 1) | (body < reach + 6), INK), ((c < .86) | (body < reach + 3), DARK_RED), ((c < .7) | (body < reach), RED),
                             (body < reach * 1.02 * core + 4, ORANGE), (body < reach * .8 * core + 2, GOLD), (body < reach * .5 * core, PAPER)):
             s.put(f, mask & (s.r < 49), color)
-    for f, (reach, size, lift, cut) in enumerate([(35, 14, 1, .16), (36, 13, 4, .34), (37, 11.5, 7, .47), (38, 9.5, 11, .56), (38, 7, 15, .62)], 3):
-        c = cloud(reach, size, lift)
-        solid = (c < 1) & (fine > cut * .75) & (s.r < 53)
-        fade = 255 - max(0, f - 3) * 38
-        s.put(f, solid, INK if f < 5 else SOFT, fade)
-        s.put(f, solid & (c < .8), SOFT if f < 5 else MIST, fade)
-        s.put(f, solid & (c < .45) & (noise > .35), MIST if f < 5 else SHADE, fade)
-        if f == 3:
-            s.put(f, solid & (c < .62), DARK_RED)
-            s.put(f, solid & (c < .4), RED)
-            s.put(f, solid & (c < .2), ORANGE)
-        if f == 4:
-            s.put(f, solid & (c < .22), DARK_RED)
+    # 煙：每團各自受光（左上亮、右下暗），向外滾開、上飄、縮小
+    puffs = [(i * math.tau / 13 + rng.uniform(-.24, .24), rng.uniform(.72, 1.05), rng.uniform(.55, 1.3)) for i in range(13)]
+    puffs += [(i * math.tau / 6 + .3, .45, rng.uniform(.9, 1.2)) for i in range(6)]
+    for f, (reach, size, lift, alpha) in enumerate([(30, 14, 1, 255), (34, 13, 3, 245), (37, 11.5, 6, 215), (39, 9.5, 9, 170), (40, 7, 13, 115)], 3):
+        body = np.zeros(s.r.shape, bool)
+        for a, dist, k in sorted(puffs, key=lambda p: -p[1]):  # 內圈疊在外圈上
+            # 內圈的煙先散，中間會空出來
+            size_now = size * k * (1 if dist > .6 else max(0, 1.25 - (f - 3) * .3))
+            if size_now < 4:
+                continue
+            dx, dy = s.x - math.cos(a) * dist * reach, s.y - math.sin(a) * dist * reach * .85 + lift
+            # 越晚越扁、邊緣越碎，像被風拉開
+            d = np.hypot(dx / (1 + (f - 3) * .12), dy * (1 + (f - 3) * .12)) / size_now + (fine - .5) * (.2 + (f - 3) * .22)
+            light = d + (dx + dy) / size_now * .45
+            inside = (d < 1) & (s.r < 54)
+            body |= inside
+            s.put(f, inside, MIST, alpha)
+            s.put(f, inside & (light < 1.05), SHADE, alpha)
+            s.put(f, inside & (light < .5), PAPER, alpha)
+        near = np.pad(body, 1)
+        rim = (near[:-2, 1:-1] | near[2:, 1:-1] | near[1:-1, :-2] | near[1:-1, 2:]) & ~body
+        s.put(f, rim, SOFT, alpha)
+        if f == 3:  # 火球最後的餘燼
+            glow = s.r + (noise - .5) * 22
+            for limit, color in ((21, RED), (17, ORANGE), (11, GOLD)):
+                s.put(f, glow < limit, color)
     # 乾筆圓圈：越晚斷得越開
     wear = .5 + .5 * np.sin(s.a * 3 + 1) * np.cos(s.a * 7)
     for f, (thick, keep) in {1: (3, 1.1), 2: (3, 1.1), 3: (2, .95), 4: (2, .75), 5: (1, .55), 6: (1, .35)}.items():
