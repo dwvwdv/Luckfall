@@ -61,7 +61,7 @@ public partial class MatchView : Node2D
         foreach (BombView b in next.Bombs)
             if (!_bombPrev.ContainsKey(b.Id)) _poses[b.OwnerId] = (Art.Pose.Throw, _time);
         foreach (GameEvent e in events)
-            if (e.Kind == EventKind.SkillUsed) _poses[e.PlayerId] = (Art.Pose.Cast, _time);
+            if (e.Kind == EventKind.SkillUsed && (Profession)e.Amount != Profession.Commoner) _poses[e.PlayerId] = (Art.Pose.Cast, _time);
         _fx.Advance(_prev, next, events, _localId);
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) _hurt = 1;
@@ -162,7 +162,7 @@ public partial class MatchView : Node2D
         // 腳下色圈對應氣運榜顏色，同造型的玩家也分得出來
         Effects.DrawFoot(this, feet, color);
         (Art.Pose pose, float since) = _poses.GetValueOrDefault(p.Id);
-        Art.DrawPlayer(this, p, feet, _time, new Color(1, 1, 1, color.A), pose, _time - since);
+        Art.DrawPlayer(this, p, feet, _time, new Color(1, 1, 1, color.A), pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since);
 
         if (p.Warded) Effects.DrawWard(this, feet + new Vector2(0, -12), _time);
 
