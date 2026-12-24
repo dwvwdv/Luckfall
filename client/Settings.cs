@@ -23,6 +23,10 @@ public sealed class Settings
     public float SoundVolume { get; set; } = .8f;
     public float MusicVolume { get; set; } = .4f;
 
+    /// <summary>按鍵對應，格式見 <see cref="KeyMap"/>；空字串為預設。</summary>
+    public string Keys { get; set; } = "";
+    public string Pad { get; set; } = "";
+
     public static Settings Load()
     {
         var file = new ConfigFile();
@@ -37,6 +41,8 @@ public sealed class Settings
         s.BotLevel = (BotLevel)Math.Clamp(file.GetValue("solo", "level", (int)s.BotLevel).AsInt32(), 0, BotTuning.All.Count - 1);
         s.TutorialDone = file.GetValue("player", "tutorial_done", false).AsBool();
         s.Room = Wire.CleanRoom(file.GetValue("net", "room", "").AsString());
+        s.Keys = file.GetValue("input", "keys", "").AsString();
+        s.Pad = file.GetValue("input", "pad", "").AsString();
         int job = file.GetValue("player", "profession", (int)s.Profession).AsInt32();
         if (job >= 0 && job < Professions.All.Count) s.Profession = (Profession)job;
         return s;
@@ -55,6 +61,8 @@ public sealed class Settings
         file.SetValue("solo", "level", (int)BotLevel);
         file.SetValue("audio", "sound", SoundVolume);
         file.SetValue("audio", "music", MusicVolume);
+        file.SetValue("input", "keys", Keys);
+        file.SetValue("input", "pad", Pad);
         file.Save(Path);
     }
 }

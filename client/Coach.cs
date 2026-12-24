@@ -7,14 +7,14 @@ namespace Luckfall.Client;
 public partial class Coach(Settings settings, Profession profession, int localId) : PanelContainer
 {
     private const int MinTicks = 45, FarewellTicks = 120;
-    private readonly (string Keys, string Pad, Func<Buttons, MatchSnapshot, bool> Done)[] _steps =
+    private readonly (Func<string> Text, Func<Buttons, MatchSnapshot, bool> Done)[] _steps =
     [
-        ("按 A / D 走動", "推左類比走動", (b, _) => (b & (Buttons.Left | Buttons.Right)) != 0),
-        ("按空白鍵跳上平台，按久一點跳更高", "按 A 跳上平台，按久一點跳更高", (b, _) => b.HasFlag(Buttons.Jump)),
-        ("按 J 放下爆竹，然後跑開，別炸到自己", "按 X 放下爆竹，然後跑開，別炸到自己", (b, _) => b.HasFlag(Buttons.Bomb)),
-        ("按住 W 再按 J，把爆竹拋出去", "左類比推上再按 X，把爆竹拋出去", (b, _) => b.HasFlag(Buttons.Up | Buttons.Bomb)),
-        ($"按 L 使用職業技能「{profession.Info().Skill}」", $"按 B 使用職業技能「{profession.Info().Skill}」", (b, _) => b.HasFlag(Buttons.Skill)),
-        ("被炸的人會掉出氣運，走過去撿起來", "被炸的人會掉出氣運，走過去撿起來", (_, s) => s.Players[localId].Collected > 0),
+        (() => PlayerInput.UsingPad ? "推左類比走動" : $"按 {Key(Buttons.Left)} / {Key(Buttons.Right)} 走動", (b, _) => (b & (Buttons.Left | Buttons.Right)) != 0),
+        (() => $"按 {Key(Buttons.Jump)} 跳上平台，按久一點跳更高", (b, _) => b.HasFlag(Buttons.Jump)),
+        (() => $"按 {Key(Buttons.Bomb)} 放下爆竹，然後跑開，別炸到自己", (b, _) => b.HasFlag(Buttons.Bomb)),
+        (() => PlayerInput.UsingPad ? $"左類比推上再按 {Key(Buttons.Bomb)}，把爆竹拋出去" : $"按住 {Key(Buttons.Up)} 再按 {Key(Buttons.Bomb)}，把爆竹拋出去", (b, _) => b.HasFlag(Buttons.Up | Buttons.Bomb)),
+        (() => $"按 {Key(Buttons.Skill)} 使用職業技能「{profession.Info().Skill}」", (b, _) => b.HasFlag(Buttons.Skill)),
+        (() => "被炸的人會掉出氣運，走過去撿起來", (_, s) => s.Players[localId].Collected > 0),
     ];
     private Label _text = null!;
     private int _step, _shown;
@@ -51,8 +51,10 @@ public partial class Coach(Settings settings, Profession profession, int localId
         if (_done && _shown >= MinTicks) Show(_step + 1);
     }
 
+    private static string Key(Buttons button) => PlayerInput.NameOf(button);
+
     private void Prompt() =>
-        _text.Text = $"{_step + 1}/{_steps.Length}　{(PlayerInput.UsingPad ? _steps[_step].Pad : _steps[_step].Keys)}";
+        _text.Text = $"{_step + 1}/{_steps.Length}　{_steps[_step].Text()}";
 
     private void Show(int step)
     {
