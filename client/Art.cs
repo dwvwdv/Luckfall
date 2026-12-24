@@ -37,6 +37,8 @@ public static class Art
         Gong, StageDrum, CostumeRack, MaskRack, StageChair, Screen, Flags, Trunks,
         // 以下掛在平台下
         RedLanterns, Pennants,
+        // 燈會：前六個立在地上，後兩個掛在平台下
+        RabbitLantern, LotusLantern, FishLantern, LanternRack, SkyLantern, FoodStall, PaperLantern, LanternString,
     }
 
     /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右；擺飾分放在地上與掛在平台下的。</summary>
@@ -66,6 +68,9 @@ public static class Art
         new(Load("tiles/stage"), Load("backgrounds/opera_stage"), new("8f6a5c"),
             [Prop.StageDrum, Prop.CostumeRack, Prop.Gong, Prop.Screen, Prop.MaskRack, Prop.StageChair, Prop.Flags, Prop.Trunks], [Prop.RedLanterns, Prop.Pennants],
             new([new("f8d070"), new("d85040")], new(6, 16), new(3, 2), 12)),
+        new(Load("tiles/lanterns"), Load("backgrounds/lantern_festival"), new("352e53"),
+            [Prop.RabbitLantern, Prop.LotusLantern, Prop.FoodStall, Prop.FishLantern, Prop.LanternRack, Prop.SkyLantern], [Prop.PaperLantern, Prop.LanternString],
+            new([new("f8b050"), new("f8d880")], new(6, -26), new(2, 3), 10, Twinkle: true)),
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map)) % Themes.Length];

@@ -41,7 +41,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         else if (Nearest(me.Pos) is { } spot)
         {
             text = map.WindAt(spot.X, spot.Y) ? $"按住 {PlayerInput.NameOf(Buttons.Jump)} 乘風而上"
-                : map.BeltAt(spot.X, spot.Y) != 0 ? "滾貨道會帶著人和爆竹走"
+                : map.BeltAt(spot.X, spot.Y) != 0 ? "地面會滾，帶著人和爆竹走"
                 : map.PassageAt(spot.X, spot.Y) ? "走進洞口，從對面出來" : "踩上大鼓會彈起";
             // 洞口貼著場地邊緣，字往場內移才不會被切掉
             // 高度要讓過頭上的名字與箭頭

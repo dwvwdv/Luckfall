@@ -164,13 +164,13 @@ public class MapAndBotTests(ITestOutputHelper output)
         Assert.True(still < samples * .14f);
     }
 
-    /// <summary>四人局不能比八人局冷清太多。改版前每人每分鐘 1.6–1.9 次，八人約 2.5–3.4 次。</summary>
+    /// <summary>四人局不能比八人局冷清太多。改版前每人每分鐘 1.6–1.9 次，八人約 2.5–3.4 次。上限是用來抓異常灌水的；最熱鬧的燈會 160 場平均 3.95，這裡場數少，留一點餘裕。</summary>
     [Theory, MemberData(nameof(MapNames))]
     public void Four_player_matches_stay_lively(string name)
     {
         (float hits, _) = HitRate(Find(name), 4);
         output.WriteLine($"{name} 四人每人每分鐘命中 {hits:F2}");
-        Assert.InRange(hits, 2.1f, 4f);
+        Assert.InRange(hits, 2.1f, 4.4f);
     }
 
     /// <summary>石窟上層兩角是死路，電腦曾經躲進去後被自己的爆竹困住，每人每分鐘自炸約 0.63 次。</summary>

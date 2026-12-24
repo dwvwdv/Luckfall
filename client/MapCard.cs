@@ -16,6 +16,7 @@ public partial class MapCard : HBoxContainer
         "踩上大鼓，一次彈上兩層",
         "四層都很近，適合四人混戰",
         "左右戲門相通，大鼓上二樓，適合少人",
+        "地面往中央滾，兩道熱氣直上頂層，適合八人",
     ];
     private readonly Thumb _thumb = new();
     private readonly Label _blurb = Ui.Text("", 24, Palette.InkSoft);
