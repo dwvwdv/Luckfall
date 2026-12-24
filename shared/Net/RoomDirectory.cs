@@ -29,6 +29,9 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
     public required Action<int, byte[], bool> Send { private get; init; }
     public required Action<int> Kick { private get; init; }
     public Action<string>? Log { private get; init; }
+    /// <summary>有設定時，新玩家必須帶有效票證，名字與房號以票證為準。</summary>
+    public Func<string, EntryPass?>? Redeem { private get; init; }
+    public Action<MatchReport>? MatchEnded { private get; init; }
 
     public int RoomCount => _rooms.Count;
     public int HumanCount => _rooms.Sum(r => r.Host.HumanCount);
@@ -51,24 +54,33 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         {
             var (kind, r) = Wire.Open(packet);
             using (r)
-                if (kind == MessageKind.Hello) Assign(connection, Wire.ReadHello(r), packet);
+                if (kind == MessageKind.Hello) Assign(connection, Wire.ReadHello(r));
         }
         catch (Exception e) when (e is EndOfStreamException or InvalidDataException or IOException) { _badHellos++; }
     }
 
-    private void Assign(int connection, HelloInfo hello, byte[] packet)
+    private void Assign(int connection, HelloInfo hello)
     {
         if (hello.Version != Wire.Version) { Refuse(connection, RejectReason.WrongVersion); return; }
+        Room? own = hello.Token == 0 ? null : _rooms.Find(r => r.Host.HasSeat(hello.Token));
+        EntryPass? pass = null;
+        // 憑證找得到座位就是重連，不需要再驗票
+        if (own == null && Redeem != null)
+        {
+            pass = Redeem(hello.Ticket);
+            if (pass == null) { Refuse(connection, RejectReason.BadToken); return; }
+            hello = hello with { Name = pass.Name, Room = pass.Room };
+        }
         // 區網房主只有一間房，朋友填了別的房號也直接進來
         if (maxRooms == 1) hello = hello with { Room = "" };
-        Room? room = (hello.Token == 0 ? null : _rooms.Find(r => r.Host.HasSeat(hello.Token)))
+        Room? room = own
             ?? (hello.Room != "" ? _rooms.Find(r => r.Code == hello.Room) : QuickMatch())
             ?? Open(hello.Room);
         if (room == null) { Refuse(connection, RejectReason.Full); return; }
         _pending.Remove(connection);
         _roomOf[connection] = room;
         room.Host.Connected(connection);
-        room.Host.Receive(connection, packet);
+        room.Host.Join(connection, hello, pass?.UserId);
     }
 
     /// <summary>先找還沒開局的公開房，再找能接手電腦的，都沒有就回 null 另開一間。</summary>
@@ -88,6 +100,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
                 Send = Send,
                 Kick = c => { _roomOf.Remove(c); Kick(c); },
                 Log = text => Log?.Invoke($"[{code}] {text}"),
+                MatchEnded = MatchEnded,
             },
         };
         _rooms.Add(room);

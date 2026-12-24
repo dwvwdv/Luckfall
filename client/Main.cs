@@ -40,8 +40,11 @@ public partial class Main : Node
     {
         Engine.MaxFps = 60;
         var server = new ServerNode();
+        BackendLink? backend;
+        try { backend = BackendLink.FromEnvironment(text => GD.Print($"[server] {text}")); }
+        catch (InvalidOperationException e) { GD.PrintErr(e.Message); GetTree().Quit(1); return; }
         var match = new MatchConfig { MatchTicks = _dev.MatchSeconds * MatchConfig.TickRate };
-        if (server.Start(_dev.Port, new() { Match = match, MapIndex = _dev.Map, BotLevel = _dev.Bots ?? BotLevel.Normal }, _dev.Rooms, new() { MaxPerAddress = _dev.PerAddress }) != Error.Ok)
+        if (server.Start(_dev.Port, new() { Match = match, MapIndex = _dev.Map, BotLevel = _dev.Bots ?? BotLevel.Normal }, _dev.Rooms, new() { MaxPerAddress = _dev.PerAddress }, backend) != Error.Ok)
         {
             GD.PrintErr($"無法監聽 UDP {_dev.Port}，可能已被占用");
             GetTree().Quit(1);
@@ -105,9 +108,9 @@ public partial class Main : Node
         Connect(address, hint, room);
     }
 
-    private void Connect(string address, string hint, string room = "", int? port = null)
+    private void Connect(string address, string hint, string room = "", int? port = null, string? ticket = null)
     {
-        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room);
+        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket);
         AddChild(_session);
         _match = _session;
         _shownMatch = 0;

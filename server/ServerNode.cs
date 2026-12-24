@@ -14,6 +14,7 @@ public partial class ServerNode : Node
     private ConnectionGuard _guard = null!;
     private double _accumulator, _statusTimer;
     private long _slowTicks;
+    private BackendLink? _backend;
 
     public event Action? MatchFinished;
     private bool _finishedNotified;
@@ -23,8 +24,10 @@ public partial class ServerNode : Node
         _rooms.Rooms.Select(r => (r.Host.HumanCount, r.Host.Sim != null, r.Host.CanJoin)).FirstOrDefault((0, false, true));
 
     /// <param name="maxRooms">同時最多幾個房間；區網房主只需要一間。</param>
-    public Error Start(int port, HostConfig config, int maxRooms = 1, GuardConfig? guard = null)
+    /// <param name="backend">有設定時只收後端配對來的玩家，並回報結果。</param>
+    public Error Start(int port, HostConfig config, int maxRooms = 1, GuardConfig? guard = null, BackendLink? backend = null)
     {
+        _backend = backend;
         _guard = new(guard ?? new());
         // 多留幾個位置，讓超額的人收得到「已滿」而不是連不上
         Error error = _peer.CreateServer(port, maxRooms * MatchSim.MaxPlayers + 8);
@@ -34,6 +37,8 @@ public partial class ServerNode : Node
             Send = Send,
             Kick = c => _peer.DisconnectPeer(c),
             Log = text => GD.Print($"[server] {text}"),
+            Redeem = backend == null ? null : backend.Tickets.Redeem,
+            MatchEnded = backend == null ? null : Report,
         };
         _peer.PeerConnected += id =>
         {
@@ -41,7 +46,7 @@ public partial class ServerNode : Node
             else _peer.DisconnectPeer((int)id);
         };
         _peer.PeerDisconnected += id => { _guard.Closed((int)id); _rooms.Disconnected((int)id); };
-        GD.Print($"[server] 監聽 UDP {port}，地圖 {(config.MapIndex is { } m ? Maps.All[m].Name : "輪替")}，最多 {maxRooms} 間房");
+        GD.Print($"[server] 監聽 UDP {port}，地圖 {(config.MapIndex is { } m ? Maps.All[m].Name : "輪替")}，最多 {maxRooms} 間房{(backend == null ? "" : "，只收後端配對的玩家")}");
         return Error.Ok;
     }
 
@@ -84,5 +89,14 @@ public partial class ServerNode : Node
         if (_rooms.HumanCount > 0) GD.Print($"[server] {_rooms.RoomCount} 間房、{_rooms.HumanCount} 人在線，逾時 tick {_slowTicks}，壞封包 {_rooms.BadPackets}，限流丟棄 {_guard.Dropped}，拒絕連線 {_guard.Refused}");
     }
 
-    public override void _ExitTree() => _peer.Close();
+    private void Report(MatchReport report)
+    {
+        if (Array.Exists(report.Players, p => p.UserId != null)) _ = _backend!.Results.Send(report);
+    }
+
+    public override void _ExitTree()
+    {
+        _peer.Close();
+        _backend?.Results.Dispose();
+    }
 }

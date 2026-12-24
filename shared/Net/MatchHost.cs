@@ -29,6 +29,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     {
         public required string Name;
         public required ulong Token;
+        /// <summary>後端帳號；沒有後端時為 null。</summary>
+        public Guid? UserId;
         public int? Connection;
         public Profession Profession;
         public bool Ready;
@@ -51,6 +53,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     public required Action<int, byte[], bool> Send { private get; init; }
     public required Action<int> Kick { private get; init; }
     public Action<string>? Log { private get; init; }
+    public Action<MatchReport>? MatchEnded { private get; init; }
 
     public MatchSim? Sim { get; private set; }
     public int HumanCount => _seats.Count(s => s.Connection != null);
@@ -121,10 +124,13 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         }
     }
 
-    private void Join(int connection, HelloInfo hello)
+    /// <param name="user">已驗證的後端帳號。</param>
+    public void Join(int connection, HelloInfo hello, Guid? user = null)
     {
         if (hello.Version != Wire.Version) { Refuse(connection, RejectReason.WrongVersion); return; }
         Seat? seat = hello.Token == 0 ? null : _seats.Find(s => s.Token == hello.Token);
+        // 同一個帳號再次進來就取回原座位，一場裡不會有兩個自己
+        if (user != null) seat ??= _seats.Find(s => s.UserId == user);
         if (seat != null)
         {
             // 重連：舊連線若還掛著就換掉
@@ -135,7 +141,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         else if (!CanJoin) { Refuse(connection, RejectReason.Full); return; }
         else
         {
-            seat = new() { Name = UniqueName(hello.Name), Token = BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8)) | 1 };
+            seat = new() { Name = UniqueName(hello.Name), Token = BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8)) | 1, UserId = user };
             seat.Profession = hello.Profession;
             _seats.Add(seat);
             if (Sim == null && _seats.Count == 1) _timer = config.LobbyTicks;
@@ -248,6 +254,14 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         // 結束畫面不能依賴會掉的封包
         SendSnapshots(reliable: true);
         Log?.Invoke("終局：" + string.Join("、", Sim.Ranking().Select(r => $"{r.Rank}.{r.Name} {r.Luck}")));
+        MatchEnded?.Invoke(new(Guid.NewGuid(), _map, config.Match.MatchTicks / MatchConfig.TickRate, [.. Sim.Ranking().Select(Report)]));
+    }
+
+    private ReportedPlayer Report(RankEntry r)
+    {
+        PlayerState p = Sim!.Players[r.PlayerId];
+        Seat? seat = _seats.Find(s => s.PlayerId == r.PlayerId);
+        return new(seat?.UserId, r.Name, (int)p.Profession, r.Luck, r.Rank, p.HitsLanded, p.HitsTaken, seat is { Connection: null });
     }
 
     /// <summary>每人一份：算命師看得到別人看不到的東西，不能共用同一個封包。</summary>

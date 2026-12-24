@@ -52,7 +52,7 @@ docker compose up -d --build
 
 ## 帳號與配對後端
 
-選用。以 Nakama 與 PostgreSQL 提供帳號、配對、戰績與排行榜，可用 Docker 在本機執行，見 [docs/07_backend.md](docs/07_backend.md)。遊戲客戶端還沒接上，沒有後端也能照常遊玩。
+選用。以 Nakama 與 PostgreSQL 提供帳號、配對、戰績與排行榜，可用 Docker 在本機執行，見 [docs/07_backend.md](docs/07_backend.md)。遊戲伺服器已能驗證身分並回報結果，客戶端的登入畫面還沒接上。沒有後端也能照常遊玩。
 
 ## 測試
 

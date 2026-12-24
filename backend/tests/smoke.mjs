@@ -57,6 +57,7 @@ test("快速開始給公開房的票證", async () => {
   assert.deepEqual([h.host, h.port, h.room], [env.GAME_HOST, Number(env.GAME_PORT), ""]);
   const t = openTicket(h.ticket);
   assert.deepEqual([t.user, t.room, t.name], [u.id.replaceAll("-", ""), "", "小滿"]);
+  assert.equal(openTicket((await u.rpc("play", { room: " 福.ab-1234567" })).body.ticket).room, "福AB123");
   assert.ok(Math.abs(t.expires - Date.now() / 1000 - 90) < 10);
 });
 

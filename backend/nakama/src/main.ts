@@ -10,6 +10,7 @@ const SYSTEM_USER = "00000000-0000-0000-0000-000000000000";
 const NOTIFY_MATCHED = 100;
 const MAX_PLAYERS = 8;
 const MAX_NAME = 8;
+const MAX_ROOM = 6;
 const DEFAULT_NAME = "無名氏";
 const HISTORY_KEEP = 20;
 const BOARD_SIZE = 20;
@@ -151,10 +152,12 @@ function displayNames(nk: nkruntime.Nakama, ids: string[]): { [id: string]: stri
   return names;
 }
 
-/** 等不到對手時直接進公開房，空位由電腦補上。 */
+/** 不等配對直接進場：沒有房號進公開房，有房號就和朋友同房，空位由電腦補上。 */
 function rpcPlay(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
-  return JSON.stringify(handoff(ctx, nk, id, displayNames(nk, [id])[id] || DEFAULT_NAME, ""));
+  const raw = parse(payload).room;
+  const room = typeof raw === "string" ? raw.replace(/[^0-9A-Za-z\u4e00-\u9fff]/g, "").substr(0, MAX_ROOM).toUpperCase() : "";
+  return JSON.stringify(handoff(ctx, nk, id, displayNames(nk, [id])[id] || DEFAULT_NAME, room));
 }
 
 // ---- 玩家資料 ----
