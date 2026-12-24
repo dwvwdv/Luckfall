@@ -122,6 +122,7 @@ test("對局結果寫入戰績、歷史與排行榜，重送不會重複計算",
   assert.deepEqual([board.own.name, board.own.score, board.own.me], ["甲", 900000, true]);
   assert.ok(board.records.length >= 1);
   assert.equal((await a.rpc("leaderboard", { board: "wins" })).body.own.score, 1);
+  assert.equal((await a.rpc("leaderboard", { board: "week_wins" })).body.own.score, 1);
   assert.equal((await b.rpc("leaderboard", { board: "wins" })).body.own, null);
 });
 
@@ -138,6 +139,7 @@ test("同一人的多場結果同時送達也不會漏算", async () => {
   assert.deepEqual(results.map(r => r.status), [200, 200, 200]);
   const p = (await a.rpc("profile")).body;
   assert.deepEqual([p.stats, p.history.length], [{ matches: 3, wins: 3, bestLuck: 300 }, 3]);
+  assert.equal((await a.rpc("leaderboard", { board: "week_wins" })).body.own.score, 3);
 });
 
 test("對局中刪除的帳號不會擋住其他人的結果", async () => {

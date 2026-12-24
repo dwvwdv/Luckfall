@@ -96,7 +96,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             if (settings.Room == "") { Say("先填房號，朋友填一樣的就會同房", true); return; }
             Run("進房中……", async () => Matched?.Invoke(await _backend.Play(settings.Room, _closed.Token)));
         }));
-        List<Control> more = [Small("排行榜", () => ShowBoard("wins")), Small("最近對局", ShowHistory), Small("帳號", () => ShowAccount()), Small("返回", Back)];
+        List<Control> more = [Small("排行榜", () => ShowBoard("week_wins")), Small("最近對局", ShowHistory), Small("帳號", () => ShowAccount()), Small("返回", Back)];
         Button? resume = unfinished == null ? null : Small("回到對局", () => ResumeRequested?.Invoke(unfinished));
         if (resume != null) more.Insert(0, resume);
         Add([.. more]);
@@ -106,8 +106,14 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private void ShowBoard(string board) => Run("讀取中……", async () =>
     {
         Board b = await _backend!.Leaderboard(board, _closed.Token);
-        bool wins = board == "wins";
-        Page("排行榜", b.Records.Length == 0 ? "還沒有人上榜" : wins ? "真人對局的奪運次數" : "真人對局的單局最高氣運");
+        Page("排行榜", (b.Records.Length, board) switch
+        {
+            (0, "week_wins") => "這週還沒有人奪運，每週一重新計算",
+            (0, _) => "還沒有人上榜",
+            (_, "week_wins") => "這週真人對局的奪運次數，每週一重新計算",
+            (_, "wins") => "真人對局的奪運總次數",
+            _ => "真人對局的單局最高氣運",
+        });
         // 分兩欄，前 20 名才放得進畫面
         var columns = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         columns.AddThemeConstantOverride("separation", 16);
@@ -115,9 +121,10 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             Cell($"{r.Rank}", 32, r.Rank <= 3 ? Palette.Cinnabar : Palette.InkSoft, true), Cell(r.Name, 226), Cell($"{r.Score}", 76, Palette.Ink, true)))));
         if (b.Records.Length > 0) _box.AddChild(columns);
         if (b.Own is { } own && !b.Records.Any(r => r.Me)) _box.AddChild(Ui.Centered($"你是第 {own.Rank} 名，{own.Score}", 24, Palette.Jade));
-        Button other = Small(wins ? "看最高氣運" : "看奪運次數", () => ShowBoard(wins ? "best_luck" : "wins"));
-        Add(other, Small("返回", () => ShowHome()));
-        other.GrabFocus();
+        (string Id, string Name)[] boards = [("week_wins", "本週奪運"), ("wins", "累計奪運"), ("best_luck", "最高氣運")];
+        Button[] others = [.. boards.Where(o => o.Id != board).Select(o => Small(o.Name, () => ShowBoard(o.Id)))];
+        Add([.. others, Small("返回", () => ShowHome())]);
+        others[0].GrabFocus();
     });
 
     private void ShowHistory()
