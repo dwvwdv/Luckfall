@@ -46,7 +46,7 @@ interface ReportedPlayer { userId: string | null; name: string; profession: numb
 interface FriendRow { id: string; name: string; state: string; place: string; room: string }
 /** 房裡發出的邀請會記下是哪一台，因為配對的房間不是用房號決定在哪台。 */
 interface Invite { room: string; server: string }
-interface Report { matchId: string; map: number; seconds: number; players: ReportedPlayer[] }
+interface Report { matchId: string; map: number; seconds: number; casual: boolean; players: ReportedPlayer[] }
 
 function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, initializer: nkruntime.Initializer) {
   if (!ctx.env["TICKET_SECRET"] || ctx.env["TICKET_SECRET"].length < 32) throw new Error("TICKET_SECRET 至少要 32 個字元");
@@ -173,21 +173,21 @@ function beforeEmailLogin(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: 
 
 /**
  * 給遊戲伺服器離線驗證的進場票證：`userId.到期秒數.房號.名字.亂數.簽章`。
- * userId 去掉連字號，名字與簽章是 base64url；簽章為前五段的 HMAC-SHA256。
+ * 配對產生的房號前面加 ~，伺服器據此分辨陌生人的房間與朋友約好的房間。userId 去掉連字號，名字與簽章是 base64url；簽章為前五段的 HMAC-SHA256。
  */
-function issueTicket(ctx: nkruntime.Context, nk: nkruntime.Nakama, userId: string, name: string, room: string): string {
+function issueTicket(ctx: nkruntime.Context, nk: nkruntime.Nakama, userId: string, name: string, room: string, matched: boolean): string {
   const body = [
     userId.replace(/-/g, ""),
     Math.floor(Date.now() / 1000) + TICKET_SECONDS,
-    room,
+    (matched ? "~" : "") + room,
     nk.base64UrlEncode(name, false),
     nk.uuidv4().substr(0, 8),
   ].join(".");
   return body + "." + nk.base64UrlEncode(nk.hmacSha256Hash(body, ctx.env["TICKET_SECRET"]), false);
 }
 
-function handoff(ctx: nkruntime.Context, nk: nkruntime.Nakama, server: GameServer, userId: string, name: string, room: string): Handoff {
-  return { host: server.host, port: server.port, room: room, ticket: issueTicket(ctx, nk, userId, name, room), cert: server.cert };
+function handoff(ctx: nkruntime.Context, nk: nkruntime.Nakama, server: GameServer, userId: string, name: string, room: string, matched: boolean): Handoff {
+  return { host: server.host, port: server.port, room: room, ticket: issueTicket(ctx, nk, userId, name, room, matched), cert: server.cert };
 }
 
 /** 還在回報的伺服器，依編號排序，讓所有請求看到相同的順序。 */
@@ -269,7 +269,7 @@ function onMatched(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunti
   nk.notificationsSend(matches.map(function (m) {
     const id = m.presence.userId;
     setPlace(nk, id, "game");
-    return { code: NOTIFY_MATCHED, subject: "matched", content: handoff(ctx, nk, server, id, names[id] || DEFAULT_NAME, room) as any, persistent: false, userId: id };
+    return { code: NOTIFY_MATCHED, subject: "matched", content: handoff(ctx, nk, server, id, names[id] || DEFAULT_NAME, room, true) as any, persistent: false, userId: id };
   }));
   logger.info("配對成功：%d 人，房號 %s", matches.length, room);
 }
@@ -298,7 +298,7 @@ function rpcPlay(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime
   server = server || serverForRoom(nk, servers, room);
   if (server === null) throw fail(nkruntime.Codes.UNAVAILABLE, "目前沒有可用的遊戲伺服器");
   setPlace(nk, id, "game");
-  return JSON.stringify(handoff(ctx, nk, server, id, name, room));
+  return JSON.stringify(handoff(ctx, nk, server, id, name, room, false));
 }
 
 // ---- 好友 ----
@@ -518,7 +518,7 @@ function rpcReportMatch(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
   const known = displayNames(nk, ids);
   const members = report.players.filter(function (p) { return p.userId !== null && known[p.userId] !== undefined; });
   const memberIds = members.map(function (p) { return p.userId as string; });
-  const ranked = members.filter(function (p) { return !p.idle; }).length >= RANKED_MIN;
+  const ranked = !report.casual && members.filter(function (p) { return !p.idle; }).length >= RANKED_MIN;
   memberIds.forEach(function (id) { nk.localcacheDelete("place:" + id); });
 
   const duplicate = saveReport(nk, report, members, memberIds, ranked);
@@ -597,5 +597,5 @@ function checkReport(r: any): Report {
     if (!isInt(p.profession, 0, 255) || !isInt(p.luck, 0, 1e6) || !isInt(p.rank, 1, MAX_PLAYERS) || !isInt(p.hits, 0, 1e6) || !isInt(p.taken, 0, 1e6)) throw bad;
     return { userId: userId, name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, left: p.left, idle: p.idle === true };
   });
-  return { matchId: r.matchId, map: r.map, seconds: r.seconds, players: players };
+  return { matchId: r.matchId, map: r.map, seconds: r.seconds, casual: r.casual === true, players: players };
 }

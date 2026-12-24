@@ -108,7 +108,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         if (maxRooms == 1) hello = hello with { Room = "" };
         Room? room = own
             ?? (hello.Room != "" ? _rooms.Find(r => r.Code == hello.Room) : QuickMatch())
-            ?? Open(hello.Room);
+            ?? Open(hello.Room, pass?.Matched == true);
         if (room == null) { Refuse(connection, RejectReason.Full); return; }
         if (own == null && IsBarred(room, connection, hello)) { Refuse(connection, RejectReason.Barred); return; }
         _pending.Remove(connection);
@@ -128,7 +128,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
     private Room? QuickMatch() =>
         _rooms.Where(r => !r.Private && r.Host.CanJoin).OrderBy(r => r.Host.Sim != null).ThenByDescending(r => r.Host.HumanCount).FirstOrDefault();
 
-    private Room? Open(string code)
+    private Room? Open(string code, bool matched)
     {
         if (Closing) return null;
         if (_rooms.Count >= maxRooms)
@@ -139,12 +139,12 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         bool isPrivate = code != "";
         while (code == "" || _rooms.Exists(r => r.Code == code)) code = _rng.Range(1000, 9999).ToString();
         // 陌生人配對與會記戰績的房間一律打正常長度；區網房主的單間房都是自己人
-        bool friends = isPrivate || maxRooms == 1;
+        bool friends = isPrivate && !matched || maxRooms == 1;
         Room room = null!;
         room = new()
         {
             Code = code, Private = isPrivate,
-            Host = new(config with { RoomCode = code, LengthLocked = Redeem != null || !friends, Start = !friends ? LobbyStart.Always : Redeem != null ? LobbyStart.AnyReady : LobbyStart.HostReady }, _rng.NextULong(), _navs)
+            Host = new(config with { RoomCode = code, LengthLocked = !friends, Start = friends ? LobbyStart.HostReady : matched ? LobbyStart.AnyReady : LobbyStart.Always }, _rng.NextULong(), _navs)
             {
                 Send = Send,
                 Kick = c => { _roomOf.Remove(c); Kick(c); },

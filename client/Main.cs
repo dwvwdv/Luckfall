@@ -118,6 +118,7 @@ public partial class Main : Node
         {
             LeaveEverything();
             Connect(h.Host, h.Room, h.Port, h.Ticket, h.Cert, invite: room => new InvitePanel(backend, room, h.Host, h.Port));
+            _hint = () => _session?.Client.Lobby is { LengthLocked: false } l && l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks ? "改過時間的對局不列入戰績" : "";
             _leaveRoom = ShowMatchmaking;
         };
         menu.ResumeRequested += (backend, r) =>

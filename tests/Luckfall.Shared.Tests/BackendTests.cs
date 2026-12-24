@@ -10,8 +10,8 @@ public class BackendTests
     private static readonly Guid A = Guid.Parse("11111111-2222-3333-4444-555555555555"), B = Guid.Parse("aaaaaaaa-2222-3333-4444-555555555555");
     private int _nonce;
 
-    private string Ticket(Guid user, string name = "客", string room = "", int seconds = 60, string secret = Secret) =>
-        TicketVerifier.Issue(secret, new(user, name, room), DateTimeOffset.UtcNow.ToUnixTimeSeconds() + seconds, $"n{_nonce++}");
+    private string Ticket(Guid user, string name = "客", string room = "", int seconds = 60, string secret = Secret, bool matched = false) =>
+        TicketVerifier.Issue(secret, new(user, name, room, matched), DateTimeOffset.UtcNow.ToUnixTimeSeconds() + seconds, $"n{_nonce++}");
 
     [Fact]
     public void Ticket_signed_by_the_backend_is_accepted_once()
@@ -82,12 +82,27 @@ public class BackendTests
     }
 
     [Fact]
-    public void Recorded_matches_cannot_be_shortened_by_the_host()
+    public void Matched_strangers_cannot_change_the_length()
     {
-        NetClient host = new Server(new MatchConfig().MatchTicks).Join(Ticket(A, room: "R")).Client;
-        Assert.True(host.Lobby is { IsHost: true, LengthLocked: true });
+        NetClient host = new Server(new MatchConfig().MatchTicks).Join(Ticket(A, room: "R", matched: true)).Client;
+        Assert.True(host.Lobby is { IsHost: true, LengthLocked: true, Room: "R" });
         host.SetRoom(host.Lobby!.Settings with { MatchSeconds = 3 * 60 });
         Assert.Equal(5 * 60, host.Lobby.Settings.MatchSeconds);
+    }
+
+    [Fact]
+    public void Friends_with_a_room_code_may_change_the_length_but_it_does_not_count()
+    {
+        var s = new Server(new MatchConfig().MatchTicks);
+        NetClient host = s.Join(Ticket(A, room: "R")).Client, guest = s.Join(Ticket(B, room: "R")).Client;
+        guest.SetReady(true);
+        Assert.Equal(0, host.Lobby!.SecondsLeft);
+        host.SetRoom(host.Lobby.Settings with { MatchSeconds = 3 * 60 });
+        host.SetReady(true);
+        guest.SetReady(true);
+        for (int i = 0; i < 200 * MatchConfig.TickRate && s.Reports.Count == 0; i++) s.Rooms.Tick();
+        MatchReport report = Assert.Single(s.Reports);
+        Assert.Equal((180, true), (report.Seconds, report.Casual));
     }
 
     [Fact]
@@ -161,7 +176,7 @@ public class BackendTests
         }
     }
 
-    private static readonly MatchReport Sample = new(A, 1, 480, [new(B, "乙", 2, 900, 1, 3, 4, false, false), new(null, "阿福", 0, 5, 2, 0, 0, false, false)]);
+    private static readonly MatchReport Sample = new(A, 1, 480, false, [new(B, "乙", 2, 900, 1, 3, 4, false, false), new(null, "阿福", 0, 5, 2, 0, 0, false, false)]);
 
     [Fact]
     public async Task Report_is_retried_until_the_backend_accepts_it()
