@@ -16,6 +16,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     private int _riding, _rolling;
     private Vector2 _at;
     private string _text = "";
+    private bool _below;
 
     public GimmickHint() : this(Maps.Courtyard) { }
 
@@ -50,9 +51,25 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         if (_drumKnown && _windKnown && _beltKnown && _passageKnown) text = "";
         // 在成排的機關上走動時，字留在原地，不要一格一格跟著跳
         if (text == _text && at.Y == _at.Y && Mathf.Abs(at.X - _at.X) < Reach * S) return;
-        (_text, _at) = (text, at);
+        (_text, _at, _below) = (text, at, false);
         QueueRedraw();
     }
+
+    /// <summary>每一幀呼叫。字會被介面牌子蓋住時改寫在腳下，直到換位置為止，免得鏡頭移動時上下跳。</summary>
+    public void Avoid(IEnumerable<Rect2> plates)
+    {
+        if (_text == "" || _below) return;
+        var box = new Rect2(Baseline() - new Vector2(0, FontSize), TextFont.GetStringSize(_text, HorizontalAlignment.Left, -1, FontSize));
+        if (!plates.Any(p => p.Intersects(box))) return;
+        _below = true;
+        QueueRedraw();
+    }
+
+    private static Font TextFont => ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
+
+    /// <summary>字原本在腳上方 60，改到腳下時要讓過平台與底下的吊飾。</summary>
+    private Vector2 Baseline() =>
+        (_at + new Vector2(-TextFont.GetStringSize(_text, HorizontalAlignment.Left, -1, FontSize).X / 2, _below ? 60 + 24 : 0)).Round();
 
     /// <summary>同一層上最近、而且還沒學會的機關。</summary>
     private Vector2I? Nearest(Vec2 feet)
@@ -72,8 +89,8 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     public override void _Draw()
     {
         if (_text == "") return;
-        Font font = ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
-        Vector2 at = (_at - new Vector2(font.GetStringSize(_text, HorizontalAlignment.Left, -1, FontSize).X / 2, 0)).Round();
+        Font font = TextFont;
+        Vector2 at = Baseline();
         DrawStringOutline(font, at, _text, HorizontalAlignment.Left, -1, FontSize, 4, Palette.Ink);
         DrawString(font, at, _text, HorizontalAlignment.Left, -1, FontSize, Palette.Paper);
     }
