@@ -210,7 +210,9 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
 
 public partial class LobbyMenu(NetSession session, Settings settings, Func<string> hint, Func<string, Control>? invite = null) : Panel
 {
-    private Label _status = null!, _tip = null!;
+    private Label _status = null!, _place = null!, _tip = null!;
+    /// <summary>這一局的場地，不是房主的人也看得到。</summary>
+    private readonly MapCard.Thumb _thumb = new();
     private Seat[] _seats = [];
     private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!;
 
@@ -221,9 +223,14 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     public override void _Ready()
     {
         VBoxContainer box = Ui.Screen(this);
-        box.AddThemeConstantOverride("separation", 12);
-        box.AddChild(Ui.Centered("大廳", 48, Palette.Cinnabar));
-        box.AddChild(_status = Ui.Centered("連線中……", 24, Palette.Ink));
+        // 滿 8 人、位址又折成兩行時剛好放得下
+        box.AddThemeConstantOverride("separation", 8);
+        var title = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        title.AddThemeConstantOverride("separation", 0);
+        foreach (Label l in (Label[])[Ui.Text("大廳", 48, Palette.Cinnabar), _status = Ui.Text("連線中……", 24, Palette.Ink), _place = Ui.Text("", 24, Palette.InkSoft)]) title.AddChild(l);
+        HBoxContainer top = Ui.Row(_thumb, title);
+        top.AddThemeConstantOverride("separation", 20);
+        box.AddChild(top);
         // 座位直排在職業牌旁邊，滿 8 人也不會把整頁撐高
         var seats = new VBoxContainer { CustomMinimumSize = new(430, 0) };
         seats.AddThemeConstantOverride("separation", 0);
@@ -294,7 +301,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         string start = lobby.SecondsLeft > 0 ? $"全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局"
             : lobby.LengthLocked ? "有人準備後開始倒數"
             : lobby.IsHost ? "人到齊後按「準備」開始" : "等房主準備後開始";
-        _status.Text = $"房號 {lobby.Room}，場地「{Maps.All[lobby.MapIndex].Name}」。{start}{(lobby.Seats.Length < room.FillTo ? $"，電腦補 {room.FillTo - lobby.Seats.Length} 人" : "，沒有電腦")}";
+        _status.Text = $"房號 {lobby.Room}，{start}{(lobby.Seats.Length < room.FillTo ? $"，電腦補 {room.FillTo - lobby.Seats.Length} 人" : "，沒有電腦")}";
+        ArenaMap map = Maps.All[lobby.MapIndex];
+        _place.Text = $"場地「{map.Name}」：{MapCard.Blurb(lobby.MapIndex)}";
+        _thumb.Show(map);
         Control? focus = GetViewport().GuiGetFocusOwner();
         for (int i = 0; i < _seats.Length; i++)
         {
