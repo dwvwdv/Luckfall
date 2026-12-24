@@ -1,0 +1,121 @@
+namespace Luckfall.Shared;
+
+/// <summary>
+/// 一個伺服器程序裡的所有房間。新連線先停在這裡，讀到 Hello 後依憑證、房號或快速配對分配到房間，
+/// 之後的封包都轉給那個房間。對傳輸層的介面和 <see cref="MatchHost"/> 相同。
+/// </summary>
+public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
+{
+    private sealed class Room
+    {
+        public required string Code;
+        public required bool Private;
+        public required MatchHost Host;
+        public int EmptyTicks;
+    }
+
+    /// <summary>全員離線後保留多久，讓人有時間重連。</summary>
+    public const int KeepEmptyTicks = 60 * MatchConfig.TickRate;
+    private const int RefuseTicks = 15;
+
+    private readonly DetRandom _rng = new(seed);
+    private readonly List<Room> _rooms = [];
+    private readonly Dictionary<int, Room> _roomOf = [];
+    private readonly Dictionary<int, int> _pending = [];
+    // 尋路圖只和地圖有關，所有房間共用一份
+    private readonly Dictionary<int, NavGraph> _navs = [];
+    private int _closedBadPackets, _badHellos;
+
+    public required Action<int, byte[], bool> Send { private get; init; }
+    public required Action<int> Kick { private get; init; }
+    public Action<string>? Log { private get; init; }
+
+    public int RoomCount => _rooms.Count;
+    public int HumanCount => _rooms.Sum(r => r.Host.HumanCount);
+    public int BadPackets => _badHellos + _closedBadPackets + _rooms.Sum(r => r.Host.BadPackets);
+    public IEnumerable<(string Code, MatchHost Host)> Rooms => _rooms.Select(r => (r.Code, r.Host));
+
+    public void Connected(int connection) => _pending[connection] = config.HelloTimeoutTicks;
+
+    public void Disconnected(int connection)
+    {
+        _pending.Remove(connection);
+        if (_roomOf.Remove(connection, out Room? room)) room.Host.Disconnected(connection);
+    }
+
+    public void Receive(int connection, byte[] packet)
+    {
+        if (_roomOf.TryGetValue(connection, out Room? room)) { room.Host.Receive(connection, packet); return; }
+        if (!_pending.ContainsKey(connection)) return;
+        try
+        {
+            var (kind, r) = Wire.Open(packet);
+            using (r)
+                if (kind == MessageKind.Hello) Assign(connection, Wire.ReadHello(r), packet);
+        }
+        catch (Exception e) when (e is EndOfStreamException or InvalidDataException or IOException) { _badHellos++; }
+    }
+
+    private void Assign(int connection, HelloInfo hello, byte[] packet)
+    {
+        if (hello.Version != Wire.Version) { Refuse(connection, RejectReason.WrongVersion); return; }
+        // 區網房主只有一間房，朋友填了別的房號也直接進來
+        if (maxRooms == 1) hello = hello with { Room = "" };
+        Room? room = (hello.Token == 0 ? null : _rooms.Find(r => r.Host.HasSeat(hello.Token)))
+            ?? (hello.Room != "" ? _rooms.Find(r => r.Code == hello.Room) : QuickMatch())
+            ?? Open(hello.Room);
+        if (room == null) { Refuse(connection, RejectReason.Full); return; }
+        _pending.Remove(connection);
+        _roomOf[connection] = room;
+        room.Host.Connected(connection);
+        room.Host.Receive(connection, packet);
+    }
+
+    /// <summary>先找還沒開局的公開房，再找能接手電腦的，都沒有就回 null 另開一間。</summary>
+    private Room? QuickMatch() =>
+        _rooms.Where(r => !r.Private && r.Host.CanJoin).OrderBy(r => r.Host.Sim != null).ThenByDescending(r => r.Host.HumanCount).FirstOrDefault();
+
+    private Room? Open(string code)
+    {
+        if (_rooms.Count >= maxRooms) return null;
+        bool isPrivate = code != "";
+        while (code == "" || _rooms.Exists(r => r.Code == code)) code = _rng.Range(1000, 9999).ToString();
+        var room = new Room
+        {
+            Code = code, Private = isPrivate,
+            Host = new(config with { RoomCode = code }, _rng.NextULong(), _navs)
+            {
+                Send = Send,
+                Kick = c => { _roomOf.Remove(c); Kick(c); },
+                Log = text => Log?.Invoke($"[{code}] {text}"),
+            },
+        };
+        _rooms.Add(room);
+        Log?.Invoke($"[{code}] 開房（共 {_rooms.Count} 間）");
+        return room;
+    }
+
+    private void Refuse(int connection, RejectReason reason)
+    {
+        Send(connection, Wire.Reject(reason), true);
+        _pending[connection] = RefuseTicks;
+    }
+
+    public void Tick()
+    {
+        foreach (int c in _pending.Keys.ToArray())
+            if (--_pending[c] <= 0) { _pending.Remove(c); Kick(c); }
+
+        for (int i = _rooms.Count - 1; i >= 0; i--)
+        {
+            Room room = _rooms[i];
+            room.Host.Tick();
+            room.EmptyTicks = room.Host.HumanCount > 0 ? 0 : room.EmptyTicks + 1;
+            // 大廳沒人就沒有座位可重連，不必等
+            if (room.EmptyTicks < (room.Host.Sim == null ? RefuseTicks * 2 : KeepEmptyTicks)) continue;
+            _closedBadPackets += room.Host.BadPackets;
+            _rooms.RemoveAt(i);
+            Log?.Invoke($"[{room.Code}] 關房（剩 {_rooms.Count} 間）");
+        }
+    }
+}

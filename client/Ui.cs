@@ -99,6 +99,7 @@ public static class Ui
         var field = new LineEdit { Text = text, MaxLength = maxLength, CustomMinimumSize = new(240, 0) };
         field.AddThemeFontSizeOverride("font_size", 24);
         field.AddThemeColorOverride("font_color", Palette.Ink);
+        field.AddThemeColorOverride("font_placeholder_color", new Color(Palette.InkSoft, .6f));
         field.AddThemeColorOverride("caret_color", Palette.Cinnabar);
         field.AddThemeStyleboxOverride("normal", Box(Colors.White with { A = .6f }, 10));
         field.AddThemeStyleboxOverride("focus", Box(Colors.Transparent, 10, Palette.Gold));

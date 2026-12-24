@@ -99,3 +99,18 @@ jobs:
       - if: github.ref == 'refs/heads/master'
         uses: actions/upload-artifact@v4
         with: { name: Luckfall-linux, path: build/Luckfall-linux.tar.gz, retention-days: 30 }
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build
+      - name: 容器能啟動並監聽
+        run: |
+          docker compose up -d
+          sleep 8
+          docker compose logs | tee server.log
+          test "$(docker compose ps --status running -q | wc -l)" = 1
+          grep -q "監聽 UDP 7777" server.log
+          ! grep -E "ERROR|Exception" server.log

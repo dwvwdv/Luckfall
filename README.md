@@ -36,6 +36,14 @@ godot --path .
 godot --headless --path . -- --server --port=7777
 ```
 
+或在 Linux 主機用 Docker（首次建置會下載約 1.3 GB）：
+
+```bash
+docker compose up -d --build
+```
+
+一台伺服器預設最多 10 間房（`--rooms=N`）。房號留空會自動配對；填相同房號就能和朋友同房。
+
 地圖每局輪替，加上 `--map=0`（廟埕）、`1`（市集）或 `2`（懸山）可固定；`--bots=0`（輕鬆）、`1`（普通）或 `2`（困難）設定補位電腦的難度。
 
 協定與已知限制見 [docs/06_network_protocol.md](docs/06_network_protocol.md)。目前沒有加密與帳號驗證，請只在信任的網路使用。

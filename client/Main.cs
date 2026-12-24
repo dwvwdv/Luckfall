@@ -31,7 +31,7 @@ public partial class Main : Node
         _settings = Settings.Load();
         // 無畫面模式（CI、測試用客戶端）不需要聲音
         if (DisplayServer.GetName() != "headless") AddChild(_audio = new Audio(_settings));
-        if (_dev.Connect != null) Join(_dev.Connect, "");
+        if (_dev.Connect != null) Join(_dev.Connect, "", _dev.Room);
         else if (_dev.Demo) StartSolo();
         else ShowMenu();
     }
@@ -41,7 +41,7 @@ public partial class Main : Node
         Engine.MaxFps = 60;
         var server = new ServerNode();
         var match = new MatchConfig { MatchTicks = _dev.MatchSeconds * MatchConfig.TickRate };
-        if (server.Start(_dev.Port, new() { Match = match, MapIndex = _dev.Map, BotLevel = _dev.Bots ?? BotLevel.Normal }) != Error.Ok)
+        if (server.Start(_dev.Port, new() { Match = match, MapIndex = _dev.Map, BotLevel = _dev.Bots ?? BotLevel.Normal }, _dev.Rooms) != Error.Ok)
         {
             GD.PrintErr($"無法監聽 UDP {_dev.Port}，可能已被占用");
             GetTree().Quit(1);
@@ -59,7 +59,7 @@ public partial class Main : Node
         var menu = new MainMenu(_settings, notice);
         menu.SoloRequested += StartSolo;
         menu.HostRequested += HostRoom;
-        menu.JoinRequested += () => Join(_settings.Address, "");
+        menu.JoinRequested += () => Join(_settings.Address, "", _settings.Room);
         SetMenu(menu);
     }
 
@@ -88,15 +88,15 @@ public partial class Main : Node
         Connect("127.0.0.1", $"朋友在同一個區網可用這個位址加入：{(ips == "" ? "（找不到區網位址）" : ips)}");
     }
 
-    private void Join(string address, string hint)
+    private void Join(string address, string hint, string room = "")
     {
         LeaveEverything();
-        Connect(address, hint);
+        Connect(address, hint, room);
     }
 
-    private void Connect(string address, string hint)
+    private void Connect(string address, string hint, string room = "")
     {
-        _session = new(address, _dev.Port, _settings, _dev.Name);
+        _session = new(address, _dev.Port, _settings, _dev.Name, room);
         AddChild(_session);
         _match = _session;
         _shownMatch = 0;

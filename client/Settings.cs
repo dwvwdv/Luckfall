@@ -9,6 +9,8 @@ public sealed class Settings
     private const string Path = "user://settings.cfg";
     public string PlayerName { get; set; } = "無名氏";
     public string Address { get; set; } = "127.0.0.1";
+    /// <summary>空白為快速配對。</summary>
+    public string Room { get; set; } = "";
     public int PlayerCount { get; set; } = MatchSim.MaxPlayers;
 
     public Profession Profession { get; set; } = Profession.Commoner;
@@ -34,6 +36,7 @@ public sealed class Settings
         s.Map = Math.Clamp(file.GetValue("solo", "map", s.Map).AsInt32(), -1, Maps.All.Count - 1);
         s.BotLevel = (BotLevel)Math.Clamp(file.GetValue("solo", "level", (int)s.BotLevel).AsInt32(), 0, BotTuning.All.Count - 1);
         s.TutorialDone = file.GetValue("player", "tutorial_done", false).AsBool();
+        s.Room = Wire.CleanRoom(file.GetValue("net", "room", "").AsString());
         int job = file.GetValue("player", "profession", (int)s.Profession).AsInt32();
         if (job >= 0 && job < Professions.All.Count) s.Profession = (Profession)job;
         return s;
@@ -46,6 +49,7 @@ public sealed class Settings
         file.SetValue("player", "profession", (int)Profession);
         file.SetValue("player", "tutorial_done", TutorialDone);
         file.SetValue("net", "address", Address);
+        file.SetValue("net", "room", Room);
         file.SetValue("solo", "players", PlayerCount);
         file.SetValue("solo", "map", Map);
         file.SetValue("solo", "level", (int)BotLevel);
