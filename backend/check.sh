@@ -1,0 +1,38 @@
+#!/bin/sh
+# 檢查架好的後端能不能讓玩家連進來，不會印出密鑰。有問題時結束代碼為 1。
+set -u
+cd "$(dirname "$0")"
+bad=0
+ok() { echo "✓ $1"; }
+no() { echo "✗ $1"; bad=1; }
+env() { sed -n "s/^$1=//p" .env | tail -1; }
+
+[ -e .env ] || { no "沒有 .env，先執行 ./setup.sh"; exit 1; }
+domain=$(env DOMAIN) host=$(env GAME_HOST) port=$(env GAME_PORT) bind=$(env BIND_ADDRESS)
+echo "版本 $(env LUCKFALL_VERSION)，遊戲位址 $host:${port:-7777}"
+
+running=$(docker compose ps --status running --services) || { no "docker compose 無法執行"; exit 1; }
+for s in $(docker compose config --services); do
+  echo "$running" | grep -qx "$s" && ok "$s 執行中" || no "$s 沒有執行，看 docker compose logs --tail 50 $s"
+done
+
+case "$(docker compose logs game 2>/dev/null | grep -o '已向後端登記\|無法向後端登記' | tail -1)" in
+  已*) ok "遊戲伺服器已登記";;
+  無*) no "遊戲伺服器連不上後端，看 docker compose logs --tail 50 game";;
+  *) no "遊戲伺服器還沒登記，剛啟動的話等幾秒再試";;
+esac
+
+case "$host" in
+  127.*|localhost|"") [ "$bind" = 0.0.0.0 ] && [ "$domain" != localhost ] && no "GAME_HOST 是本機位址，別人連不到，改成主機的 IP 或網域" || ok "只給本機使用";;
+  *) [ "$bind" = 0.0.0.0 ] && ok "UDP ${port:-7777} 對外監聽" || no "BIND_ADDRESS 不是 0.0.0.0，別人連不到";;
+esac
+
+if [ -n "$domain" ]; then url=https://$domain; else url=http://127.0.0.1:7350; fi
+head=$(curl -sS -m 10 -D - -o /dev/null "$url/healthcheck" 2>&1)
+if echo "$head" | grep -q '^HTTP/[0-9.]* 200'; then ok "$url 正常"; else no "$url 連不上：$(echo "$head" | head -1)"; fi
+if [ "$host" = "$domain" ] && echo "$head" | grep -qi '^server: cloudflare'; then
+  no "網域開了 Cloudflare 代理，遊戲的 UDP 過不去，改成「僅 DNS」"
+fi
+
+echo "防火牆與雲端主機的安全群組要另外確認有開 UDP ${port:-7777}，這裡檢查不到。"
+exit $bad

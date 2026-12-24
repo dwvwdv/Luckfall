@@ -50,6 +50,10 @@ jobs:
           docker compose logs game | tee game.log
           grep -q "只收後端配對的玩家" game.log
           grep -q "已向後端登記" game.log
+          ./check.sh
+          docker compose stop game
+          if ./check.sh; then echo "game 停了卻沒檢查出來"; exit 1; fi
+          docker compose start game
       - name: 備份後能還原
         run: |
           docker compose exec -T backup sh /backup.sh now
