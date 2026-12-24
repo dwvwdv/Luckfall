@@ -58,8 +58,18 @@ public partial class Main : Node
         LeaveEverything();
         var menu = new MainMenu(_settings, notice);
         menu.SoloRequested += StartSolo;
+        menu.OnlineRequested += () => ShowOnline(null);
+        SetMenu(menu);
+    }
+
+    private void ShowOnline(string? notice)
+    {
+        LeaveEverything();
+        var menu = new OnlineMenu(_settings, notice);
         menu.HostRequested += HostRoom;
         menu.JoinRequested += () => Join(_settings.Address, "", _settings.Room);
+        menu.LanRoomPicked += (address, port) => { LeaveEverything(); Connect(address, "", "", port); };
+        menu.BackRequested += ShowMenu;
         SetMenu(menu);
     }
 
@@ -82,10 +92,11 @@ public partial class Main : Node
     {
         LeaveEverything();
         var server = new ServerNode();
-        if (server.Start(_dev.Port, new() { MapIndex = _dev.Map, BotLevel = _dev.Bots ?? _settings.BotLevel }) != Error.Ok) { server.Free(); ShowMenu($"無法開房：UDP {_dev.Port} 已被占用"); return; }
+        if (server.Start(_dev.Port, new() { MapIndex = _dev.Map, BotLevel = _dev.Bots ?? _settings.BotLevel }) != Error.Ok) { server.Free(); ShowOnline($"無法開房：UDP {_dev.Port} 已被占用"); return; }
         AddChild(_server = server);
-        string ips = string.Join("、", IP.GetLocalAddresses().Where(a => a.StartsWith("192.168.") || a.StartsWith("10.") || a.StartsWith("172.")).Take(3));
-        Connect("127.0.0.1", $"朋友在同一個區網可用這個位址加入：{(ips == "" ? "（找不到區網位址）" : ips)}");
+        server.AddChild(new LanAdvertiser(server, _dev.Port, _settings.PlayerName));
+        string ips = string.Join("、", IP.GetLocalAddresses().Where(LanAdvertiser.IsPrivate).Take(3));
+        Connect("127.0.0.1", $"同一個網路的朋友會在「連線對戰」看到這間房，也可以輸入位址：{(ips == "" ? "（找不到區網位址）" : ips)}");
     }
 
     private void Join(string address, string hint, string room = "")
@@ -94,9 +105,9 @@ public partial class Main : Node
         Connect(address, hint, room);
     }
 
-    private void Connect(string address, string hint, string room = "")
+    private void Connect(string address, string hint, string room = "", int? port = null)
     {
-        _session = new(address, _dev.Port, _settings, _dev.Name, room);
+        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room);
         AddChild(_session);
         _match = _session;
         _shownMatch = 0;
@@ -107,7 +118,7 @@ public partial class Main : Node
     {
         CloseMatchView();
         var lobby = new LobbyMenu(_session!, _settings, hint);
-        lobby.LeaveRequested += ShowMenu;
+        lobby.LeaveRequested += () => ShowOnline(null);
         SetMenu(lobby);
     }
 
@@ -199,7 +210,7 @@ public partial class Main : Node
         if (_session!.Failure is { } reason)
         {
             if (_dev.Connect != null && _dev.QuitOnFinish) { GD.PrintErr($"連線失敗：{reason}"); GetTree().Quit(1); }
-            ShowMenu(reason);
+            ShowOnline(reason);
             return false;
         }
         if (_session.Reconnecting) _hud?.Notice("重新連線中……");
