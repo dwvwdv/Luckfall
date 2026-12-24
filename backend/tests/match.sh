@@ -1,6 +1,7 @@
 #!/bin/sh
 # 用真正的遊戲走完一輪：兩個客戶端登入、配對、進同一間房、打完，後端收到結果。
 # 需要 godot 在 PATH、專案已建置並匯入，而且後端的 nakama 已啟動、7777 沒被占用。
+# 設定 NAKAMA_URL 可以讓客戶端改走 HTTPS 入口。
 set -eu
 cd "$(dirname "$0")/../.."
 . backend/.env
@@ -9,7 +10,7 @@ LUCKFALL_BACKEND_URL=http://127.0.0.1:7350 LUCKFALL_HTTP_KEY=$NAKAMA_HTTP_KEY LU
   timeout 90 godot --headless --path . -- --server --port="$GAME_PORT" --match-seconds=10 --quit-on-finish > "$out/server.log" 2>&1 &
 sleep 3
 for i in 1 2; do
-  timeout 90 godot --headless --max-fps 60 --path . -- --online=http://127.0.0.1:7350 --name="測試$i" --demo --ready-at=2 --quit-on-finish > "$out/client$i.log" 2>&1 &
+  timeout 90 godot --headless --max-fps 60 --path . -- --online="${NAKAMA_URL:-http://127.0.0.1:7350}" --name="測試$i" --demo --ready-at=2 --quit-on-finish > "$out/client$i.log" 2>&1 &
 done
 wait
 cat "$out"/*.log

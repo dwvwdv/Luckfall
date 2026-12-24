@@ -1,18 +1,34 @@
 #!/bin/sh
 # 產生 backend/.env，每個密鑰都是隨機值。已存在就不覆寫。
+#   ./setup.sh                    只在本機使用
+#   ./setup.sh play.example.com   公開架設，網域要先指到這台主機
 set -eu
 cd "$(dirname "$0")"
-[ ! -e .env ] || { echo ".env 已存在，沿用"; exit 0; }
+domain=${1:-}
+if [ -e .env ]; then
+  # 有指定網域卻沿用舊檔，會讓人以為已經公開
+  [ -z "$domain" ] || { echo ".env 已存在，沒有修改。要改成公開架設，請照 docs/07_backend.md 編輯 .env" >&2; exit 1; }
+  echo ".env 已存在，沿用"; exit 0
+fi
+case $domain in *[!0-9A-Za-z.-]*) echo "網域格式不對：$domain" >&2; exit 1;; esac
 umask 077
 key() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
 {
   echo "# 玩家連到遊戲伺服器用的位址；給區網或外網的人玩時改成他們連得到的位址"
-  echo "GAME_HOST=127.0.0.1"
+  echo "GAME_HOST=${domain:-127.0.0.1}"
   echo "GAME_PORT=7777"
   echo "# Nakama 與遊戲伺服器的監聽位址；0.0.0.0 表示開放其他電腦連線"
-  echo "BIND_ADDRESS=127.0.0.1"
+  if [ -n "$domain" ]; then echo "BIND_ADDRESS=0.0.0.0"; else echo "BIND_ADDRESS=127.0.0.1"; fi
   echo "# Nakama 前面有幾層反向代理。沒有代理時必須是 0，否則玩家可以偽造來源位址躲過限流"
-  echo "PROXY_COUNT=0"
+  if [ -n "$domain" ]; then
+    echo "PROXY_COUNT=1"
+    echo "# 公開架設：由 https 服務對外，Nakama 本身只留在本機"
+    echo "API_BIND=127.0.0.1"
+    echo "DOMAIN=$domain"
+    echo "COMPOSE_PROFILES=public"
+  else
+    echo "PROXY_COUNT=0"
+  fi
   echo "# 內建在客戶端的公開識別，不是密鑰"
   echo "NAKAMA_SERVER_KEY=luckfall"
   for name in POSTGRES_PASSWORD NAKAMA_SESSION_KEY NAKAMA_REFRESH_KEY NAKAMA_CONSOLE_PASSWORD NAKAMA_CONSOLE_KEY NAKAMA_HTTP_KEY TICKET_SECRET; do

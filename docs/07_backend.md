@@ -63,9 +63,24 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 - 至少 2 名有帳號的玩家才列入戰績與排行榜（暫定），只有自己和電腦的對局只留在歷史。
 - 中途離開的人不算贏，也不計入最高氣運（暫定）。
 
-## 公開架設前必須處理
+## 公開架設
 
-- 對局連線已加密，但登入與憑證走 7350 的 HTTP，本身沒有加密。7350 前面要放 TLS 反向代理，並把 `.env` 的 `PROXY_COUNT` 改成代理層數。
+需要一台有固定 IP 的 Linux 主機、一個指到它的網域，並開放 TCP 80、443 與 UDP 7777：
+
+```bash
+cd backend
+./setup.sh play.example.com
+docker compose up -d --build
+```
+
+會多啟動一個 Caddy，自動申請 HTTPS 憑證，並擋下只給遊戲伺服器用的入口。Nakama 本身只留在本機。玩家在「線上配對」把後端位址改成 `https://play.example.com`。
+
+`.env` 已經存在時 `setup.sh` 不會覆寫（換掉密鑰會讓資料庫連不上），請自行加上或修改：`GAME_HOST=網域`、`BIND_ADDRESS=0.0.0.0`、`PROXY_COUNT=1`、`API_BIND=127.0.0.1`、`DOMAIN=網域`、`COMPOSE_PROFILES=public`。改用其他反向代理時不需要後兩項，`PROXY_COUNT` 填代理層數。
+
+這套設定只在本機以 `localhost` 的自簽憑證測過，還沒有在真正的網域上跑過。資料庫也還沒有自動備份。
+
+已知的限制：
+
 - 登入已限流：同一位址每分鐘 60 次裝置登入、20 次信箱登入，同一信箱 10 分鐘 10 次。擋不住用很多位址的攻擊。
 - 管理後台與 PostgreSQL 不可對外開放。現在的設定只把後台開在本機，資料庫完全不開。
 - 兩個自己的帳號互打仍可刷勝場，目前沒有偵測。
