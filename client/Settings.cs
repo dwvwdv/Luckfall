@@ -28,6 +28,7 @@ public sealed class Settings
     /// <summary>0–1。</summary>
     public float SoundVolume { get; set; } = .8f;
     public float MusicVolume { get; set; } = .4f;
+    public bool Fullscreen { get; set; }
 
     /// <summary>按鍵對應，格式見 <see cref="KeyMap"/>；空字串為預設。</summary>
     public string Keys { get; set; } = "";
@@ -44,6 +45,7 @@ public sealed class Settings
         s.PlayerCount = Math.Clamp(file.GetValue("solo", "players", s.PlayerCount).AsInt32(), MatchSim.MinPlayers, MatchSim.MaxPlayers);
         s.SoundVolume = Math.Clamp(file.GetValue("audio", "sound", s.SoundVolume).AsSingle(), 0, 1);
         s.MusicVolume = Math.Clamp(file.GetValue("audio", "music", s.MusicVolume).AsSingle(), 0, 1);
+        s.Fullscreen = file.GetValue("video", "fullscreen", false).AsBool();
         s.Map = Math.Clamp(file.GetValue("solo", "map", s.Map).AsInt32(), -1, Maps.All.Count - 1);
         s.BotLevel = (BotLevel)Math.Clamp(file.GetValue("solo", "level", (int)s.BotLevel).AsInt32(), 0, BotTuning.All.Count - 1);
         int seconds = file.GetValue("solo", "seconds", s.MatchSeconds).AsInt32();
@@ -72,6 +74,7 @@ public sealed class Settings
         file.SetValue("solo", "seconds", MatchSeconds);
         file.SetValue("audio", "sound", SoundVolume);
         file.SetValue("audio", "music", MusicVolume);
+        file.SetValue("video", "fullscreen", Fullscreen);
         file.SetValue("input", "keys", Keys);
         file.SetValue("input", "pad", Pad);
         file.Save(Path);

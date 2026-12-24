@@ -39,7 +39,11 @@ public partial class Main : Node
         PlayerInput.Register(_settings);
         AddChild(_curtain);
         // 無畫面模式（CI、測試用客戶端）不需要聲音
-        if (DisplayServer.GetName() != "headless") AddChild(_audio = new Audio(_settings));
+        if (DisplayServer.GetName() != "headless")
+        {
+            AddChild(_audio = new Audio(_settings));
+            if (_settings.Fullscreen) Ui.ApplyFullscreen(_settings);
+        }
         if (_dev.Online != null)
         {
             _settings.PlayerName = _dev.Name ?? _settings.PlayerName;
@@ -238,9 +242,7 @@ public partial class Main : Node
     {
         if (_dev.Server) return;
         PlayerInput.Observe(e);
-        if (!e.IsActionPressed(PlayerInput.Fullscreen)) return;
-        bool full = DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Fullscreen;
-        DisplayServer.WindowSetMode(full ? DisplayServer.WindowMode.Windowed : DisplayServer.WindowMode.Fullscreen);
+        if (e.IsActionPressed(PlayerInput.Fullscreen)) Ui.ToggleFullscreen(_settings);
     }
 
     public override void _UnhandledInput(InputEvent e)

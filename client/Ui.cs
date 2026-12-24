@@ -137,12 +137,30 @@ public static class Ui
         return b;
     }
 
-    public static HBoxContainer VolumeRow(Settings settings) => Row(
-        VolumeButton("音效", () => settings.SoundVolume, v => { settings.SoundVolume = v; settings.Save(); }),
-        VolumeButton("音樂", () => settings.MusicVolume, v => { settings.MusicVolume = v; settings.Save(); }));
+    /// <summary>主選單與暫停選單共用的音量、全螢幕與按鍵設定。</summary>
+    /// <param name="host">按鍵設定要疊在誰上面。</param>
+    public static HBoxContainer OptionsRow(Node host, Settings settings)
+    {
+        HBoxContainer row = Row(
+            VolumeButton("音效", () => settings.SoundVolume, v => { settings.SoundVolume = v; settings.Save(); }),
+            VolumeButton("音樂", () => settings.MusicVolume, v => { settings.MusicVolume = v; settings.Save(); }),
+            Small("全螢幕", () => ToggleFullscreen(settings)),
+            Small("按鍵設定", () => host.AddChild(new ControlsMenu(settings))));
+        foreach (Control button in row.GetChildren().Cast<Control>()) button.CustomMinimumSize = new(168, 0);
+        return row;
+    }
 
-    public static Button ControlsButton(Node host, Settings settings) =>
-        Small("按鍵設定", () => host.AddChild(new ControlsMenu(settings)));
+    /// <summary>切換並記住，下次開遊戲沿用。</summary>
+    public static void ToggleFullscreen(Settings settings)
+    {
+        // 以視窗的實際狀態為準，系統也可能自己改過
+        settings.Fullscreen = DisplayServer.WindowGetMode() != DisplayServer.WindowMode.Fullscreen;
+        ApplyFullscreen(settings);
+        settings.Save();
+    }
+
+    public static void ApplyFullscreen(Settings settings) =>
+        DisplayServer.WindowSetMode(settings.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
 
     /// <summary>鋪滿畫面的選單，回傳紙牌裡的直排容器。</summary>
     /// <param name="opacity">小於 1 時不畫山水，改成壓暗底下的對局。</param>
