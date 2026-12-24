@@ -1,0 +1,5 @@
+# 只給 CI 用。部分 GitHub 主機自己的 outbound-proxy 占著 127.0.0.2:443，綁 0.0.0.0:443 會失敗，
+# 所以測試時只綁 127.0.0.1。見 https://github.com/actions/runner-images/issues/15496
+services:
+  https:
+    ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443"]
