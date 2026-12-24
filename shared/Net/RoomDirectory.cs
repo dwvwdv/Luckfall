@@ -16,6 +16,8 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
 
     /// <summary>全員離線後保留多久，讓人有時間重連。</summary>
     public const int KeepEmptyTicks = 60 * MatchConfig.TickRate;
+    /// <summary>房間開滿時，離線超過這麼久的空房可以先讓給新的人。比客戶端自動重連的間隔長。</summary>
+    public const int ReclaimTicks = 10 * MatchConfig.TickRate;
     private const int RefuseTicks = 15;
 
     private readonly DetRandom _rng = new(seed);
@@ -38,6 +40,12 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
     public int BadPackets => _badHellos + _closedBadPackets + _rooms.Sum(r => r.Host.BadPackets);
     public IEnumerable<(string Code, MatchHost Host)> Rooms => _rooms.Select(r => (r.Code, r.Host));
 
+    /// <summary>先算好所有地圖的尋路圖；否則每張地圖第一次開局時，所有房間都要一起等。</summary>
+    public void Prepare()
+    {
+        for (int i = 0; i < Maps.All.Count; i++) _navs.TryAdd(i, new(Maps.All[i]));
+    }
+
     public void Connected(int connection) => _pending[connection] = config.HelloTimeoutTicks;
 
     public void Disconnected(int connection)
@@ -48,7 +56,12 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
 
     public void Receive(int connection, byte[] packet)
     {
-        if (_roomOf.TryGetValue(connection, out Room? room)) { room.Host.Receive(connection, packet); return; }
+        if (_roomOf.TryGetValue(connection, out Room? room))
+        {
+            // 分房時已經處理過 Hello；再送一次會繞過票證
+            if (packet.Length == 0 || packet[0] != (byte)MessageKind.Hello) room.Host.Receive(connection, packet);
+            return;
+        }
         if (!_pending.ContainsKey(connection)) return;
         try
         {
@@ -89,14 +102,19 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
 
     private Room? Open(string code)
     {
-        if (_rooms.Count >= maxRooms) return null;
+        if (_rooms.Count >= maxRooms)
+        {
+            if (_rooms.Where(r => r.EmptyTicks >= ReclaimTicks).MaxBy(r => r.EmptyTicks) is not { } abandoned) return null;
+            Close(abandoned);
+        }
         bool isPrivate = code != "";
         while (code == "" || _rooms.Exists(r => r.Code == code)) code = _rng.Range(1000, 9999).ToString();
         // 陌生人配對與會記戰績的房間一律打正常長度；區網房主的單間房都是自己人
+        bool friends = isPrivate || maxRooms == 1;
         var room = new Room
         {
             Code = code, Private = isPrivate,
-            Host = new(config with { RoomCode = code, LengthLocked = Redeem != null || !isPrivate && maxRooms > 1 }, _rng.NextULong(), _navs)
+            Host = new(config with { RoomCode = code, LengthLocked = Redeem != null || !friends, Start = !friends ? LobbyStart.Always : Redeem != null ? LobbyStart.AnyReady : LobbyStart.HostReady }, _rng.NextULong(), _navs)
             {
                 Send = Send,
                 Kick = c => { _roomOf.Remove(c); Kick(c); },
@@ -109,10 +127,20 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         return room;
     }
 
+    private void Close(Room room)
+    {
+        _closedBadPackets += room.Host.BadPackets;
+        _rooms.Remove(room);
+        // 剛被拒絕、還沒踢掉的連線不能跟著房間一起被遺忘
+        foreach (int c in _roomOf.Where(p => p.Value == room).Select(p => p.Key).ToArray()) { _roomOf.Remove(c); Kick(c); }
+        Log?.Invoke($"[{room.Code}] 關房（剩 {_rooms.Count} 間）");
+    }
+
     private void Refuse(int connection, RejectReason reason)
     {
         Send(connection, Wire.Reject(reason), true);
-        _pending[connection] = RefuseTicks;
+        // 只能縮短，否則一直重送 Hello 就能永遠占著連線
+        _pending[connection] = Math.Min(_pending.GetValueOrDefault(connection, RefuseTicks), RefuseTicks);
     }
 
     public void Tick()
@@ -127,9 +155,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
             room.EmptyTicks = room.Host.HumanCount > 0 ? 0 : room.EmptyTicks + 1;
             // 大廳沒人就沒有座位可重連，不必等
             if (room.EmptyTicks < (room.Host.Sim == null ? RefuseTicks * 2 : KeepEmptyTicks)) continue;
-            _closedBadPackets += room.Host.BadPackets;
-            _rooms.RemoveAt(i);
-            Log?.Invoke($"[{room.Code}] 關房（剩 {_rooms.Count} 間）");
+            Close(room);
         }
     }
 }

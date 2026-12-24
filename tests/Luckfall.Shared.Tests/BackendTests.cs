@@ -110,7 +110,7 @@ public class BackendTests
     public void Finished_match_is_reported_once_with_accounts_bots_and_leavers()
     {
         var s = new Server();
-        s.Join(Ticket(A, "甲", "R"));
+        NetClient a = s.Join(Ticket(A, "甲", "R")).Client;
         (int c, _) = s.Join(Ticket(B, "乙", "R"));
         s.PlayToEnd();
         MatchReport first = Assert.Single(s.Reports);
@@ -123,6 +123,7 @@ public class BackendTests
         // 結算後回大廳再打一場，這次乙中途離開
         for (int i = 0; i < 15 * MatchConfig.TickRate; i++) s.Rooms.Tick();
         s.Reports.Clear();
+        a.SetReady(true);
         for (int i = 0; i < 31 * MatchConfig.TickRate && s.Rooms.Rooms.Single().Host.Sim == null; i++) s.Rooms.Tick();
         s.Leave(c);
         s.PlayToEnd();
