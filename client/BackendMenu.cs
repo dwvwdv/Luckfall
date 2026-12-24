@@ -132,6 +132,10 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private void ShowFriends() => Run("讀取中……", async () =>
     {
         FriendList now = await _backend!.Friends(cancel: _closed.Token);
+        Acquaintance[] met = [];
+        // 只是方便加好友，讀不到也不影響名單
+        try { met = await _backend.RecentPlayers(_closed.Token); }
+        catch (BackendException) { }
         Page("好友");
         var rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         rows.AddThemeConstantOverride("separation", 2);
@@ -169,8 +173,10 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             shown = list.Friends;
             string? focused = GetViewport().GuiGetFocusOwner() is { } f && rows.IsAncestorOf(f) ? f.Name : null;
             foreach (Node child in rows.GetChildren()) { rows.RemoveChild(child); child.QueueFree(); }
+            Acquaintance[] strangers = [.. met.Where(m => !shown.Any(f => f.Id == m.Id))];
             if (shown.Length == 0) rows.AddChild(Ui.Centered("還沒有好友。把你的代碼傳給朋友，或填上朋友的代碼", 24, Palette.InkSoft));
             foreach (Friend friend in Sorted(shown)) rows.AddChild(Row(friend));
+            foreach (Acquaintance a in strangers) rows.AddChild(Met(a));
             if (focused != null) ((rows.FindChild(focused, true, false) as Control) ?? back).GrabFocus();
         }
 
@@ -205,6 +211,13 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
                 if (kind == "yes") Ui.Dress(b, Ui.Look.Dark);
                 return b;
             }
+        }
+
+        PanelContainer Met(Acquaintance a)
+        {
+            Button ask = Small("加好友", () => Do("送出中……", async () => { await _backend.AddRecent(a.Id, _closed.Token); return $"已邀請 {a.Name} 當好友"; }));
+            ask.Name = "met" + a.Id;
+            return Line(false, Cell(a.Name, 226), Cell("最近同場過", 250, Palette.InkSoft), new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill }, ask);
         }
 
         void Invite(Friend f)

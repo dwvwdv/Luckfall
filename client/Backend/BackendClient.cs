@@ -18,6 +18,8 @@ public sealed record Board(BoardRow[] Records, BoardRow? Own);
 /// <param name="Open">對方在房間裡而且還有空位，可以直接加入。</param>
 public sealed record Friend(string Id, string Name, string State, string Place, string Room, bool Open);
 public sealed record FriendList(string Code, Friend[] Friends);
+/// <summary>最近同場過的真人。</summary>
+public sealed record Acquaintance(string Id, string Name);
 /// <summary>配對結果：要連到哪台遊戲伺服器、哪個房間、入場票證，以及那台伺服器的憑證。</summary>
 public sealed record Handoff(string Host, int Port, string Room, string Ticket, string Cert);
 
@@ -113,6 +115,13 @@ public sealed class BackendClient
     /// <summary>用代碼送出好友邀請，回傳對方的名字。</summary>
     public Task<string> AddFriend(string code, CancellationToken cancel = default) =>
         Guard(async () => (await Call<Dictionary<string, string>>("friend_add", new { code }, cancel))["name"]);
+
+    /// <summary>最近十場同場過的真人，新的在前；可能已經是好友。</summary>
+    public Task<Acquaintance[]> RecentPlayers(CancellationToken cancel = default) =>
+        Guard(async () => (await Call<Dictionary<string, Acquaintance[]>>("recent_players", new { }, cancel))["players"]);
+
+    /// <summary>加最近同場過的人，不必知道代碼。</summary>
+    public Task AddRecent(string id, CancellationToken cancel = default) => Guard(() => Call<Dictionary<string, string>>("friend_add", new { id }, cancel));
 
     public Task AcceptFriend(string id, CancellationToken cancel = default) => Guard(() => Call<Dictionary<string, string>>("friend_accept", new { id }, cancel));
 

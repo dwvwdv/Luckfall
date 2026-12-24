@@ -264,6 +264,25 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
   assert.equal((await fetch(`${base}/v2/user?ids=${b.id}`, { headers: auth })).status, 403);
 });
 
+test("可以直接加最近同場過的人，沒同場過的不行", async () => {
+  const [a, b, c, d] = await Promise.all(["甲", "乙", "丙", "丁"].map(login));
+  const recent = async u => (await u.rpc("recent_players")).body.players;
+  assert.deepEqual(await recent(a), []);
+  assert.equal((await a.rpc("friend_add", { id: b.id })).status, 404, "還沒同場過");
+  await report(match(player(a.id, 1, 5), player(null, 2, 3), player(b.id, 3, 1)));
+  await report(match(player(c.id, 1, 5), player(a.id, 2, 3), player(b.id, 3, 1)));
+  const seen = await recent(a);
+  assert.deepEqual(seen.map(p => p.name).sort(), ["丙", "乙"].sort(), "不含自己與電腦，也不重複");
+  assert.deepEqual(Object.keys(seen[0]).sort(), ["id", "name"]);
+  for (const id of [d.id, a.id, "x", 5, null]) assert.equal((await a.rpc("friend_add", { id })).status, 404);
+  assert.deepEqual((await a.rpc("friend_add", { id: b.id })).body, { name: "乙" });
+  assert.equal((await b.rpc("friends")).body.friends[0].state, "asking", "還是要對方答應");
+  await c.rpc("delete_account");
+  assert.deepEqual((await recent(a)).map(p => p.id), [b.id]);
+  for (let i = 0; i < 10; i++) await report(match(player(a.id, 1, 5)));
+  assert.deepEqual(await recent(a), [], "只看最近十場");
+});
+
 test("玩家不能偽造結果，也碰不到關閉的入口", async () => {
   const u = await login("壞");
   const auth = { Authorization: `Bearer ${u.token}` };
