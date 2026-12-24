@@ -17,6 +17,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private Label _status = null!;
 
     public event Action<Handoff>? Matched;
+    public event Action<ResumeFile>? ResumeRequested;
     public event Action? BackRequested;
 
     public BackendMenu() : this(new(), new(), null) { }
@@ -69,6 +70,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     {
         Profile me = _backend!.Profile!;
         PlayerStats s = me.Stats;
+        ResumeFile? unfinished = ResumeFile.Load();
+        if (unfinished != null) message ??= "剛才的對局可能還沒打完，現在由電腦代打";
         Page("線上配對", message ?? (s.Matches == 0 ? "還沒有真人對局的戰績" : $"真人對局 {s.Matches} 場　奪運 {s.Wins} 次　單局最高氣運 {s.BestLuck}"), message != null);
 
         string typed = me.Name;
@@ -93,8 +96,11 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             if (settings.Room == "") { Say("先填房號，朋友填一樣的就會同房", true); return; }
             Run("進房中……", async () => Matched?.Invoke(await _backend.Play(settings.Room, _closed.Token)));
         }));
-        Add(Small("排行榜", () => ShowBoard("wins")), Small("最近對局", ShowHistory), Small("帳號", () => ShowAccount()), Small("返回", Back));
-        start.GrabFocus();
+        List<Control> more = [Small("排行榜", () => ShowBoard("wins")), Small("最近對局", ShowHistory), Small("帳號", () => ShowAccount()), Small("返回", Back)];
+        Button? resume = unfinished == null ? null : Small("回到對局", () => ResumeRequested?.Invoke(unfinished));
+        if (resume != null) more.Insert(0, resume);
+        Add([.. more]);
+        (resume ?? start).GrabFocus();
     }
 
     private void ShowBoard(string board) => Run("讀取中……", async () =>

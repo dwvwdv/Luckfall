@@ -97,6 +97,12 @@ public partial class Main : Node
             Connect(h.Host, "", h.Room, h.Port, h.Ticket, h.Cert);
             _leaveRoom = ShowMatchmaking;
         };
+        menu.ResumeRequested += r =>
+        {
+            LeaveEverything();
+            Connect(r.Host, "", "", r.Port, "", r.Cert, r.Token);
+            _leaveRoom = ShowMatchmaking;
+        };
         menu.BackRequested += ShowMenu;
         SetMenu(menu);
     }
@@ -135,9 +141,9 @@ public partial class Main : Node
         Connect(address, hint, room);
     }
 
-    private void Connect(string address, string hint, string room = "", int? port = null, string? ticket = null, string cert = "")
+    private void Connect(string address, string hint, string room = "", int? port = null, string? ticket = null, string cert = "", ulong seat = 0)
     {
-        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert);
+        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert) { Seat = seat, RememberSeat = cert != "" && _dev.Online == null };
         AddChild(_session);
         _match = _session;
         _leaveRoom = ShowOnline;
