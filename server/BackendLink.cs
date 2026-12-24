@@ -18,6 +18,7 @@ public sealed class BackendLink(string url, string httpKey, string ticketSecret,
     private ServerInfo? _last;
     private Task<string?> _sending = Task.FromResult<string?>(null);
     private bool? _registered;
+    private readonly List<Task> _reports = [];
 
     public TicketVerifier Tickets { get; } = new(ticketSecret);
 
@@ -58,8 +59,15 @@ public sealed class BackendLink(string url, string httpKey, string ticketSecret,
 
     public void Report(MatchReport report)
     {
-        if (Array.Exists(report.Players, p => p.UserId != null)) _ = _api.Send(report);
+        _reports.RemoveAll(t => t.IsCompleted);
+        if (Array.Exists(report.Players, p => p.UserId != null)) _reports.Add(_api.Send(report));
     }
+
+    /// <summary>所有結果都送達或放棄了。</summary>
+    public bool Idle => _reports.TrueForAll(t => t.IsCompleted);
+
+    /// <summary>不等下一次心跳，馬上再登記一次。</summary>
+    public void Hurry() => _wait = 0;
 
     /// <summary>通知後端下線，最多等一秒；沒送到的話後端也會因為沒有心跳而移除。</summary>
     public void Dispose()

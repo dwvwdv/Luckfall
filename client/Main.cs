@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Godot;
 using Luckfall.Server;
 using Luckfall.Shared;
@@ -49,6 +50,9 @@ public partial class Main : Node
         else ShowMenu();
     }
 
+    /// <summary>留著參考，否則會被回收而收不到訊號。</summary>
+    private PosixSignalRegistration[] _signals = [];
+
     private void RunDedicatedServer()
     {
         Engine.MaxFps = 60;
@@ -64,6 +68,17 @@ public partial class Main : Node
             return;
         }
         AddChild(server);
+        // 多留一秒，讓最後一批人收到斷線通知
+        server.Drained += () => GetTree().CreateTimer(1).Timeout += () => GetTree().Quit();
+        // docker stop 與系統關機送 SIGTERM，Ctrl+C 送 SIGINT。再送一次就不等了
+        int asked = 0;
+        void Stop(PosixSignalContext signal)
+        {
+            signal.Cancel = true;
+            bool again = Interlocked.Increment(ref asked) > 1;
+            Callable.From(() => { if (again) GetTree().Quit(); else server.Drain(); }).CallDeferred();
+        }
+        _signals = [PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop), PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop)];
         if (_dev.QuitOnFinish) server.MatchFinished += () => GetTree().CreateTimer(3).Timeout += () => GetTree().Quit();
     }
 

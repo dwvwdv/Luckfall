@@ -25,6 +25,8 @@ public partial class ServerNode : Node
     private int _port, _maxRooms;
 
     public event Action? MatchFinished;
+    /// <summary><see cref="Drain"/> 之後可以安全關閉。</summary>
+    public event Action? Drained;
     private bool _finishedNotified;
 
     /// <summary>第一間房的狀況，供區網公告使用。</summary>
@@ -65,6 +67,15 @@ public partial class ServerNode : Node
         return Error.Ok;
     }
 
+    /// <summary>不再收新的房間，等進行中的對局打完、結果送出後發出 <see cref="Drained"/>。</summary>
+    public void Drain()
+    {
+        if (_rooms.Closing) return;
+        _rooms.Closing = true;
+        _backend?.Hurry();
+        GD.Print($"[server] 準備關閉，等 {_rooms.Rooms.Count(r => r.Host.Sim != null)} 間房打完");
+    }
+
     private void Send(int connection, byte[] packet, bool reliable)
     {
         _peer.SetTargetPeer(connection);
@@ -98,7 +109,8 @@ public partial class ServerNode : Node
         if (finished && !_finishedNotified) MatchFinished?.Invoke();
         _finishedNotified = finished;
 
-        _backend?.Update(delta, _port, _rooms.RoomCount, _maxRooms);
+        _backend?.Update(delta, _port, _rooms.RoomCount, _rooms.Closing ? 0 : _maxRooms);
+        if (_rooms is { Closing: true, RoomCount: 0 } && _backend is null or { Idle: true }) { Drained?.Invoke(); Drained = null; }
         _statusTimer += delta;
         if (_statusTimer < 60) return;
         _statusTimer = 0;
