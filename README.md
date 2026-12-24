@@ -78,7 +78,7 @@ docker compose up -d --build
 ## 測試
 
 ```bash
-dotnet test tests/Luckfall.Shared.Tests
+dotnet test tests/Luckfall.Shared.Tests -c Release
 ```
 
 自動對戰並截圖，方便檢查畫面：
