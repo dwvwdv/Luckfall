@@ -3,7 +3,9 @@ using Godot;
 namespace Luckfall.Client;
 
 /// <summary>
-/// 開發用命令列參數（放在 -- 之後）：--demo 自動對戰、--seed=N、--speed=N、
+/// 命令列參數（放在 -- 之後）。
+/// 專用伺服器：--server --port=7777。直接連線：--connect=位址 --port=7777 --name=名字。
+/// 開發用：--match-seconds=N 縮短伺服器對局、--demo 自動對戰、--seed=N、--speed=N、
 /// --shots=資料夾 --shot-ticks=100,900 在指定 tick 截圖，結算畫面也會截一張後結束；
 /// --quit-on-finish 打完一場就結束，供 CI 使用。
 /// </summary>
@@ -12,7 +14,14 @@ public sealed class DevOptions
     public bool Demo { get; private init; }
     public ulong? Seed { get; private init; }
     public double Speed { get; private init; } = 1;
-    private bool _quitOnFinish;
+    public bool Server { get; private init; }
+    public int Port { get; private init; }
+    public string? Connect { get; private init; }
+    public string? Name { get; private init; }
+    public int MatchSeconds { get; private init; }
+    /// <summary>連線展示模式等大廳到齊幾人才準備。</summary>
+    public int ReadyAt { get; private init; }
+    public bool QuitOnFinish { get; private init; }
     private string? _shotDir;
     private HashSet<int> _shotTicks = [];
 
@@ -24,7 +33,13 @@ public sealed class DevOptions
             Demo = args.Contains("--demo"),
             Seed = ulong.TryParse(Get("seed"), out ulong s) ? s : null,
             Speed = double.TryParse(Get("speed"), out double v) ? v : 1,
-            _quitOnFinish = args.Contains("--quit-on-finish"),
+            QuitOnFinish = args.Contains("--quit-on-finish"),
+            Server = args.Contains("--server"),
+            Port = int.TryParse(Get("port"), out int port) ? port : Luckfall.Server.ServerNode.DefaultPort,
+            Connect = Get("connect"),
+            Name = Get("name"),
+            ReadyAt = int.TryParse(Get("ready-at"), out int at) ? at : 1,
+            MatchSeconds = int.TryParse(Get("match-seconds"), out int sec) ? sec : 8 * 60,
             _shotDir = Get("shots"),
             _shotTicks = [.. (Get("shot-ticks") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)],
         };
@@ -33,7 +48,7 @@ public sealed class DevOptions
     /// <returns>true 表示這一幀要停下來，讓畫面對齊這個 tick。</returns>
     public bool OnTick(Node host, int tick, bool finished)
     {
-        if (finished && _quitOnFinish)
+        if (finished && QuitOnFinish)
         {
             GD.Print($"MATCH_FINISHED tick={tick}");
             host.GetTree().Quit();

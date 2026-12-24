@@ -1,0 +1,285 @@
+using System.Text;
+
+namespace Luckfall.Shared;
+
+public enum MessageKind : byte { Hello = 1, Input, Ready, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster }
+
+public enum RejectReason : byte { WrongVersion = 1, Full, BadToken }
+
+public readonly record struct LobbySeat(string Name, bool Ready);
+public sealed record LobbyInfo(LobbySeat[] Seats, int SecondsLeft);
+public sealed record MatchStartInfo(int LocalId, int MapIndex, string[] Names);
+/// <summary>伺服器快照。Own 是收件者自己的完整移動狀態，供預測回溯；AckSeq 是伺服器已套用到的輸入序號。</summary>
+public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionState Own);
+
+/// <summary>
+/// 封包編碼。讀取端把所有內容都當成不可信：長度、列舉值、數量都檢查，
+/// 任何不合法一律丟 <see cref="InvalidDataException"/> 或 <see cref="EndOfStreamException"/>，由呼叫端丟棄。
+/// </summary>
+public static class Wire
+{
+    public const byte Version = 1;
+    public const int MaxNameLength = 8;
+    public const int InputRedundancy = 8;
+    private const float PosScale = 32f, VelScale = 16f;
+    private const Buttons AllButtons = (Buttons)127;
+
+    public static byte[] Write(MessageKind kind, Action<BinaryWriter>? body = null)
+    {
+        using var stream = new MemoryStream();
+        using var w = new BinaryWriter(stream, Encoding.UTF8);
+        w.Write((byte)kind);
+        body?.Invoke(w);
+        w.Flush();
+        return stream.ToArray();
+    }
+
+    public static (MessageKind Kind, BinaryReader Body) Open(byte[] packet)
+    {
+        var r = new BinaryReader(new MemoryStream(packet, false), Encoding.UTF8);
+        return ((MessageKind)r.ReadByte(), r);
+    }
+
+    /// <summary>去掉控制字元與頭尾空白，並限制長度。</summary>
+    public static string CleanName(string? name)
+    {
+        var clean = new StringBuilder();
+        int count = 0;
+        foreach (Rune rune in (name ?? "").Trim().EnumerateRunes())
+        {
+            if (Rune.IsControl(rune) || Rune.GetUnicodeCategory(rune) == System.Globalization.UnicodeCategory.Format) continue;
+            clean.Append(rune);
+            if (++count == MaxNameLength) break;
+        }
+        return count == 0 ? "無名氏" : clean.ToString();
+    }
+
+    private static void WriteText(BinaryWriter w, string s)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(s);
+        w.Write((byte)Math.Min(bytes.Length, 255));
+        w.Write(bytes, 0, Math.Min(bytes.Length, 255));
+    }
+
+    private static string ReadText(BinaryReader r)
+    {
+        int length = r.ReadByte();
+        byte[] bytes = r.ReadBytes(length);
+        if (bytes.Length != length) throw new EndOfStreamException();
+        return Encoding.UTF8.GetString(bytes);
+    }
+
+    private static int ReadCount(BinaryReader r, int max)
+    {
+        int n = r.ReadByte();
+        return n <= max ? n : throw new InvalidDataException($"數量 {n} 超過 {max}");
+    }
+
+    // ---- Client → Server ----
+
+    public static byte[] Hello(string name, ulong token) => Write(MessageKind.Hello, w =>
+    {
+        w.Write(Version);
+        w.Write(token);
+        WriteText(w, name);
+    });
+
+    public static (byte Version, ulong Token, string Name) ReadHello(BinaryReader r)
+    {
+        byte version = r.ReadByte();
+        // 版本不同時後面的格式不可信，不再往下讀
+        return version != Version ? (version, 0, "") : (version, r.ReadUInt64(), CleanName(ReadText(r)));
+    }
+
+    /// <param name="recent">由舊到新的最近幾筆輸入，重複送出以抵抗掉包。</param>
+    public static byte[] Input(uint newestSeq, IReadOnlyList<Buttons> recent) => Write(MessageKind.Input, w =>
+    {
+        w.Write(newestSeq);
+        w.Write((byte)recent.Count);
+        foreach (Buttons b in recent) w.Write((byte)b);
+    });
+
+    public static (uint NewestSeq, Buttons[] Recent) ReadInput(BinaryReader r)
+    {
+        uint seq = r.ReadUInt32();
+        var recent = new Buttons[ReadCount(r, InputRedundancy)];
+        for (int i = 0; i < recent.Length; i++) recent[i] = (Buttons)r.ReadByte() & AllButtons;
+        return (seq, recent);
+    }
+
+    public static byte[] Ready(bool ready) => Write(MessageKind.Ready, w => w.Write(ready));
+
+    // ---- Server → Client ----
+
+    public static byte[] Welcome(ulong token) => Write(MessageKind.Welcome, w => w.Write(token));
+    public static byte[] Reject(RejectReason reason) => Write(MessageKind.Reject, w => w.Write((byte)reason));
+
+    public static byte[] Lobby(LobbyInfo info) => Write(MessageKind.Lobby, w =>
+    {
+        w.Write((byte)info.SecondsLeft);
+        w.Write((byte)info.Seats.Length);
+        foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write(s.Ready); }
+    });
+
+    public static LobbyInfo ReadLobby(BinaryReader r)
+    {
+        int seconds = r.ReadByte();
+        var seats = new LobbySeat[ReadCount(r, MatchSim.MaxPlayers)];
+        for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), r.ReadBoolean());
+        return new(seats, seconds);
+    }
+
+    public static byte[] MatchStart(MatchStartInfo info) => Write(MessageKind.MatchStart, w =>
+    {
+        w.Write((byte)info.LocalId);
+        w.Write((byte)info.MapIndex);
+        w.Write((byte)info.Names.Length);
+        foreach (string n in info.Names) WriteText(w, n);
+    });
+
+    public static MatchStartInfo ReadMatchStart(BinaryReader r)
+    {
+        int id = r.ReadByte(), map = r.ReadByte();
+        var names = new string[ReadCount(r, MatchSim.MaxPlayers)];
+        for (int i = 0; i < names.Length; i++) names[i] = ReadText(r);
+        if (id >= names.Length || map >= Maps.All.Count) throw new InvalidDataException("對局資訊不合法");
+        return new(id, map, names);
+    }
+
+    /// <summary>對局中有人接手電腦座位，名單改變。</summary>
+    public static byte[] Roster(string[] names) => Write(MessageKind.Roster, w =>
+    {
+        w.Write((byte)names.Length);
+        foreach (string n in names) WriteText(w, n);
+    });
+
+    public static string[] ReadRoster(BinaryReader r)
+    {
+        var names = new string[ReadCount(r, MatchSim.MaxPlayers)];
+        for (int i = 0; i < names.Length; i++) names[i] = ReadText(r);
+        return names;
+    }
+
+    public static byte[] Snapshot(MatchSnapshot s, uint ack, in MotionState own)
+    {
+        MotionState o = own;
+        return Write(MessageKind.Snapshot, w =>
+        {
+            w.Write(s.Tick);
+            w.Write((byte)s.Phase);
+            w.Write((ushort)s.CountdownLeft);
+            w.Write((ushort)s.TicksLeft);
+            w.Write(s.PendingNatural.HasValue);
+            if (s.PendingNatural is { } p) WritePos(w, p);
+            w.Write((byte)s.Players.Length);
+            foreach (PlayerView v in s.Players)
+            {
+                WritePos(w, v.Pos);
+                WriteVel(w, v.Vel);
+                w.Write((byte)((v.Facing > 0 ? 1 : 0) | (v.OnGround ? 2 : 0) | (v.Stunned ? 4 : 0) | (v.Protected ? 8 : 0)));
+                w.Write((ushort)Math.Min(v.Luck, ushort.MaxValue));
+                w.Write((ushort)v.HitsLanded);
+                w.Write((ushort)v.HitsTaken);
+                w.Write((ushort)Math.Min(v.Collected, ushort.MaxValue));
+            }
+            w.Write((byte)s.Bombs.Length);
+            foreach (BombView b in s.Bombs)
+            {
+                w.Write((ushort)b.Id);
+                w.Write((byte)b.OwnerId);
+                WritePos(w, b.Pos);
+                w.Write((byte)Math.Clamp(b.Fuse, 0, 255));
+            }
+            w.Write((ushort)s.Orbs.Length);
+            foreach (OrbView v in s.Orbs)
+            {
+                w.Write((ushort)v.Id);
+                WritePos(w, v.Pos);
+                w.Write((ushort)Math.Min(v.Value, short.MaxValue));
+                // 只有快消失時的閃爍需要剩餘時間
+                w.Write((byte)(Math.Min(v.Life, 127) | (v.Natural ? 128 : 0)));
+            }
+            w.Write(ack);
+            w.Write(o.Pos.X); w.Write(o.Pos.Y); w.Write(o.Vel.X); w.Write(o.Vel.Y);
+            w.Write(o.Facing); w.Write(o.OnGround); w.Write(o.Coyote); w.Write(o.JumpBuffer);
+            w.Write(o.DropThrough); w.Write(o.Stun); w.Write((byte)o.Prev);
+        });
+    }
+
+    public static SnapshotPacket ReadSnapshot(BinaryReader r, IReadOnlyList<string> names)
+    {
+        int tick = r.ReadInt32();
+        var phase = (MatchPhase)r.ReadByte();
+        if (phase > MatchPhase.Finished) throw new InvalidDataException("未知階段");
+        int countdown = r.ReadUInt16(), left = r.ReadUInt16();
+        Vec2? pending = r.ReadBoolean() ? ReadPos(r) : null;
+        var players = new PlayerView[ReadCount(r, MatchSim.MaxPlayers)];
+        if (players.Length != names.Count) throw new InvalidDataException("玩家數不符");
+        for (int i = 0; i < players.Length; i++)
+        {
+            Vec2 pos = ReadPos(r), vel = ReadVel(r);
+            byte f = r.ReadByte();
+            players[i] = new(i, names[i], pos, vel, (sbyte)((f & 1) != 0 ? 1 : -1), (f & 2) != 0, (f & 4) != 0, (f & 8) != 0,
+                r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16());
+        }
+        var bombs = new BombView[r.ReadByte()];
+        for (int i = 0; i < bombs.Length; i++) bombs[i] = new(r.ReadUInt16(), r.ReadByte(), ReadPos(r), r.ReadByte());
+        var orbs = new OrbView[r.ReadUInt16()];
+        for (int i = 0; i < orbs.Length; i++)
+        {
+            int id = r.ReadUInt16();
+            Vec2 pos = ReadPos(r);
+            int value = r.ReadUInt16();
+            byte f = r.ReadByte();
+            orbs[i] = new(id, pos, value, (f & 128) != 0, f & 127);
+        }
+        uint ack = r.ReadUInt32();
+        var own = new MotionState
+        {
+            Pos = new(r.ReadSingle(), r.ReadSingle()), Vel = new(r.ReadSingle(), r.ReadSingle()),
+            Facing = r.ReadSByte(), OnGround = r.ReadBoolean(), Coyote = r.ReadByte(), JumpBuffer = r.ReadByte(),
+            DropThrough = r.ReadByte(), Stun = r.ReadByte(), Prev = (Buttons)r.ReadByte(),
+        };
+        return new(new()
+        {
+            Tick = tick, Phase = phase, CountdownLeft = countdown, TicksLeft = left, PendingNatural = pending,
+            Players = players, Bombs = bombs, Orbs = orbs,
+        }, ack, own);
+    }
+
+    public static byte[] Events(int tick, IReadOnlyList<GameEvent> events) => Write(MessageKind.Events, w =>
+    {
+        w.Write(tick);
+        w.Write((byte)events.Count);
+        foreach (GameEvent e in events)
+        {
+            w.Write((byte)e.Kind);
+            WritePos(w, e.Pos);
+            w.Write((sbyte)e.PlayerId);
+            w.Write((sbyte)e.OtherId);
+            w.Write((ushort)Math.Min(e.Amount, ushort.MaxValue));
+        }
+    });
+
+    public static (int Tick, GameEvent[] Events) ReadEvents(BinaryReader r)
+    {
+        int tick = r.ReadInt32();
+        var events = new GameEvent[r.ReadByte()];
+        for (int i = 0; i < events.Length; i++)
+            events[i] = new((EventKind)r.ReadByte(), ReadPos(r), r.ReadSByte(), r.ReadSByte(), r.ReadUInt16());
+        return (tick, events);
+    }
+
+    private static void WritePos(BinaryWriter w, Vec2 p)
+    {
+        w.Write((ushort)Math.Clamp(MathF.Round(p.X * PosScale), 0, ushort.MaxValue));
+        w.Write((ushort)Math.Clamp(MathF.Round(p.Y * PosScale), 0, ushort.MaxValue));
+    }
+    private static Vec2 ReadPos(BinaryReader r) => new(r.ReadUInt16() / PosScale, r.ReadUInt16() / PosScale);
+    private static void WriteVel(BinaryWriter w, Vec2 v)
+    {
+        w.Write((short)Math.Clamp(v.X * VelScale, short.MinValue, short.MaxValue));
+        w.Write((short)Math.Clamp(v.Y * VelScale, short.MinValue, short.MaxValue));
+    }
+    private static Vec2 ReadVel(BinaryReader r) => new(r.ReadInt16() / VelScale, r.ReadInt16() / VelScale);
+}

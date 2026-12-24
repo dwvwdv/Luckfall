@@ -1,110 +1,206 @@
 using Godot;
+using Luckfall.Server;
 using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
+/// <summary>程式進入點：依參數啟動專用伺服器或遊戲，並負責畫面切換與 30Hz 推進。</summary>
 public partial class Main : Node
 {
-    private const int LocalId = 0;
     private Control? _menu;
-    private LocalMatch? _match;
+    private IMatchSource? _match;
+    private NetSession? _session;
+    private ServerNode? _server;
     private MatchView? _view;
     private Hud? _hud;
-    private int _playerCount = 8;
-    private double _accumulator;
-    private Buttons _latched;
-    private bool _paused, _finished;
+    private Settings _settings = null!;
     private DevOptions _dev = null!;
+    private double _accumulator;
+    private Buttons _latched, _walk;
+    private bool _menuOpen, _finished;
+    private int _shownMatch;
 
     public override void _Ready()
     {
+        _dev = DevOptions.Parse(OS.GetCmdlineUserArgs());
+        if (_dev.Server) { RunDedicatedServer(); return; }
+
         RenderingServer.SetDefaultClearColor(Palette.Ink);
         PlayerInput.Register();
-        _dev = DevOptions.Parse(OS.GetCmdlineUserArgs());
-        if (_dev.Demo) StartMatch(); else ShowMenu();
+        _settings = Settings.Load();
+        if (_dev.Connect != null) Join(_dev.Connect, "");
+        else if (_dev.Demo) StartSolo();
+        else ShowMenu();
     }
 
-    private void ShowMenu()
+    private void RunDedicatedServer()
     {
-        EndMatch();
-        _menu = new Panel();
-        _menu.AddThemeStyleboxOverride("panel", Ui.Box(Palette.Paper, 0));
-        _menu.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        var center = new CenterContainer();
-        center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 18);
-        box.AddChild(Ui.Centered("奪運", 144, Palette.Cinnabar));
-        box.AddChild(Ui.Centered("LUCKFALL", 36, Palette.Ink));
-        box.AddChild(Ui.Centered("沒有死亡，只有誰的運氣更好。八分鐘後，氣運最多的人贏。", 24, Palette.InkSoft));
-        Button count = null!;
-        count = Ui.Button("", () => { _playerCount = _playerCount == 8 ? 4 : _playerCount + 1; count.Text = CountText(); });
-        count.Text = CountText();
-        Button start = Ui.Button("單機對戰", StartMatch);
-        box.AddChild(start);
-        box.AddChild(count);
-        box.AddChild(Ui.Button("離開", () => GetTree().Quit()));
-        center.AddChild(box);
-        _menu.AddChild(center);
-        AddChild(_menu);
-        start.GrabFocus();
-        string CountText() => $"人數：{_playerCount}（1 人 + {_playerCount - 1} 電腦）";
+        Engine.MaxFps = 60;
+        var server = new ServerNode();
+        var match = new MatchConfig { MatchTicks = _dev.MatchSeconds * MatchConfig.TickRate };
+        if (server.Start(_dev.Port, new() { Match = match }) != Error.Ok)
+        {
+            GD.PrintErr($"無法監聽 UDP {_dev.Port}，可能已被占用");
+            GetTree().Quit(1);
+            return;
+        }
+        AddChild(server);
+        if (_dev.QuitOnFinish) server.MatchFinished += () => GetTree().CreateTimer(3).Timeout += () => GetTree().Quit();
     }
 
-    private void StartMatch()
+    private void ShowMenu() => ShowMenu(null);
+
+    private void ShowMenu(string? notice)
+    {
+        LeaveEverything();
+        var menu = new MainMenu(_settings, notice);
+        menu.SoloRequested += StartSolo;
+        menu.HostRequested += HostRoom;
+        menu.JoinRequested += () => Join(_settings.Address, "");
+        SetMenu(menu);
+    }
+
+    private void SetMenu(Control? menu)
     {
         _menu?.QueueFree();
-        _menu = null;
-        EndMatch();
-        _match = new(Maps.Courtyard, _playerCount, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo);
-        _view = new();
-        AddChild(_view);
-        _view.Setup(_match.Map, _match.Current, LocalId);
-        _hud = new();
-        AddChild(_hud);
-        _hud.Setup(_match.Current, LocalId);
-        _hud.RestartRequested += StartMatch;
-        _hud.MenuRequested += ShowMenu;
-        _hud.ResumeRequested += TogglePause;
+        _menu = menu;
+        if (menu != null) AddChild(menu);
     }
 
-    private void EndMatch()
+    private void StartSolo()
+    {
+        LeaveEverything();
+        _match = new LocalMatch(Maps.Courtyard, _settings.PlayerCount, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo);
+    }
+
+    private void HostRoom()
+    {
+        LeaveEverything();
+        var server = new ServerNode();
+        if (server.Start(_dev.Port, new()) != Error.Ok) { server.Free(); ShowMenu($"無法開房：UDP {_dev.Port} 已被占用"); return; }
+        AddChild(_server = server);
+        string ips = string.Join("、", IP.GetLocalAddresses().Where(a => a.StartsWith("192.168.") || a.StartsWith("10.") || a.StartsWith("172.")).Take(3));
+        Connect("127.0.0.1", $"朋友在同一個區網可用這個位址加入：{(ips == "" ? "（找不到區網位址）" : ips)}");
+    }
+
+    private void Join(string address, string hint)
+    {
+        LeaveEverything();
+        Connect(address, hint);
+    }
+
+    private void Connect(string address, string hint)
+    {
+        _session = new(address, _dev.Port, _dev.Name ?? _settings.PlayerName);
+        AddChild(_session);
+        _match = _session;
+        _shownMatch = 0;
+        ShowLobby(hint);
+    }
+
+    private void ShowLobby(string hint)
+    {
+        CloseMatchView();
+        var lobby = new LobbyMenu(_session!, hint);
+        lobby.LeaveRequested += ShowMenu;
+        SetMenu(lobby);
+    }
+
+    private void OpenMatchView(MatchSnapshot first)
+    {
+        CloseMatchView();
+        SetMenu(null);
+        _view = new();
+        AddChild(_view);
+        _view.Setup(_match!.Map, first, _match.LocalId);
+        _hud = new() { Online = _session != null };
+        AddChild(_hud);
+        _hud.Setup(first, _match.LocalId);
+        _hud.RestartRequested += StartSolo;
+        _hud.MenuRequested += ShowMenu;
+        _hud.ResumeRequested += ToggleMenu;
+    }
+
+    private void CloseMatchView()
     {
         _view?.QueueFree();
         _hud?.QueueFree();
-        (_view, _hud, _match) = (null, null, null);
-        (_paused, _finished, _accumulator, _latched) = (false, false, 0, Buttons.None);
+        (_view, _hud) = (null, null);
+        (_menuOpen, _finished, _accumulator, _latched) = (false, false, 0, Buttons.None);
     }
 
-    private void TogglePause()
+    private void LeaveEverything()
     {
-        if (_match == null || _finished) return;
-        _paused = !_paused;
-        if (_paused) _hud!.ShowPause(); else _hud!.CloseOverlay();
+        CloseMatchView();
+        SetMenu(null);
+        _session?.QueueFree();
+        _server?.QueueFree();
+        (_session, _server, _match) = (null, null, null);
+    }
+
+    private void ToggleMenu()
+    {
+        if (_hud == null || _finished) return;
+        _menuOpen = !_menuOpen;
+        if (_menuOpen) _hud.ShowPause(); else _hud.CloseOverlay();
     }
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e.IsActionPressed("ui_cancel")) TogglePause();
+        if (e.IsActionPressed("ui_cancel")) ToggleMenu();
     }
 
     public override void _Process(double delta)
     {
-        if (_match == null || _view == null || _hud == null || _paused) return;
+        if (_match == null) return;
+        if (_session != null && !UpdateSession()) return;
+        // 只有單機能暫停；連線時開選單只是放開按鍵
+        if (_menuOpen && _session == null) return;
+
         // 記住兩個 tick 之間按過又放開的鍵，快速點按才不會漏掉
-        Buttons held = PlayerInput.Held();
+        Buttons held = _menuOpen ? Buttons.None : PlayerInput.Held();
         _latched |= held;
         _accumulator += Math.Min(delta, .25) * _dev.Speed;
         while (_accumulator >= MatchConfig.Dt && !_finished)
         {
             _accumulator -= MatchConfig.Dt;
-            _match.Step(_latched);
+            _match.Step(_session != null && _dev.Demo ? DemoWalk() : _latched);
             _latched = held;
-            _view.Advance(_match.Current, _match.Events);
-            _hud.Refresh(_match.Current);
-            if (_match.Current.Phase == MatchPhase.Finished) { _finished = true; _hud.ShowResult(_match.Current); }
-            if (_dev.OnTick(this, _match.Current.Tick, _finished)) break;
+            if (_match.Current is not { } now) continue;
+            if (_view == null) OpenMatchView(now);
+            _view!.Advance(now, _match.Events);
+            _hud!.Refresh(now);
+            if (now.Phase == MatchPhase.Finished) { _finished = true; _hud.ShowResult(now); }
+            if (_dev.OnTick(this, now.Tick, _finished)) break;
         }
-        _view.Render(_finished ? 1 : (float)(_accumulator / MatchConfig.Dt), (float)delta);
+        _view?.Render(_finished ? 1 : (float)(_accumulator / MatchConfig.Dt), (float)delta);
+    }
+
+    /// <returns>false 表示這一幀不需要推進對局。</returns>
+    private bool UpdateSession()
+    {
+        if (_session!.Failure is { } reason)
+        {
+            if (_dev.Connect != null && _dev.QuitOnFinish) { GD.PrintErr($"連線失敗：{reason}"); GetTree().Quit(1); }
+            ShowMenu(reason);
+            return false;
+        }
+        if (_session.Reconnecting) _hud?.Notice("重新連線中……");
+        NetClient client = _session.Client;
+        if (client.State == NetState.Lobby && _view != null) ShowLobby("");
+        if (client.State == NetState.Playing && client.MatchNumber != _shownMatch)
+        {
+            _shownMatch = client.MatchNumber;
+            if (_view != null) CloseMatchView();
+        }
+        if (client.State == NetState.Lobby && _dev.Demo && client.Lobby!.Seats.Length >= _dev.ReadyAt && client.Lobby.Seats.Any(s => !s.Ready)) client.SetReady(true);
+        return client.State == NetState.Playing;
+    }
+
+    /// <summary>連線展示模式用的隨機走動。</summary>
+    private Buttons DemoWalk()
+    {
+        if (GD.Randf() < .08f) _walk = (Buttons)GD.RandRange(0, 63);
+        return _walk;
     }
 }
