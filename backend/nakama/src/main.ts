@@ -44,6 +44,8 @@ interface Handoff { host: string; port: number; room: string; ticket: string; ce
 interface ReportedPlayer { userId: string | null; name: string; profession: number; luck: number; rank: number; hits: number; taken: number; left: boolean; idle: boolean }
 /** state：friend 互為好友、asked 我送出的、asking 對方送來的。room 是對方邀請我去的房號。 */
 interface FriendRow { id: string; name: string; state: string; place: string; room: string }
+/** 房裡發出的邀請會記下是哪一台，因為配對的房間不是用房號決定在哪台。 */
+interface Invite { room: string; server: string }
 interface Report { matchId: string; map: number; seconds: number; players: ReportedPlayer[] }
 
 function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, initializer: nkruntime.Initializer) {
@@ -233,8 +235,10 @@ function rpcServerHeartbeat(ctx: nkruntime.Context, logger: nkruntime.Logger, nk
   nk.storageWrite([{ collection: key.collection, key: key.key, userId: key.userId, value: value, permissionRead: 0, permissionWrite: 0 }]);
   if (isNew) {
     logger.info("遊戲伺服器 %s:%d 上線", s.host, s.port);
-    // 沒有正常下線的舊資料，趁有新伺服器時清掉
-    const dead = (nk.storageList(SYSTEM_USER, "servers", 100).objects || []).filter(function (o) { return o.value["time"] < now - 3600; });
+    // 清掉沒有正常下線的舊資料。同一個位址只會有一台，當掉重開後還留著舊的，玩家會拿到舊憑證而連不上
+    const dead = (nk.storageList(SYSTEM_USER, "servers", 100).objects || []).filter(function (o) {
+      return o.value["time"] < now - 3600 || o.key !== s.id && o.value["host"] === s.host && o.value["port"] === s.port;
+    });
     if (dead.length > 0) nk.storageDelete(dead.map(function (o) { return { collection: o.collection, key: o.key, userId: SYSTEM_USER }; }));
   }
   return "{}";
@@ -276,14 +280,22 @@ function displayNames(nk: nkruntime.Nakama, ids: string[]): { [id: string]: stri
   return names;
 }
 
-/** 不等配對直接進場：沒有房號進公開房，有房號就和朋友同房，空位由電腦補上。 */
+/** 不等配對直接進場：沒有房號進公開房，有房號就和朋友同房，空位由電腦補上；from 是接受哪位好友的邀請。 */
 function rpcPlay(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
   const name = displayNames(nk, [id])[id];
   // 帳號刪除後，別台電腦上還沒過期的登入仍會進到這裡
   if (name === undefined) throw fail(nkruntime.Codes.NOT_FOUND, "帳號不存在");
-  const room = cleanRoom(parse(payload).room);
-  const server = serverForRoom(nk, liveServers(nk), room);
+  const p = parse(payload), servers = liveServers(nk);
+  let room = cleanRoom(p.room), server: GameServer | null = null;
+  if (typeof p.from === "string") {
+    const invite = readInvite(nk, id, p.from);
+    if (invite === null) throw fail(nkruntime.Codes.NOT_FOUND, "邀請已經過期");
+    nk.localcacheDelete(inviteKey(id, p.from));
+    room = invite.room;
+    server = servers.filter(function (s) { return s.id === invite.server; })[0] || null;
+  }
+  server = server || serverForRoom(nk, servers, room);
   if (server === null) throw fail(nkruntime.Codes.UNAVAILABLE, "目前沒有可用的遊戲伺服器");
   setPlace(nk, id, "game");
   return JSON.stringify(handoff(ctx, nk, server, id, name, room));
@@ -297,6 +309,11 @@ function setPlace(nk: nkruntime.Nakama, id: string, place: "menu" | "game"): voi
 }
 
 function inviteKey(to: string, from: string): string { return "invite:" + to + ":" + from; }
+
+function readInvite(nk: nkruntime.Nakama, to: string, from: string): Invite | null {
+  const saved = nk.localcacheGet(inviteKey(to, from), "");
+  return saved === "" ? null : JSON.parse(saved);
+}
 
 function friendsOf(nk: nkruntime.Nakama, id: string): nkruntime.Friend[] {
   return nk.friendsList(id, 1000).friends || [];
@@ -320,21 +337,21 @@ function friendCode(nk: nkruntime.Nakama, id: string): string {
   }
 }
 
-/** 名單與我的代碼。客戶端定時呼叫，所以也順便表示我正在選單。 */
+/** 名單與我的代碼。客戶端定時呼叫，所以也順便表示我正在選單；已經在房裡的人會帶 inRoom。 */
 function rpcFriends(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
   const code = friendCode(nk, id);
-  setPlace(nk, id, "menu");
+  setPlace(nk, id, parse(payload).inRoom === true ? "game" : "menu");
   const states: { [state: number]: string } = { 0: "friend", 1: "asked", 2: "asking" };
   const rows: FriendRow[] = [];
   friendsOf(nk, id).forEach(function (f) {
     const state = states[f.state || 0], user = f.user;
     if (!state || !user) return;
-    const mutual = state === "friend";
+    const mutual = state === "friend", invite = mutual ? readInvite(nk, id, user.userId) : null;
     rows.push({
       id: user.userId, name: user.displayName || DEFAULT_NAME, state: state,
       place: mutual ? nk.localcacheGet("place:" + user.userId, "offline") : "",
-      room: mutual ? nk.localcacheGet(inviteKey(id, user.userId), "") : "",
+      room: invite ? invite.room : "",
     });
   });
   return JSON.stringify({ code: code, friends: rows });
@@ -384,12 +401,16 @@ function rpcFriendRemove(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: n
   return "{}";
 }
 
-/** 請好友到某個房號；對方下次讀名單時看到。 */
+/** 請好友到某個房號；對方下次讀名單時看到。已經在房裡的人會附上伺服器位址。 */
 function rpcFriendInvite(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx), target = friendId(payload), room = cleanRoom(parse(payload).room);
   if (room === "") throw fail(nkruntime.Codes.INVALID_ARGUMENT, "需要房號");
   if (!hasFriend(nk, id, target, 0)) throw fail(nkruntime.Codes.PERMISSION_DENIED, "只能邀請好友");
-  nk.localcachePut(inviteKey(target, id), room, INVITE_SECONDS);
+  // 只認得登記過的伺服器，不能把好友帶去別的地方
+  const p = parse(payload), here = liveServers(nk).filter(function (s) { return s.host === p.host && s.port === p.port; })[0];
+  if (p.host && !here) throw fail(nkruntime.Codes.UNAVAILABLE, "找不到這台遊戲伺服器");
+  const invite: Invite = { room: room, server: here ? here.id : "" };
+  nk.localcachePut(inviteKey(target, id), JSON.stringify(invite), INVITE_SECONDS);
   return "{}";
 }
 

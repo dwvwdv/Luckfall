@@ -208,7 +208,7 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
     }
 }
 
-public partial class LobbyMenu(NetSession session, Settings settings, Func<string> hint) : Panel
+public partial class LobbyMenu(NetSession session, Settings settings, Func<string> hint, Func<string, Control>? invite = null) : Panel
 {
     private Label _status = null!, _tip = null!;
     private Seat[] _seats = [];
@@ -243,7 +243,13 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         (_tip.AutowrapMode, _tip.CustomMinimumSize) = (TextServer.AutowrapMode.WordSmart, new(1000, 0));
         box.AddChild(_tip);
         _ready = Ui.Dress(Ui.Button("準備", () => { if (Lobby is { } l) session.Client.SetReady(!l.Seats[l.LocalSeat].Ready); }), Ui.Look.Main);
-        box.AddChild(Ui.Row(_ready, Ui.Button("離開", () => LeaveRequested?.Invoke())));
+        HBoxContainer actions = Ui.Row(_ready, Ui.Button("離開", () => LeaveRequested?.Invoke()));
+        if (invite != null)
+        {
+            actions.AddChild(Ui.Button("邀請好友", () => { if (Lobby is { } l) AddChild(invite(l.Room)); }));
+            actions.MoveChild(actions.GetChild(-1), 1);
+        }
+        box.AddChild(actions);
         _ready.GrabFocus();
     }
 
