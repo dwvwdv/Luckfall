@@ -41,6 +41,8 @@ public partial class ControlsMenu(Settings settings) : Panel
         }
         box.AddChild(shouts);
         box.AddChild(_hint = Ui.Centered("", 24, Palette.InkSoft));
+        // 說明長短不同，寬度固定住，選一格時整張紙牌才不會跳動
+        _hint.CustomMinimumSize = new(940, 0);
         box.AddChild(Ui.Row(
             Ui.Button("恢復預設", () => { PlayerInput.Keys.Reset(); PlayerInput.Pad.Reset(); PlayerInput.Save(settings); Refresh(); }),
             Ui.Button("完成", Close)));
