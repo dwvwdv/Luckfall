@@ -1,5 +1,7 @@
 # 帳號與配對後端。先執行 ./setup.sh 產生 .env，再 docker compose pull 與 up -d --no-build；改過程式碼就用 up -d --build。
 name: luckfall-backend
+# Docker 預設不會清紀錄檔，主機跑久了會塞滿硬碟
+x-logging: &logging { driver: json-file, options: { max-size: 10m, max-file: "5" } }
 services:
   postgres:
     image: postgres:17-alpine
@@ -13,6 +15,7 @@ services:
       interval: 3s
       retries: 20
     restart: unless-stopped
+    logging: *logging
 
   nakama:
     image: ghcr.io/dwvwdv/luckfall-nakama:${LUCKFALL_VERSION:-local}
@@ -27,6 +30,7 @@ services:
       retries: 20
       start_period: 10s
     restart: unless-stopped
+    logging: *logging
 
   game:
     image: ghcr.io/dwvwdv/luckfall-game:${LUCKFALL_VERSION:-local}
@@ -41,6 +45,7 @@ services:
     depends_on: { nakama: { condition: service_healthy } }
     ports: ["${BIND_ADDRESS:-127.0.0.1}:${GAME_PORT:-7777}:7777/udp"]
     restart: unless-stopped
+    logging: *logging
     # 停止時會等進行中的對局打完並送出結果；沒有人在玩就立刻結束
     stop_grace_period: 10m
     read_only: true
@@ -58,6 +63,7 @@ services:
     volumes: ["./backup.sh:/backup.sh:ro", "./backups:/backups"]
     init: true
     restart: unless-stopped
+    logging: *logging
 
   # 只有 ./setup.sh 帶網域時才啟動
   https:
@@ -68,6 +74,7 @@ services:
     ports: ["80:80", "443:443"]
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
     restart: unless-stopped
+    logging: *logging
 
 volumes:
   postgres:

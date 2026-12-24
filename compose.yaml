@@ -4,6 +4,8 @@ services:
     command: ["--port=7777", "--rooms=10"]
     ports: ["7777:7777/udp"]
     restart: unless-stopped
+    # Docker 預設不會清紀錄檔
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
     # 停止時會等進行中的對局打完；沒有人在玩就立刻結束
     stop_grace_period: 10m
     read_only: true
