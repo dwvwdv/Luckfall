@@ -12,6 +12,7 @@ public partial class Hud : CanvasLayer
     private Control _root = null!;
     private Panel? _overlay;
     private PanelContainer _strip = null!;
+    private float _pop;
     private int _localId, _fullTicks, _refreshes;
     /// <summary>操作說明開場顯示這麼久後收起，免得擋住地面上的人；開選單時會再出現。</summary>
     private const int HelpTicks = 20 * MatchConfig.TickRate;
@@ -123,13 +124,24 @@ public partial class Hud : CanvasLayer
         _skillIcon.Modulate = s.SkillCooldown == 0 ? Colors.White : new(.5f, .48f, .5f);
 
         int sinceStart = _fullTicks - s.TicksLeft;
-        _center.Text = s.Phase switch
+        string big = s.Phase switch
         {
             MatchPhase.Countdown => ((s.CountdownLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate).ToString(),
             MatchPhase.Playing when sinceStart < MatchConfig.TickRate => "奪運！",
             MatchPhase.Playing when seconds <= 10 => seconds.ToString(),
             _ => "",
         };
+        if (big != "" && big != _center.Text) _pop = 1;
+        _center.Text = big;
+    }
+
+    /// <summary>倒數每跳一個數字，字就放大再縮回。</summary>
+    public override void _Process(double delta)
+    {
+        if (_pop <= 0) return;
+        _pop = Mathf.Max(0, _pop - (float)delta * 5);
+        _center.PivotOffset = _center.Size / 2;
+        _center.Scale = Vector2.One * (1 + _pop * _pop * .6f);
     }
 
     public void StartCoach(Profession profession) => _root.AddChild(_coach = new(Settings, profession, _localId));

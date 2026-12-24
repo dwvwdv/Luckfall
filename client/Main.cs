@@ -15,6 +15,7 @@ public partial class Main : Node
     private Hud? _hud;
     private Settings _settings = null!;
     private Audio? _audio;
+    private readonly Curtain _curtain = new();
     private DevOptions _dev = null!;
     private double _accumulator;
     private Buttons _latched, _walk;
@@ -31,6 +32,7 @@ public partial class Main : Node
         RenderingServer.SetDefaultClearColor(Palette.Ink);
         _settings = Settings.Load();
         PlayerInput.Register(_settings);
+        AddChild(_curtain);
         // 無畫面模式（CI、測試用客戶端）不需要聲音
         if (DisplayServer.GetName() != "headless") AddChild(_audio = new Audio(_settings));
         if (_dev.Online != null)
@@ -103,7 +105,9 @@ public partial class Main : Node
     {
         _menu?.QueueFree();
         _menu = menu;
-        if (menu != null) AddChild(menu);
+        if (menu == null) return;
+        AddChild(menu);
+        _curtain.Sweep();
     }
 
     private void StartSolo()
@@ -159,6 +163,7 @@ public partial class Main : Node
         _hud = new() { Online = _session != null, Settings = _settings };
         AddChild(_hud);
         _hud.Setup(first, _match.LocalId);
+        _curtain.Sweep();
         if (_session == null && !_dev.Demo && !_settings.TutorialDone) _hud.StartCoach(first.Players[_match.LocalId].Profession);
         _hud.RestartRequested += StartSolo;
         _hud.MenuRequested += ShowMenu;

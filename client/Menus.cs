@@ -118,7 +118,9 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
     {
         AddChild(_browser);
         VBoxContainer box = Ui.Screen(this);
-        box.AddChild(Ui.Centered("連線對戰", 60, Palette.Cinnabar));
+        // 四間房加一行通知時剛好放得進 720
+        box.AddThemeConstantOverride("separation", 10);
+        box.AddChild(Ui.Centered("連線對戰", 48, Palette.Cinnabar));
         if (notice != null) box.AddChild(Ui.Centered(notice, 24, Palette.Cinnabar));
 
         LineEdit name = Ui.Field(settings.PlayerName, Wire.MaxNameLength, t => settings.PlayerName = Wire.CleanName(t));
@@ -126,14 +128,17 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
         box.AddChild(Ui.Row(Ui.Text("名字", 24, Palette.Ink), name, host));
 
         box.AddChild(_search = Ui.Centered("", 24, Palette.InkSoft));
+        var list = new VBoxContainer();
+        list.AddThemeConstantOverride("separation", 4);
+        box.AddChild(list);
         for (int i = 0; i < _slots.Length; i++)
         {
             int slot = i;
             _slots[i].Button = Ui.Small("", () => { settings.Save(); LanRoomPicked?.Invoke(_slots[slot].Address, _slots[slot].Beacon.Port); });
-            _slots[i].Button.CustomMinimumSize = new(560, 0);
+            _slots[i].Button.CustomMinimumSize = new(600, 0);
             _slots[i].Button.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
             _slots[i].Button.Visible = false;
-            box.AddChild(_slots[i].Button);
+            list.AddChild(_slots[i].Button);
         }
 
         LineEdit address = Ui.Field(settings.Address, 64, t => settings.Address = t.Trim());
