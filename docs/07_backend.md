@@ -73,7 +73,7 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 
 ## 公開架設
 
-需要一台有固定 IP 的 Linux 主機、一個指到它的網域，並開放 TCP 80、443 與 UDP 7777：
+需要一台有固定 IP 的 Linux 主機（建議 2 核心、記憶體 2 GB 以上，可同時開 10 間滿房，量測見 [06_network_protocol.md](06_network_protocol.md)）、一個指到它的網域，並開放 TCP 80、443 與 UDP 7777：
 
 ```bash
 cd backend
