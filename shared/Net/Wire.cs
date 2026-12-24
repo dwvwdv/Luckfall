@@ -3,9 +3,16 @@ using System.Text;
 
 namespace Luckfall.Shared;
 
-public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster }
+public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said }
 
-public enum RejectReason : byte { WrongVersion = 1, Full, BadToken }
+public enum RejectReason : byte 
+{
+    WrongVersion = 1, Full, BadToken,
+    /// <summary>被房主請出房間。</summary>
+    Evicted,
+    /// <summary>自己或同一個網路的人剛被請離，還不能進這間房。</summary>
+    Barred,
+}
 
 public readonly record struct PlayerCard(string Name, Profession Profession);
 public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready);
@@ -25,14 +32,15 @@ public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int
 /// <param name="MapIndex">這一局的地圖；輪替時也會先公布。</param>
 /// <param name="SecondsLeft">0 表示還沒開始倒數。</param>
 /// <param name="LocalSeat">收件者自己的座位。</param>
+/// <param name="CanEvict">這間房的房主可以請人離開。</param>
 public sealed record LobbyInfo(LobbySeat[] Seats, int SecondsLeft, int MapIndex, string Room,
-    RoomSettings Settings, int HostSeat, int LocalSeat, bool MapLocked, bool LengthLocked)
+    RoomSettings Settings, int HostSeat, int LocalSeat, bool MapLocked, bool LengthLocked, bool CanEvict = false)
 {
     public bool IsHost => LocalSeat == HostSeat;
 }
 public sealed record MatchStartInfo(int LocalId, int MapIndex, PlayerCard[] Cards);
-/// <summary>伺服器快照。Own 是收件者自己的完整移動狀態，供預測回溯；AckSeq 是伺服器已套用到的輸入序號。</summary>
-public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionState Own);
+/// <summary>伺服器快照。Own 是收件者自己的完整移動狀態，供預測回溯；AckSeq 是伺服器已套用到的輸入序號；Covered 表示這一格由電腦代打。</summary>
+public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionState Own, bool Covered = false);
 
 /// <summary>
 /// 封包編碼。讀取端把所有內容都當成不可信：長度、列舉值、數量都檢查，
@@ -40,7 +48,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 11;
+    public const byte Version = 12;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -155,6 +163,13 @@ public static class Wire
     /// <summary>對局長度能不能選由房間判斷，因為伺服器可能指定了特殊長度。</summary>
     public static RoomSettings ReadRoom(BinaryReader r) => ReadSettings(r);
 
+    public static byte[] Say(int line) => Write(MessageKind.Say, w => w.Write((byte)line));
+    public static int ReadSay(BinaryReader r)
+    {
+        byte line = r.ReadByte();
+        return line < Shouts.Lines.Count ? line : throw new InvalidDataException($"未知喊話 {line}");
+    }
+
     private static void WriteSettings(BinaryWriter w, RoomSettings s)
     {
         w.Write((byte)(s.MapIndex ?? RotateMaps));
@@ -169,6 +184,10 @@ public static class Wire
         return new(map == RotateMaps ? null : map, (BotLevel)level, r.ReadUInt16());
     }
 
+    /// <summary>用名字指定，同一間房裡不會重複；座位編號在送達前可能已經有人離開而改變。</summary>
+    public static byte[] Evict(string name) => Write(MessageKind.Evict, w => WriteText(w, name));
+    public static string ReadEvict(BinaryReader r) => ReadText(r);
+
     // ---- Server → Client ----
 
     public static byte[] Welcome(ulong token) => Write(MessageKind.Welcome, w => w.Write(token));
@@ -182,6 +201,7 @@ public static class Wire
         WriteSettings(w, info.Settings);
         w.Write(info.MapLocked);
         w.Write(info.LengthLocked);
+        w.Write(info.CanEvict);
         w.Write((byte)info.HostSeat);
         w.Write((byte)info.LocalSeat);
         w.Write((byte)info.Seats.Length);
@@ -194,12 +214,12 @@ public static class Wire
         if (map >= Maps.All.Count) throw new InvalidDataException("未知的地圖");
         string room = CleanRoom(ReadText(r));
         RoomSettings settings = ReadSettings(r);
-        bool mapLocked = r.ReadBoolean(), lengthLocked = r.ReadBoolean();
+        bool mapLocked = r.ReadBoolean(), lengthLocked = r.ReadBoolean(), canEvict = r.ReadBoolean();
         int host = r.ReadByte(), local = r.ReadByte();
         var seats = new LobbySeat[ReadCount(r, MatchSim.MaxPlayers)];
         for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean());
         if (host >= seats.Length || local >= seats.Length) throw new InvalidDataException("座位不合法");
-        return new(seats, seconds, map, room, settings, host, local, mapLocked, lengthLocked);
+        return new(seats, seconds, map, room, settings, host, local, mapLocked, lengthLocked, canEvict);
     }
 
     public static byte[] MatchStart(MatchStartInfo info) => Write(MessageKind.MatchStart, w =>
@@ -220,6 +240,9 @@ public static class Wire
     /// <summary>對局中有人接手電腦座位，名單改變。</summary>
     public static byte[] Roster(PlayerCard[] cards) => Write(MessageKind.Roster, w => WriteCards(w, cards));
 
+    public static byte[] Said(Shout shout) => Write(MessageKind.Said, w => { w.Write((byte)shout.PlayerId); w.Write((byte)shout.Line); });
+    public static Shout ReadSaid(BinaryReader r) => new(r.ReadByte(), ReadSay(r));
+
     private static void WriteCards(BinaryWriter w, PlayerCard[] cards)
     {
         w.Write((byte)cards.Length);
@@ -233,7 +256,7 @@ public static class Wire
         return cards;
     }
 
-    public static byte[] Snapshot(MatchSnapshot s, uint ack, in MotionState own)
+    public static byte[] Snapshot(MatchSnapshot s, uint ack, in MotionState own, bool covered = false)
     {
         MotionState o = own;
         return Write(MessageKind.Snapshot, w =>
@@ -281,6 +304,7 @@ public static class Wire
                 w.Write((byte)Math.Clamp(z.TicksLeft, 0, 255));
             }
             w.Write(ack);
+            w.Write(covered);
             w.Write(o.Pos.X); w.Write(o.Pos.Y); w.Write(o.Vel.X); w.Write(o.Vel.Y);
             w.Write(o.Facing); w.Write(o.OnGround); w.Write(o.Coyote); w.Write(o.JumpBuffer);
             w.Write(o.DropThrough); w.Write(o.Stun); w.Write((byte)o.Prev);
@@ -318,6 +342,7 @@ public static class Wire
         var zones = new ZoneView[r.ReadByte()];
         for (int i = 0; i < zones.Length; i++) zones[i] = new(r.ReadUInt16(), r.ReadByte(), ReadPos(r), r.ReadByte());
         uint ack = r.ReadUInt32();
+        bool covered = r.ReadBoolean();
         var own = new MotionState
         {
             Pos = new(r.ReadSingle(), r.ReadSingle()), Vel = new(r.ReadSingle(), r.ReadSingle()),
@@ -330,7 +355,7 @@ public static class Wire
             Tick = tick, Phase = phase, CountdownLeft = countdown, TicksLeft = left, PendingNatural = pending,
             Players = players, Bombs = bombs, Orbs = orbs, Zones = zones,
             SkillCooldown = own.SkillCooldown,
-        }, ack, own);
+        }, ack, own, covered);
     }
 
     public static byte[] Events(int tick, IReadOnlyList<GameEvent> events) => Write(MessageKind.Events, w =>

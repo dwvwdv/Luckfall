@@ -1,4 +1,5 @@
 using Godot;
+using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
@@ -29,6 +30,8 @@ public partial class ControlsMenu(Settings settings) : Panel
             grid.AddChild(Cell(i, true));
         }
         box.AddChild(grid);
+        string lines = string.Join("　", Shouts.Lines.Select((l, i) => $"{i + 1} {l}"));
+        box.AddChild(Ui.Centered($"喊話　{lines}　（手把用右類比 ↑→↓←）", 24, Palette.Ink));
         box.AddChild(_hint = Ui.Centered("", 24, Palette.InkSoft));
         box.AddChild(Ui.Row(
             Ui.Button("恢復預設", () => { PlayerInput.Keys.Reset(); PlayerInput.Pad.Reset(); PlayerInput.Save(settings); Refresh(); }),

@@ -12,6 +12,7 @@ public partial class MatchView : Node2D
     /// <summary>滿 8 人時氣運榜在世界座標占的高度，含指標半徑。</summary>
     private const int BoardHeight = 190;
     private readonly Effects _fx = new();
+    private readonly ShoutBubbles _bubbles = new();
     private readonly Dictionary<int, Vector2> _bombPrev = [], _orbPrev = [];
     /// <summary>每人最近一次出手的動作與開始時間。</summary>
     private readonly Dictionary<int, (Art.Pose Pose, float Since)> _poses = [];
@@ -69,6 +70,8 @@ public partial class MatchView : Node2D
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) _hurt = 1;
         if (_audio != null) PlaySounds(events, _audio);
     }
+
+    public void Say(IReadOnlyList<Shout> shouts) => _bubbles.Say(shouts, _time);
 
     private void PlaySounds(IReadOnlyList<GameEvent> events, Audio audio)
     {
@@ -146,11 +149,12 @@ public partial class MatchView : Node2D
         DrawPlayer(_now.Players[_localId]);
         DrawNames(leader);
         _fx.DrawAbove(this, _font);
+        Vector2 view = GetViewportRect().Size / Zoom;
+        var frame = new Rect2(_camera.GetScreenCenterPosition() - view / 2, view);
+        _bubbles.Draw(this, _font, frame, _time);
         DrawPointers(leader);
         if (_hurt <= 0) return;
         // 自己被炸時畫面邊緣閃紅
-        Vector2 view = GetViewportRect().Size / Zoom;
-        var frame = new Rect2(_camera.GetScreenCenterPosition() - view / 2, view);
         for (int i = 0; i < 6; i++) DrawRect(frame.Grow(-i * 4 - 2), new Color(Palette.Cinnabar, _hurt * (.5f - i * .08f)), false, 4);
     }
 
@@ -189,6 +193,7 @@ public partial class MatchView : Node2D
                 i = -1; // 往上移後可能碰到別人，重新比對
             }
             _names.Add(box);
+            _bubbles.Avoid(p.Id, box);
             Vector2 at = new(box.Position.X, box.End.Y - 1);
             DrawStringOutline(_font, at, p.Name, HorizontalAlignment.Left, -1, NameSize, 4, Palette.Paper);
             DrawString(_font, at, p.Name, HorizontalAlignment.Left, -1, NameSize, Palette.Players[p.Id].Darkened(.3f));

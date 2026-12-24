@@ -153,7 +153,7 @@ public class RoomTests
             var (kind, r) = Wire.Open(Wire.Room(s));
             Assert.Equal((MessageKind.Room, s), (kind, Wire.ReadRoom(r)));
         }
-        var info = new LobbyInfo([new("甲", Profession.Commoner, true), new("乙", Profession.Commoner, false)], 12, 1, "ABC", Custom, 1, 0, true, false);
+        var info = new LobbyInfo([new("甲", Profession.Commoner, true), new("乙", Profession.Commoner, false)], 12, 1, "ABC", Custom, 1, 0, true, false, true);
         byte[] packet = Wire.Lobby(info);
         LobbyInfo back = Wire.ReadLobby(Wire.Open(packet).Body);
         Assert.Equal(info.Seats, back.Seats);

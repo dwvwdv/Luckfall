@@ -3,7 +3,7 @@ namespace Luckfall.Shared;
 public enum NetState { Joining, Lobby, Playing, Rejected }
 
 /// <summary>
-/// 連線端邏輯：自己的角色立刻預測、收到權威狀態後回溯重算；其他東西稍微延後播放並內插。
+/// 連線端邏輯：自己的角色與剛放的爆竹立刻預測、收到權威狀態後修正；其他東西稍微延後播放並內插。
 /// 同樣不碰傳輸層。
 /// </summary>
 public sealed class NetClient(string name, ulong token = 0, Profession profession = Profession.Commoner, string room = "", string ticket = "")
@@ -37,7 +37,13 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     private (Vec2 Pos, int Tick) _confirmed;
     /// <summary>畫面位置減去預測位置。只影響顯示，不會回到預測裡。</summary>
     private Vec2 _error;
+    /// <summary>伺服器最後確認的那一格按鍵。</summary>
+    private Buttons _ackedInput;
+    /// <summary>上次推進之後，自己的角色在「預測」與「代打」之間切換過。</summary>
+    private bool _switched;
     private PlayerCard[] _cards = [];
+    private readonly BombPrediction _bombs = new();
+    private ShoutBox _shouts = new();
 
     public required Action<byte[], bool> Send { private get; init; }
     /// <summary>毫秒時鐘，只用來估計延遲。沒給就以步數換算，準度是一個 tick。</summary>
@@ -52,10 +58,19 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     /// <summary>第一份快照到達前為 null。</summary>
     public MatchSnapshot? Current { get; private set; }
     public IReadOnlyList<GameEvent> Events => _events;
+    /// <summary>這一步新出現的喊話，包含自己的。</summary>
+    public IReadOnlyList<Shout> Said => _shouts.Current;
+    /// <summary>
+    /// 太久沒操作，自己的角色正由電腦代打。這時不預測，和其他人一樣內插播放；
+    /// 本機按鍵一有變化就立刻恢復預測，不等伺服器確認。
+    /// </summary>
+    public bool Covered { get; private set; }
     /// <summary>每次開局加一，畫面據此重建。</summary>
     public int MatchNumber { get; private set; }
     /// <summary>最近一次預測與伺服器的差距（像素），供診斷。</summary>
     public float LastCorrection { get; private set; }
+    /// <summary>這一局先畫出來的爆竹數，以及其中伺服器沒有接受、已經收掉的，供診斷。</summary>
+    public (int Shown, int Refused) PredictedBombs => (_bombs.Shown, _bombs.Refused);
     public int PendingInputs => _unacked.Count;
     /// <summary>其他東西正播放到哪個 tick（含小數），供診斷。</summary>
     public double PlaybackTick => _playhead;
@@ -73,8 +88,17 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     public void Pick(Profession p) => Send(Wire.Pick(p), true);
     public void SetReady(bool ready) => Send(Wire.Ready(ready), true);
 
+    /// <summary>請某人離開房間，以大廳名單上的名字指定。只有房主的會被接受。</summary>
+    public void Evict(string seatName) => Send(Wire.Evict(seatName), true);
+
     /// <summary>只有房主的會被接受。</summary>
     public void SetRoom(RoomSettings settings) => Send(Wire.Room(settings), true);
+
+    /// <summary>喊一句。太快的不會送出；自己的下一步就看得到。</summary>
+    public void Say(int line)
+    {
+        if (State == NetState.Playing && Current is { Phase: not MatchPhase.Finished } && _shouts.TrySay(LocalId, line)) Send(Wire.Say(line), true);
+    }
 
     public void Receive(byte[] packet)
     {
@@ -92,6 +116,10 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
                 break;
             case MessageKind.Snapshot when State == NetState.Playing: Accept(Wire.ReadSnapshot(r, _cards)); break;
             case MessageKind.Events when State == NetState.Playing: _eventQueue.Enqueue(Wire.ReadEvents(r)); break;
+            case MessageKind.Said when State == NetState.Playing:
+                Shout shout = Wire.ReadSaid(r);
+                if (shout.PlayerId < _cards.Length) _shouts.Add(shout);
+                break;
         }
     }
 
@@ -102,7 +130,10 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         _buffer.Clear();
         _eventQueue.Clear();
         _events.Clear();
+        _shouts = new();
         (_seq, _error, Current, _roundTrip, _received) = (0, Vec2.Zero, null, null, ulong.MaxValue);
+        _bombs.Reset(Map, LocalId);
+        (_ackedInput, _switched, Covered) = (Buttons.None, false, false);
         MatchNumber++;
         State = NetState.Playing;
     }
@@ -117,7 +148,9 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         else if (packet.State.Tick - _buffer[^1].State.Tick is > 0 and var ahead) _received = (ahead < HistoryTicks ? _received << ahead : 0) | 1;
         else if (_buffer[^1].State.Tick - packet.State.Tick is < HistoryTicks and var late) _received |= 1ul << late;
         _buffer.Insert(at + 1, packet);
-        if (newest) Reconcile(packet);
+        if (!newest) return;
+        Reconcile(packet);
+        _bombs.Confirm(packet);
     }
 
     /// <summary>從伺服器確認的狀態出發，把還沒被確認的輸入重跑一遍。</summary>
@@ -130,17 +163,36 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
             double sample = Now - _unacked[acked].SentAt;
             _roundTrip = _roundTrip is { } average ? average + (sample - average) * .05 : sample;
         }
+        foreach (var u in _unacked) if (u.Seq <= packet.AckSeq) _ackedInput = u.Input;
         _unacked.RemoveAll(u => u.Seq <= packet.AckSeq);
-        _predicted = packet.Own;
-        if (packet.State.Phase == MatchPhase.Playing)
-            foreach (var (_, input, _) in _unacked) PlayerMotion.Step(ref _predicted, input, Map);
-        Vec2 jump = before - _predicted.Pos;
+        bool wasCovered = Covered;
+        Replay(packet);
+        // 代打時不看預測；切換那一刻的差距由 Step 處理
+        Vec2 jump = wasCovered || Covered ? Vec2.Zero : before - _predicted.Pos;
         LastCorrection = jump.Length;
         // 看伺服器上的位置是不是連續的，才分得出「被炸飛但晚知道」與「真的被搬走」，兩者的誤差可以一樣大
         bool moved = packet.Own.Pos.DistanceTo(_confirmed.Pos) > MaxTravel * (packet.State.Tick - _confirmed.Tick);
         _confirmed = (packet.Own.Pos, packet.State.Tick);
         _error += jump;
         if (moved || _error.Length > SnapDistance) _error = Vec2.Zero;
+    }
+
+    /// <summary>
+    /// 伺服器正在代打時，會在收到第一個有變化的輸入那一格還手，所以只重跑從那一格開始的輸入；
+    /// 還沒有變化就完全照伺服器的狀態。
+    /// </summary>
+    private void Replay(SnapshotPacket packet)
+    {
+        _predicted = packet.Own;
+        bool playing = packet.State.Phase == MatchPhase.Playing;
+        int from = packet.Covered ? _unacked.FindIndex(u => u.Input != _ackedInput) : 0;
+        bool covered = packet.Covered && (from < 0 || !playing);
+        _switched |= covered != Covered;
+        Covered = covered;
+        if (covered || !playing) return;
+        // 和伺服器還手時的處理一致，第一下按鍵才不會被當成電腦按著的那一個
+        if (packet.Covered) _predicted.Prev = _ackedInput;
+        foreach (var (_, input, _) in _unacked.Skip(from)) PlayerMotion.Step(ref _predicted, input, Map);
     }
 
     private void ShrinkError()
@@ -156,15 +208,19 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         if (State != NetState.Playing || _buffer.Count == 0) return;
 
         _steps++;
+        _shouts.Step();
         MatchPhase phase = _buffer[^1].State.Phase;
         if (phase == MatchPhase.Playing)
         {
             _unacked.Add((++_seq, input, Now));
             if (_unacked.Count > MaxPending) _unacked.RemoveAt(0);
-            PlayerMotion.Step(ref _predicted, input, Map);
+            // 代打中的第一下按鍵要和本人先前的按鍵比，不是和電腦按著的比
+            bool bomb = input.HasFlag(Buttons.Bomb) && !(Covered ? _ackedInput : _predicted.Prev).HasFlag(Buttons.Bomb) && _predicted.Stun == 0;
+            if (Covered) Replay(_buffer[^1]);
+            else PlayerMotion.Step(ref _predicted, input, Map);
+            if (bomb && !Covered) _bombs.Press(_seq, input, _predicted, _error, _buffer[^1]);
             Send(Wire.Input(_seq, [.. _unacked.TakeLast(Wire.InputRedundancy).Select(u => u.Input)]), false);
         }
-        ShrinkError();
 
         // 最新快照的「年齡」同時反映抖動與掉包。緩衝取近期最老的年齡：變差立刻加，變好慢慢縮。
         // 縮的速度與多餘量的平方成正比，偶發的一次大卡頓才不會讓畫面落後好幾秒
@@ -179,12 +235,22 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         while (_buffer.Count > 2 && _buffer[1].State.Tick <= _playhead) _buffer.RemoveAt(0);
 
         MatchSnapshot shown = Blend(_buffer[0].State, _buffer.Count > 1 ? _buffer[1].State : _buffer[0].State, _playhead);
+        if (_switched && Current is { } last)
+        {
+            // 從剛才畫面上的位置滑過去，換手時才不會跳一下
+            _error = last.Players[LocalId].Pos - (Covered ? shown.Players[LocalId].Pos : _predicted.Pos);
+            if (_error.Length > SnapDistance) _error = Vec2.Zero;
+        }
+        _switched = false;
+        ShrinkError();
         // 終局後也沿用，否則結束那一刻會從預測位置跳回伺服器位置
-        if (shown.Phase != MatchPhase.Countdown)
+        if (Covered) shown.Players[LocalId] = shown.Players[LocalId] with { Pos = shown.Players[LocalId].Pos + _error };
+        else if (shown.Phase != MatchPhase.Countdown)
             shown.Players[LocalId] = shown.Players[LocalId] with
             {
                 Pos = _predicted.Pos + _error, Vel = _predicted.Vel, Facing = _predicted.Facing, OnGround = _predicted.OnGround, Rolling = _predicted.Roll > 0,
             };
+        _bombs.Apply(shown, _playhead);
         Current = shown;
         shown.SkillCooldown = _predicted.SkillCooldown;
         while (_eventQueue.TryPeek(out var e) && e.Tick <= _playhead + .5) _events.AddRange(_eventQueue.Dequeue().Events);

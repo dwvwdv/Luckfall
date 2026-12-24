@@ -43,7 +43,7 @@ public sealed class ConnectionGuard(GuardConfig config)
     }
 
     /// <summary>一條 IPv6 線路通常分到整個 /64，可以任意換位址，所以以網段計算；區網內部的網段大家相同，不合併。</summary>
-    private static string Network(string address)
+    public static string Network(string address)
     {
         if (!IPAddress.TryParse(address, out IPAddress? ip) || ip.AddressFamily != AddressFamily.InterNetworkV6
             || ip.IsIPv4MappedToIPv6 || ip.IsIPv6LinkLocal || ip.IsIPv6UniqueLocal || IPAddress.IsLoopback(ip)) return address;
