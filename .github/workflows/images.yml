@@ -1,0 +1,60 @@
+name: 映像
+# 改版本號時，把後端與遊戲伺服器的映像放到 GHCR，標籤就是遊戲版本。已經有的標籤不會覆寫。
+on:
+  push:
+    branches: [master]
+    paths: ["project.godot", ".github/workflows/images.yml"]
+  # 改這個流程時先試建置，不上傳
+  pull_request:
+    paths: [".github/workflows/images.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency: images
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/master' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      IMAGES: ghcr.io/dwvwdv/luckfall
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: 找出版本，以及改成這個版本的 commit
+        id: v
+        run: |
+          version=$(sed -n 's#^config/version="\(.*\)"#\1#p' project.godot)
+          commit=$(git log -1 -G'^config/version=' --format=%H -- project.godot)
+          test -n "$version" && test -n "$commit"
+          echo "$version 是 $commit"
+          printf 'LUCKFALL_VERSION=%s\nCOMMIT=%s\n' "$version" "$commit" >> "$GITHUB_ENV"
+          if docker manifest inspect "$IMAGES-nakama:$version" > /dev/null && docker manifest inspect "$IMAGES-game:$version" > /dev/null
+          then echo "已經有 $version，不覆寫"; else echo "build=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: 建置
+        if: steps.v.outputs.build
+        run: |
+          # master 可能已經往前走，映像要用玩家手上那一版的程式碼
+          git worktree add ../code "$COMMIT"
+          label() { echo --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.version=$LUCKFALL_VERSION" --label "org.opencontainers.image.revision=$COMMIT"; }
+          docker build $(label) -t "$IMAGES-nakama:$LUCKFALL_VERSION" ../code/backend/nakama
+          docker build $(label) -t "$IMAGES-game:$LUCKFALL_VERSION" ../code
+      - name: 整套啟動，遊戲伺服器已接上後端
+        if: steps.v.outputs.build
+        working-directory: backend
+        run: |
+          ./setup.sh
+          docker compose up -d --no-build --wait
+          sleep 5
+          docker compose logs game | tee game.log
+          grep -q "已向後端登記" game.log
+      - name: 上傳
+        if: steps.v.outputs.build && github.event_name != 'pull_request'
+        run: |
+          docker push "$IMAGES-nakama:$LUCKFALL_VERSION"
+          docker push "$IMAGES-game:$LUCKFALL_VERSION"

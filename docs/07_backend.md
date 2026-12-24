@@ -80,18 +80,23 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 - 防火牆開放 TCP 80、TCP 443 與 UDP 7777。
 - 一個 A 記錄指到主機的網域。用 Cloudflare 時要設成「僅 DNS」，它的代理與 Tunnel 不能轉送遊戲用的 UDP。
 
+映像放在 GHCR，標籤就是遊戲版本，只有 x86_64。套件是私有的話，主機要先登入一次：到 GitHub 的 Settings → Developer settings → Personal access tokens → Tokens (classic) 建立只有 `read:packages` 權限的權杖，執行下一行，密碼貼上權杖。
+
 ```bash
-git clone https://github.com/dwvwdv/Luckfall.git
-cd Luckfall
-git checkout 版本                # 要和發給朋友的遊戲同一版，見下表
-cd backend
-./setup.sh play.example.com
-docker compose up -d --build
+docker login ghcr.io -u 你的GitHub帳號
 ```
 
-| 遊戲版本 | 對應的程式碼 |
-|---|---|
-| 1.0.3 | `503c5c4` |
+然後啟動：
+
+```bash
+git clone https://github.com/dwvwdv/Luckfall.git
+cd Luckfall/backend
+./setup.sh play.example.com
+docker compose pull
+docker compose up -d --no-build
+```
+
+`.env` 的 `LUCKFALL_VERSION` 決定用哪一版，要和發給朋友的遊戲相同（主選單左上角看得到），`setup.sh` 會填目前的版本。`--no-build` 避免拉不到映像時改用主機上的程式碼建置，那可能和玩家的版本不同。
 
 確認成功：
 
@@ -118,16 +123,21 @@ url="https://play.example.com"
 
 ## 更新版本
 
+把 `.env` 的 `LUCKFALL_VERSION` 改成新版本，再執行：
+
 ```bash
-git fetch
-git checkout 版本
-docker compose build
-docker compose up -d
+git pull
+docker compose pull
+docker compose up -d --no-build
 ```
 
-`build` 會花幾分鐘，這段時間照常能玩。`up` 會通知遊戲伺服器關閉：還在大廳的人會被請出去，進行中的對局打完、看完結算並送出結果後才換成新版，最多等 10 分鐘。這段時間不能開新的對局，沒有人在玩時會立刻換好。不想等就在另一個終端機執行 `docker compose kill game`。
+早期的 `.env` 沒有這一行，自己加上即可，帳號與戰績都會留著。
+
+`up` 會通知遊戲伺服器關閉：還在大廳的人會被請出去，進行中的對局打完、看完結算並送出結果後才換成新版，最多等 10 分鐘。這段時間不能開新的對局，沒有人在玩時會立刻換好。不想等就在另一個終端機執行 `docker compose kill game`。
 
 新舊版的遊戲可能連不起來，記得同時把新版遊戲發給朋友。拿著舊版的人登入後會看到「請更新到最新版」。
+
+改版本號的 PR 合併後，`映像` 工作流程會用那個 commit 建置兩個映像、確認整套能啟動，再放到 GHCR。已經有的版本不會覆寫。
 
 ## 備份與還原
 

@@ -11,9 +11,12 @@ if [ -e .env ]; then
   echo ".env 已存在，沿用"; exit 0
 fi
 case $domain in *[!0-9A-Za-z.-]*) echo "網域格式不對：$domain" >&2; exit 1;; esac
+version=$(sed -n 's#^config/version="\(.*\)"#\1#p' ../project.godot 2>/dev/null || true)
 umask 077
 key() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
 {
+  echo "# 要拉取哪一版的映像，和發給玩家的遊戲版本相同"
+  echo "LUCKFALL_VERSION=${version:-local}"
   echo "# 玩家連到遊戲伺服器用的位址；給區網或外網的人玩時改成他們連得到的位址"
   echo "GAME_HOST=${domain:-127.0.0.1}"
   echo "GAME_PORT=7777"

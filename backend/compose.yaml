@@ -1,4 +1,4 @@
-# 帳號與配對後端。先執行 ./setup.sh 產生 .env，再 docker compose up -d --build。
+# 帳號與配對後端。先執行 ./setup.sh 產生 .env，再 docker compose pull 與 up -d --no-build；改過程式碼就用 up -d --build。
 name: luckfall-backend
 services:
   postgres:
@@ -15,6 +15,7 @@ services:
     restart: unless-stopped
 
   nakama:
+    image: ghcr.io/dwvwdv/luckfall-nakama:${LUCKFALL_VERSION:-local}
     build: ./nakama
     env_file: .env
     depends_on: { postgres: { condition: service_healthy } }
@@ -28,6 +29,7 @@ services:
     restart: unless-stopped
 
   game:
+    image: ghcr.io/dwvwdv/luckfall-game:${LUCKFALL_VERSION:-local}
     build: ..
     command: ["--port=7777", "--rooms=10"]
     environment:
