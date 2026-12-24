@@ -8,14 +8,14 @@ public partial class ControlsMenu(Settings settings) : Panel
 {
     private readonly List<(Button Button, int Action, bool Pad)> _cells = [];
     private Label _hint = null!;
-    private Control? _returnTo;
+    private Action _close = null!;
     private (Button Button, int Action, bool Pad)? _waiting;
 
     public ControlsMenu() : this(new()) { }
 
     public override void _Ready()
     {
-        _returnTo = GetViewport().GuiGetFocusOwner();
+        _close = Ui.Cover(this);
         VBoxContainer box = Ui.Screen(this);
         box.AddThemeConstantOverride("separation", 10);
         box.AddChild(Ui.Centered("按鍵設定", 48, Palette.Cinnabar));
@@ -102,9 +102,5 @@ public partial class ControlsMenu(Settings settings) : Panel
         Refresh();
     }
 
-    private void Close()
-    {
-        QueueFree();
-        if (IsInstanceValid(_returnTo)) _returnTo!.GrabFocus();
-    }
+    private void Close() => _close();
 }

@@ -176,6 +176,24 @@ public static class Ui
         return box;
     }
 
+    /// <summary>
+    /// 疊在另一頁上的頁面開啟時呼叫：底下那頁看不到，方向鍵也不能選到。
+    /// 回傳關閉時要做的事，焦點會回到原本的按鈕。
+    /// </summary>
+    public static Action Cover(Control page)
+    {
+        Control? before = page.GetViewport().GuiGetFocusOwner();
+        var below = page.GetParentOrNull<Control>();
+        if (below != null) below.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Disabled;
+        page.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Enabled;
+        return () =>
+        {
+            page.QueueFree();
+            if (below != null) below.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Inherited;
+            if (GodotObject.IsInstanceValid(before)) before!.GrabFocus();
+        };
+    }
+
     /// <summary>讓面板鋪滿畫面並畫上底圖。</summary>
     public static void Backdrop(Panel panel, float opacity = 1)
     {
