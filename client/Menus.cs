@@ -27,6 +27,8 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
         count.Text = CountText();
         box.AddChild(Ui.Row(solo, count));
 
+        box.AddChild(new ProfessionPicker(settings));
+
         LineEdit name = Ui.Field(settings.PlayerName, Wire.MaxNameLength, t => settings.PlayerName = Wire.CleanName(t));
         LineEdit address = Ui.Field(settings.Address, 64, t => settings.Address = t.Trim());
         box.AddChild(Ui.Row(Ui.Text("名字", 24, Palette.Ink), name, Ui.Text("位址", 24, Palette.Ink), address));
@@ -44,22 +46,31 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
     private string CountText() => $"{settings.PlayerCount} 人（{settings.PlayerCount - 1} 電腦）";
 }
 
-public partial class LobbyMenu(NetSession session, string hint) : Panel
+public partial class LobbyMenu(NetSession session, Settings settings, string hint) : Panel
 {
-    private Label _status = null!, _seats = null!;
+    private Label _status = null!;
+    private Label[] _seats = [];
     private Button _ready = null!;
     private bool _isReady;
 
     public event Action? LeaveRequested;
 
-    public LobbyMenu() : this(new(), "") { }
+    public LobbyMenu() : this(new(), new(), "") { }
 
     public override void _Ready()
     {
         VBoxContainer box = Ui.Screen(this);
         box.AddChild(Ui.Centered("大廳", 60, Palette.Cinnabar));
         box.AddChild(_status = Ui.Centered("連線中……", 24, Palette.Ink));
-        box.AddChild(_seats = Ui.Centered("", 24, Palette.Ink));
+        // 兩欄排列，滿 8 人時整頁仍放得進畫面
+        var seats = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+        seats.AddThemeConstantOverride("h_separation", 60);
+        _seats = [.. Enumerable.Range(0, MatchSim.MaxPlayers).Select(_ => Ui.Text("", 24, Palette.Ink))];
+        foreach (Label seat in _seats) seats.AddChild(seat);
+        box.AddChild(seats);
+        var picker = new ProfessionPicker(settings);
+        picker.Picked += p => { if (session.Client.State == NetState.Lobby) session.Client.Pick(p); };
+        box.AddChild(picker);
         if (hint != "") box.AddChild(Ui.Centered(hint, 24, Palette.InkSoft));
         _ready = Ui.Button("準備", () => { _isReady = !_isReady; session.Client.SetReady(_isReady); });
         box.AddChild(Ui.Row(_ready, Ui.Button("離開", () => LeaveRequested?.Invoke())));
@@ -73,6 +84,13 @@ public partial class LobbyMenu(NetSession session, string hint) : Panel
         _ready.Text = _isReady ? "取消準備" : "準備";
         if (lobby == null) return;
         _status.Text = $"全員準備後立即開始，否則 {lobby.SecondsLeft} 秒後開局，空位由電腦補上";
-        _seats.Text = string.Join("\n", lobby.Seats.Select(s => $"{s.Name}　{(s.Ready ? "已準備" : "等待中")}"));
+        for (int i = 0; i < _seats.Length; i++)
+        {
+            _seats[i].Visible = i < lobby.Seats.Length;
+            if (i >= lobby.Seats.Length) continue;
+            LobbySeat s = lobby.Seats[i];
+            _seats[i].Text = $"{s.Name}　{s.Profession.Info().Name}　{(s.Ready ? "已準備" : "等待中")}";
+            _seats[i].LabelSettings.FontColor = s.Ready ? Palette.Jade : Palette.Ink;
+        }
     }
 }

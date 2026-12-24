@@ -6,7 +6,10 @@ public sealed class PlayerState
     public required string Name { get; set; }
     public MotionState Motion;
     public int Luck;
+    public Profession Profession { get => Motion.Profession; set => Motion.Profession = value; }
     public int Protect;
+    /// <summary>算命師避劫的剩餘時間。</summary>
+    public int Ward;
     public int BombCooldown;
     public int ActiveBombs;
 
@@ -70,6 +73,10 @@ public sealed class LuckOrb
 public enum EventKind : byte
 {
     MatchStarted, BombPlaced, Exploded, PlayerHit, LuckPicked, NaturalWarning, NaturalSpawned, MatchEnded,
+    /// <summary>Amount 是職業編號。</summary>
+    SkillUsed,
+    /// <summary>避劫成功擋下爆炸。</summary>
+    Warded,
 }
 
 /// <summary>給畫面與音效用的一次性事件，不影響規則。PlayerId 是主角，OtherId 是來源玩家，沒有則為 -1。</summary>

@@ -11,7 +11,7 @@ public sealed class BotBrain(int playerId, NavGraph nav, ulong seed)
     private int _goal = -1;
     private int _rethink;
     private int _attackPause;
-    private bool _bombHeld;
+    private bool _bombHeld, _skillHeld;
 
     public Buttons Think(MatchSim sim)
     {
@@ -23,7 +23,10 @@ public sealed class BotBrain(int playerId, NavGraph nav, ulong seed)
         // 按鍵需要放開再按才算一次
         bool bomb = !_bombHeld && _edge?.Kind is null or NavGraph.Kind.Walk && WantsBomb(sim, me, ref move);
         _bombHeld = bomb;
-        return bomb ? move | Buttons.Bomb : move;
+        if (bomb) move |= Buttons.Bomb;
+        bool skill = !_skillHeld && me.Motion.SkillCooldown == 0 && WantsSkill(sim, me);
+        _skillHeld = skill;
+        return skill ? move | Buttons.Skill : move;
     }
 
     private Buttons Navigate(MatchSim sim, PlayerState me)
@@ -93,17 +96,44 @@ public sealed class BotBrain(int playerId, NavGraph nav, ulong seed)
             if (score > bestScore) { best = node; bestScore = score; }
         }
         foreach (LuckOrb o in sim.Orbs) Consider(nav.NodeBelow(o.Body.Pos), 6 + o.Value * 4);
-        if (sim.PendingNatural is { } soon) Consider(nav.NodeBelow(soon), 30);
-        if (_attackPause == 0 && me.ActiveBombs < sim.Config.MaxActiveBombs)
+        if (sim.NaturalSeenBy(playerId) is { } soon) Consider(nav.NodeBelow(soon), 30);
+        if (_attackPause == 0 && me.ActiveBombs < sim.BombLimit(me))
             foreach (PlayerState p in sim.Players)
                 if (p != me && p.CanBeHit)
                     Consider(nav.NodeBelow(p.Motion.Pos with { Y = p.Motion.Pos.Y - 1 }), p.Luck * sim.Config.DropPercent / 100f);
         return best >= 0 ? best : _rng.Range(0, nav.Count - 1);
     }
 
+    private bool WantsSkill(MatchSim sim, PlayerState me)
+    {
+        float blast = sim.Config.BlastRadius;
+        switch (me.Profession)
+        {
+            case Profession.TalismanAdept:
+                bool catches = false;
+                foreach (BombState b in sim.Bombs)
+                {
+                    if (b.OwnerId != playerId) continue;
+                    if (MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, blast)) return false;
+                    foreach (PlayerState p in sim.Players)
+                        catches |= p != me && p.CanBeHit && MatchSim.BlastReaches(sim.Map, b.Body.Pos, p.Motion.Pos, blast - 6);
+                }
+                return catches && _rng.NextFloat() < .3f;
+            case Profession.FormationMaster:
+                int loose = sim.Orbs.Where(o => o.Body.Pos.DistanceTo(me.Motion.Center) < Professions.ZoneRadius).Sum(o => o.Value);
+                return loose >= 10 && _rng.NextFloat() < .2f;
+            case Profession.FortuneTeller:
+                // 反應時間有限，所以只有一部分機會抓得到
+                return sim.Bombs.Any(b => b.Fuse is > 2 and < 12 && MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, blast)) && _rng.NextFloat() < .08f;
+            case Profession.Commoner:
+                return me.Motion.OnGround && _edge?.Kind == NavGraph.Kind.Walk && MathF.Abs(me.Motion.Vel.X) > 60 && InDanger(sim, me.Motion.Pos) && _rng.NextFloat() < .3f;
+            default: return false;
+        }
+    }
+
     private bool WantsBomb(MatchSim sim, PlayerState me, ref Buttons move)
     {
-        if (_attackPause > 0 || me.BombCooldown > 0 || me.ActiveBombs >= sim.Config.MaxActiveBombs) return false;
+        if (_attackPause > 0 || me.BombCooldown > 0 || me.ActiveBombs >= sim.BombLimit(me)) return false;
         if (InDanger(sim, me.Motion.Pos)) return false;
         foreach (PlayerState p in sim.Players)
         {

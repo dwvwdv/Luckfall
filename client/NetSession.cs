@@ -4,7 +4,7 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>ENet 連線加上 NetClient。對局中斷線會自動用原本的座位重連。</summary>
-public partial class NetSession(string host, int port, string name) : Node, IMatchSource
+public partial class NetSession(string host, int port, Settings settings, string? nameOverride) : Node, IMatchSource
 {
     private const int MaxRetries = 5;
     private const double RetryDelay = 2, ConnectTimeout = 6;
@@ -14,7 +14,7 @@ public partial class NetSession(string host, int port, string name) : Node, IMat
     private double _timer;
     private int _retries;
 
-    public NetSession() : this("127.0.0.1", 7777, "") { }
+    public NetSession() : this("127.0.0.1", 7777, new(), null) { }
 
     public NetClient Client => _client;
     public ArenaMap Map => _client.Map;
@@ -32,7 +32,7 @@ public partial class NetSession(string host, int port, string name) : Node, IMat
         _connected = false;
         _timer = 0;
         _peer = new();
-        _client = new(name, token) { Send = Send };
+        _client = new(nameOverride ?? settings.PlayerName, token, settings.Profession) { Send = Send };
         if (_peer.CreateClient(host, port) != Error.Ok) Failure = "位址無效";
     }
 

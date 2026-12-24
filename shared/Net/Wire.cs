@@ -2,13 +2,14 @@ using System.Text;
 
 namespace Luckfall.Shared;
 
-public enum MessageKind : byte { Hello = 1, Input, Ready, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster }
+public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster }
 
 public enum RejectReason : byte { WrongVersion = 1, Full, BadToken }
 
-public readonly record struct LobbySeat(string Name, bool Ready);
+public readonly record struct PlayerCard(string Name, Profession Profession);
+public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready);
 public sealed record LobbyInfo(LobbySeat[] Seats, int SecondsLeft);
-public sealed record MatchStartInfo(int LocalId, int MapIndex, string[] Names);
+public sealed record MatchStartInfo(int LocalId, int MapIndex, PlayerCard[] Cards);
 /// <summary>伺服器快照。Own 是收件者自己的完整移動狀態，供預測回溯；AckSeq 是伺服器已套用到的輸入序號。</summary>
 public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionState Own);
 
@@ -18,7 +19,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 1;
+    public const byte Version = 2;
     public const int MaxNameLength = 8;
     public const int InputRedundancy = 8;
     private const float PosScale = 32f, VelScale = 16f;
@@ -77,19 +78,29 @@ public static class Wire
 
     // ---- Client → Server ----
 
-    public static byte[] Hello(string name, ulong token) => Write(MessageKind.Hello, w =>
+    public static byte[] Hello(string name, ulong token, Profession profession) => Write(MessageKind.Hello, w =>
     {
         w.Write(Version);
         w.Write(token);
+        w.Write((byte)profession);
         WriteText(w, name);
     });
 
-    public static (byte Version, ulong Token, string Name) ReadHello(BinaryReader r)
+    public static (byte Version, ulong Token, Profession Profession, string Name) ReadHello(BinaryReader r)
     {
         byte version = r.ReadByte();
         // 版本不同時後面的格式不可信，不再往下讀
-        return version != Version ? (version, 0, "") : (version, r.ReadUInt64(), CleanName(ReadText(r)));
+        return version != Version ? (version, 0, default, "") : (version, r.ReadUInt64(), ReadProfession(r), CleanName(ReadText(r)));
     }
+
+    private static Profession ReadProfession(BinaryReader r)
+    {
+        byte p = r.ReadByte();
+        return p < Professions.All.Count ? (Profession)p : throw new InvalidDataException($"未知職業 {p}");
+    }
+
+    public static byte[] Pick(Profession profession) => Write(MessageKind.Pick, w => w.Write((byte)profession));
+    public static Profession ReadPick(BinaryReader r) => ReadProfession(r);
 
     /// <param name="recent">由舊到新的最近幾筆輸入，重複送出以抵抗掉包。</param>
     public static byte[] Input(uint newestSeq, IReadOnlyList<Buttons> recent) => Write(MessageKind.Input, w =>
@@ -118,14 +129,14 @@ public static class Wire
     {
         w.Write((byte)info.SecondsLeft);
         w.Write((byte)info.Seats.Length);
-        foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write(s.Ready); }
+        foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write((byte)s.Profession); w.Write(s.Ready); }
     });
 
     public static LobbyInfo ReadLobby(BinaryReader r)
     {
         int seconds = r.ReadByte();
         var seats = new LobbySeat[ReadCount(r, MatchSim.MaxPlayers)];
-        for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), r.ReadBoolean());
+        for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean());
         return new(seats, seconds);
     }
 
@@ -133,31 +144,31 @@ public static class Wire
     {
         w.Write((byte)info.LocalId);
         w.Write((byte)info.MapIndex);
-        w.Write((byte)info.Names.Length);
-        foreach (string n in info.Names) WriteText(w, n);
+        WriteCards(w, info.Cards);
     });
 
     public static MatchStartInfo ReadMatchStart(BinaryReader r)
     {
         int id = r.ReadByte(), map = r.ReadByte();
-        var names = new string[ReadCount(r, MatchSim.MaxPlayers)];
-        for (int i = 0; i < names.Length; i++) names[i] = ReadText(r);
-        if (id >= names.Length || map >= Maps.All.Count) throw new InvalidDataException("對局資訊不合法");
-        return new(id, map, names);
+        PlayerCard[] cards = ReadRoster(r);
+        if (id >= cards.Length || map >= Maps.All.Count) throw new InvalidDataException("對局資訊不合法");
+        return new(id, map, cards);
     }
 
     /// <summary>對局中有人接手電腦座位，名單改變。</summary>
-    public static byte[] Roster(string[] names) => Write(MessageKind.Roster, w =>
-    {
-        w.Write((byte)names.Length);
-        foreach (string n in names) WriteText(w, n);
-    });
+    public static byte[] Roster(PlayerCard[] cards) => Write(MessageKind.Roster, w => WriteCards(w, cards));
 
-    public static string[] ReadRoster(BinaryReader r)
+    private static void WriteCards(BinaryWriter w, PlayerCard[] cards)
     {
-        var names = new string[ReadCount(r, MatchSim.MaxPlayers)];
-        for (int i = 0; i < names.Length; i++) names[i] = ReadText(r);
-        return names;
+        w.Write((byte)cards.Length);
+        foreach (PlayerCard c in cards) { WriteText(w, c.Name); w.Write((byte)c.Profession); }
+    }
+
+    public static PlayerCard[] ReadRoster(BinaryReader r)
+    {
+        var cards = new PlayerCard[ReadCount(r, MatchSim.MaxPlayers)];
+        for (int i = 0; i < cards.Length; i++) cards[i] = new(ReadText(r), ReadProfession(r));
+        return cards;
     }
 
     public static byte[] Snapshot(MatchSnapshot s, uint ack, in MotionState own)
@@ -176,7 +187,7 @@ public static class Wire
             {
                 WritePos(w, v.Pos);
                 WriteVel(w, v.Vel);
-                w.Write((byte)((v.Facing > 0 ? 1 : 0) | (v.OnGround ? 2 : 0) | (v.Stunned ? 4 : 0) | (v.Protected ? 8 : 0)));
+                w.Write((byte)((v.Facing > 0 ? 1 : 0) | (v.OnGround ? 2 : 0) | (v.Stunned ? 4 : 0) | (v.Protected ? 8 : 0) | (v.Warded ? 16 : 0) | (v.Rolling ? 32 : 0)));
                 w.Write((ushort)Math.Min(v.Luck, ushort.MaxValue));
                 w.Write((ushort)v.HitsLanded);
                 w.Write((ushort)v.HitsTaken);
@@ -199,14 +210,23 @@ public static class Wire
                 // 只有快消失時的閃爍需要剩餘時間
                 w.Write((byte)(Math.Min(v.Life, 127) | (v.Natural ? 128 : 0)));
             }
+            w.Write((byte)s.Zones.Length);
+            foreach (ZoneView z in s.Zones)
+            {
+                w.Write((ushort)z.Id);
+                w.Write((byte)z.OwnerId);
+                WritePos(w, z.Pos);
+                w.Write((byte)Math.Clamp(z.TicksLeft, 0, 255));
+            }
             w.Write(ack);
             w.Write(o.Pos.X); w.Write(o.Pos.Y); w.Write(o.Vel.X); w.Write(o.Vel.Y);
             w.Write(o.Facing); w.Write(o.OnGround); w.Write(o.Coyote); w.Write(o.JumpBuffer);
             w.Write(o.DropThrough); w.Write(o.Stun); w.Write((byte)o.Prev);
+            w.Write((byte)o.Profession); w.Write(o.SpeedPercent); w.Write(o.SkillCooldown); w.Write(o.Roll);
         });
     }
 
-    public static SnapshotPacket ReadSnapshot(BinaryReader r, IReadOnlyList<string> names)
+    public static SnapshotPacket ReadSnapshot(BinaryReader r, IReadOnlyList<PlayerCard> cards)
     {
         int tick = r.ReadInt32();
         var phase = (MatchPhase)r.ReadByte();
@@ -214,12 +234,12 @@ public static class Wire
         int countdown = r.ReadUInt16(), left = r.ReadUInt16();
         Vec2? pending = r.ReadBoolean() ? ReadPos(r) : null;
         var players = new PlayerView[ReadCount(r, MatchSim.MaxPlayers)];
-        if (players.Length != names.Count) throw new InvalidDataException("玩家數不符");
+        if (players.Length != cards.Count) throw new InvalidDataException("玩家數不符");
         for (int i = 0; i < players.Length; i++)
         {
             Vec2 pos = ReadPos(r), vel = ReadVel(r);
             byte f = r.ReadByte();
-            players[i] = new(i, names[i], pos, vel, (sbyte)((f & 1) != 0 ? 1 : -1), (f & 2) != 0, (f & 4) != 0, (f & 8) != 0,
+            players[i] = new(i, cards[i].Name, pos, vel, (sbyte)((f & 1) != 0 ? 1 : -1), (f & 2) != 0, (f & 4) != 0, (f & 8) != 0, (f & 16) != 0, (f & 32) != 0, cards[i].Profession,
                 r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16());
         }
         var bombs = new BombView[r.ReadByte()];
@@ -233,17 +253,21 @@ public static class Wire
             byte f = r.ReadByte();
             orbs[i] = new(id, pos, value, (f & 128) != 0, f & 127);
         }
+        var zones = new ZoneView[r.ReadByte()];
+        for (int i = 0; i < zones.Length; i++) zones[i] = new(r.ReadUInt16(), r.ReadByte(), ReadPos(r), r.ReadByte());
         uint ack = r.ReadUInt32();
         var own = new MotionState
         {
             Pos = new(r.ReadSingle(), r.ReadSingle()), Vel = new(r.ReadSingle(), r.ReadSingle()),
             Facing = r.ReadSByte(), OnGround = r.ReadBoolean(), Coyote = r.ReadByte(), JumpBuffer = r.ReadByte(),
             DropThrough = r.ReadByte(), Stun = r.ReadByte(), Prev = (Buttons)r.ReadByte(),
+            Profession = ReadProfession(r), SpeedPercent = r.ReadByte(), SkillCooldown = r.ReadUInt16(), Roll = r.ReadByte(),
         };
         return new(new()
         {
             Tick = tick, Phase = phase, CountdownLeft = countdown, TicksLeft = left, PendingNatural = pending,
-            Players = players, Bombs = bombs, Orbs = orbs,
+            Players = players, Bombs = bombs, Orbs = orbs, Zones = zones,
+            SkillCooldown = own.SkillCooldown,
         }, ack, own);
     }
 

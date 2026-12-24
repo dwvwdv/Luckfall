@@ -27,6 +27,7 @@ public sealed class MatchHost(HostConfig config, ulong seed)
         public required string Name;
         public required ulong Token;
         public int? Connection;
+        public Profession Profession;
         public bool Ready;
         public int PlayerId = -1;
         public uint AckSeq;
@@ -39,7 +40,7 @@ public sealed class MatchHost(HostConfig config, ulong seed)
     private readonly Dictionary<int, int> _pending = [];
     private readonly NavGraph _nav = new(Maps.All[config.MapIndex]);
     private BotBrain[] _bots = [];
-    private string[] _names = [];
+    private PlayerCard[] _cards = [];
     private int _timer;
 
     /// <summary>連線編號、封包、是否需要可靠送達。</summary>
@@ -95,6 +96,12 @@ public sealed class MatchHost(HostConfig config, ulong seed)
                 seat.Ready = ready;
                 SendLobby();
                 break;
+            case MessageKind.Pick when seat != null && Sim == null:
+                Profession pick = Wire.ReadPick(r);
+                if (pick == seat.Profession) break;
+                seat.Profession = pick;
+                SendLobby();
+                break;
             case MessageKind.Input when seat != null && Sim != null:
                 var (newest, recent) = Wire.ReadInput(r);
                 for (int i = 0; i < recent.Length; i++)
@@ -107,7 +114,7 @@ public sealed class MatchHost(HostConfig config, ulong seed)
         }
     }
 
-    private void Join(int connection, (byte Version, ulong Token, string Name) hello)
+    private void Join(int connection, (byte Version, ulong Token, Profession Profession, string Name) hello)
     {
         if (hello.Version != Wire.Version) { Refuse(connection, RejectReason.WrongVersion); return; }
         Seat? seat = hello.Token == 0 ? null : _seats.Find(s => s.Token == hello.Token);
@@ -122,13 +129,16 @@ public sealed class MatchHost(HostConfig config, ulong seed)
         else
         {
             seat = new() { Name = UniqueName(hello.Name), Token = BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8)) | 1 };
+            seat.Profession = hello.Profession;
             _seats.Add(seat);
             if (Sim == null && _seats.Count == 1) _timer = config.LobbyTicks;
             // 對局中加入：接手目前氣運最少的電腦。結算畫面時加入則等下一局
             if (Sim is { Phase: not MatchPhase.Finished })
             {
                 seat.PlayerId = BotToReplace(exclude: seat);
-                Sim.Players[seat.PlayerId].Name = _names[seat.PlayerId] = seat.Name;
+                PlayerState taken = Sim.Players[seat.PlayerId];
+                (taken.Name, taken.Profession) = (seat.Name, seat.Profession);
+                _cards[seat.PlayerId] = new(seat.Name, seat.Profession);
             }
         }
         _pending.Remove(connection);
@@ -138,7 +148,7 @@ public sealed class MatchHost(HostConfig config, ulong seed)
         if (Sim == null) { SendLobby(); return; }
         SendStart(seat);
         foreach (Seat s in _seats)
-            if (s != seat && s is { PlayerId: >= 0, Connection: { } c }) Send(c, Wire.Roster(_names), true);
+            if (s != seat && s is { PlayerId: >= 0, Connection: { } c }) Send(c, Wire.Roster(_cards), true);
     }
 
     private int BotToReplace(Seat? exclude = null)
@@ -150,7 +160,7 @@ public sealed class MatchHost(HostConfig config, ulong seed)
     private string UniqueName(string name)
     {
         string result = name;
-        for (int n = 2; _seats.Exists(s => s.Name == result) || (Sim != null && _names.Contains(result)); n++) result = $"{name}{n}";
+        for (int n = 2; _seats.Exists(s => s.Name == result) || (Sim != null && Array.Exists(_cards, c => c.Name == result)); n++) result = $"{name}{n}";
         return result;
     }
 
@@ -181,7 +191,7 @@ public sealed class MatchHost(HostConfig config, ulong seed)
 
     private void SendLobby()
     {
-        var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Ready))],
+        var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready))],
             Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 0, 255));
         Broadcast(Wire.Lobby(info));
     }
@@ -189,10 +199,12 @@ public sealed class MatchHost(HostConfig config, ulong seed)
     private void StartMatch()
     {
         int total = Math.Clamp(Math.Max(config.FillTo, _seats.Count), 1, MatchSim.MaxPlayers);
-        List<string> names = [.. _seats.Select(s => s.Name)];
-        names.AddRange(BotNames.Where(b => !names.Contains(b)).Take(total - names.Count));
-        _names = [.. names];
-        Sim = new(Maps.All[config.MapIndex], _names, _rng.NextULong(), config.Match);
+        List<PlayerCard> cards = [.. _seats.Select(s => new PlayerCard(s.Name, s.Profession))];
+        // 電腦輪流補上目前最少人用的職業
+        foreach (string bot in BotNames.Where(b => !_seats.Exists(s => s.Name == b)).Take(total - cards.Count))
+            cards.Add(new(bot, Enum.GetValues<Profession>().MinBy(p => cards.Count(c => c.Profession == p))));
+        _cards = [.. cards];
+        Sim = new(Maps.All[config.MapIndex], [.. _cards.Select(c => c.Name)], _rng.NextULong(), config.Match, [.. _cards.Select(c => c.Profession)]);
         _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, _nav, _rng.NextULong()))];
         for (int i = 0; i < _seats.Count; i++)
         {
@@ -206,12 +218,12 @@ public sealed class MatchHost(HostConfig config, ulong seed)
 
     private void SendStart(Seat s)
     {
-        if (s is { PlayerId: >= 0, Connection: { } c }) Send(c, Wire.MatchStart(new(s.PlayerId, config.MapIndex, _names)), true);
+        if (s is { PlayerId: >= 0, Connection: { } c }) Send(c, Wire.MatchStart(new(s.PlayerId, config.MapIndex, _cards)), true);
     }
 
     private void TickMatch()
     {
-        var inputs = new Buttons[_names.Length];
+        var inputs = new Buttons[_cards.Length];
         for (int i = 0; i < inputs.Length; i++)
         {
             Seat? seat = _seats.Find(s => s.PlayerId == i);
@@ -219,18 +231,23 @@ public sealed class MatchHost(HostConfig config, ulong seed)
         }
         Sim!.Step(inputs);
 
-        MatchSnapshot snapshot = MatchSnapshot.Capture(Sim);
-        foreach (Seat s in _seats)
-            if (s is { PlayerId: >= 0, Connection: { } c }) Send(c, Wire.Snapshot(snapshot, s.AckSeq, Sim.Players[s.PlayerId].Motion), false);
+        SendSnapshots(reliable: false);
         if (Sim.Events.Count > 0)
             foreach (GameEvent[] chunk in Sim.Events.Chunk(200)) Broadcast(Wire.Events(Sim.Tick, chunk));
         if (Sim.Phase != MatchPhase.Finished) return;
 
         _timer = config.ResultTicks;
         // 結束畫面不能依賴會掉的封包
-        foreach (Seat s in _seats)
-            if (s is { PlayerId: >= 0, Connection: { } c }) Send(c, Wire.Snapshot(snapshot, s.AckSeq, Sim.Players[s.PlayerId].Motion), true);
+        SendSnapshots(reliable: true);
         Log?.Invoke("終局：" + string.Join("、", Sim.Ranking().Select(r => $"{r.Rank}.{r.Name} {r.Luck}")));
+    }
+
+    /// <summary>每人一份：算命師看得到別人看不到的東西，不能共用同一個封包。</summary>
+    private void SendSnapshots(bool reliable)
+    {
+        foreach (Seat s in _seats)
+            if (s is { PlayerId: >= 0, Connection: { } c })
+                Send(c, Wire.Snapshot(MatchSnapshot.Capture(Sim!, s.PlayerId), s.AckSeq, Sim!.Players[s.PlayerId].Motion), reliable);
     }
 
     /// <summary>

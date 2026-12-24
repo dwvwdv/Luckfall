@@ -19,6 +19,11 @@ public struct MotionState
     public byte DropThrough;
     public byte Stun;
     public Buttons Prev;
+    public Profession Profession;
+    /// <summary>移動速度百分比，由模擬每 tick 設定（例如被陣法減速）。</summary>
+    public byte SpeedPercent;
+    public ushort SkillCooldown;
+    public byte Roll;
 
     public readonly Vec2 Center => new(Pos.X, Pos.Y - PlayerMotion.Height / 2);
 }
@@ -29,9 +34,11 @@ public static class PlayerMotion
     public const float HalfWidth = 6f, Height = 24f;
     public const float RunSpeed = 130f, GroundAccel = 1500f, AirAccel = 900f, StunFriction = 260f;
     public const float Gravity = 900f, JumpSpeed = 375f, MaxFall = 420f, JumpCut = 0.45f;
+    public const float RollSpeed = 330f;
+    public const byte RollTicks = 7;
     private const byte CoyoteTicks = 3, BufferTicks = 4, DropTicks = 6;
 
-    public static void Step(ref MotionState s, Buttons input, ArenaMap map, float speedScale = 1f)
+    public static void Step(ref MotionState s, Buttons input, ArenaMap map)
     {
         const float dt = MatchConfig.Dt;
         Buttons raw = input;
@@ -40,9 +47,20 @@ public static class PlayerMotion
 
         int dir = (input.HasFlag(Buttons.Right) ? 1 : 0) - (input.HasFlag(Buttons.Left) ? 1 : 0);
         if (dir != 0) s.Facing = (sbyte)dir;
+        if (s.SkillCooldown > 0) s.SkillCooldown--;
+        // 翻滾屬於移動，放在這裡才能被客戶端立即預測
+        bool skillPressed = input.HasFlag(Buttons.Skill) && !s.Prev.HasFlag(Buttons.Skill);
+        if (skillPressed && s.Profession == Profession.Commoner && s.SkillCooldown == 0)
+        {
+            s.Roll = RollTicks;
+            s.SkillCooldown = (ushort)Profession.Commoner.Info().CooldownTicks;
+        }
+        if (stunned) s.Roll = 0;
+        float speedScale = s.SpeedPercent == 0 ? 1f : s.SpeedPercent / 100f;
         float accel = stunned ? (s.OnGround ? StunFriction : 0) : s.OnGround ? GroundAccel : AirAccel;
         float vx = Approach(s.Vel.X, dir * RunSpeed * speedScale, accel * dt);
         float vy = s.Vel.Y;
+        if (s.Roll > 0) { s.Roll--; vx = s.Facing * RollSpeed * speedScale; }
 
         bool jumpPressed = input.HasFlag(Buttons.Jump) && !s.Prev.HasFlag(Buttons.Jump);
         bool jumpReleased = !input.HasFlag(Buttons.Jump) && s.Prev.HasFlag(Buttons.Jump);

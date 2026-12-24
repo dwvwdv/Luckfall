@@ -2,7 +2,9 @@ namespace Luckfall.Shared;
 
 public readonly record struct PlayerView(
     int Id, string Name, Vec2 Pos, Vec2 Vel, sbyte Facing, bool OnGround, bool Stunned, bool Protected,
+    bool Warded, bool Rolling, Profession Profession,
     int Luck, int HitsLanded, int HitsTaken, int Collected);
+public readonly record struct ZoneView(int Id, int OwnerId, Vec2 Pos, int TicksLeft);
 public readonly record struct BombView(int Id, int OwnerId, Vec2 Pos, int Fuse);
 public readonly record struct OrbView(int Id, Vec2 Pos, int Value, bool Natural, int Life);
 
@@ -20,18 +22,23 @@ public sealed class MatchSnapshot
     public required PlayerView[] Players { get; init; }
     public required BombView[] Bombs { get; init; }
     public required OrbView[] Orbs { get; init; }
+    public required ZoneView[] Zones { get; init; }
+    /// <summary>收件者自己的技能剩餘冷卻。</summary>
+    public required int SkillCooldown { get; set; }
 
-    public static MatchSnapshot Capture(MatchSim sim) => new()
+    public static MatchSnapshot Capture(MatchSim sim, int viewerId) => new()
     {
         Tick = sim.Tick,
         Phase = sim.Phase,
         CountdownLeft = sim.CountdownLeft,
         TicksLeft = sim.TicksLeft,
-        PendingNatural = sim.PendingNatural,
+        PendingNatural = sim.NaturalSeenBy(viewerId),
+        SkillCooldown = sim.Players[viewerId].Motion.SkillCooldown,
         Players = [.. sim.Players.Select(p => new PlayerView(p.Id, p.Name, p.Motion.Pos, p.Motion.Vel, p.Motion.Facing,
-            p.Motion.OnGround, p.Stunned, p.Protect > 0, p.Luck, p.HitsLanded, p.HitsTaken, p.LuckCollected))],
+            p.Motion.OnGround, p.Stunned, p.Protect > 0, p.Ward > 0, p.Motion.Roll > 0, p.Profession, p.Luck, p.HitsLanded, p.HitsTaken, p.LuckCollected))],
         Bombs = [.. sim.Bombs.Select(b => new BombView(b.Id, b.OwnerId, b.Body.Pos, b.Fuse))],
         Orbs = [.. sim.Orbs.Select(o => new OrbView(o.Id, o.Body.Pos, o.Value, o.Natural, o.Life))],
+        Zones = [.. sim.Zones.Select(z => new ZoneView(z.Id, z.OwnerId, z.Pos, z.TicksLeft))],
     };
 
     public List<RankEntry> Ranking() =>

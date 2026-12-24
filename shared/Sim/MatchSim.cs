@@ -2,7 +2,7 @@ namespace Luckfall.Shared;
 
 /// <summary>
 /// 一場對局的權威模擬。只吃「玩家按鍵」，其餘結果全部在這裡算出。
-/// 每 tick 的固定順序：移動 → 放置 → 爆炸命中 → 物件移動 → 撿取 → 自然生成 → 計時。
+/// 每 tick 的固定順序：移動與技能 → 放置 → 爆炸命中 → 物件移動 → 撿取 → 自然生成 → 計時。
 /// 命中早於撿取，所以同一 tick 被炸的人一定撿不到氣運。
 /// </summary>
 public sealed class MatchSim
@@ -13,6 +13,7 @@ public sealed class MatchSim
     private readonly List<PlayerState> _players = [];
     private readonly List<BombState> _bombs = [];
     private readonly List<LuckOrb> _orbs = [];
+    private readonly List<ZoneState> _zones = [];
     private readonly List<GameEvent> _events = [];
     private int _nextEntityId = 1;
     private int _naturalTimer;
@@ -27,12 +28,18 @@ public sealed class MatchSim
     public IReadOnlyList<PlayerState> Players => _players;
     public IReadOnlyList<BombState> Bombs => _bombs;
     public IReadOnlyList<LuckOrb> Orbs => _orbs;
+    public IReadOnlyList<ZoneState> Zones => _zones;
     /// <summary>最近一次 Step 產生的事件。</summary>
     public IReadOnlyList<GameEvent> Events => _events;
     /// <summary>已預告、尚未生成的自然氣運位置。預告前不對外公開。</summary>
-    public Vec2? PendingNatural => _naturalPoint >= 0 ? Map.LuckSpawns[_naturalPoint] : null;
+    public Vec2? PendingNatural => _naturalPoint >= 0 && _naturalTimer <= Config.NaturalWarningTicks ? Map.LuckSpawns[_naturalPoint] : null;
 
-    public MatchSim(ArenaMap map, IReadOnlyList<string> playerNames, ulong seed, MatchConfig? config = null)
+    /// <summary>某位玩家此刻有權知道的自然氣運位置：算命師比其他人早。</summary>
+    public Vec2? NaturalSeenBy(int playerId) =>
+        _naturalPoint >= 0 && _players[playerId].Profession == Profession.FortuneTeller ? Map.LuckSpawns[_naturalPoint] : PendingNatural;
+
+    public MatchSim(ArenaMap map, IReadOnlyList<string> playerNames, ulong seed, MatchConfig? config = null,
+        IReadOnlyList<Profession>? professions = null)
     {
         if (playerNames.Count is < 1 or > MaxPlayers)
             throw new ArgumentOutOfRangeException(nameof(playerNames), "玩家數必須是 1–8");
@@ -58,7 +65,7 @@ public sealed class MatchSim
                 Id = i,
                 Name = playerNames[i],
                 Luck = Config.StartingLuck,
-                Motion = new() { Pos = spawn, Facing = (sbyte)(spawn.X < map.PixelWidth / 2 ? 1 : -1), OnGround = true },
+                Motion = new() { Profession = professions?[i] ?? (Profession)(i % Professions.All.Count), Pos = spawn, Facing = (sbyte)(spawn.X < map.PixelWidth / 2 ? 1 : -1), OnGround = true },
             });
         }
     }
@@ -82,6 +89,7 @@ public sealed class MatchSim
             Buttons input = p.Id < inputs.Length ? inputs[p.Id] : Buttons.None;
             StepPlayer(p, input);
         }
+        StepZones();
         StepBombs();
         StepOrbs();
         ResolvePickups();
@@ -95,17 +103,66 @@ public sealed class MatchSim
     private void StepPlayer(PlayerState p, Buttons input)
     {
         bool wasStunned = p.Stunned;
+        p.Motion.SpeedPercent = InHostileZone(p) ? Professions.ZoneSpeedPercent : (byte)100;
+        bool skillReady = p.Motion.SkillCooldown == 0 && input.HasFlag(Buttons.Skill) && !p.Motion.Prev.HasFlag(Buttons.Skill);
         bool bombPressed = input.HasFlag(Buttons.Bomb) && !p.Motion.Prev.HasFlag(Buttons.Bomb);
         PlayerMotion.Step(ref p.Motion, input, Map);
         if (wasStunned && !p.Stunned) p.Protect = Config.ProtectTicks;
         else if (p.Protect > 0) p.Protect--;
         if (p.BombCooldown > 0) p.BombCooldown--;
+        if (p.Ward > 0) p.Ward--;
+        if (skillReady && !wasStunned) UseSkill(p);
         if (bombPressed && !wasStunned) TryPlaceBomb(p, input);
     }
 
+    private bool InHostileZone(PlayerState p) =>
+        _zones.Exists(z => z.OwnerId != p.Id && z.Pos.DistanceTo(p.Motion.Center) <= Professions.ZoneRadius);
+
+    private void UseSkill(PlayerState p)
+    {
+        switch (p.Profession)
+        {
+            case Profession.TalismanAdept:
+                List<BombState> mine = _bombs.FindAll(b => b.OwnerId == p.Id);
+                if (mine.Count == 0) return; // 沒有爆竹時不浪費冷卻
+                foreach (BombState b in mine) b.Fuse = 0;
+                break;
+            case Profession.FormationMaster:
+                _zones.Add(new() { Id = _nextEntityId++, OwnerId = p.Id, Pos = p.Motion.Center, TicksLeft = Professions.ZoneTicks });
+                break;
+            case Profession.FortuneTeller:
+                p.Ward = Professions.WardTicks;
+                break;
+            case Profession.Commoner:
+                break; // 翻滾由 PlayerMotion 執行
+        }
+        p.Motion.SkillCooldown = (ushort)p.Profession.Info().CooldownTicks;
+        _events.Add(new(EventKind.SkillUsed, p.Motion.Center, p.Id, -1, (int)p.Profession));
+    }
+
+    private void StepZones()
+    {
+        foreach (ZoneState z in _zones)
+        {
+            z.TicksLeft--;
+            foreach (LuckOrb o in _orbs)
+            {
+                Vec2 to = z.Pos - o.Body.Pos;
+                float d = to.Length;
+                if (d > Professions.ZoneRadius || d < 4 || !Map.HasLineOfSight(z.Pos, o.Body.Pos)) continue;
+                // 抵銷這一 tick 的重力，讓氣運浮起來往陣心飄
+                o.Body.Vel = to * (Professions.ZonePull / d) - new Vec2(0, PlayerMotion.Gravity * MatchConfig.Dt);
+            }
+        }
+        _zones.RemoveAll(z => z.TicksLeft <= 0);
+    }
+
+    public int BombLimit(PlayerState p) =>
+        Config.MaxActiveBombs + (p.Profession == Profession.Commoner ? Professions.ExtraBombsCommoner : 0);
+
     private void TryPlaceBomb(PlayerState p, Buttons input)
     {
-        if (p.BombCooldown > 0 || p.ActiveBombs >= Config.MaxActiveBombs) return;
+        if (p.BombCooldown > 0 || p.ActiveBombs >= BombLimit(p)) return;
         p.BombCooldown = Config.BombCooldownTicks;
         p.ActiveBombs++;
         bool toss = input.HasFlag(Buttons.Up);
@@ -160,6 +217,13 @@ public sealed class MatchSim
 
     private void Hit(PlayerState p, PlayerState attacker, Vec2 from)
     {
+        if (p.Ward > 0)
+        {
+            p.Ward = 0;
+            p.Protect = Config.ProtectTicks;
+            _events.Add(new(EventKind.Warded, p.Motion.Center, p.Id, attacker.Id));
+            return;
+        }
         int drop = LuckMath.DropAmount(p.Luck, Config.DropPercent);
         p.Luck -= drop;
         p.LuckLost += drop;
@@ -168,7 +232,7 @@ public sealed class MatchSim
 
         Vec2 center = p.Motion.Center;
         float side = center.X >= from.X ? 1 : -1;
-        p.Motion.Stun = (byte)Config.StunTicks;
+        p.Motion.Stun = (byte)(p.Profession == Profession.Commoner ? Config.StunTicks * Professions.StunPercentCommoner / 100 : Config.StunTicks);
         p.Motion.Vel = new(side * Config.KnockbackSpeed, -Config.KnockbackSpeed * .9f);
         p.Motion.OnGround = false;
         p.Motion.JumpBuffer = p.Motion.Coyote = 0;
@@ -229,14 +293,12 @@ public sealed class MatchSim
     {
         if (Map.LuckSpawns.Count == 0) return;
         _naturalTimer--;
-        if (_naturalTimer == Config.NaturalWarningTicks)
-        {
+        if (_naturalPoint < 0 && _naturalTimer <= Math.Max(Professions.ForesightTicks, Config.NaturalWarningTicks))
             _naturalPoint = _rng.Range(0, Map.LuckSpawns.Count - 1);
+        if (_naturalTimer == Config.NaturalWarningTicks)
             _events.Add(new(EventKind.NaturalWarning, Map.LuckSpawns[_naturalPoint]));
-        }
         if (_naturalTimer > 0) return;
 
-        if (_naturalPoint < 0) _naturalPoint = _rng.Range(0, Map.LuckSpawns.Count - 1);
         Vec2 at = Map.LuckSpawns[_naturalPoint];
         int amount = _rng.Range(Config.NaturalLuckMin, Config.NaturalLuckMax);
         for (int i = 0; i < amount; i++)

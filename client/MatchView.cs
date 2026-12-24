@@ -98,6 +98,16 @@ public partial class MatchView : Node2D
                 if (e.PlayerId == _localId)
                     _fx.Add(new() { Pos = at + new Vector2(0, -16), Vel = new(0, -34), Life = .6f, Color = new("a86a00"), Text = $"+{e.Amount}" });
                 break;
+            case EventKind.SkillUsed:
+                Profession job = (Profession)e.Amount;
+                Color hue = job == Profession.TalismanAdept ? Palette.Cinnabar : Palette.Jade;
+                if (job != Profession.Commoner) _fx.Add(new() { Pos = at, Vel = default, Life = .35f, Color = hue, Ring = true, Radius = 26 });
+                _fx.Add(new() { Pos = at + new Vector2(-24, -34), Vel = new(0, -22), Life = .7f, Color = hue, Text = job.Info().Skill });
+                break;
+            case EventKind.Warded:
+                for (int i = 0; i < 16; i++) Burst(at, Palette.Jade, 160, 2);
+                _fx.Add(new() { Pos = at + new Vector2(-24, -20), Vel = new(0, -26), Life = 1, Color = Palette.Jade, Text = "化解" });
+                break;
             case EventKind.NaturalSpawned:
                 _fx.Add(new() { Pos = at, Vel = default, Life = .5f, Color = Palette.Gold, Ring = true, Radius = 40 });
                 break;
@@ -120,6 +130,7 @@ public partial class MatchView : Node2D
             DrawArc(V(soon), 14 + pulse * 8, 0, Mathf.Tau, 32, new Color(Palette.Gold, .9f), 2);
             DrawCircle(V(soon), 3 + pulse * 2, new Color(Palette.Gold, .6f));
         }
+        foreach (ZoneView z in _now.Zones) DrawZone(z);
         foreach (OrbView o in _now.Orbs)
         {
             if (o.Life < 90 && o.Life % 8 < 3) continue;
@@ -134,6 +145,28 @@ public partial class MatchView : Node2D
         foreach (PlayerView p in _now.Players) if (p.Id != _localId) DrawPlayer(p, p.Id == leader);
         DrawPlayer(_now.Players[_localId], _localId == leader);
         foreach (Fx f in _fx) DrawFx(f);
+    }
+
+    private void DrawZone(ZoneView z)
+    {
+        const float radius = Professions.ZoneRadius;
+        Vector2 at = V(z.Pos);
+        // 最後一秒淡出，提醒陣法將散
+        float fade = Mathf.Clamp(z.TicksLeft / (float)MatchConfig.TickRate, 0, 1);
+        Color line = new(Palette.Players[z.OwnerId], .75f * fade);
+        DrawCircle(at, radius, new Color(Palette.Jade, .14f * fade));
+        DrawArc(at, radius, 0, Mathf.Tau, 64, line, 2);
+        DrawArc(at, radius * .42f, 0, Mathf.Tau, 40, line, 1);
+        for (int i = 0; i < 8; i++)
+        {
+            // 八卦的八個方位，緩慢旋轉
+            Vector2 dir = Vector2.FromAngle(_time * .6f + i * Mathf.Tau / 8), side = dir.Orthogonal() * 9;
+            for (int k = 0; k < 3; k++)
+            {
+                Vector2 mid = at + dir * (radius * .62f + k * 6);
+                DrawLine(mid - side, mid + side, line, 2);
+            }
+        }
     }
 
     private void DrawBomb(BombView b)
@@ -158,6 +191,13 @@ public partial class MatchView : Node2D
         DrawArc(Vector2.Zero, 10, 0, Mathf.Tau, 24, color, 3);
         DrawSetTransform(Vector2.Zero);
         Art.DrawPlayer(this, p, feet, _time, new Color(1, 1, 1, color.A));
+
+        if (p.Warded)
+        {
+            Vector2 body = feet + new Vector2(0, -12);
+            DrawCircle(body, 19, new Color(Palette.Jade, .22f));
+            DrawArc(body, 19, _time * 7, _time * 7 + Mathf.Tau * .8f, 28, Palette.Jade, 2);
+        }
 
         string label = p.Name;
         Vector2 size = _font.GetStringSize(label, HorizontalAlignment.Left, -1, 12);

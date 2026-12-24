@@ -74,7 +74,7 @@ public class MapAndBotTests(ITestOutputHelper output)
                 foreach (PlayerState p in s.Players)
                 {
                     Assert.True(p.Luck >= 0);
-                    Assert.InRange(p.ActiveBombs, 0, s.Config.MaxActiveBombs);
+                    Assert.InRange(p.ActiveBombs, 0, s.BombLimit(p));
                     Assert.InRange(p.Motion.Pos.X, 16, map.PixelWidth - 16);
                     Assert.InRange(p.Motion.Pos.Y, 16, map.PixelHeight);
                     Assert.False(map.SolidAt(p.Motion.Center.X, p.Motion.Center.Y), "卡進牆裡");
