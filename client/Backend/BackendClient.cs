@@ -179,20 +179,21 @@ public sealed class BackendClient
         try { return await action(); }
         catch (ApiResponseException e)
         {
-            throw new BackendException(e.GrpcStatusCode switch
+            // HTTP 5xx 時 SDK 不解析內容，GrpcStatusCode 一律是 -1，只能看 HTTP 狀態
+            throw new BackendException(e.StatusCode == 501 ? WrongVersion : e.StatusCode == 503 ? NoServer : e.GrpcStatusCode switch
             {
                 3 => "格式不正確。密碼至少要 8 個字",
                 5 => notFound,
                 8 => "嘗試太多次，請稍後再試",
                 9 => "其中一方的好友已經滿 50 人",
                 6 => "這個信箱已經被別的帳號使用",
-                12 => WrongVersion,
-                14 => NoServer,
                 16 => "帳號或密碼不對",
                 _ => $"後端拒絕了這個操作（{e.StatusCode}）",
             }, e);
         }
         catch (JsonException e) { throw new BackendException("後端的回覆看不懂，版本可能不同", e); }
+        // 後端在、但沒有遊戲伺服器登記。SDK 會先重試幾次，最後把它包在取消例外裡
+        catch (OperationCanceledException e) when (e.InnerException is ApiResponseException { StatusCode: 503 }) { throw new BackendException(NoServer, e); }
         // SDK 逾時也是丟取消例外，和玩家自己取消的區分開
         catch (OperationCanceledException e) when (!e.CancellationToken.IsCancellationRequested) { throw new BackendException("連不上線上伺服器，請確認網路後再試", e); }
         catch (Exception e) when (e is HttpRequestException or IOException or System.Net.WebSockets.WebSocketException or System.Net.Sockets.SocketException or TimeoutException) { throw new BackendException("連不上線上伺服器，請確認網路後再試", e); }
