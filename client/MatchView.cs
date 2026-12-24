@@ -21,6 +21,8 @@ public partial class MatchView : Node2D
     private MatchSnapshot _prev = null!, _now = null!;
     private int _localId;
     private float _alpha, _time, _hurt;
+    /// <summary>自己的技能最近一次冷卻完成的時間。</summary>
+    private float _ready = float.NegativeInfinity;
     private Camera2D _camera = null!;
     private Backdrop _backdrop = null!;
     private GimmickHint _hint = null!;
@@ -66,6 +68,7 @@ public partial class MatchView : Node2D
             if (e.Kind == EventKind.SkillUsed && (Profession)e.Amount != Profession.Commoner) _poses[e.PlayerId] = (Art.Pose.Cast, _time);
         _fx.Advance(_prev, next, events, _localId);
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
+        if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0) _ready = _time;
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) _hurt = 1;
         if (_audio != null) PlaySounds(events, _audio);
     }
@@ -144,6 +147,7 @@ public partial class MatchView : Node2D
         int leader = ranking.Count > 1 && ranking[1].Rank == 1 ? -1 : ranking[0].PlayerId;
         foreach (PlayerView p in _now.Players) if (p.Id != _localId) DrawPlayer(p);
         DrawPlayer(_now.Players[_localId]);
+        Effects.DrawReady(this, PlayerPos(_localId), _now.Players[_localId].Profession, _time - _ready);
         DrawNames(leader);
         _fx.DrawAbove(this, _font);
         DrawPointers(leader);
@@ -166,6 +170,7 @@ public partial class MatchView : Node2D
         (Art.Pose pose, float since) = _poses.GetValueOrDefault(p.Id);
         Art.DrawPlayer(this, p, feet, _time, new Color(1, 1, 1, color.A), pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color);
 
+        if (p.Id == _localId && _now.SkillCooldown > 0) Effects.DrawCooldown(this, feet, 1 - (float)_now.SkillCooldown / p.Profession.Info().CooldownTicks);
         if (p.Warded) Effects.DrawWard(this, feet + new Vector2(0, -12), _time);
 
         // 僵直時頭上轉星星，讓人看得出現在炸不到也動不了
