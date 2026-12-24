@@ -6,7 +6,7 @@ public enum NetState { Joining, Lobby, Playing, Rejected }
 /// 連線端邏輯：自己的角色立刻預測、收到權威狀態後回溯重算；其他東西稍微延後播放並內插。
 /// 同樣不碰傳輸層。
 /// </summary>
-public sealed class NetClient(string name, ulong token = 0, Profession profession = Profession.Commoner, string room = "")
+public sealed class NetClient(string name, ulong token = 0, Profession profession = Profession.Commoner, string room = "", string ticket = "")
 {
     /// <summary>播放落後最新快照的 tick 數，用來吸收網路抖動。</summary>
     private const double PlaybackDelay = 2.5;
@@ -39,7 +39,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     public float LastCorrection { get; private set; }
     public int PendingInputs => _unacked.Count;
 
-    public void Connected() => Send(Wire.Hello(name, Token, profession, room), true);
+    public void Connected() => Send(Wire.Hello(name, Token, profession, room, ticket), true);
     public void Pick(Profession p) => Send(Wire.Pick(p), true);
     public void SetReady(bool ready) => Send(Wire.Ready(ready), true);
 

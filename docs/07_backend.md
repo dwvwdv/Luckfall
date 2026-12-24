@@ -13,7 +13,7 @@ docker compose up -d --build
 node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 ```
 
-玩家連線用 7350；管理後台在 <http://127.0.0.1:7351>，帳號 `admin`，密碼是 `.env` 的 `NAKAMA_CONSOLE_PASSWORD`。`docker compose down` 停止，加上 `-v` 會連同所有帳號資料一起刪除。
+同時會啟動一台只收後端玩家的遊戲伺服器（首次建置約下載 1.3 GB；只要後端就加上 `nakama`）。玩家連線用 7350；管理後台在 <http://127.0.0.1:7351>，帳號 `admin`，密碼是 `.env` 的 `NAKAMA_CONSOLE_PASSWORD`。`docker compose down` 停止，加上 `-v` 會連同所有帳號資料一起刪除。
 
 ## 介面
 
@@ -23,7 +23,7 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 |---|---|---|
 | `profile` | 玩家 | 名字、戰績（場數、勝場、單局最高氣運）、最近 20 場 |
 | `rename` | 玩家 | 改名，規則和 `Wire.CleanName` 相同 |
-| `play` | 玩家 | 不等人，直接取得公開房的票證 |
+| `play` | 玩家 | 不等配對，直接取得公開房或指定房號的票證 |
 | `leaderboard` | 玩家 | `wins` 或 `best_luck` 的前 20 名與自己的名次 |
 | `report_match` | 遊戲伺服器 | 以 `http_key` 回報結果；玩家呼叫會被拒絕 |
 
