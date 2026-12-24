@@ -224,11 +224,12 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         });
     });
 
-    private void ShowBoard(string board) => Run("讀取中……", async () =>
+    private void ShowBoard(string board, bool friends = false) => Run("讀取中……", async () =>
     {
-        Board b = await _backend!.Leaderboard(board, _closed.Token);
-        Page("排行榜", (b.Records.Length, board) switch
+        Board b = await _backend!.Leaderboard(board, friends, _closed.Token);
+        Page(friends ? "好友排行榜" : "排行榜", (b.Records.Length, board) switch
         {
+            (0, _) when friends => "你和好友都還沒有上榜，一起打一場就會有",
             (0, "week_wins") => "這週還沒有人奪運，每週一重新計算",
             (0, _) => "還沒有人上榜",
             (_, "week_wins") => "這週真人對局的奪運次數，每週一重新計算",
@@ -243,8 +244,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         if (b.Records.Length > 0) _box.AddChild(columns);
         if (b.Own is { } own && !b.Records.Any(r => r.Me)) _box.AddChild(Ui.Centered($"你是第 {own.Rank} 名，{own.Score}", 24, Palette.Jade));
         (string Id, string Name)[] boards = [("week_wins", "本週奪運"), ("wins", "累計奪運"), ("best_luck", "最高氣運")];
-        Button[] others = [.. boards.Where(o => o.Id != board).Select(o => Small(o.Name, () => ShowBoard(o.Id)))];
-        Add([.. others, Small("返回", () => ShowHome())]);
+        Button[] others = [.. boards.Where(o => o.Id != board).Select(o => Small(o.Name, () => ShowBoard(o.Id, friends)))];
+        Add([.. others, Small(friends ? "看全部" : "只看好友", () => ShowBoard(board, !friends)), Small("返回", () => ShowHome())]);
         others[0].GrabFocus();
     });
 
