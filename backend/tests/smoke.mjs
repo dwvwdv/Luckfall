@@ -113,7 +113,7 @@ test("配對成功的人拿到同一個房號與各自的票證", { timeout: 600
   })));
   assert.match(found[0].room, /^[0-9A-F]{6}$/);
   assert.equal(new Set(found.map(f => f.room)).size, 1);
-  found.forEach((f, i) => assert.deepEqual([openTicket(f.ticket).user, openTicket(f.ticket).room], [users[i].id.replaceAll("-", ""), f.room]));
+  found.forEach((f, i) => assert.deepEqual([openTicket(f.ticket).user, openTicket(f.ticket).room], [users[i].id.replaceAll("-", ""), "~" + f.room]));
 });
 
 test("對局結果寫入戰績、歷史與排行榜，重送不會重複計算", async () => {
@@ -140,6 +140,13 @@ test("只有一名真人的對局留在歷史，不進戰績", async () => {
   assert.deepEqual((await report(match(player(u.id, 1, 700), player(null, 2, 5)))).body, { duplicate: false, ranked: false });
   const p = (await u.rpc("profile")).body;
   assert.deepEqual([p.stats.matches, p.history.length, p.history[0].ranked], [0, 1, false]);
+});
+
+test("房主改過時間的對局只留在歷史", async () => {
+  const [a, b] = await Promise.all(["甲", "乙"].map(login));
+  assert.equal((await report({ ...match(player(a.id, 1, 5), player(b.id, 2, 1)), casual: true })).body.ranked, false);
+  const p = (await a.rpc("profile")).body;
+  assert.deepEqual([p.stats.matches, p.history.length], [0, 1]);
 });
 
 test("掛機的帳號不算真人，不能拿來刷戰績", async () => {

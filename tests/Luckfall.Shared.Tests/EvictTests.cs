@@ -148,7 +148,7 @@ public class EvictTests
     }
 
     [Fact]
-    public void Not_offered_in_public_or_ticketed_rooms()
+    public void Offered_only_where_friends_gathered_by_room_code()
     {
         var open = new Net(3);
         NetClient a = open.Join("甲", "10.0.0.1").Client, b = open.Join("乙", "10.0.0.2").Client;
@@ -156,11 +156,20 @@ public class EvictTests
         a.Evict("乙");
         Assert.Equal(NetState.Lobby, b.State);
 
-        var ticketed = new Net(3, t => new(Guid.NewGuid(), t, "ROOM"));
+        var ticketed = new Net(3, t => new(Guid.NewGuid(), t, "ROOM", Matched: true));
         a = ticketed.Join("", "10.0.0.1", ticket: "甲").Client;
         b = ticketed.Join("", "10.0.0.2", ticket: "乙").Client;
         Assert.False(a.Lobby!.CanEvict);
         a.Evict("乙");
         Assert.Equal(NetState.Lobby, b.State);
+
+        // 有後端但用房號或邀請約好的房間，也是朋友房
+        var invited = new Net(3, t => new(Guid.NewGuid(), t, "ROOM"));
+        a = invited.Join("", "10.0.0.1", ticket: "甲").Client;
+        b = invited.Join("", "10.0.0.2", ticket: "乙").Client;
+        Assert.True(a.Lobby!.CanEvict);
+        a.Evict("乙");
+        Assert.Equal(RejectReason.Evicted, b.Rejection);
+        Assert.Equal(RejectReason.Barred, invited.Join("", "10.0.0.2", ticket: "乙").Client.Rejection);
     }
 }

@@ -4,8 +4,9 @@ using System.Text;
 
 namespace Luckfall.Shared;
 
-/// <summary>後端認可的入場資格。Room 空白為快速配對。</summary>
-public sealed record EntryPass(Guid UserId, string Name, string Room);
+/// <summary>後端認可的入場資格。Room 空白為公開房。</summary>
+/// <param name="Matched">房號是配對時產生的，房裡的人互不認識；票證裡以房號前的 ~ 表示。</param>
+public sealed record EntryPass(Guid UserId, string Name, string Room, bool Matched = false);
 
 /// <summary>
 /// 離線驗證後端簽發的票證，格式見 docs/07_backend.md。每張只能用一次，
@@ -32,13 +33,13 @@ public sealed class TicketVerifier(string secret, TimeProvider? clock = null)
         if (!long.TryParse(p[1], NumberStyles.None, CultureInfo.InvariantCulture, out long expires) || expires < now) return null;
         if (!Guid.TryParseExact(p[0], "N", out Guid user) || Decode(p[3]) is not { } name) return null;
         foreach (string old in _used.Where(u => u.Value < now).Select(u => u.Key).ToArray()) _used.Remove(old);
-        return _used.TryAdd(p[5], expires) ? new(user, Wire.CleanName(name), Wire.CleanRoom(p[2])) : null;
+        return _used.TryAdd(p[5], expires) ? new(user, Wire.CleanName(name), Wire.CleanRoom(p[2]), p[2].StartsWith('~')) : null;
     }
 
     /// <summary>簽發票證，供測試與工具使用；正式的票證由後端簽發。</summary>
     public static string Issue(string secret, EntryPass pass, long expires, string nonce)
     {
-        string body = string.Create(CultureInfo.InvariantCulture, $"{pass.UserId:N}.{expires}.{pass.Room}.{Encode(Encoding.UTF8.GetBytes(pass.Name))}.{nonce}");
+        string body = string.Create(CultureInfo.InvariantCulture, $"{pass.UserId:N}.{expires}.{(pass.Matched ? "~" : "")}{pass.Room}.{Encode(Encoding.UTF8.GetBytes(pass.Name))}.{nonce}");
         return $"{body}.{Encode(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(body)))}";
     }
 
