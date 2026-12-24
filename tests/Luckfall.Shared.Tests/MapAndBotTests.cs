@@ -209,6 +209,49 @@ public class MapAndBotTests(ITestOutputHelper output)
         return (hits / minutes, self / minutes);
     }
 
+    /// <summary>電腦曾經互相對峙、在滾貨道上等停穩，或反覆撞同一塊天花板，最久原地 48 秒。</summary>
+    [Theory, MemberData(nameof(MapNames))]
+    public void Bots_never_stay_stuck(string name)
+    {
+        const int matches = 60, players = 4, window = 3 * MatchConfig.TickRate;
+        ArenaMap map = Find(name);
+        NavGraph nav = Navs[name];
+        // 尋路快取不是執行緒安全的，先填滿
+        for (int n = 0; n < nav.Count; n++) nav.CostTo(0, n);
+        int longest = 0;
+        Parallel.For(0, matches, m =>
+        {
+            var sim = new MatchSim(map, [.. Enumerable.Range(0, players).Select(i => $"{i}")], (ulong)m + 31000, null,
+                [.. Enumerable.Range(0, players).Select(i => (Profession)((i + m) % 4))]);
+            BotBrain[] bots = [.. Enumerable.Range(0, players).Select(i => new BotBrain(i, nav, (ulong)(m * 91 + i + 31007)))];
+            var inputs = new Buttons[players];
+            var still = new int[players];
+            var low = new Vec2[players];
+            var high = new Vec2[players];
+            for (int t = 0; sim.Phase != MatchPhase.Finished; t++)
+            {
+                for (int i = 0; i < players; i++) inputs[i] = bots[i].Think(sim);
+                sim.Step(inputs);
+                for (int i = 0; i < players; i++)
+                {
+                    PlayerState p = sim.Players[i];
+                    Vec2 at = p.Motion.Pos;
+                    if (t % window == 0) low[i] = high[i] = at;
+                    low[i] = new(MathF.Min(low[i].X, at.X), MathF.Min(low[i].Y, at.Y));
+                    high[i] = new(MathF.Max(high[i].X, at.X), MathF.Max(high[i].Y, at.Y));
+                    // 原地跳也算沒動；一次跳躍的高度不到 5 格
+                    if (p.Stunned || high[i].X - low[i].X >= 48 || high[i].Y - low[i].Y >= 80) still[i] = -1;
+                    if (t % window != window - 1) continue;
+                    still[i]++;
+                    int seen;
+                    while (still[i] > (seen = longest) && Interlocked.CompareExchange(ref longest, still[i], seen) != seen) { }
+                }
+            }
+        });
+        output.WriteLine($"{name} 最久原地 {longest * 3} 秒");
+        Assert.True(longest * 3 <= 15, $"{name} 有電腦原地 {longest * 3} 秒");
+    }
+
     [Fact]
     public void Same_seed_replays_identically()
     {

@@ -36,6 +36,10 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
     private int _attackPause, _idle;
     /// <summary>撤到高處的剩餘時間；期間不換目標，除非有危險或有人追上來。</summary>
     private int _retreat;
+    /// <summary>想追的人就在腳邊卻一直沒出手的時間，以及因此暫時不追人的剩餘時間。</summary>
+    private int _standoff, _bored;
+    /// <summary>起跳前對準格子中心已經花了多久。</summary>
+    private int _aligning;
     /// <summary>目前的目標是躲爆炸選的。</summary>
     private bool _dodging;
     private bool _bombHeld, _skillHeld;
@@ -47,6 +51,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         PlayerState me = sim.Players[playerId];
         if (sim.Phase != MatchPhase.Playing || me.Stunned) { _edge = null; _bombHeld = false; return Buttons.None; }
         if (_attackPause > 0) _attackPause--;
+        if (_bored > 0) _bored--;
 
         Buttons move = Navigate(sim, me);
         // 按鍵需要放開再按才算一次
@@ -68,6 +73,9 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
             bool overdue = me.Motion.OnGround ? _edgeTick > running.Ticks + 6 : _edgeTick > 70;
             if (!arrived && !overdue) return running.Input(_edgeTick++);
             _edge = null;
+            // 起跳點差一兩個像素就可能撞到天花板落回原地；照原路再試通常還是失敗，先往別處走幾步
+            if (!arrived && me.Motion.OnGround && running.Kind != NavGraph.Kind.Walk)
+                (_goal, _rethink, _retreat) = (_rng.Range(0, nav.Count - 1), 20, 0);
         }
         if (!me.Motion.OnGround) return Buttons.None;
         int here = nav.NodeUnder(me.Motion.Pos);
@@ -85,6 +93,9 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
             _retreat = 0;
             _dodging = false;
             _goal = ChooseGoal(sim, me, here);
+            // 有些位置怎麼丟都炸不到腳邊的人（例如爆竹會被氣流吹走），兩個電腦會互相等到天荒地老
+            _standoff = _goal == here && _attackPause == 0 ? _standoff + 1 : 0;
+            if (_standoff > 20) (_standoff, _bored) = (0, 90);
             _rethink = _rng.Range(_tuning.Rethink, _tuning.Rethink * 2);
             if (_tuning.Hesitate > 0) _idle = _rng.Range(0, _tuning.Hesitate);
         }
@@ -96,9 +107,11 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         if (edge.Kind != NavGraph.Kind.Walk)
         {
             float off = nav.Feet(here).X - me.Motion.Pos.X;
-            if (MathF.Abs(off) > 3f) return off > 0 ? Buttons.Right : Buttons.Left;
-            if (MathF.Abs(me.Motion.Vel.X) > 20f) return Buttons.None;
+            if (MathF.Abs(off) > 3f) { _aligning++; return off > 0 ? Buttons.Right : Buttons.Left; }
+            // 滾貨道會一直把人推離中心，等不到停穩；對準過久就直接跳
+            if (MathF.Abs(me.Motion.Vel.X) > 20f && _aligning++ < 15) return Buttons.None;
         }
+        _aligning = 0;
         _edge = edge;
         _edgeTick = 0;
         return edge.Input(_edgeTick++);
@@ -174,7 +187,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         foreach ((Vec2 at, int value) in _piles) Consider(nav.NodeBelow(at), (6 + value * 4) / Crowded(at));
         // 算命師看得到別人還不知道的位置，值得提早去占
         if (sim.NaturalSeenBy(playerId) is { } soon) Consider(nav.NodeBelow(soon), me.Profession == Profession.FortuneTeller ? 60 : 30);
-        if (_attackPause == 0 && me.ActiveBombs < sim.BombLimit(me))
+        if (_attackPause == 0 && _bored == 0 && me.ActiveBombs < sim.BombLimit(me))
         {
             // 凡人爆竹多、僵直短，最敢追人
             float chase = sim.Config.DropPercent / 100f * (me.Profession == Profession.Commoner ? 4 : 1);
