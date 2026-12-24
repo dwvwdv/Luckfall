@@ -46,6 +46,8 @@ public static class Art
             [Prop.Buddha, Prop.LotusLamp, Prop.Sutra, Prop.BrokenStatue, Prop.SandPot, Prop.Stupa], [Prop.PrayerBanner, Prop.OilLamp, Prop.Bell]),
         new(Load("tiles/ferry"), Load("backgrounds/river_ferry"), new("dfe7d9"),
             [Prop.Mooring, Prop.FishBarrel, Prop.DragonProw, Prop.FishTrap, Prop.Oars], [Prop.Zongzi, Prop.FishKite, Prop.FishingNet]),
+        new(Load("tiles/teahouse"), Load("backgrounds/teahouse"), new("705e4e"),
+            [Prop.TeaTable, Prop.Flowers, Prop.WineJar, Prop.Steamer, Prop.Signboard, Prop.Censer], [Prop.Lantern, Prop.Curtain]),
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map)) % Themes.Length];

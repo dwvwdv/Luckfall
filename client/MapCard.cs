@@ -14,6 +14,7 @@ public partial class MapCard : HBoxContainer
         "九層高塔，搭上升氣流搶高處",
         "洞室與豎井，爆炸傳不遠",
         "踩上大鼓，一次彈上兩層",
+        "場地最小，沒有角落可以躲",
     ];
     private readonly Thumb _thumb = new();
     private readonly Label _blurb = Ui.Text("", 24, Palette.InkSoft);
@@ -67,11 +68,11 @@ public partial class MapCard : HBoxContainer
             // 等比裁切遠景填滿畫框
             float height = art.X * Frame.Y / Frame.X;
             DrawTextureRectRegion(theme.Backdrop, inner, new Rect2(0, art.Y - height, art.X, height));
-            int hidden = Math.Max(0, Map.Height - 34), pad = Math.Max(0, 34 - Map.Height);
+            int hidden = Math.Max(0, Map.Height - 34), pad = Math.Max(0, 34 - Map.Height), left = (60 - Map.Width) / 2;
             for (int y = hidden; y < Map.Height; y++)
                 for (int x = 0; x < Map.Width; x++)
                 {
-                    var cell = new Rect2(2 + x * Cell, 2 + (y - hidden + pad) * Cell, Cell, Cell);
+                    var cell = new Rect2(2 + (x + left) * Cell, 2 + (y - hidden + pad) * Cell, Cell, Cell);
                     if (Map.WindAt(x, y)) DrawRect(cell, new Color(1, 1, 1, .55f));
                     switch (Map.At(x, y))
                     {
