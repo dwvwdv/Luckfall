@@ -283,7 +283,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _ready.Disabled = lobby == null;
         if (lobby == null)
         {
-            _status.Text = session.Reconnecting ? "和伺服器失去連線，重新連線中……" : "連線中……";
+            _status.Text = session.Reconnecting ? $"和伺服器失去連線，重新連線中（{session.Attempt}）……" : "連線中……";
             _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = true;
             return;
         }
