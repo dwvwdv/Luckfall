@@ -1,0 +1,80 @@
+namespace Luckfall.Shared;
+
+public sealed class PlayerState
+{
+    public required int Id { get; init; }
+    public required string Name { get; set; }
+    public MotionState Motion;
+    public int Luck;
+    public int Protect;
+    public int BombCooldown;
+    public int ActiveBombs;
+
+    // 結算統計，不影響勝負
+    public int HitsTaken, HitsLanded, LuckCollected, LuckLost;
+
+    public bool Stunned => Motion.Stun > 0;
+    public bool CanBeHit => !Stunned && Protect == 0;
+}
+
+/// <summary>會受重力、碰牆反彈的小物件（爆竹與氣運共用）。</summary>
+public struct Body
+{
+    public Vec2 Pos, Vel;
+
+    public void Step(ArenaMap map, float radius, float bounce)
+    {
+        const float dt = MatchConfig.Dt;
+        Vel = new(Vel.X, MathF.Min(Vel.Y + PlayerMotion.Gravity * dt, PlayerMotion.MaxFall));
+
+        float nx = Pos.X + Vel.X * dt;
+        if (map.SolidAt(nx + MathF.CopySign(radius, Vel.X), Pos.Y)) { nx = Pos.X; Vel = new(-Vel.X * bounce, Vel.Y); }
+
+        float ny = Pos.Y + Vel.Y * dt;
+        if (Vel.Y >= 0)
+        {
+            int row = ArenaMap.ToTile(ny + radius);
+            float top = row * ArenaMap.TileSize;
+            Tile t = map.At(ArenaMap.ToTile(nx), row);
+            if (t == Tile.Solid || (t == Tile.OneWay && Pos.Y + radius <= top + .01f))
+            {
+                ny = top - radius;
+                Vel = new(Vel.X * .7f, Vel.Y > 60 ? -Vel.Y * bounce : 0);
+            }
+        }
+        else if (map.SolidAt(nx, ny - radius)) { ny = Pos.Y; Vel = new(Vel.X, 0); }
+        Pos = new(nx, ny);
+    }
+}
+
+public sealed class BombState
+{
+    public const float Radius = 5f;
+    public required int Id { get; init; }
+    public required int OwnerId { get; init; }
+    public Body Body;
+    public int Fuse;
+}
+
+public sealed class LuckOrb
+{
+    public const float Radius = 4f;
+    public required int Id { get; init; }
+    public required int Value { get; init; }
+    public required bool Natural { get; init; }
+    public Body Body;
+    public int PickupDelay;
+    public int Life;
+}
+
+public enum EventKind : byte
+{
+    MatchStarted, BombPlaced, Exploded, PlayerHit, LuckPicked, NaturalWarning, NaturalSpawned, MatchEnded,
+}
+
+/// <summary>給畫面與音效用的一次性事件，不影響規則。PlayerId 是主角，OtherId 是來源玩家，沒有則為 -1。</summary>
+public readonly record struct GameEvent(EventKind Kind, Vec2 Pos, int PlayerId = -1, int OtherId = -1, int Amount = 0);
+
+public enum MatchPhase : byte { Countdown, Playing, Finished }
+
+public readonly record struct RankEntry(int Rank, int PlayerId, string Name, int Luck);

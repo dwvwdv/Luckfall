@@ -1,0 +1,40 @@
+namespace Luckfall.Shared;
+
+/// <summary>
+/// 所有可調整的對局數值。標「定案」者來自設計基準文件，不可自行更動；
+/// 其餘是原型暫定值，理由寫在 docs/01_core_rules.md。
+/// </summary>
+public sealed record MatchConfig
+{
+    public const int TickRate = 30;
+    public const float Dt = 1f / TickRate;
+
+    // 定案
+    public int MatchTicks { get; init; } = 8 * 60 * TickRate;
+    public int DropPercent { get; init; } = 30;
+    public int NaturalLuckMin { get; init; } = 10;
+    public int NaturalLuckMax { get; init; } = 15;
+
+    // 暫定：間隔下限 30 秒，保證任何 60 秒內最多 2 次（定案上限）
+    public int NaturalIntervalMinTicks { get; init; } = 30 * TickRate;
+    public int NaturalIntervalMaxTicks { get; init; } = 45 * TickRate;
+    public int NaturalFirstDelayTicks { get; init; } = 8 * TickRate;
+    public int NaturalWarningTicks { get; init; } = 3 * TickRate;
+
+    // 暫定
+    public int CountdownTicks { get; init; } = 3 * TickRate;
+    public int StartingLuck { get; init; } = 100;
+    public int StunTicks { get; init; } = 27;
+    public int ProtectTicks { get; init; } = 24;
+    public int MaxActiveBombs { get; init; } = 2;
+    public int BombCooldownTicks { get; init; } = 12;
+    public int BombFuseTicks { get; init; } = 48;
+    public int ChainFuseTicks { get; init; } = 3;
+    public float BlastRadius { get; init; } = 50f;
+    public float KnockbackSpeed { get; init; } = 210f;
+    public int MaxDropOrbs { get; init; } = 10;
+    public int DropPickupDelayTicks { get; init; } = 12;
+    public int DropLifeTicks { get; init; } = 30 * TickRate;
+    public int NaturalLifeTicks { get; init; } = 60 * TickRate;
+    public float PickupRadius { get; init; } = 14f;
+}

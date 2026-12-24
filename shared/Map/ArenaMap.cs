@@ -1,0 +1,73 @@
+namespace Luckfall.Shared;
+
+public enum Tile : byte { Empty, Solid, OneWay }
+
+/// <summary>以字元圖描述的格子地圖。# 實心、= 可穿越平台、P 出生點、L 氣運生成點、. 空。</summary>
+public sealed class ArenaMap
+{
+    public const int TileSize = 16;
+    private readonly Tile[] _tiles;
+
+    public string Name { get; }
+    public int Width { get; }
+    public int Height { get; }
+    public float PixelWidth => Width * TileSize;
+    public float PixelHeight => Height * TileSize;
+    /// <summary>腳底中心座標。</summary>
+    public IReadOnlyList<Vec2> PlayerSpawns { get; }
+    /// <summary>氣運自然生成的中心座標。</summary>
+    public IReadOnlyList<Vec2> LuckSpawns { get; }
+
+    public ArenaMap(string name, IReadOnlyList<string> rows)
+    {
+        Name = name;
+        Height = rows.Count;
+        Width = rows[0].Length;
+        _tiles = new Tile[Width * Height];
+        var players = new List<Vec2>();
+        var luck = new List<Vec2>();
+        for (int y = 0; y < Height; y++)
+        {
+            if (rows[y].Length != Width)
+                throw new ArgumentException($"{name} 第 {y} 列寬度 {rows[y].Length}，應為 {Width}");
+            for (int x = 0; x < Width; x++)
+            {
+                switch (rows[y][x])
+                {
+                    case '#': _tiles[y * Width + x] = Tile.Solid; break;
+                    case '=': _tiles[y * Width + x] = Tile.OneWay; break;
+                    case 'P': players.Add(new((x + .5f) * TileSize, (y + 1) * TileSize)); break;
+                    case 'L': luck.Add(new((x + .5f) * TileSize, (y + .5f) * TileSize)); break;
+                    case '.': break;
+                    default: throw new ArgumentException($"{name} 有未知圖塊 '{rows[y][x]}'");
+                }
+            }
+        }
+        PlayerSpawns = players;
+        LuckSpawns = luck;
+    }
+
+    /// <summary>只寫左半邊，右半邊鏡射，保證兩側公平。</summary>
+    public static ArenaMap Mirrored(string name, params string[] leftHalf) =>
+        new(name, leftHalf.Select(r => r + new string(r.Reverse().ToArray())).ToArray());
+
+    /// <summary>地圖外一律視為實心，任何實體都離不開場地。</summary>
+    public Tile At(int x, int y) =>
+        x < 0 || y < 0 || x >= Width || y >= Height ? Tile.Solid : _tiles[y * Width + x];
+
+    public static int ToTile(float p) => (int)MathF.Floor(p / TileSize);
+
+    public bool SolidAt(float px, float py) => At(ToTile(px), ToTile(py)) == Tile.Solid;
+
+    /// <summary>兩點間沒有實心牆。可穿越平台不擋爆炸。</summary>
+    public bool HasLineOfSight(Vec2 a, Vec2 b)
+    {
+        int steps = Math.Max(1, (int)(a.DistanceTo(b) / 3f));
+        for (int i = 1; i < steps; i++)
+        {
+            Vec2 p = a + (b - a) * (i / (float)steps);
+            if (SolidAt(p.X, p.Y)) return false;
+        }
+        return true;
+    }
+}
