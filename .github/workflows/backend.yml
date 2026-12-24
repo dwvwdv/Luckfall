@@ -1,10 +1,10 @@
 name: Backend
 on:
   pull_request:
-    paths: ["backend/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "client/**", "server/**", "shared/**", "Luckfall.csproj", ".github/workflows/backend.yml"]
   push:
     branches: [master]
-    paths: ["backend/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "client/**", "server/**", "shared/**", "Luckfall.csproj", ".github/workflows/backend.yml"]
 
 permissions:
   contents: read
@@ -12,15 +12,40 @@ permissions:
 jobs:
   nakama:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      GODOT: 4.8-stable
     defaults:
       run: { working-directory: backend }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
       - run: ./setup.sh
       - run: docker compose up -d --build --wait nakama
       - run: node --test tests/smoke.mjs
+      - name: 客戶端連線檢查
+        env: { LUCKFALL_TEST_BACKEND: "http://127.0.0.1:7350" }
+        run: dotnet test ../tests/Luckfall.Shared.Tests --filter BackendClientTests
+      - name: 安裝 Godot
+        run: |
+          name=Godot_v${GODOT}_mono_linux
+          curl -sSfL -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/${GODOT}/${name}_x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          ln -s "$RUNNER_TEMP/godot/${name}_x86_64/${name}.x86_64" "$RUNNER_TEMP/godot/godot"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+      - name: 兩個客戶端從配對打到結算
+        run: |
+          dotnet build ../Luckfall.csproj
+          godot --headless --path .. --import
+          tests/match.sh
+      - name: 整套啟動，遊戲伺服器容器已接上後端
+        run: |
+          docker compose up -d --build --wait
+          sleep 5
+          docker compose logs game | tee game.log
+          grep -q "只收後端配對的玩家" game.log
       - if: failure()
         run: docker compose logs

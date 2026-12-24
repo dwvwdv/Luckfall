@@ -1,0 +1,147 @@
+using System.Net.Http;
+using System.Text.Json;
+using Nakama;
+
+namespace Luckfall.Client;
+
+public sealed record PlayerStats(int Matches, int Wins, int BestLuck);
+/// <param name="Ranked">至少兩名真人的對局才列入戰績。</param>
+public sealed record PastMatch(long Time, int Map, int Rank, int Players, int Luck, int Profession, bool Ranked);
+public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History);
+public sealed record BoardRow(int Rank, string Name, int Score, bool Me);
+public sealed record Board(BoardRow[] Records, BoardRow? Own);
+/// <summary>配對結果：要連到哪台遊戲伺服器、哪個房間，以及入場票證。</summary>
+public sealed record Handoff(string Host, int Port, string Room, string Ticket);
+
+/// <summary>可以直接顯示給玩家的後端錯誤。</summary>
+public sealed class BackendException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>
+/// 遊戲與 Nakama 之間唯一的接點，不依賴 Godot。裝置編號等同登入憑證，由呼叫端保存。
+/// 所有方法失敗時都丟 <see cref="BackendException"/>；被取消時丟 <see cref="OperationCanceledException"/>。
+/// </summary>
+public sealed class BackendClient
+{
+    /// <summary>內建的公開識別，要和後端的 NAKAMA_SERVER_KEY 相同。</summary>
+    public const string ServerKey = "luckfall";
+    private const int MatchedCode = 100;
+    private readonly Nakama.Client _client;
+    private ISession? _session;
+
+    public Profile? Profile { get; private set; }
+
+    public BackendClient(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https")) throw new BackendException("後端位址要像 http://127.0.0.1:7350");
+        _client = new(uri.Scheme, uri.Host, uri.Port, ServerKey) { Timeout = 8, GlobalRetryConfiguration = new(300, 1) };
+    }
+
+    /// <summary>用裝置編號登入，第一次會建立帳號並取好名字。</summary>
+    public Task SignIn(string deviceId, string firstName, CancellationToken cancel = default) => Guard(async () =>
+    {
+        _session = await _client.AuthenticateDeviceAsync(deviceId, canceller: cancel);
+        await Load(cancel);
+        if (Profile!.Name == "") await Rename(firstName, cancel);
+    });
+
+    public Task Refresh(CancellationToken cancel = default) => Guard(() => Load(cancel));
+
+    private async Task Load(CancellationToken cancel) => Profile = await Call<Profile>("profile", new { }, cancel);
+
+    public Task Rename(string name, CancellationToken cancel = default) => Guard(async () =>
+    {
+        var saved = await Call<Dictionary<string, string>>("rename", new { name }, cancel);
+        Profile = Profile! with { Name = saved["name"] };
+    });
+
+    /// <summary>綁定信箱，之後可在別台電腦用信箱登入同一個帳號。</summary>
+    public Task LinkEmail(string email, string password, CancellationToken cancel = default) => Guard(async () =>
+    {
+        await _client.LinkEmailAsync(_session!, email, password, canceller: cancel);
+        Profile = Profile! with { Email = email };
+    });
+
+    /// <summary>不需要舊密碼：這台電腦已經登入。</summary>
+    public Task ChangePassword(string password, CancellationToken cancel = default) =>
+        Guard(() => Call<Dictionary<string, string>>("change_password", new { password }, cancel));
+
+    /// <summary>改用信箱帳號，並把新的裝置編號綁上去，下次開啟就會自動登入。</summary>
+    public Task SwitchToEmail(string email, string password, string newDeviceId, CancellationToken cancel = default) => Guard(async () =>
+    {
+        ISession session = await _client.AuthenticateEmailAsync(email, password, create: false, canceller: cancel);
+        await _client.LinkDeviceAsync(session, newDeviceId, canceller: cancel);
+        _session = session;
+        await Load(cancel);
+    });
+
+    public Task<Board> Leaderboard(string board, CancellationToken cancel = default) => Guard(() => Call<Board>("leaderboard", new { board }, cancel));
+
+    /// <summary>不等配對直接進場；房號空白為公開房。</summary>
+    public Task<Handoff> Play(string room, CancellationToken cancel = default) => Guard(() => Call<Handoff>("play", new { room }, cancel));
+
+    /// <summary>找其他玩家；等到 <paramref name="patience"/> 仍沒人就進公開房，由電腦補位。</summary>
+    public Task<Handoff> FindMatch(TimeSpan patience, CancellationToken cancel = default) => Guard(async () =>
+    {
+        var matched = new TaskCompletionSource<Handoff>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // 預設的轉接器在關閉 IPv6 的電腦上連不出去，改用 .NET 內建的 WebSocket
+        ISocket socket = Socket.From(_client, new WebSocketStdlibAdapter());
+        socket.ReceivedNotification += n =>
+        {
+            if (n.Code != MatchedCode) return;
+            try { matched.TrySetResult(Parse<Handoff>(n.Content)); }
+            catch (JsonException e) { matched.TrySetException(e); }
+        };
+        try
+        {
+            await socket.ConnectAsync(_session!).WaitAsync(cancel);
+            IMatchmakerTicket ticket = await socket.AddMatchmakerAsync("*", 2, 8).WaitAsync(cancel);
+            if (await Within(matched.Task, patience, cancel) is { } found) return found;
+            // 退出的同時可能剛好湊成一局，那時退出會失敗，通知隨後就到
+            try { await socket.RemoveMatchmakerAsync(ticket).WaitAsync(cancel); }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                if (await Within(matched.Task, TimeSpan.FromSeconds(2), cancel) is { } late) return late;
+            }
+            return matched.Task.IsCompletedSuccessfully ? matched.Task.Result : await Call<Handoff>("play", new { room = "" }, cancel);
+        }
+        // 中斷連線就會自動退出配對
+        finally { try { await socket.CloseAsync(); } catch (Exception) { /* 已經斷線 */ } }
+    });
+
+    private static async Task<Handoff?> Within(Task<Handoff> task, TimeSpan limit, CancellationToken cancel)
+    {
+        try { return await task.WaitAsync(limit, cancel); }
+        catch (TimeoutException) { return null; }
+    }
+
+    private async Task<T> Call<T>(string rpc, object payload, CancellationToken cancel)
+    {
+        IApiRpc reply = await _client.RpcAsync(_session!, rpc, JsonSerializer.Serialize(payload, JsonSerializerOptions.Web), canceller: cancel);
+        return Parse<T>(reply.Payload);
+    }
+
+    private static T Parse<T>(string json) => JsonSerializer.Deserialize<T>(json, JsonSerializerOptions.Web) ?? throw new JsonException("空的回覆");
+
+    private static Task Guard(Func<Task> action) => Guard(async () => { await action(); return true; });
+
+    private static async Task<T> Guard<T>(Func<Task<T>> action)
+    {
+        try { return await action(); }
+        catch (ApiResponseException e)
+        {
+            throw new BackendException(e.GrpcStatusCode switch
+            {
+                3 => "格式不正確。密碼至少要 8 個字",
+                5 => "找不到這個帳號",
+                8 => "嘗試太多次，請稍後再試",
+                6 => "這個信箱已經被別的帳號使用",
+                16 => "帳號或密碼不對",
+                _ => $"後端拒絕了這個操作（{e.StatusCode}）",
+            }, e);
+        }
+        catch (JsonException e) { throw new BackendException("後端的回覆看不懂，版本可能不同", e); }
+        // SDK 逾時也是丟取消例外，和玩家自己取消的區分開
+        catch (OperationCanceledException e) when (!e.CancellationToken.IsCancellationRequested) { throw new BackendException("連不上後端", e); }
+        catch (Exception e) when (e is HttpRequestException or IOException or System.Net.WebSockets.WebSocketException or System.Net.Sockets.SocketException or TimeoutException) { throw new BackendException("連不上後端", e); }
+    }
+}

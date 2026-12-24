@@ -11,6 +11,8 @@ key() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
   echo "GAME_PORT=7777"
   echo "# Nakama 與遊戲伺服器的監聽位址；0.0.0.0 表示開放其他電腦連線"
   echo "BIND_ADDRESS=127.0.0.1"
+  echo "# Nakama 前面有幾層反向代理。沒有代理時必須是 0，否則玩家可以偽造來源位址躲過限流"
+  echo "PROXY_COUNT=0"
   echo "# 內建在客戶端的公開識別，不是密鑰"
   echo "NAKAMA_SERVER_KEY=luckfall"
   for name in POSTGRES_PASSWORD NAKAMA_SESSION_KEY NAKAMA_REFRESH_KEY NAKAMA_CONSOLE_PASSWORD NAKAMA_CONSOLE_KEY NAKAMA_HTTP_KEY TICKET_SECRET; do

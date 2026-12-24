@@ -134,6 +134,14 @@ test("玩家不能偽造結果，也碰不到關閉的入口", async () => {
   assert.deepEqual((await u.rpc("profile")).body.stats, { matches: 0, wins: 0, bestLuck: 0 });
 });
 
+test("同一個信箱連續猜密碼會被擋下", async () => {
+  const basic = { Authorization: "Basic " + Buffer.from(env.NAKAMA_SERVER_KEY + ":").toString("base64") };
+  const email = `${randomUUID()}@example.com`, statuses = [];
+  for (let i = 0; i < 12; i++) statuses.push((await post("/v2/account/authenticate/email?create=false", { email: i % 2 ? email : email.toUpperCase(), password: `password${i}` }, basic)).status);
+  assert.equal(statuses[0], 404);
+  assert.equal(statuses.at(-1), 429, statuses.join());
+});
+
 test("格式不合的結果一律拒絕", async () => {
   const id = randomUUID();
   const bad = [

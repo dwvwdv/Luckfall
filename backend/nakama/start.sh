@@ -6,7 +6,7 @@ cat > /tmp/config.yml <<YAML
 name: luckfall
 logger: { level: INFO, stdout: true }
 database: { address: ["nakama:${POSTGRES_PASSWORD}@postgres:5432/nakama"] }
-socket: { server_key: "${NAKAMA_SERVER_KEY}" }
+socket: { server_key: "${NAKAMA_SERVER_KEY}", proxy_count: ${PROXY_COUNT:-0} }
 session:
   encryption_key: "${NAKAMA_SESSION_KEY}"
   refresh_encryption_key: "${NAKAMA_REFRESH_KEY}"

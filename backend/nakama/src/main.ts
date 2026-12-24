@@ -35,12 +35,15 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
 
   initializer.registerRpc("profile", rpcProfile);
   initializer.registerRpc("rename", rpcRename);
+  initializer.registerRpc("change_password", rpcChangePassword);
   initializer.registerRpc("play", rpcPlay);
   initializer.registerRpc("leaderboard", rpcLeaderboard);
   initializer.registerRpc("report_match", rpcReportMatch);
 
   initializer.registerMatchmakerMatched(onMatched);
   initializer.registerRtBefore("MatchmakerAdd", beforeMatchmakerAdd);
+  initializer.registerBeforeAuthenticateDevice(beforeDeviceLogin);
+  initializer.registerBeforeAuthenticateEmail(beforeEmailLogin);
 
   // 用不到的入口全部關掉：客戶端不能直接寫資料、改名要經過 rename、
   // 只用裝置與信箱登入、不提供聊天與轉送對局。
@@ -100,6 +103,29 @@ function cleanName(raw: any): string {
     i++;
   }
   return result.trim() || DEFAULT_NAME;
+}
+
+// ---- 登入限流 ----
+
+/** 固定時間窗計數，放在 Nakama 這個程序共用的快取裡；多個請求同時到時可能少算幾次，擋濫用足夠了。 */
+function limit(nk: nkruntime.Nakama, what: string, max: number, seconds: number): void {
+  const key = "limit:" + what + ":" + Math.floor(Date.now() / 1000 / seconds);
+  const count = nk.localcacheGet(key, 0) + 1;
+  nk.localcachePut(key, count, seconds);
+  if (count > max) throw fail(nkruntime.Codes.RESOURCE_EXHAUSTED, "嘗試太多次，請稍後再試");
+}
+
+function beforeDeviceLogin(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, data: nkruntime.AuthenticateDeviceRequest): nkruntime.AuthenticateDeviceRequest {
+  limit(nk, "device:" + ctx.clientIp, 60, 60);
+  return data;
+}
+
+/** 位址和信箱各算一次：前者擋一個人試很多帳號，後者擋很多位址試同一個帳號。 */
+function beforeEmailLogin(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, data: nkruntime.AuthenticateEmailRequest): nkruntime.AuthenticateEmailRequest {
+  limit(nk, "ip:" + ctx.clientIp, 20, 60);
+  const email = data.account && data.account.email;
+  if (email) limit(nk, "email:" + nk.sha256Hash(email.toLowerCase()), 10, 600);
+  return data;
 }
 
 // ---- 配對與交接 ----
@@ -174,6 +200,19 @@ function rpcRename(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunti
   const name = cleanName(parse(payload).name);
   nk.accountUpdateId(id, null, name);
   return JSON.stringify({ name: name });
+}
+
+/** 已登入的裝置可以直接換密碼，忘記舊密碼時也能用。 */
+function rpcChangePassword(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx);
+  const password = parse(payload).password;
+  if (typeof password !== "string" || password.length < 8 || password.length > 64) throw fail(nkruntime.Codes.INVALID_ARGUMENT, "密碼要 8 到 64 個字");
+  const account = nk.accountGetId(id);
+  if (!account.email) throw fail(nkruntime.Codes.FAILED_PRECONDITION, "還沒有綁定信箱");
+  // 先解除再綁定。中途失敗時裝置登入仍在，重新綁定即可
+  nk.unlinkEmail(id, account.email);
+  nk.linkEmail(id, account.email, password);
+  return "{}";
 }
 
 interface Saved { stats: Stats; history: HistoryEntry[]; statsVersion: string; historyVersion: string }

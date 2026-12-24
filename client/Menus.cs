@@ -6,7 +6,7 @@ namespace Luckfall.Client;
 /// <summary>主選單與連線大廳。</summary>
 public partial class MainMenu(Settings settings, string? notice) : Panel
 {
-    public event Action? SoloRequested, OnlineRequested;
+    public event Action? SoloRequested, OnlineRequested, MatchmakingRequested;
 
     public MainMenu() : this(new(), null) { }
 
@@ -52,7 +52,7 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
         }
         left.AddChild(new Control { CustomMinimumSize = new(0, 6) });
         Button online = Ui.Button("連線對戰", () => Go(OnlineRequested));
-        foreach (Button b in (Button[])[solo, online, Ui.Small("離開遊戲", () => GetTree().Quit())])
+        foreach (Button b in (Button[])[solo, Ui.Button("線上配對", () => Go(MatchmakingRequested)), online, Ui.Small("離開遊戲", () => GetTree().Quit())])
         {
             b.CustomMinimumSize = new(320, 0);
             b.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;

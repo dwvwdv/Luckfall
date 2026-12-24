@@ -1,0 +1,94 @@
+using Luckfall.Client;
+
+namespace Luckfall.Tests;
+
+/// <summary>需要執行中的後端，用環境變數 LUCKFALL_TEST_BACKEND 指定位址；沒設定就略過。</summary>
+public sealed class BackendFactAttribute : FactAttribute
+{
+    public static readonly string Url = Environment.GetEnvironmentVariable("LUCKFALL_TEST_BACKEND") ?? "";
+    public BackendFactAttribute() { if (Url == "") Skip = "沒有設定 LUCKFALL_TEST_BACKEND"; }
+}
+
+public class BackendClientTests
+{
+    private static string NewId() => Guid.NewGuid().ToString();
+
+    private static async Task<BackendClient> SignIn(string name, string? device = null)
+    {
+        var client = new BackendClient(BackendFactAttribute.Url);
+        await client.SignIn(device ?? NewId(), name);
+        return client;
+    }
+
+    [Fact]
+    public async Task Unreachable_backend_fails_quickly_with_a_readable_message()
+    {
+        var client = new BackendClient("http://127.0.0.1:9");
+        var e = await Assert.ThrowsAsync<BackendException>(() => client.SignIn(NewId(), "甲")).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("連不上後端", e.Message);
+        Assert.Throws<BackendException>(() => new BackendClient("127.0.0.1"));
+    }
+
+    [BackendFact]
+    public async Task Device_account_keeps_its_name()
+    {
+        string device = NewId();
+        BackendClient first = await SignIn("甲", device);
+        await first.Rename(" 新名字 ");
+        Assert.Equal("新名字", first.Profile!.Name);
+        Assert.Equal("新名字", (await SignIn("別的", device)).Profile!.Name);
+    }
+
+    [BackendFact]
+    public async Task Email_opens_the_same_account_on_another_device()
+    {
+        string email = $"{Guid.NewGuid():N}@example.com", secondDevice = NewId();
+        BackendClient home = await SignIn("老家");
+        await Assert.ThrowsAsync<BackendException>(() => home.LinkEmail(email, "short"));
+        await home.LinkEmail(email, "correct horse");
+
+        BackendClient other = await SignIn("訪客");
+        Assert.Equal("帳號或密碼不對", (await Assert.ThrowsAsync<BackendException>(() => other.SwitchToEmail(email, "wrong password", secondDevice))).Message);
+        Assert.Equal("訪客", other.Profile!.Name);
+        Assert.Equal("這個信箱已經被別的帳號使用", (await Assert.ThrowsAsync<BackendException>(() => other.LinkEmail(email, "correct horse"))).Message);
+        await other.SwitchToEmail(email, "correct horse", secondDevice);
+        Assert.Equal(("老家", email), (other.Profile!.Name, other.Profile.Email));
+        Assert.Equal("老家", (await SignIn("x", secondDevice)).Profile!.Name);
+
+        // 忘記密碼時，任何一台已登入的電腦都能重設
+        await Assert.ThrowsAsync<BackendException>(() => home.ChangePassword("short"));
+        await home.ChangePassword("battery staple");
+        BackendClient third = await SignIn("丙");
+        await Assert.ThrowsAsync<BackendException>(() => third.SwitchToEmail(email, "correct horse", NewId()));
+        await third.SwitchToEmail(email, "battery staple", NewId());
+        Assert.Equal("老家", third.Profile!.Name);
+    }
+
+    [BackendFact]
+    public async Task Two_players_searching_get_the_same_room()
+    {
+        BackendClient a = await SignIn("甲"), b = await SignIn("乙");
+        Handoff[] found = await Task.WhenAll(a.FindMatch(TimeSpan.FromSeconds(40)), b.FindMatch(TimeSpan.FromSeconds(40)));
+        Assert.NotEqual("", found[0].Room);
+        Assert.Equal(found[0].Room, found[1].Room);
+        Assert.NotEqual(found[0].Ticket, found[1].Ticket);
+    }
+
+    [BackendFact]
+    public async Task Search_can_be_cancelled_and_leaves_the_queue()
+    {
+        BackendClient a = await SignIn("甲");
+        using var stop = new CancellationTokenSource(500);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => a.FindMatch(TimeSpan.FromSeconds(30), stop.Token));
+        Assert.Equal("", (await a.FindMatch(TimeSpan.FromMilliseconds(300))).Room);
+    }
+
+    [BackendFact]
+    public async Task Leaderboards_and_direct_rooms_are_readable()
+    {
+        BackendClient a = await SignIn("甲");
+        Assert.Null((await a.Leaderboard("wins")).Own);
+        Assert.Equal("ABC", (await a.Play("abc")).Room);
+        await Assert.ThrowsAsync<BackendException>(() => a.Leaderboard("nope"));
+    }
+}

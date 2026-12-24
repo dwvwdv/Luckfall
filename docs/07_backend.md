@@ -15,6 +15,19 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 
 同時會啟動一台只收後端玩家的遊戲伺服器（首次建置約下載 1.3 GB；只要後端就加上 `nakama`）。玩家連線用 7350；管理後台在 <http://127.0.0.1:7351>，帳號 `admin`，密碼是 `.env` 的 `NAKAMA_CONSOLE_PASSWORD`。`docker compose down` 停止，加上 `-v` 會連同所有帳號資料一起刪除。
 
+## 在遊戲裡使用
+
+主選單的「線上配對」會自動建立帳號並登入，預設連本機的後端；連不上時可以在畫面上改位址。
+
+- 「開始配對」等 20 秒，沒湊到人就進公開房由電腦補位。填房號再按「進房」可以和朋友同房。
+- 帳號存在這台電腦的 `account.cfg`，裡面的裝置編號等同密碼，不要分享。綁定信箱後可以在別台電腦登入；目前沒有寄驗證信，忘記密碼時，只要還有一台電腦是登入狀態就能在「帳號」頁重設。
+
+給別台電腦的人玩時，修改 `backend/.env`：`GAME_HOST` 填他們連得到的位址，`BIND_ADDRESS` 改成 `0.0.0.0`，再執行一次 `docker compose up -d`。
+
+`backend/tests/match.sh` 會用兩個真正的客戶端從登入跑到結算。
+
+客戶端用官方 Nakama .NET SDK 3.24.0，全部包在 `client/Backend/BackendClient.cs`。SDK 預設的 WebSocket 轉接器在關閉 IPv6 的電腦上連不出去，所以改用內建的 `WebSocketStdlibAdapter`。
+
 ## 介面
 
 邏輯在 `backend/nakama/src/main.ts`。客戶端只用登入、配對、通知與下列 RPC，不直接碰 Nakama 的儲存與排行榜，日後要換後端時影響範圍小。
@@ -23,6 +36,7 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 |---|---|---|
 | `profile` | 玩家 | 名字、戰績（場數、勝場、單局最高氣運）、最近 20 場 |
 | `rename` | 玩家 | 改名，規則和 `Wire.CleanName` 相同 |
+| `change_password` | 玩家 | 已登入的電腦重設信箱帳號的密碼 |
 | `play` | 玩家 | 不等配對，直接取得公開房或指定房號的票證 |
 | `leaderboard` | 玩家 | `wins` 或 `best_luck` 的前 20 名與自己的名次 |
 | `report_match` | 遊戲伺服器 | 以 `http_key` 回報結果；玩家呼叫會被拒絕 |
@@ -46,7 +60,8 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 
 ## 公開架設前必須處理
 
-- 7350 前面要放 TLS 反向代理，並限制登入與註冊的頻率；裝置登入本身不限制開新帳號的數量。
+- 7350 前面要放 TLS 反向代理，並把 `.env` 的 `PROXY_COUNT` 改成代理層數。
+- 登入已限流：同一位址每分鐘 60 次裝置登入、20 次信箱登入，同一信箱 10 分鐘 10 次。擋不住用很多位址的攻擊。
 - 管理後台與 PostgreSQL 不可對外開放。現在的設定只把後台開在本機，資料庫完全不開。
 - 兩個自己的帳號互打仍可刷勝場，目前沒有偵測。
 - `NAKAMA_SERVER_KEY` 內建在客戶端，任何人都看得到，不能當成密鑰。
