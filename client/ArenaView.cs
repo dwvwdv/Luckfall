@@ -159,6 +159,60 @@ public partial class WindView(ArenaMap map) : Node2D
     }
 }
 
+/// <summary>滾貨道：一排滾木不停往前滾，方向與速度就是實際帶動的方向與速度。</summary>
+public partial class BeltView(ArenaMap map) : Node2D
+{
+    private const int S = ArenaMap.TileSize, Pitch = 8, Log = 7, Depth = 9;
+    private static readonly Color Wood = new("8a5a34"), Light = new("b98450"), Dark = new("5a3820");
+    private readonly List<(int X, int Y, int Length, int Dir)> _runs = [.. Runs(map)];
+    private float _time;
+
+    public BeltView() : this(Maps.Courtyard) { }
+
+    private static IEnumerable<(int, int, int, int)> Runs(ArenaMap map)
+    {
+        for (int y = 0; y < map.Height; y++)
+            for (int x = 0; x < map.Width; x++)
+            {
+                int dir = map.BeltAt(x, y), start = x;
+                if (dir == 0) continue;
+                while (map.BeltAt(x + 1, y) == dir) x++;
+                yield return (start * S, y * S, (x - start + 1) * S, dir);
+            }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_runs.Count == 0) return;
+        _time += (float)delta;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        foreach ((int x, int y, int length, int dir) in _runs)
+        {
+            DrawRect(new Rect2(x, y, length, Depth + 1), Palette.Ink);
+            float offset = Mathf.Round(Mathf.PosMod(_time * PlayerMotion.BeltSpeed * dir, Pitch * 4));
+            // 每四根有一根顏色較亮，看得出正在滾
+            for (int i = -4; i * Pitch < length; i++)
+            {
+                float left = i * Pitch + offset, right = Mathf.Min(left + Log, length);
+                left = Mathf.Max(left, 0);
+                if (right <= left) continue;
+                bool marked = Mathf.PosMod(i, 4) == 0;
+                DrawRect(new Rect2(x + left, y + 1, right - left, Depth - 1), marked ? Light : Wood);
+                DrawRect(new Rect2(x + left, y + 1, right - left, 2), marked ? Palette.PaperShade : Light);
+                DrawRect(new Rect2(x + left, y + Depth - 2, right - left, 2), Dark);
+                // 亮的那根漆上箭頭，靜止的瞬間也看得出方向
+                if (marked && right - left == Log)
+                    for (int k = 0; k < 3; k++)
+                        DrawRect(new Rect2(x + left + (dir > 0 ? 2 + k : 4 - k), y + 2 + k, 1, 5 - k * 2), Palette.Cinnabar);
+            }
+        }
+    }
+}
+
 /// <summary>遠景，隨鏡頭緩慢移動。</summary>
 public partial class Backdrop(ArenaMap map) : Node2D
 {

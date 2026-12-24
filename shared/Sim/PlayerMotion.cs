@@ -38,6 +38,8 @@ public static class PlayerMotion
     public const float DrumSpeed = 510f;
     /// <summary>在上升氣流裡按住跳躍時，至少維持的上升速度。</summary>
     public const float WindSpeed = 280f;
+    /// <summary>滾貨道帶動人、爆竹與氣運的速度，不到跑速的一半，逆著走也走得動。</summary>
+    public const float BeltSpeed = 60f;
     public const float RollSpeed = 330f;
     public const byte RollTicks = 7;
     private const byte CoyoteTicks = 3, BufferTicks = 4, DropTicks = 6;
@@ -89,6 +91,13 @@ public static class PlayerMotion
         s.Vel = new(vx, vy);
         MoveX(ref s, vx * dt, map);
         MoveY(ref s, vy * dt, map);
+        if (!s.OnGround) return;
+        // 只挪位置、不改速度，離開滾貨道就沒有餘速；撞牆時也不影響自己的跑速
+        int belt = map.BeltAt(ArenaMap.ToTile(s.Pos.X), ArenaMap.ToTile(s.Pos.Y + 1));
+        if (belt == 0) return;
+        Vec2 own = s.Vel;
+        MoveX(ref s, belt * BeltSpeed * dt, map);
+        s.Vel = own;
     }
 
     private static float Approach(float v, float target, float delta) =>
