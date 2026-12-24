@@ -14,6 +14,7 @@ public partial class Main : Node
     private MatchView? _view;
     private Hud? _hud;
     private Settings _settings = null!;
+    private Audio? _audio;
     private DevOptions _dev = null!;
     private double _accumulator;
     private Buttons _latched, _walk;
@@ -28,6 +29,8 @@ public partial class Main : Node
         RenderingServer.SetDefaultClearColor(Palette.Ink);
         PlayerInput.Register();
         _settings = Settings.Load();
+        // 無畫面模式（CI、測試用客戶端）不需要聲音
+        if (DisplayServer.GetName() != "headless") AddChild(_audio = new Audio(_settings));
         if (_dev.Connect != null) Join(_dev.Connect, "");
         else if (_dev.Demo) StartSolo();
         else ShowMenu();
@@ -112,8 +115,8 @@ public partial class Main : Node
         SetMenu(null);
         _view = new();
         AddChild(_view);
-        _view.Setup(_match!.Map, first, _match.LocalId);
-        _hud = new() { Online = _session != null };
+        _view.Setup(_match!.Map, first, _match.LocalId, _audio);
+        _hud = new() { Online = _session != null, Settings = _settings };
         AddChild(_hud);
         _hud.Setup(first, _match.LocalId);
         _hud.RestartRequested += StartSolo;
@@ -159,7 +162,7 @@ public partial class Main : Node
 
         // 記住兩個 tick 之間按過又放開的鍵，快速點按才不會漏掉
         Buttons held = _menuOpen ? Buttons.None : PlayerInput.Held();
-        _latched |= held;
+        _latched |= _menuOpen ? Buttons.None : held | PlayerInput.Tapped();
         _accumulator += Math.Min(delta, .25) * _dev.Speed;
         while (_accumulator >= MatchConfig.Dt && !_finished)
         {
