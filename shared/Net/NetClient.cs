@@ -44,6 +44,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     private PlayerCard[] _cards = [];
     private readonly BombPrediction _bombs = new();
     private ShoutBox _shouts = new();
+    private bool?[] _again = [];
 
     public required Action<byte[], bool> Send { private get; init; }
     /// <summary>毫秒時鐘，只用來估計延遲。沒給就以步數換算，準度是一個 tick。</summary>
@@ -65,6 +66,8 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     /// 本機按鍵一有變化就立刻恢復預測，不等伺服器確認。
     /// </summary>
     public bool Covered { get; private set; }
+    /// <summary>結算時這個角色要不要再來一局：true 已準備，false 還沒按，null 是電腦、不在線或還沒結算。</summary>
+    public bool? WantsAgain(int playerId) => playerId < _again.Length ? _again[playerId] : null;
     /// <summary>每次開局加一，畫面據此重建。</summary>
     public int MatchNumber { get; private set; }
     /// <summary>最近一次預測與伺服器的差距（像素），供診斷。</summary>
@@ -120,6 +123,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
                 Shout shout = Wire.ReadSaid(r);
                 if (shout.PlayerId < _cards.Length) _shouts.Add(shout);
                 break;
+            case MessageKind.Again when State == NetState.Playing: _again = Wire.ReadAgain(r); break;
         }
     }
 
@@ -134,6 +138,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         (_seq, _error, Current, _roundTrip, _received) = (0, Vec2.Zero, null, null, ulong.MaxValue);
         _bombs.Reset(Map, LocalId);
         (_ackedInput, _switched, Covered) = (Buttons.None, false, false);
+        _again = [];
         MatchNumber++;
         State = NetState.Playing;
     }

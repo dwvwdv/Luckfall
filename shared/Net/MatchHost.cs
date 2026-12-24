@@ -85,6 +85,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private int _ticks;
     private PlayerCard[] _cards = [];
     private int _timer;
+    /// <summary>結算時有人按下、離線或進來，名單還沒送出。</summary>
+    private bool _againStale;
     private int _lobbyBudget = LobbyBurst * LobbyRefillTicks;
     private bool _lobbyStale, _counting;
 
@@ -117,7 +119,11 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         seat.Last = Buttons.None;
         Log?.Invoke($"{seat.Name} 離線{(Sim != null ? "，由電腦代打，可重連" : "")}");
         if (Sim == null) { _seats.Remove(seat); SendLobby(); }
-        else if (seat.PlayerId < 0) _seats.Remove(seat);
+        else
+        {
+            if (seat.PlayerId < 0) _seats.Remove(seat);
+            _againStale = true;
+        }
     }
 
     public void Receive(int connection, byte[] packet)
@@ -159,9 +165,11 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 seat.Ready = ready;
                 SendLobby();
                 break;
-            // 結算時按「再來一局」：先記著，不能送大廳名單，否則客戶端會提早離開結算畫面
+            // 結算時按「再來一局」：不能送大廳名單，否則客戶端會提早離開結算畫面。按了就不能收回，每人最多引發一次廣播
             case MessageKind.Ready when seat != null && Sim!.Phase == MatchPhase.Finished:
-                seat.Ready = r.ReadBoolean();
+                if (!r.ReadBoolean() || seat.Ready) break;
+                seat.Ready = true;
+                _againStale = true;
                 break;
             case MessageKind.Pick when seat != null && Sim == null:
                 Profession pick = Wire.ReadPick(r);
@@ -261,6 +269,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         Log?.Invoke($"{seat.Name} 加入（{HumanCount} 人）");
         if (Sim == null) { SendLobby(); return; }
         SendStart(seat);
+        _againStale = true;
         foreach (Seat s in _seats)
             if (s != seat && s is { PlayerId: >= 0, Connection: { } c }) Send(c, Wire.Roster(_cards), true);
     }
@@ -293,12 +302,25 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
 
         _lobbyBudget = Math.Min(_lobbyBudget + 1, LobbyBurst * LobbyRefillTicks);
         if (Sim == null) TickLobby();
-        else if (Sim.Phase == MatchPhase.Finished) { if (--_timer <= 0 || AgainAll) EndMatch(); }
+        else if (Sim.Phase == MatchPhase.Finished)
+        {
+            if (_againStale) SendAgain();
+            // 結算時才進來的人就是在等下一局，跟著一起開始
+            if (AgainAll) _seats.ForEach(s => s.Ready = true);
+            if (--_timer <= 0 || AgainAll) EndMatch();
+        }
         else TickMatch();
     }
 
-    /// <summary>在線的人都按了「再來一局」，不必等結算時間走完。</summary>
-    private bool AgainAll => HumanCount > 0 && _seats.TrueForAll(s => s.Connection == null || s.Ready);
+    /// <summary>打完這場還在線的人都按了「再來一局」，不必等結算時間走完。結算時才進來的人不擋大家。</summary>
+    private bool AgainAll => _seats.Exists(s => s.Ready) && _seats.TrueForAll(s => s.Connection == null || s.PlayerId < 0 || s.Ready);
+
+    /// <summary>合併到下一個 tick 才送：好幾個人同時離線時，處理到一半就送會送給已經斷開的連線。</summary>
+    private void SendAgain()
+    {
+        _againStale = false;
+        Broadcast(Wire.Again([.. Sim!.Players.Select(p => _seats.Find(s => s.PlayerId == p.Id && s.Connection != null)?.Ready)]));
+    }
 
     private void TickLobby()
     {
@@ -377,6 +399,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _timer = config.ResultTicks;
         // 結束畫面不能依賴會掉的封包
         SendSnapshots(reliable: true);
+        _againStale = true;
         Log?.Invoke("終局：" + string.Join("、", Sim.Ranking().Select(r => $"{r.Rank}.{r.Name} {r.Luck}")));
         MatchEnded?.Invoke(new(Guid.NewGuid(), _map, Sim.Config.MatchTicks / MatchConfig.TickRate, Sim.Config.MatchTicks != config.Match.MatchTicks, [.. Sim.Ranking().Select(Report)]));
     }

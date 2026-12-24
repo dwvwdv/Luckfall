@@ -118,7 +118,8 @@ jobs:
           ./game/Luckfall.exe --headless -- --server --port=7800 --match-seconds=15 --quit-on-finish > server.log 2>&1 &
           sleep 5
           for i in 1 2 3 4; do
-            timeout 120 ./game/Luckfall.exe --headless --max-fps 60 -- --connect=127.0.0.1 --port=7800 --name=P$i --demo --ready-at=4 --quit-on-finish > client$i.log 2>&1 &
+            # 記下結束碼：曾有一個客戶端什麼都沒印就結束，沒有結束碼查不出原因
+            { code=0; timeout 120 ./game/Luckfall.exe --headless --max-fps 60 -- --connect=127.0.0.1 --port=7800 --name=P$i --demo --ready-at=4 --quit-on-finish > client$i.log 2>&1 || code=$?; echo "P$i 結束碼 $code，$SECONDS 秒"; } &
           done
           wait
           cat server.log client*.log
