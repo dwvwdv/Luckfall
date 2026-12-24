@@ -36,7 +36,7 @@ async function login(name) {
 const report = (body, key = env.NAKAMA_HTTP_KEY) => post(`/v2/rpc/report_match?unwrap&http_key=${key}`, body, {}, internal);
 
 const player = (userId, rank, luck, extra = {}) => ({ userId, name: "測", profession: 0, luck, rank, hits: 1, taken: 1, left: false, ...extra });
-const match = (...players) => ({ matchId: randomUUID(), map: 1, seconds: 480, players });
+const match = (...players) => ({ matchId: randomUUID(), map: 1, seconds: 300, players });
 
 function openTicket(ticket) {
   const parts = ticket.split(".");

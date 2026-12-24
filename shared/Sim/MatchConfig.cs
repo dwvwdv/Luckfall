@@ -9,8 +9,8 @@ public sealed record MatchConfig
     public const int TickRate = 30;
     public const float Dt = 1f / TickRate;
 
-    // 定案
-    public int MatchTicks { get; init; } = 8 * 60 * TickRate;
+    // 定案。單局時間的預設值，玩家可以改
+    public int MatchTicks { get; init; } = 5 * 60 * TickRate;
     public int DropPercent { get; init; } = 30;
     public int NaturalLuckMin { get; init; } = 10;
     public int NaturalLuckMax { get; init; } = 15;

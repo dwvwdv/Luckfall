@@ -317,7 +317,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         // 結束畫面不能依賴會掉的封包
         SendSnapshots(reliable: true);
         Log?.Invoke("終局：" + string.Join("、", Sim.Ranking().Select(r => $"{r.Rank}.{r.Name} {r.Luck}")));
-        MatchEnded?.Invoke(new(Guid.NewGuid(), _map, config.Match.MatchTicks / MatchConfig.TickRate, [.. Sim.Ranking().Select(Report)]));
+        MatchEnded?.Invoke(new(Guid.NewGuid(), _map, Sim.Config.MatchTicks / MatchConfig.TickRate, [.. Sim.Ranking().Select(Report)]));
     }
 
     private ReportedPlayer Report(RankEntry r)

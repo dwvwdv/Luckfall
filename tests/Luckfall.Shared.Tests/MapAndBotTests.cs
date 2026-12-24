@@ -116,7 +116,7 @@ public class MapAndBotTests(ITestOutputHelper output)
     [Theory, MemberData(nameof(MapNames))]
     public void Higher_bot_levels_win_more_with_mixed_professions(string name)
     {
-        const int matches = 48;
+        const int matches = 120; // 龍舟渡普通與困難只差約 18，每場標準差 75，48 場會排錯
         ArenaMap map = Find(name);
         NavGraph nav = new(map);
         for (int n = 0; n < nav.Count; n++) nav.CostTo(0, n);
@@ -173,16 +173,16 @@ public class MapAndBotTests(ITestOutputHelper output)
         Assert.InRange(hits, 2.1f, 4f);
     }
 
-    /// <summary>石窟上層兩角是死路，電腦曾經躲進去後被自己的爆竹困住，每場自炸約 40 次。</summary>
+    /// <summary>石窟上層兩角是死路，電腦曾經躲進去後被自己的爆竹困住，每人每分鐘自炸約 0.63 次。</summary>
     [Fact]
     public void Bots_do_not_dodge_into_dead_ends()
     {
         (_, float self) = HitRate(Maps.Grotto, 8);
-        output.WriteLine($"石窟八人每場自炸 {self:F1}");
-        Assert.True(self < 34);
+        output.WriteLine($"石窟八人每人每分鐘自炸 {self:F2}");
+        Assert.True(self < .53f);
     }
 
-    private static (float perPlayerMinute, float selfPerMatch) HitRate(ArenaMap map, int players)
+    private static (float perPlayerMinute, float selfPerPlayerMinute) HitRate(ArenaMap map, int players)
     {
         const int matches = 24;
         NavGraph nav = new(map);
@@ -205,7 +205,8 @@ public class MapAndBotTests(ITestOutputHelper output)
                 }
             }
         });
-        return (hits / (float)(matches * players * 8), self / (float)matches);
+        float minutes = matches * players * new MatchConfig().MatchTicks / (60f * MatchConfig.TickRate);
+        return (hits / minutes, self / minutes);
     }
 
     [Fact]
