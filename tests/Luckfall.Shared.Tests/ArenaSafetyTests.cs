@@ -64,6 +64,20 @@ public class ArenaSafetyTests(ITestOutputHelper output)
         Assert.True(hits > 0 && settled > 0);
     }
 
+    /// <summary>實際發生過：氣運貼著石窟的牆角快速落下，下一步橫移就鑽進樓板裡。</summary>
+    [Fact]
+    public void Falling_past_a_corner_does_not_slip_into_the_wall()
+    {
+        var map = new ArenaMap("corner", ["#####", "#...#", "#...#", "##..#", "#...#", "#####"]);
+        // 牆角在 (32, 48)；底部剛好低於牆頂，正往左飄
+        var body = new Body { Pos = new(32.4f, 46.99f), Vel = new(-64.6f, 372.3f) };
+        for (int i = 0; i < 30; i++)
+        {
+            body.Step(map, LuckOrb.Radius, .5f);
+            Assert.False(map.SolidAt(body.Pos.X, body.Pos.Y), $"第 {i} 步在牆裡 {body.Pos}");
+        }
+    }
+
     /// <summary>只有一格高的縫看起來能鑽，其實過不去，還會讓氣運滾進去。</summary>
     [Theory, MemberData(nameof(MapIndexes))]
     public void No_gap_looks_passable_but_is_too_low(int mapIndex)
