@@ -41,7 +41,7 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 | `change_password` | 玩家 | 已登入的電腦重設信箱帳號的密碼 |
 | `delete_account` | 玩家 | 永久刪除帳號、戰績與排行榜紀錄；對局紀錄保留但抹掉編號與名字 |
 | `play` | 玩家 | 不等配對，直接取得公開房或指定房號的票證 |
-| `leaderboard` | 玩家 | `wins` 或 `best_luck` 的前 20 名與自己的名次 |
+| `leaderboard` | 玩家 | `week_wins`（每週一 00:00 台灣時間歸零）、`wins` 或 `best_luck` 的前 20 名與自己的名次 |
 | `server_heartbeat` | 遊戲伺服器 | 登記位址、房間數與憑證；玩家呼叫會被拒絕 |
 | `report_match` | 遊戲伺服器 | 以 `http_key` 回報結果；玩家呼叫會被拒絕 |
 
