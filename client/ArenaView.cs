@@ -26,7 +26,10 @@ public partial class ArenaView(ArenaMap map) : Node2D
                 }
             }
         // 場外（右側留給排行榜的空間）
-        DrawRect(new Rect2(map.PixelWidth, 0, 400, map.PixelHeight), Palette.Ink);
+        // 沿用牆面圖塊再壓暗，看起來是同一座牆往外延伸
+        for (int y = 0; y < map.Height; y++)
+            for (int x = map.Width; x < map.Width + 10; x++) Blit(x, y, (x * 7 + y * 13 + x * y) % 4);
+        DrawRect(new Rect2(map.PixelWidth, 0, 400, map.PixelHeight), new Color(Palette.Ink, .6f));
     }
 
     private void Blit(int x, int y, int cell) =>
