@@ -31,7 +31,7 @@ public sealed class DevOptions
     public string? Online { get; private init; }
     public string Ticket { get; private init; } = "";
     public BotLevel? Bots { get; private init; }
-    public int MatchSeconds { get; private init; }
+    public int? MatchSeconds { get; private init; }
     /// <summary>連線展示模式等大廳到齊幾人才準備。</summary>
     public int ReadyAt { get; private init; }
     public bool QuitOnFinish { get; private init; }
@@ -60,7 +60,7 @@ public sealed class DevOptions
             Map = int.TryParse(Get("map"), out int map) && map >= 0 && map < Maps.All.Count ? map : null,
             Profession = int.TryParse(Get("profession"), out int job) && job >= 0 && job < Professions.All.Count ? (Profession)job : null,
             ReadyAt = int.TryParse(Get("ready-at"), out int at) ? at : 1,
-            MatchSeconds = int.TryParse(Get("match-seconds"), out int sec) ? sec : 8 * 60,
+            MatchSeconds = int.TryParse(Get("match-seconds"), out int sec) && sec > 0 ? sec : null,
             _shotDir = Get("shots"),
             _shotTicks = [.. (Get("shot-ticks") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)],
         };

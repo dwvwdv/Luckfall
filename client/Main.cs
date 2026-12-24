@@ -54,7 +54,7 @@ public partial class Main : Node
         BackendLink? backend;
         try { backend = BackendLink.FromEnvironment(); }
         catch (InvalidOperationException e) { GD.PrintErr(e.Message); GetTree().Quit(1); return; }
-        var match = new MatchConfig { MatchTicks = _dev.MatchSeconds * MatchConfig.TickRate };
+        MatchConfig match = Length(_dev.MatchSeconds);
         if (server.Start(_dev.Port, new() { Match = match, MapIndex = _dev.Map, BotLevel = _dev.Bots ?? BotLevel.Normal }, _dev.Rooms, new() { MaxPerAddress = _dev.PerAddress }, backend) != Error.Ok)
         {
             GD.PrintErr($"無法監聽 UDP {_dev.Port}，可能已被占用");
@@ -123,19 +123,21 @@ public partial class Main : Node
         _curtain.Sweep();
     }
 
+    private static MatchConfig Length(int? seconds) => seconds is { } s ? new() { MatchTicks = s * MatchConfig.TickRate } : new();
+
     private void StartSolo()
     {
         LeaveEverything();
         int map = _dev.Map ?? (_settings.Map >= 0 ? _settings.Map : Random.Shared.Next(Maps.All.Count));
         _match = new LocalMatch(Maps.All[map], _settings.PlayerCount, _dev.Profession ?? _settings.Profession,
-            _dev.Bots ?? _settings.BotLevel, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo);
+            _dev.Bots ?? _settings.BotLevel, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, Length(_dev.MatchSeconds ?? _settings.MatchSeconds));
     }
 
     private void HostRoom()
     {
         LeaveEverything();
         var server = new ServerNode();
-        if (server.Start(_dev.Port, new() { MapIndex = _dev.Map, BotLevel = _dev.Bots ?? _settings.BotLevel }) != Error.Ok) { server.Free(); ShowOnline($"無法開房：UDP {_dev.Port} 已被占用"); return; }
+        if (server.Start(_dev.Port, new() { Match = Length(_dev.MatchSeconds ?? _settings.MatchSeconds), MapIndex = _dev.Map, BotLevel = _dev.Bots ?? _settings.BotLevel }) != Error.Ok) { server.Free(); ShowOnline($"無法開房：UDP {_dev.Port} 已被占用"); return; }
         AddChild(_server = server);
         server.AddChild(new LanAdvertiser(server, _dev.Port, _settings.PlayerName));
         PortMapper? mapper = _settings.OpenToInternet ? new(_dev.Port) : null;

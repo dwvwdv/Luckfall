@@ -148,7 +148,7 @@ public class RoomTests
     [Fact]
     public void Lobby_and_settings_survive_a_round_trip()
     {
-        foreach (RoomSettings s in (RoomSettings[])[Custom, new(null, BotLevel.Easy, 8 * 60)])
+        foreach (RoomSettings s in (RoomSettings[])[Custom, new(null, BotLevel.Easy, 10 * 60)])
         {
             var (kind, r) = Wire.Open(Wire.Room(s));
             Assert.Equal((MessageKind.Room, s), (kind, Wire.ReadRoom(r)));
@@ -171,7 +171,7 @@ public class RoomTests
         NetClient b = lan.Join("家").Client, third = lan.Join("家").Client;
         Assert.Equal([true, false, false], ((NetClient[])[a, b, third]).Select(x => x.Lobby!.IsHost));
         b.SetRoom(Custom);
-        Assert.Equal(new(null, BotLevel.Normal, 8 * 60), a.Lobby!.Settings);
+        Assert.Equal(new(null, BotLevel.Normal, 5 * 60), a.Lobby!.Settings);
         a.SetRoom(Custom);
         Assert.Equal(Custom, b.Lobby!.Settings);
 
@@ -274,8 +274,8 @@ public class RoomTests
         NetClient stranger = new Lan(2).Join().Client;
         Assert.True(stranger.Lobby!.LengthLocked);
         stranger.SetRoom(Custom);
-        Assert.Equal(8 * 60, stranger.Lobby.Settings.MatchSeconds);
-        stranger.SetRoom(Custom with { MatchSeconds = 8 * 60 });
+        Assert.Equal(5 * 60, stranger.Lobby.Settings.MatchSeconds);
+        stranger.SetRoom(Custom with { MatchSeconds = 5 * 60 });
         Assert.Equal((2, BotLevel.Hard), (stranger.Lobby.Settings.MapIndex, stranger.Lobby.Settings.BotLevel));
 
         NetClient lan = new Lan(1).Join().Client;
@@ -312,5 +312,15 @@ public class RoomTests
         lan.Leave(again);
         lan.Tick(RoomDirectory.KeepEmptyTicks + 1);
         Assert.Equal(1, lan.Rooms.RoomCount);
+    }
+
+    [Fact]
+    public void Length_button_goes_through_every_choice()
+    {
+        int seconds = new MatchConfig().MatchTicks / MatchConfig.TickRate;
+        Assert.Equal(5 * 60, seconds);
+        Assert.Equal([480, 600, 180, 300], RoomSettings.Lengths.Select(_ => seconds = RoomSettings.NextLength(seconds)));
+        // 伺服器指定的其他長度也換得回清單裡
+        Assert.Equal(180, RoomSettings.NextLength(60));
     }
 }

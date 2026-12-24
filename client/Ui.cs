@@ -120,6 +120,8 @@ public static class Ui
         return b;
     }
 
+    public static string LengthText(int seconds) => seconds % 60 == 0 ? $"時間：{seconds / 60} 分鐘" : $"時間：{seconds} 秒";
+
     /// <summary>每按一次換下一段音量的按鈕。</summary>
     public static Button VolumeButton(string label, Func<float> get, Action<float> set)
     {

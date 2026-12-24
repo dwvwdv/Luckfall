@@ -40,13 +40,20 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
             level.Text = LevelText();
         });
         level.Text = LevelText();
+        Button length = null!;
+        length = Ui.Small("", () =>
+        {
+            settings.MatchSeconds = RoomSettings.NextLength(settings.MatchSeconds);
+            length.Text = Ui.LengthText(settings.MatchSeconds);
+        });
+        length.Text = Ui.LengthText(settings.MatchSeconds);
 
         // 左邊是標題與主要行動，右邊紙牌放出戰前的選擇
         var left = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         left.AddThemeConstantOverride("separation", 14);
         left.AddChild(Ui.Picture(Ui.Image("title")));
         left.AddChild(Slogan("沒有死亡，只有誰的運氣更好"));
-        const string goal = "八分鐘後，氣運最多的人贏";
+        const string goal = "時間到時，氣運最多的人贏";
         Label about = Slogan(goal);
         left.AddChild(about);
         if (notice != null)
@@ -77,11 +84,12 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
         var picker = new ProfessionPicker(settings);
         right.AddChild(picker);
         right.AddChild(Ui.Text("單機設定", 24, Palette.Cinnabar));
-        right.AddChild(Ui.Row(count, level, map));
+        right.AddChild(Ui.Row(count, length, level, map));
         right.AddChild(card);
         right.AddChild(Ui.Text("聲音與操作", 24, Palette.Cinnabar));
         right.AddChild(Ui.Row(Ui.VolumeRow(settings), Ui.ControlsButton(this, settings)));
-        foreach (Button b in (Button[])[count, level, map]) b.CustomMinimumSize = new(210, 0);
+        // 時間與場地的字數會變，留好最長的寬度才不會每按一次就推擠版面
+        foreach (var (b, width) in ((Button, int)[])[(count, 150), (length, 190), (level, 160), (map, 172)]) b.CustomMinimumSize = new(width, 0);
 
         var center = new CenterContainer();
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -112,7 +120,7 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
         return label;
     }
 
-    private string CountText() => $"{settings.PlayerCount} 人（{settings.PlayerCount - 1} 電腦）";
+    private string CountText() => $"人數：{settings.PlayerCount}";
 }
 
 /// <summary>連線對戰：同一個網路的房間會自動列出，也可以手動輸入位址。</summary>
@@ -228,7 +236,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         box.AddChild(middle);
         _map = Setting("場地", s => s with { MapIndex = s.MapIndex is not { } m ? 0 : m + 1 < Maps.All.Count ? m + 1 : null });
         _level = Setting("電腦", s => s with { BotLevel = (BotLevel)(((int)s.BotLevel + 1) % BotTuning.All.Count) });
-        _length = Setting("時間", s => s with { MatchSeconds = RoomSettings.Lengths[(RoomSettings.Lengths.ToList().IndexOf(s.MatchSeconds) + 1) % RoomSettings.Lengths.Count] });
+        _length = Setting("時間", s => s with { MatchSeconds = RoomSettings.NextLength(s.MatchSeconds) });
         box.AddChild(Ui.Row(_map, _level, _length));
         // 電腦有好幾個區網位址時這行很長，讓它換行而不是撐寬紙牌
         _tip = Ui.Centered("", 24, Palette.InkSoft);
@@ -267,7 +275,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         RoomSettings room = lobby.Settings;
         _map.Text = $"場地：{(room.MapIndex is { } m ? Maps.All[m].Name : "輪替")}";
         _level.Text = $"電腦：{BotTuning.All[(int)room.BotLevel].Name}";
-        _length.Text = $"時間：{(room.MatchSeconds % 60 == 0 ? $"{room.MatchSeconds / 60} 分鐘" : $"{room.MatchSeconds} 秒")}{(room.MatchSeconds < RoomSettings.Lengths[0] ? "（練習）" : "")}";
+        _length.Text = Ui.LengthText(room.MatchSeconds);
         _level.Disabled = !lobby.IsHost;
         _map.Disabled = !lobby.IsHost || lobby.MapLocked;
         _length.Disabled = !lobby.IsHost || lobby.LengthLocked;

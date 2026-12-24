@@ -217,12 +217,12 @@ public class MatchSimTests
     }
 
     [Fact]
-    public void Match_lasts_eight_minutes_then_freezes()
+    public void Match_lasts_five_minutes_then_freezes()
     {
         MatchSim sim = Start(Flat);
         int ticks = 0;
         while (sim.Phase == MatchPhase.Playing) { sim.Step([]); ticks++; }
-        Assert.Equal(8 * 60 * 30, ticks);
+        Assert.Equal(5 * 60 * 30, ticks);
         Vec2 pos = sim.Players[0].Motion.Pos;
         sim.Step([Buttons.Right]);
         Assert.Equal(pos, sim.Players[0].Motion.Pos);
