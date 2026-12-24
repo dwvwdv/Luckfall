@@ -1,16 +1,36 @@
 namespace Luckfall.Shared;
 
+public enum BotLevel : byte { Easy, Normal, Hard }
+
+/// <summary>難度只改變判斷快慢與積極程度，不給任何額外數值或資訊。</summary>
+/// <param name="PauseScale">兩次攻擊之間的間隔倍率。</param>
+/// <param name="AttackChance">看到目標時每 tick 出手的機率。</param>
+/// <param name="NoticeFuse">引信剩多少 tick 才會注意到危險；炸彈剛放下時不會立刻反應。</param>
+/// <param name="SkillChance">施放技能機率的倍率。</param>
+/// <param name="Hesitate">每次換目標前發呆的 tick 上限。</param>
+/// <param name="Rethink">隔多少 tick 重新評估目標。</param>
+public sealed record BotTuning(string Name, float PauseScale, float AttackChance, int NoticeFuse, float SkillChance, int Hesitate, int Rethink)
+{
+    public static readonly IReadOnlyList<BotTuning> All =
+    [
+        new("輕鬆", 2.6f, .08f, 10, .3f, 45, 40),
+        new("普通", 1f, .25f, 60, 1f, 0, 12),
+        new("困難", .7f, .4f, 34, 2.2f, 0, 5),
+    ];
+}
+
 /// <summary>
 /// 電腦玩家。只讀取真人也看得到的公開狀態，並且和真人一樣只輸出按鍵，沒有任何作弊權限。
 /// </summary>
-public sealed class BotBrain(int playerId, NavGraph nav, ulong seed)
+public sealed class BotBrain(int playerId, NavGraph nav, ulong seed, BotLevel level = BotLevel.Normal)
 {
+    private readonly BotTuning _tuning = BotTuning.All[(int)level];
     private readonly DetRandom _rng = new(seed);
     private NavGraph.Edge? _edge;
     private int _edgeTick;
     private int _goal = -1;
     private int _rethink;
-    private int _attackPause;
+    private int _attackPause, _idle;
     private bool _bombHeld, _skillHeld;
 
     public Buttons Think(MatchSim sim)
@@ -47,8 +67,10 @@ public sealed class BotBrain(int playerId, NavGraph nav, ulong seed)
         else if (--_rethink <= 0 || _goal == here || _goal < 0)
         {
             _goal = ChooseGoal(sim, me, here);
-            _rethink = _rng.Range(12, 24);
+            _rethink = _rng.Range(_tuning.Rethink, _tuning.Rethink * 2);
+            if (_tuning.Hesitate > 0) _idle = _rng.Range(0, _tuning.Hesitate);
         }
+        if (!danger && _idle > 0) { _idle--; return Buttons.None; }
         if (_goal < 0 || nav.Next(here, _goal) is not { } edge) return Buttons.None;
         // 安全時不主動走進即將爆炸的範圍
         if (!danger && InDanger(sim, nav.Feet(edge.To))) return Buttons.None;
@@ -64,10 +86,10 @@ public sealed class BotBrain(int playerId, NavGraph nav, ulong seed)
         return edge.Input(_edgeTick++);
     }
 
-    private static bool InDanger(MatchSim sim, Vec2 feet)
+    private bool InDanger(MatchSim sim, Vec2 feet)
     {
         foreach (BombState b in sim.Bombs)
-            if (MatchSim.BlastReaches(sim.Map, b.Body.Pos, feet, sim.Config.BlastRadius + 8)) return true;
+            if (b.Fuse <= _tuning.NoticeFuse && MatchSim.BlastReaches(sim.Map, b.Body.Pos, feet, sim.Config.BlastRadius + 8)) return true;
         return false;
     }
 
@@ -118,18 +140,20 @@ public sealed class BotBrain(int playerId, NavGraph nav, ulong seed)
                     foreach (PlayerState p in sim.Players)
                         catches |= p != me && p.CanBeHit && MatchSim.BlastReaches(sim.Map, b.Body.Pos, p.Motion.Pos, blast - 6);
                 }
-                return catches && _rng.NextFloat() < .3f;
+                return catches && Decides(.3f);
             case Profession.FormationMaster:
                 int loose = sim.Orbs.Where(o => o.Body.Pos.DistanceTo(me.Motion.Center) < Professions.ZoneRadius).Sum(o => o.Value);
-                return loose >= 10 && _rng.NextFloat() < .2f;
+                return loose >= 10 && Decides(.2f);
             case Profession.FortuneTeller:
                 // 反應時間有限，所以只有一部分機會抓得到
-                return sim.Bombs.Any(b => b.Fuse is > 2 and < 12 && MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, blast)) && _rng.NextFloat() < .08f;
+                return sim.Bombs.Any(b => b.Fuse is > 2 and < 12 && MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, blast)) && Decides(.08f);
             case Profession.Commoner:
-                return me.Motion.OnGround && _edge?.Kind == NavGraph.Kind.Walk && MathF.Abs(me.Motion.Vel.X) > 60 && InDanger(sim, me.Motion.Pos) && _rng.NextFloat() < .3f;
+                return me.Motion.OnGround && _edge?.Kind == NavGraph.Kind.Walk && MathF.Abs(me.Motion.Vel.X) > 60 && InDanger(sim, me.Motion.Pos) && Decides(.3f);
             default: return false;
         }
     }
+
+    private bool Decides(float chance) => _rng.NextFloat() < chance * _tuning.SkillChance;
 
     private bool WantsBomb(MatchSim sim, PlayerState me, ref Buttons move)
     {
@@ -140,8 +164,8 @@ public sealed class BotBrain(int playerId, NavGraph nav, ulong seed)
             if (p == me || !p.CanBeHit) continue;
             Vec2 d = p.Motion.Pos - me.Motion.Pos;
             if (MathF.Abs(d.Y) > 40 || MathF.Abs(d.X) > 120) continue;
-            if (_rng.NextFloat() > .25f) continue;
-            _attackPause = _rng.Range(20, 70);
+            if (_rng.NextFloat() > _tuning.AttackChance) continue;
+            _attackPause = (int)(_rng.Range(20, 70) * _tuning.PauseScale);
             _rethink = 0;
             if (MathF.Abs(d.X) > 45)
             {

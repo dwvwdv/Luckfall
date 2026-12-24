@@ -41,7 +41,7 @@ public partial class Main : Node
         Engine.MaxFps = 60;
         var server = new ServerNode();
         var match = new MatchConfig { MatchTicks = _dev.MatchSeconds * MatchConfig.TickRate };
-        if (server.Start(_dev.Port, new() { Match = match, MapIndex = _dev.Map }) != Error.Ok)
+        if (server.Start(_dev.Port, new() { Match = match, MapIndex = _dev.Map, BotLevel = _dev.Bots ?? BotLevel.Normal }) != Error.Ok)
         {
             GD.PrintErr($"無法監聽 UDP {_dev.Port}，可能已被占用");
             GetTree().Quit(1);
@@ -74,14 +74,15 @@ public partial class Main : Node
     {
         LeaveEverything();
         int map = _dev.Map ?? (_settings.Map >= 0 ? _settings.Map : Random.Shared.Next(Maps.All.Count));
-        _match = new LocalMatch(Maps.All[map], _settings.PlayerCount, _dev.Profession ?? _settings.Profession, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo);
+        _match = new LocalMatch(Maps.All[map], _settings.PlayerCount, _dev.Profession ?? _settings.Profession,
+            _dev.Bots ?? _settings.BotLevel, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo);
     }
 
     private void HostRoom()
     {
         LeaveEverything();
         var server = new ServerNode();
-        if (server.Start(_dev.Port, new()) != Error.Ok) { server.Free(); ShowMenu($"無法開房：UDP {_dev.Port} 已被占用"); return; }
+        if (server.Start(_dev.Port, new() { MapIndex = _dev.Map, BotLevel = _dev.Bots ?? _settings.BotLevel }) != Error.Ok) { server.Free(); ShowMenu($"無法開房：UDP {_dev.Port} 已被占用"); return; }
         AddChild(_server = server);
         string ips = string.Join("、", IP.GetLocalAddresses().Where(a => a.StartsWith("192.168.") || a.StartsWith("10.") || a.StartsWith("172.")).Take(3));
         Connect("127.0.0.1", $"朋友在同一個區網可用這個位址加入：{(ips == "" ? "（找不到區網位址）" : ips)}");

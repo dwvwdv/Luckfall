@@ -8,6 +8,7 @@ public sealed record HostConfig
     public int? MapIndex { get; init; }
     /// <summary>開局時用電腦補到這個人數。</summary>
     public int FillTo { get; init; } = MatchSim.MaxPlayers;
+    public BotLevel BotLevel { get; init; } = BotLevel.Normal;
     public int LobbyTicks { get; init; } = 30 * MatchConfig.TickRate;
     public int ResultTicks { get; init; } = 15 * MatchConfig.TickRate;
     public int HelloTimeoutTicks { get; init; } = 5 * MatchConfig.TickRate;
@@ -208,7 +209,7 @@ public sealed class MatchHost(HostConfig config, ulong seed)
         _cards = [.. cards];
         if (!_navs.TryGetValue(_map, out NavGraph? nav)) _navs[_map] = nav = new(Maps.All[_map]);
         Sim = new(Maps.All[_map], [.. _cards.Select(c => c.Name)], _rng.NextULong(), config.Match, [.. _cards.Select(c => c.Profession)]);
-        _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, nav, _rng.NextULong()))];
+        _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, nav, _rng.NextULong(), config.BotLevel))];
         for (int i = 0; i < _seats.Count; i++)
         {
             Seat s = _seats[i];

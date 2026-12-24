@@ -15,6 +15,7 @@ public sealed class Settings
 
     /// <summary>單機使用的地圖編號；-1 為隨機。</summary>
     public int Map { get; set; } = -1;
+    public BotLevel BotLevel { get; set; } = BotLevel.Normal;
     /// <summary>0–1。</summary>
     public float SoundVolume { get; set; } = .8f;
     public float MusicVolume { get; set; } = .4f;
@@ -30,6 +31,7 @@ public sealed class Settings
         s.SoundVolume = Math.Clamp(file.GetValue("audio", "sound", s.SoundVolume).AsSingle(), 0, 1);
         s.MusicVolume = Math.Clamp(file.GetValue("audio", "music", s.MusicVolume).AsSingle(), 0, 1);
         s.Map = Math.Clamp(file.GetValue("solo", "map", s.Map).AsInt32(), -1, Maps.All.Count - 1);
+        s.BotLevel = (BotLevel)Math.Clamp(file.GetValue("solo", "level", (int)s.BotLevel).AsInt32(), 0, BotTuning.All.Count - 1);
         int job = file.GetValue("player", "profession", (int)s.Profession).AsInt32();
         if (job >= 0 && job < Professions.All.Count) s.Profession = (Profession)job;
         return s;
@@ -43,6 +45,7 @@ public sealed class Settings
         file.SetValue("net", "address", Address);
         file.SetValue("solo", "players", PlayerCount);
         file.SetValue("solo", "map", Map);
+        file.SetValue("solo", "level", (int)BotLevel);
         file.SetValue("audio", "sound", SoundVolume);
         file.SetValue("audio", "music", MusicVolume);
         file.Save(Path);

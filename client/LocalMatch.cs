@@ -18,13 +18,13 @@ public sealed class LocalMatch : IMatchSource
     public IReadOnlyList<GameEvent> Events => _sim.Events;
 
     /// <param name="demo">展示模式：玩家 0 也交給 Bot。</param>
-    public LocalMatch(ArenaMap map, int playerCount, Profession profession, ulong seed, bool demo)
+    public LocalMatch(ArenaMap map, int playerCount, Profession profession, BotLevel level, ulong seed, bool demo)
     {
         if (!Navs.TryGetValue(map, out NavGraph? nav)) Navs[map] = nav = new(map);
         _sim = new(map, [demo ? BotNames[7] : "你", .. BotNames.Take(playerCount - 1)], seed,
             // 從玩家的下一個職業開始輪流，四種職業的人數才會平均
             professions: [.. Enumerable.Range((int)profession, playerCount).Select(i => (Profession)(i % Professions.All.Count))]);
-        _bots = [.. Enumerable.Range(0, playerCount).Select(i => i == 0 && !demo ? null : new BotBrain(i, nav, seed + (ulong)i + 1))];
+        _bots = [.. Enumerable.Range(0, playerCount).Select(i => i == 0 && !demo ? null : new BotBrain(i, nav, seed + (ulong)i + 1, level))];
         _inputs = new Buttons[playerCount];
         Current = MatchSnapshot.Capture(_sim, LocalId);
     }
