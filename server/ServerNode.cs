@@ -16,6 +16,11 @@ public partial class ServerNode : Node
     /// 位置太少時單一位址幾個封包就能擋住所有人。
     /// </summary>
     private const int SpareSlots = 1024;
+    /// <summary>
+    /// 每幀收幾次封包。加密時引擎每次只接受一個新連線、最多排隊 16 個，一幀只收一次的話，
+    /// 每秒一百個亂來的來源就能讓正常玩家連不進來。沒有封包時幾乎不花時間。
+    /// </summary>
+    private const int PollsPerFrame = 16;
     private readonly ENetMultiplayerPeer _peer = new();
     private RoomDirectory _rooms = null!;
     private ConnectionGuard _guard = null!;
@@ -87,7 +92,7 @@ public partial class ServerNode : Node
     public override void _Process(double delta)
     {
         if (_rooms == null) return;
-        _peer.Poll();
+        for (int i = 0; i < PollsPerFrame; i++) _peer.Poll();
         while (_peer.GetAvailablePacketCount() > 0)
         {
             int from = _peer.GetPacketPeer();
