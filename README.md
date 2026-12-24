@@ -50,6 +50,10 @@ docker compose up -d --build
 
 協定與已知限制見 [docs/06_network_protocol.md](docs/06_network_protocol.md)。目前沒有加密與帳號驗證，請只在信任的網路使用。
 
+## 帳號與配對後端
+
+選用。以 Nakama 與 PostgreSQL 提供帳號、配對、戰績與排行榜，可用 Docker 在本機執行，見 [docs/07_backend.md](docs/07_backend.md)。遊戲客戶端還沒接上，沒有後端也能照常遊玩。
+
 ## 測試
 
 ```bash
@@ -71,6 +75,7 @@ godot --path . -- --demo --seed=5 --speed=60 --shots=/tmp/shots --shot-ticks=420
 | `client/` | 畫面、介面、輸入。只讀 `MatchSnapshot`，不改規則 |
 | `tools/` | 產生素材的腳本 |
 | `assets/` | 圖片、字型與聲音。角色圖每格 48x48，四列依序為待機、跑、跳、受擊 |
+| `backend/` | Nakama 後端與本機 Docker 設定 |
 | `tests/` | 規則與完整 Bot 對局測試 |
 
 字型為 [Fusion Pixel](https://github.com/TakWolf/fusion-pixel-font)，採 OFL 1.1 授權，授權文件在 `assets/fonts/`。美術素材以 PixelLab 產生。音效與音樂由 `tools/make_audio.py` 合成（需要 numpy 與 ffmpeg），修改後重跑即可。

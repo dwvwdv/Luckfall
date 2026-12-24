@@ -1,0 +1,9 @@
+{
+  "name": "luckfall-nakama",
+  "private": true,
+  "scripts": { "build": "tsc" },
+  "devDependencies": {
+    "nakama-runtime": "https://codeload.github.com/heroiclabs/nakama-common/tar.gz/refs/tags/v1.50.0",
+    "typescript": "5.9.3"
+  }
+}

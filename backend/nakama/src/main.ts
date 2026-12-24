@@ -1,0 +1,291 @@
+/// <reference types="nakama-runtime" />
+
+// 奪運後端：帳號、玩家資料、配對交接、對局結果、排行榜。
+// 對局本身在 Godot 伺服器模擬（設計基準 12、15 節），這裡只管對局前後的事。
+//
+// Nakama 的 JS 執行環境有兩個限制：註冊用的函式必須是頂層具名函式、名稱必須是字串常數；
+// 全域變數不會在各個 VM 之間共享，所以狀態一律放資料庫。
+
+const SYSTEM_USER = "00000000-0000-0000-0000-000000000000";
+const NOTIFY_MATCHED = 100;
+const MAX_PLAYERS = 8;
+const MAX_NAME = 8;
+const DEFAULT_NAME = "無名氏";
+const HISTORY_KEEP = 20;
+const BOARD_SIZE = 20;
+/** 至少這麼多名有帳號的玩家才列入戰績與排行榜，避免獨自打電腦刷分。 */
+const RANKED_MIN = 2;
+/** 票證只用來進場，之後靠遊戲伺服器的重連憑證。 */
+const TICKET_SECONDS = 90;
+
+interface Stats { matches: number; wins: number; bestLuck: number }
+interface HistoryEntry { matchId: string; time: number; map: number; rank: number; players: number; luck: number; profession: number; ranked: boolean }
+interface Handoff { host: string; port: number; room: string; ticket: string }
+interface ReportedPlayer { userId: string | null; name: string; profession: number; luck: number; rank: number; hits: number; taken: number; left: boolean }
+interface Report { matchId: string; map: number; seconds: number; players: ReportedPlayer[] }
+
+function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, initializer: nkruntime.Initializer) {
+  if (!ctx.env["TICKET_SECRET"] || ctx.env["TICKET_SECRET"].length < 32) throw new Error("TICKET_SECRET 至少要 32 個字元");
+  if (!ctx.env["GAME_HOST"] || !(Number(ctx.env["GAME_PORT"]) > 0)) throw new Error("缺少 GAME_HOST 或 GAME_PORT");
+
+  // 勝場只增不減，用 BEST 才不會被同時回報的較舊數字蓋掉
+  nk.leaderboardCreate("wins", true, nkruntime.SortOrder.DESCENDING, nkruntime.Operator.BEST, null, null, true);
+  nk.leaderboardCreate("best_luck", true, nkruntime.SortOrder.DESCENDING, nkruntime.Operator.BEST, null, null, true);
+
+  initializer.registerRpc("profile", rpcProfile);
+  initializer.registerRpc("rename", rpcRename);
+  initializer.registerRpc("play", rpcPlay);
+  initializer.registerRpc("leaderboard", rpcLeaderboard);
+  initializer.registerRpc("report_match", rpcReportMatch);
+
+  initializer.registerMatchmakerMatched(onMatched);
+  initializer.registerRtBefore("MatchmakerAdd", beforeMatchmakerAdd);
+
+  // 用不到的入口全部關掉：客戶端不能直接寫資料、改名要經過 rename、
+  // 只用裝置與信箱登入、不提供聊天與轉送對局。
+  initializer.registerBeforeWriteStorageObjects(rejectRequest);
+  initializer.registerBeforeUpdateAccount(rejectRequest);
+  initializer.registerBeforeAuthenticateCustom(rejectRequest);
+  initializer.registerBeforeAuthenticateApple(rejectRequest);
+  initializer.registerBeforeAuthenticateFacebook(rejectRequest);
+  initializer.registerBeforeAuthenticateFacebookInstantGame(rejectRequest);
+  initializer.registerBeforeAuthenticateGameCenter(rejectRequest);
+  initializer.registerBeforeAuthenticateGoogle(rejectRequest);
+  initializer.registerBeforeAuthenticateSteam(rejectRequest);
+  initializer.registerRtBefore("ChannelJoin", rejectRealtime);
+  initializer.registerRtBefore("MatchCreate", rejectRealtime);
+  initializer.registerRtBefore("MatchJoin", rejectRealtime);
+  initializer.registerRtBefore("PartyCreate", rejectRealtime);
+  initializer.registerRtBefore("PartyJoin", rejectRealtime);
+
+  logger.info("奪運後端已載入，遊戲伺服器 %s:%s", ctx.env["GAME_HOST"], ctx.env["GAME_PORT"]);
+}
+
+function rejectRequest(): void {
+  throw fail(nkruntime.Codes.PERMISSION_DENIED, "不開放");
+}
+
+function rejectRealtime(): void {
+  throw fail(nkruntime.Codes.PERMISSION_DENIED, "不開放");
+}
+
+function fail(code: nkruntime.Codes, message: string): nkruntime.Error {
+  return { code: code, message: message };
+}
+
+function requireUser(ctx: nkruntime.Context): string {
+  if (!ctx.userId) throw fail(nkruntime.Codes.UNAUTHENTICATED, "需要登入");
+  return ctx.userId;
+}
+
+function parse(payload: string): any {
+  let value: any = null;
+  try { value = JSON.parse(payload || "{}"); } catch (e) { /* 下面一起回報 */ }
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw fail(nkruntime.Codes.INVALID_ARGUMENT, "內容必須是 JSON 物件");
+  return value;
+}
+
+/** 規則和遊戲端的 Wire.CleanName 一致：去掉控制與格式字元，最多 8 個字。 */
+function cleanName(raw: any): string {
+  if (typeof raw !== "string") return DEFAULT_NAME;
+  const text = raw.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g, "").trim();
+  let result = "", count = 0;
+  for (let i = 0; i < text.length && count < MAX_NAME; count++) {
+    const code = text.charCodeAt(i);
+    const next = text.charCodeAt(i + 1);
+    if (code >= 0xd800 && code <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) { result += text.substr(i, 2); i += 2; continue; }
+    // 落單的代理字元無法編碼成 UTF-8
+    if (code < 0xd800 || code > 0xdfff) result += text.charAt(i);
+    i++;
+  }
+  return result.trim() || DEFAULT_NAME;
+}
+
+// ---- 配對與交接 ----
+
+/**
+ * 給遊戲伺服器離線驗證的進場票證：`userId.到期秒數.房號.名字.亂數.簽章`。
+ * userId 去掉連字號，名字與簽章是 base64url；簽章為前五段的 HMAC-SHA256。
+ */
+function issueTicket(ctx: nkruntime.Context, nk: nkruntime.Nakama, userId: string, name: string, room: string): string {
+  const body = [
+    userId.replace(/-/g, ""),
+    Math.floor(Date.now() / 1000) + TICKET_SECONDS,
+    room,
+    nk.base64UrlEncode(name, false),
+    nk.uuidv4().substr(0, 8),
+  ].join(".");
+  return body + "." + nk.base64UrlEncode(nk.hmacSha256Hash(body, ctx.env["TICKET_SECRET"]), false);
+}
+
+function handoff(ctx: nkruntime.Context, nk: nkruntime.Nakama, userId: string, name: string, room: string): Handoff {
+  return { host: ctx.env["GAME_HOST"], port: Number(ctx.env["GAME_PORT"]), room: room, ticket: issueTicket(ctx, nk, userId, name, room) };
+}
+
+/** 條件由伺服器決定，客戶端送什麼都一樣。 */
+function beforeMatchmakerAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, envelope: nkruntime.EnvelopeMatchmakerAdd): nkruntime.EnvelopeMatchmakerAdd {
+  const add: any = envelope.matchmakerAdd;
+  add.minCount = 2;
+  add.maxCount = MAX_PLAYERS;
+  add.query = "*";
+  add.stringProperties = {};
+  add.numericProperties = {};
+  delete add.countMultiple;
+  return envelope;
+}
+
+/** 湊到人之後，每人各拿到同一個房號與自己的票證。 */
+function onMatched(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, matches: nkruntime.MatchmakerResult[]): void {
+  const room = nk.uuidv4().substr(0, 6).toUpperCase();
+  const names = displayNames(nk, matches.map(function (m) { return m.presence.userId; }));
+  nk.notificationsSend(matches.map(function (m) {
+    const id = m.presence.userId;
+    return { code: NOTIFY_MATCHED, subject: "matched", content: handoff(ctx, nk, id, names[id] || DEFAULT_NAME, room) as any, persistent: false, userId: id };
+  }));
+  logger.info("配對成功：%d 人，房號 %s", matches.length, room);
+}
+
+function displayNames(nk: nkruntime.Nakama, ids: string[]): { [id: string]: string } {
+  const names: { [id: string]: string } = {};
+  if (ids.length > 0) nk.usersGetId(ids).forEach(function (u) { names[u.userId] = u.displayName || DEFAULT_NAME; });
+  return names;
+}
+
+/** 等不到對手時直接進公開房，空位由電腦補上。 */
+function rpcPlay(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx);
+  return JSON.stringify(handoff(ctx, nk, id, displayNames(nk, [id])[id] || DEFAULT_NAME, ""));
+}
+
+// ---- 玩家資料 ----
+
+function rpcProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx);
+  const account = nk.accountGetId(id);
+  const saved = readPlayers(nk, [id])[id];
+  return JSON.stringify({ name: account.user.displayName || "", email: account.email || "", stats: saved.stats, history: saved.history });
+}
+
+function rpcRename(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx);
+  const name = cleanName(parse(payload).name);
+  nk.accountUpdateId(id, null, name);
+  return JSON.stringify({ name: name });
+}
+
+interface Saved { stats: Stats; history: HistoryEntry[]; statsVersion: string; historyVersion: string }
+
+/** 沒有資料的人回傳空戰績；版本 "*" 表示只在不存在時寫入。 */
+function readPlayers(nk: nkruntime.Nakama, ids: string[]): { [id: string]: Saved } {
+  const result: { [id: string]: Saved } = {};
+  const keys: nkruntime.StorageReadRequest[] = [];
+  ids.forEach(function (id) {
+    result[id] = { stats: { matches: 0, wins: 0, bestLuck: 0 }, history: [], statsVersion: "*", historyVersion: "*" };
+    keys.push({ collection: "player", key: "stats", userId: id }, { collection: "player", key: "history", userId: id });
+  });
+  if (keys.length === 0) return result;
+  nk.storageRead(keys).forEach(function (o) {
+    const saved = result[o.userId];
+    if (o.key === "stats") { saved.stats = o.value as Stats; saved.statsVersion = o.version; }
+    else { saved.history = o.value["matches"]; saved.historyVersion = o.version; }
+  });
+  return result;
+}
+
+// ---- 排行榜 ----
+
+function rpcLeaderboard(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx);
+  const board = parse(payload).board;
+  if (board !== "wins" && board !== "best_luck") throw fail(nkruntime.Codes.INVALID_ARGUMENT, "沒有這個排行榜");
+  const list = nk.leaderboardRecordsList(board, [id], BOARD_SIZE);
+  const records = list.records || [], own = list.ownerRecords || [];
+  const names = displayNames(nk, records.concat(own).map(function (r) { return r.ownerId; }));
+  const row = function (r: nkruntime.LeaderboardRecord) {
+    return { rank: Number(r.rank), name: names[r.ownerId] || DEFAULT_NAME, score: Number(r.score), me: r.ownerId === id };
+  };
+  return JSON.stringify({ records: records.map(row), own: own.length > 0 ? row(own[0]) : null });
+}
+
+// ---- 對局結果 ----
+
+/** 只接受遊戲伺服器以 http_key 呼叫。同一個 matchId 重送多次，結果和送一次相同。 */
+function rpcReportMatch(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  if (ctx.userId) throw fail(nkruntime.Codes.PERMISSION_DENIED, "只有遊戲伺服器能回報");
+  const report = checkReport(parse(payload));
+  const ids = report.players.filter(function (p) { return p.userId !== null; }).map(function (p) { return p.userId as string; });
+  // 對局期間刪除的帳號會讓整筆寫入失敗，先排除
+  const known = displayNames(nk, ids);
+  const members = report.players.filter(function (p) { return p.userId !== null && known[p.userId] !== undefined; });
+  const memberIds = members.map(function (p) { return p.userId as string; });
+  const ranked = members.length >= RANKED_MIN;
+
+  const duplicate = saveReport(nk, report, members, memberIds, ranked);
+  // 排行榜由已存的戰績重算，所以重送時也能補上之前沒寫成功的部分
+  if (ranked) {
+    const saved = readPlayers(nk, memberIds);
+    memberIds.forEach(function (id) {
+      const s = saved[id].stats;
+      if (s.wins > 0) nk.leaderboardRecordWrite("wins", id, known[id], s.wins);
+      if (s.bestLuck > 0) nk.leaderboardRecordWrite("best_luck", id, known[id], s.bestLuck);
+    });
+  }
+  logger.info("對局 %s：%d 名玩家%s%s", report.matchId, members.length, ranked ? "，列入戰績" : "", duplicate ? "（重複回報）" : "");
+  return JSON.stringify({ duplicate: duplicate, ranked: ranked });
+}
+
+/** 對局紀錄、戰績與歷史在同一個交易寫入。 @returns 這場是否早已存過。 */
+function saveReport(nk: nkruntime.Nakama, report: Report, members: ReportedPlayer[], memberIds: string[], ranked: boolean): boolean {
+  const marker = { collection: "matches", key: report.matchId, userId: SYSTEM_USER };
+  const time = Math.floor(Date.now() / 1000);
+  for (let attempt = 0; ; attempt++) {
+    if (nk.storageRead([marker]).length > 0) return true;
+    const saved = readPlayers(nk, memberIds);
+    const writes: nkruntime.StorageWriteRequest[] = [{
+      collection: marker.collection, key: marker.key, userId: marker.userId, version: "*", permissionRead: 0, permissionWrite: 0,
+      value: { time: time, map: report.map, seconds: report.seconds, ranked: ranked, players: report.players },
+    }];
+    members.forEach(function (p) {
+      const id = p.userId as string, s = saved[id];
+      if (ranked) {
+        // 中途離開的人由電腦代打，不算他贏，也不計入最高氣運
+        const stats: Stats = {
+          matches: s.stats.matches + 1,
+          wins: s.stats.wins + (p.rank === 1 && !p.left ? 1 : 0),
+          bestLuck: p.left ? s.stats.bestLuck : Math.max(s.stats.bestLuck, p.luck),
+        };
+        writes.push({ collection: "player", key: "stats", userId: id, version: s.statsVersion, permissionRead: 1, permissionWrite: 0, value: stats });
+      }
+      const entry: HistoryEntry = { matchId: report.matchId, time: time, map: report.map, rank: p.rank, players: report.players.length, luck: p.luck, profession: p.profession, ranked: ranked };
+      writes.push({ collection: "player", key: "history", userId: id, version: s.historyVersion, permissionRead: 1, permissionWrite: 0, value: { matches: [entry].concat(s.history).slice(0, HISTORY_KEEP) } });
+    });
+    try {
+      nk.multiUpdate(null, writes, null, null);
+      return false;
+    } catch (e) {
+      // 同一人的另一場剛好同時寫入：重讀後再試
+      if (attempt >= 4) throw e;
+    }
+  }
+}
+
+function checkReport(r: any): Report {
+  const int = function (v: any, min: number, max: number): boolean { return typeof v === "number" && Math.floor(v) === v && v >= min && v <= max; };
+  const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+  const bad = fail(nkruntime.Codes.INVALID_ARGUMENT, "對局結果格式不合");
+  if (typeof r.matchId !== "string" || !uuid.test(r.matchId) || !int(r.map, 0, 255) || !int(r.seconds, 0, 86400)) throw bad;
+  if (!Array.isArray(r.players) || r.players.length < 1 || r.players.length > MAX_PLAYERS) throw bad;
+  const seen: { [id: string]: boolean } = {};
+  const players = r.players.map(function (p: any): ReportedPlayer {
+    if (p === null || typeof p !== "object") throw bad;
+    const userId = p.userId === undefined ? null : p.userId;
+    if (userId !== null) {
+      if (typeof userId !== "string" || !uuid.test(userId) || seen[userId]) throw bad;
+      seen[userId] = true;
+    }
+    if (typeof p.name !== "string" || p.name.length > 32 || typeof p.left !== "boolean") throw bad;
+    if (!int(p.profession, 0, 255) || !int(p.luck, 0, 1e6) || !int(p.rank, 1, MAX_PLAYERS) || !int(p.hits, 0, 1e6) || !int(p.taken, 0, 1e6)) throw bad;
+    return { userId: userId, name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, left: p.left };
+  });
+  return { matchId: r.matchId, map: r.map, seconds: r.seconds, players: players };
+}

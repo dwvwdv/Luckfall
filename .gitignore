@@ -6,3 +6,5 @@ build/
 *.user
 .vs/
 .idea/
+node_modules/
+backend/.env
