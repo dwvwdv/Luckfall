@@ -23,6 +23,9 @@ public partial class Hud : CanvasLayer
 
     /// <summary>連線對局不能暫停或重開，選單只留必要選項。</summary>
     public bool Online { get; init; }
+    /// <summary>連線結算時這個人要不要再來一局，見 <see cref="NetClient.WantsAgain"/>。</summary>
+    public Func<int, bool?> WantsAgain { get; init; } = _ => null;
+    private Action? _refreshAgain;
     public Settings Settings { get; init; } = new();
     /// <summary>結算直接顯示完整結果，供自動截圖使用。</summary>
     public bool Instant { get; init; }
@@ -160,6 +163,7 @@ public partial class Hud : CanvasLayer
     /// <summary>倒數每跳一個數字，字就放大再縮回。</summary>
     public override void _Process(double delta)
     {
+        _refreshAgain?.Invoke();
         if (_tick > 0)
         {
             _tick = Mathf.Max(0, _tick - (float)delta * 5);
@@ -235,12 +239,15 @@ public partial class Hud : CanvasLayer
 
         var table = new VBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
         table.AddThemeConstantOverride("separation", 2);
-        table.AddChild(Line(["", "玩家", "職業", "氣運", "炸中", "被炸", "撿取"], Palette.InkSoft, false));
+        var again = new List<(PlayerView Player, Label Cell)>();
+        table.AddChild(Line([.. (string[])["", "玩家", "職業", "氣運", "炸中", "被炸", "撿取"], .. Online ? ["續局"] : (string[])[]], Palette.InkSoft, false));
         foreach (RankEntry r in ranking)
         {
             PlayerView p = s.Players[r.PlayerId];
-            table.AddChild(Line([$"{r.Rank}", p.Name, p.Profession.Info().Name, $"{r.Luck}", $"{p.HitsLanded}", $"{p.HitsTaken}", $"{p.Collected}"],
-                Palette.Players[p.Id], p.Id == _localId));
+            PanelContainer line = Line([$"{r.Rank}", p.Name, p.Profession.Info().Name, $"{r.Luck}", $"{p.HitsLanded}", $"{p.HitsTaken}", $"{p.Collected}", .. Online ? [""] : (string[])[]],
+                Palette.Players[p.Id], p.Id == _localId);
+            table.AddChild(line);
+            if (Online) again.Add((p, line.GetChild(0).GetChild<Label>(-1)));
         }
         HBoxContainer board = Ui.Row(podium, table);
         board.AddThemeConstantOverride("separation", 36);
@@ -250,13 +257,30 @@ public partial class Hud : CanvasLayer
         if (Instant) cheer(); else Reveal(title, table, podium, cheer);
         if (Online)
         {
-            Label wait = Ui.Centered("大家都按「再來一局」就馬上開始，否則稍後回到大廳", 24, Palette.InkSoft);
+            Label wait = Ui.Centered("", 24, Palette.InkSoft);
             box.AddChild(wait);
+            bool pressed = false;
+            _refreshAgain = () =>
+            {
+                foreach (var (p, cell) in again)
+                {
+                    bool? wants = WantsAgain(p.Id);
+                    cell.Text = wants switch { true => "好", false => "……", null => "" };
+                    cell.LabelSettings.FontColor = wants == true ? Palette.Jade : Palette.InkSoft;
+                }
+                string[] Names(bool wants) => [.. again.Where(a => a.Player.Id != _localId && WantsAgain(a.Player.Id) == wants).Select(a => a.Player.Name)];
+                string[] others = Names(!pressed);
+                // 名字太多會把紙牌撐寬，超過兩個就只說人數
+                string who = others.Length > 2 ? $"{others.Length} 人" : string.Join("、", others);
+                wait.Text = pressed ? who == "" ? "馬上開始……" : $"還在等 {who} 按「再來一局」"
+                    : who == "" ? "大家都按「再來一局」就馬上開始，否則稍後回到大廳" : $"{who} 想再來一局";
+            };
+            _refreshAgain();
             HBoxContainer row = null!;
             row = AddButtons(box, ResultDelay, ("再來一局", () =>
             {
                 AgainRequested?.Invoke();
-                wait.Text = "等其他人按「再來一局」……";
+                pressed = true;
                 // 焦點留在這裡，再按也沒有作用；移到旁邊的話，連按跳躍會誤觸離開
                 row.GetChild<Button>(0).Text = "已準備";
             }), ("離開房間", () => MenuRequested?.Invoke()));
@@ -329,7 +353,7 @@ public partial class Hud : CanvasLayer
         }
     }
 
-    private static readonly int[] ColumnWidths = [30, 130, 80, 60, 60, 60, 64];
+    private static readonly int[] ColumnWidths = [30, 130, 80, 60, 60, 60, 64, 60];
 
     /// <summary>成績表的一列；自己那列襯底色。</summary>
     private static PanelContainer Line(string[] cells, Color color, bool mine)
@@ -390,7 +414,7 @@ public partial class Hud : CanvasLayer
             ("回主選單", () => MenuRequested?.Invoke()));
     }
 
-    public void CloseOverlay() { _overlay?.QueueFree(); _overlay = null; }
+    public void CloseOverlay() { _overlay?.QueueFree(); (_overlay, _refreshAgain) = (null, null); }
 
     private VBoxContainer OpenOverlay()
     {
