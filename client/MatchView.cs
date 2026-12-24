@@ -9,6 +9,8 @@ public partial class MatchView : Node2D
     private const float Zoom = 2f;
     // 右側多留一段，走到場地右緣時才不會被排行榜蓋住
     private const int BoardMargin = 125;
+    /// <summary>滿 8 人時氣運榜在世界座標占的高度，含指標半徑。</summary>
+    private const int BoardHeight = 190;
     private readonly List<Fx> _fx = [];
     private readonly Dictionary<int, Vector2> _bombPrev = [], _orbPrev = [];
     private ArenaMap _map = null!;
@@ -27,7 +29,7 @@ public partial class MatchView : Node2D
         public required Color Color;
         public float Age, Radius;
         public string? Text;
-        public bool Ring;
+        public bool Ring, Paper, Smoke;
     }
 
     public void Setup(ArenaMap map, MatchSnapshot first, int localId, Audio? audio)
@@ -109,7 +111,10 @@ public partial class MatchView : Node2D
             Fx f = _fx[i];
             f.Age += delta;
             f.Pos += f.Vel * delta;
-            if (f.Text == null && !f.Ring) f.Vel += new Vector2(0, 260) * delta;
+            if (f.Smoke) f.Vel *= Mathf.Exp(-3 * delta);
+            // 紙屑先被炸開，再慢慢飄落
+            else if (f.Paper) f.Vel = f.Vel.Lerp(new(Mathf.Sin(f.Age * 7 + f.Radius * 9) * 22, 48), 1 - Mathf.Exp(-3.5f * delta));
+            else if (f.Text == null && !f.Ring) f.Vel += new Vector2(0, 260) * delta;
             if (f.Age >= f.Life) _fx.RemoveAt(i);
         }
         Vector2 target = PlayerPos(_localId) + new Vector2(0, -30);
@@ -126,8 +131,19 @@ public partial class MatchView : Node2D
         {
             case EventKind.Exploded:
                 _fx.Add(new() { Pos = at, Vel = default, Life = .32f, Color = Palette.Cinnabar, Ring = true, Radius = 50 });
-                for (int i = 0; i < 26; i++)
-                    Burst(at, GD.Randf() < .5f ? Palette.Cinnabar : Palette.Gold, 240, GD.Randf() * 2.5f + 1.5f);
+                for (int i = 0; i < 6; i++)
+                    _fx.Add(new()
+                    {
+                        Pos = at, Vel = Vector2.FromAngle(GD.Randf() * Mathf.Tau) * (30 + GD.Randf() * 60) + new Vector2(0, -18),
+                        Life = .5f + GD.Randf() * .4f, Color = new(Palette.InkSoft, .45f), Radius = 5 + GD.Randf() * 4, Smoke = true,
+                    });
+                for (int i = 0; i < 14; i++) Burst(at, Palette.Gold, 240, GD.Randf() * 1.5f + 1);
+                for (int i = 0; i < 18; i++)
+                    _fx.Add(new()
+                    {
+                        Pos = at, Vel = Vector2.FromAngle(GD.Randf() * Mathf.Tau) * (80 + GD.Randf() * 220),
+                        Life = .8f + GD.Randf() * .9f, Color = GD.Randf() < .8f ? Palette.Cinnabar : Palette.Gold, Radius = 1 + GD.Randf(), Paper = true,
+                    });
                 if (at.DistanceTo(PlayerPos(_localId)) < 260) _shake = 7;
                 break;
             case EventKind.PlayerHit:
@@ -187,6 +203,7 @@ public partial class MatchView : Node2D
         foreach (PlayerView p in _now.Players) if (p.Id != _localId) DrawPlayer(p, p.Id == leader);
         DrawPlayer(_now.Players[_localId], _localId == leader);
         foreach (Fx f in _fx) DrawFx(f);
+        DrawPointers(leader);
         if (_hurt <= 0) return;
         // 自己被炸時畫面邊緣閃紅
         Vector2 view = GetViewportRect().Size / Zoom;
@@ -255,10 +272,52 @@ public partial class MatchView : Node2D
         {
             // 榜首標記：告訴所有人現在炸誰最值得
             Vector2 c = feet + new Vector2(0, -50 + Mathf.Sin(_time * 4) * 2);
-            Vector2[] crown = [c + new Vector2(-8, 4), c + new Vector2(-8, -4), c + new Vector2(-4, 0), c + new Vector2(0, -6), c + new Vector2(4, 0), c + new Vector2(8, -4), c + new Vector2(8, 4)];
-            DrawColoredPolygon(crown, Palette.Gold);
-            DrawPolyline([.. crown, crown[0]], Palette.Ink, 1);
+            DrawCrown(c);
         }
+        if (p.Stunned)
+            for (int i = 0; i < 3; i++)
+            {
+                // 僵直時頭上轉星星，讓人看得出現在炸不到也動不了
+                float turn = _time * 6 + i * Mathf.Tau / 3;
+                Vector2 star = (feet + new Vector2(Mathf.Cos(turn) * 11, -28 + Mathf.Sin(turn) * 3)).Round();
+                DrawRect(new Rect2(star - new Vector2(2, .5f), new(4, 1)), Palette.Gold);
+                DrawRect(new Rect2(star - new Vector2(.5f, 2), new(1, 4)), Palette.Gold);
+            }
+    }
+
+    private void DrawCrown(Vector2 c)
+    {
+        Vector2[] crown = [c + new Vector2(-8, 4), c + new Vector2(-8, -4), c + new Vector2(-4, 0), c + new Vector2(0, -6), c + new Vector2(4, 0), c + new Vector2(8, -4), c + new Vector2(8, 4)];
+        DrawColoredPolygon(crown, Palette.Gold);
+        DrawPolyline([.. crown, crown[0]], Palette.Ink, 1);
+    }
+
+    /// <summary>畫面外的榜首與自然氣運，在畫面邊緣指出方向。只用快照裡本來就有的資訊。</summary>
+    private void DrawPointers(int leader)
+    {
+        if (_now.Phase != MatchPhase.Playing) return;
+        Vector2 size = GetViewportRect().Size / Zoom;
+        var view = new Rect2(_camera.GetScreenCenterPosition() - size / 2, size);
+        if (leader >= 0 && leader != _localId) Point(view, PlayerPos(leader) + new Vector2(0, -12), at => DrawCrown(at + new Vector2(0, 1)));
+        Vector2 me = PlayerPos(_localId);
+        Vector2[] natural = _now.PendingNatural is { } soon ? [V(soon)] : [.. _now.Orbs.Where(o => o.Natural).Select(o => V(o.Pos))];
+        if (natural.Length > 0 && !natural.Any(view.HasPoint))
+            Point(view, natural.MinBy(at => at.DistanceSquaredTo(me)), at => Art.DrawItem(this, Art.Item.Ingot, at));
+    }
+
+    private void Point(Rect2 view, Vector2 target, Action<Vector2> icon)
+    {
+        if (view.HasPoint(target)) return;
+        // 讓開上方的時鐘、右側的氣運榜與下方的操作說明
+        float y = Mathf.Clamp(target.Y, view.Position.Y + 68, view.End.Y - 40);
+        float right = y < view.Position.Y + BoardHeight ? BoardMargin + 26 : 26;
+        Vector2 at = new Vector2(Mathf.Clamp(target.X, view.Position.X + 26, view.End.X - right), y).Round(), dir = (target - at).Normalized(), side = dir.Orthogonal() * 6;
+        DrawCircle(at, 14, new Color(Palette.Paper, .9f));
+        DrawArc(at, 14, 0, Mathf.Tau, 28, Palette.Ink, 2);
+        Vector2[] tip = [at + dir * 25, at + dir * 15 + side, at + dir * 15 - side];
+        DrawColoredPolygon(tip, Palette.Cinnabar);
+        DrawPolyline([.. tip, tip[0]], Palette.Ink, 1);
+        icon(at);
     }
 
     private void DrawFx(Fx f)
@@ -276,6 +335,13 @@ public partial class MatchView : Node2D
             DrawCircle(f.Pos, r, new Color(f.Color, .35f * (1 - t)));
             if (t < .35f) DrawCircle(f.Pos, r * .6f, new Color(1, .95f, .75f, 1 - t / .35f));
             DrawArc(f.Pos, r, 0, Mathf.Tau, 40, color, 3);
+        }
+        else if (f.Smoke) DrawCircle(f.Pos, f.Radius * (1 + t), new Color(f.Color, f.Color.A * (1 - t)));
+        else if (f.Paper)
+        {
+            // 翻面時變窄，看起來是薄紙
+            var size = new Vector2(f.Radius * 2.4f * Mathf.Abs(Mathf.Cos(f.Age * 9 + f.Radius * 5)) + .6f, f.Radius * 1.8f);
+            DrawRect(new Rect2(f.Pos - size / 2, size), new Color(f.Color, Mathf.Min(1, (1 - t) * 3)));
         }
         else DrawCircle(f.Pos, f.Radius, color);
     }
