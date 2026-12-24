@@ -88,7 +88,9 @@ public sealed class BackendClient
         await Load(cancel);
     });
 
-    public Task<Board> Leaderboard(string board, CancellationToken cancel = default) => Guard(() => Call<Board>("leaderboard", new { board }, cancel));
+    /// <param name="friends">只和好友比，名次重新算。</param>
+    public Task<Board> Leaderboard(string board, bool friends = false, CancellationToken cancel = default) =>
+        Guard(() => Call<Board>("leaderboard", new { board, friends }, cancel));
 
     /// <summary>好友名單與自己的代碼。定時呼叫，好友才看得到你在線上。</summary>
     /// <param name="inRoom">已經在房間裡，好友看到的是「對局中」而不是「在線上」。</param>

@@ -216,7 +216,11 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
   assert.equal((await a.rpc("friend_invite", { id: b.id, room: "R1", host: "evil.test", port: 1 })).status, 503);
   await a.rpc("friends", { inRoom: true });
   assert.equal((await list(b)).friends[0].place, "game");
-  await report(match(player(a.id, 1, 1)));
+  await report(match(player(c.id, 1, 5), player(b.id, 2, 3), player(a.id, 3, 3)));
+  const board = (await b.rpc("leaderboard", { board: "best_luck", friends: true })).body;
+  assert.deepEqual(board.records.map(r => [r.rank, r.score]), [[1, 3], [1, 3]], "只有好友和自己，同分同名次");
+  assert.deepEqual([board.own.name, board.records.filter(r => r.me).length], ["乙", 1]);
+  assert.deepEqual((await b.rpc("leaderboard", { board: "wins", friends: true })).body, { records: [], own: null });
   assert.equal((await list(b)).friends[0].place, "offline", "打完就不再是對局中");
 
   assert.equal((await b.rpc("friend_remove", { id: a.id })).status, 200);

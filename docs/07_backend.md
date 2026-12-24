@@ -42,7 +42,7 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 | `change_password` | 玩家 | 已登入的電腦重設信箱帳號的密碼 |
 | `delete_account` | 玩家 | 永久刪除帳號、戰績與排行榜紀錄；對局紀錄保留但抹掉編號與名字 |
 | `play` | 玩家 | 不等配對，直接取得公開房、指定房號或好友邀請（`from`）的票證 |
-| `leaderboard` | 玩家 | `week_wins`（每週一 00:00 台灣時間歸零）、`wins` 或 `best_luck` 的前 20 名與自己的名次 |
+| `leaderboard` | 玩家 | `week_wins`（每週一 00:00 台灣時間歸零）、`wins` 或 `best_luck` 的前 20 名與自己的名次；`friends` 為真時只和好友比 |
 | `friends` | 玩家 | 自己的代碼與名單，每 5 秒讀一次；20 秒沒讀就當作離線 |
 | `friend_add`、`friend_accept`、`friend_remove` | 玩家 | 用代碼送出邀請、答應、移除（也用來拒絕與收回）；最多 50 人 |
 | `friend_invite` | 玩家 | 請好友到某個房號，只能邀請互為好友的人；已經在房裡時附上伺服器位址，只接受登記過的 |
