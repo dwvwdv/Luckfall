@@ -16,6 +16,8 @@ public partial class MatchView : Node2D
     private readonly Dictionary<int, Vector2> _bombPrev = [], _orbPrev = [];
     /// <summary>每人最近一次出手的動作與開始時間。</summary>
     private readonly Dictionary<int, (Art.Pose Pose, float Since)> _poses = [];
+    /// <summary>每個人上次被炸到的時間。</summary>
+    private readonly Dictionary<int, float> _struck = [];
     private const int NameSize = 12;
     private readonly List<Rect2> _names = [];
     private ArenaMap _map = null!;
@@ -67,6 +69,7 @@ public partial class MatchView : Node2D
             if (!_bombPrev.ContainsKey(b.Id)) _poses[b.OwnerId] = (Art.Pose.Throw, _time);
         foreach (GameEvent e in events)
             if (e.Kind == EventKind.SkillUsed && (Profession)e.Amount != Profession.Commoner) _poses[e.PlayerId] = (Art.Pose.Cast, _time);
+        foreach (GameEvent e in events) if (e.Kind == EventKind.PlayerHit) _struck[e.PlayerId] = _time;
         _fx.Advance(_prev, next, events, _localId);
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
         if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0) _ready = _time;
@@ -175,11 +178,13 @@ public partial class MatchView : Node2D
     {
         Vector2 feet = PlayerPos(p.Id);
         Color color = Palette.Players[p.Id];
-        if (p.Protected && (int)(_time * 16) % 2 == 0) color.A = .35f;
+        // 剛被炸到時整個人閃白，混戰裡才看得出炸中了誰；之後才接無敵的閃爍
+        bool struck = _struck.TryGetValue(p.Id, out float hit) && _time - hit < .13f;
+        if (!struck && p.Protected && (int)(_time * 16) % 2 == 0) color.A = .35f;
         // 腳下色圈對應氣運榜顏色，同造型的玩家也分得出來
         Effects.DrawFoot(this, feet, color);
         (Art.Pose pose, float since) = _poses.GetValueOrDefault(p.Id);
-        Art.DrawPlayer(this, p, feet, _time, new Color(1, 1, 1, color.A), pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color);
+        Art.DrawPlayer(this, p, feet, _time, struck ? new Color(4, 4, 4) : new Color(1, 1, 1, color.A), pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color);
 
         if (p.Id == _localId && _now.SkillCooldown > 0) Effects.DrawCooldown(this, feet, 1 - (float)_now.SkillCooldown / p.Profession.Info().CooldownTicks);
         if (p.Warded) Effects.DrawWard(this, feet + new Vector2(0, -12), _time);
