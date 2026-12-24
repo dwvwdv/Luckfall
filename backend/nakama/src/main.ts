@@ -16,6 +16,8 @@ const MAX_NAME = 8;
 const MAX_ROOM = 6;
 const DEFAULT_NAME = "無名氏";
 const HISTORY_KEEP = 20;
+/** 最近幾場同場過的人可以直接加好友。 */
+const RECENT_MATCHES = 10;
 const BOARD_SIZE = 20;
 /** 至少這麼多名有帳號、而且沒有掛機的玩家才列入戰績與排行榜，避免獨自打電腦或掛著第二個帳號刷分。 */
 const RANKED_MIN = 2;
@@ -64,6 +66,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerRpc("play", rpcPlay);
   initializer.registerRpc("leaderboard", rpcLeaderboard);
   initializer.registerRpc("friends", rpcFriends);
+  initializer.registerRpc("recent_players", rpcRecentPlayers);
   initializer.registerRpc("friend_add", rpcFriendAdd);
   initializer.registerRpc("friend_accept", rpcFriendAccept);
   initializer.registerRpc("friend_remove", rpcFriendRemove);
@@ -387,14 +390,35 @@ function rpcFriends(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   return JSON.stringify({ code: code, friends: rows });
 }
 
-/** 用代碼送出好友邀請；對方已經邀過我就直接成為好友。 */
+/** 最近幾場同場的真人，新的在前，不含自己與已經刪除的帳號。 */
+function recentPlayers(nk: nkruntime.Nakama, id: string): { id: string; name: string }[] {
+  const order = readPlayers(nk, [id])[id].history.slice(0, RECENT_MATCHES).map(function (h) { return h.matchId; });
+  if (order.length === 0) return [];
+  const matches: { [matchId: string]: ReportedPlayer[] } = {};
+  nk.storageRead(order.map(function (m) { return { collection: "matches", key: m, userId: SYSTEM_USER }; })).forEach(function (o) { matches[o.key] = o.value["players"]; });
+  const ids: string[] = [];
+  order.forEach(function (m) {
+    (matches[m] || []).forEach(function (p) { if (p.userId !== null && p.userId !== id && ids.indexOf(p.userId) < 0) ids.push(p.userId); });
+  });
+  const names = displayNames(nk, ids);
+  return ids.filter(function (i) { return names[i] !== undefined; }).map(function (i) { return { id: i, name: names[i] }; });
+}
+
+function rpcRecentPlayers(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  return JSON.stringify({ players: recentPlayers(nk, requireUser(ctx)) });
+}
+
+/** 用代碼送出好友邀請，或用編號加最近同場過的人；對方已經邀過我就直接成為好友。 */
 function rpcFriendAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
   limit(nk, "friend:" + id, 20, 60);
-  const raw = parse(payload).code;
+  const p = parse(payload), raw = p.code;
   const code = typeof raw === "string" ? raw.trim().toUpperCase() : "";
-  const target = CODE.test(code) ? nk.usersGetUsername([code])[0] : undefined;
-  if (!target) throw fail(nkruntime.Codes.NOT_FOUND, "沒有這個好友代碼");
+  let target: nkruntime.User | undefined;
+  if (CODE.test(code)) target = nk.usersGetUsername([code])[0];
+  // 只有編號不算數，要真的同場過
+  else if (recentPlayers(nk, id).some(function (r) { return r.id === p.id; })) target = nk.usersGetId([p.id])[0];
+  if (!target) throw fail(nkruntime.Codes.NOT_FOUND, "沒有這個好友代碼，最近也沒有同場過");
   if (target.userId === id) throw fail(nkruntime.Codes.INVALID_ARGUMENT, "不能加自己");
   const mine = friendsOf(nk, id);
   if (!mine.some(function (f) { return f.user !== undefined && f.user.userId === target.userId; }) &&
