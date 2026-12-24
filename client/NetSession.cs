@@ -25,14 +25,19 @@ public partial class NetSession(string host, int port, Settings settings, string
     public string? Failure { get; private set; }
     public bool Reconnecting => _retries > 0 && !_connected;
 
-    public override void _Ready() => Open(0);
+    public override void _Ready()
+    {
+        // 比 Main 早收封包，這一幀到的快照這一幀就用得上
+        ProcessPriority = -1;
+        Open(0);
+    }
 
     private void Open(ulong token)
     {
         _connected = false;
         _timer = 0;
         _peer = new();
-        _client = new(nameOverride ?? settings.PlayerName, token, settings.Profession, room, ticket) { Send = Send };
+        _client = new(nameOverride ?? settings.PlayerName, token, settings.Profession, room, ticket) { Send = Send, Clock = () => Time.GetTicksUsec() / 1000.0 };
         if (_peer.CreateClient(host, port) != Error.Ok) { Failure = "位址無效"; return; }
         if (cert == "") return;
         var trusted = new X509Certificate();
