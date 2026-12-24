@@ -11,7 +11,10 @@ public partial class Hud : CanvasLayer
     private BoardRow[] _rows = [];
     private Control _root = null!;
     private Panel? _overlay;
-    private int _localId;
+    private PanelContainer _strip = null!;
+    private int _localId, _fullTicks, _refreshes;
+    /// <summary>操作說明開場顯示這麼久後收起，免得擋住地面上的人；開選單時會再出現。</summary>
+    private const int HelpTicks = 20 * MatchConfig.TickRate;
     /// <summary>結算後過這麼久按鈕才有反應，免得還在按跳躍就誤觸重開。</summary>
     private const double ResultDelay = 1;
 
@@ -84,7 +87,7 @@ public partial class Hud : CanvasLayer
         _root.AddChild(board);
 
         _help = Ui.Text(PlayerInput.HelpText, 24, Palette.PaperShade);
-        PanelContainer strip = Ui.Plate(_help);
+        PanelContainer strip = _strip = Ui.Plate(_help);
         // 半透明墨條壓在地面圖塊上，只留一行字的高度
         StyleBoxFlat ink = Ui.Box(new Color(Palette.Ink, .82f), 0);
         (ink.ContentMarginLeft, ink.ContentMarginRight, ink.ContentMarginTop, ink.ContentMarginBottom) = (18, 18, 2, 2);
@@ -93,12 +96,15 @@ public partial class Hud : CanvasLayer
         strip.GrowHorizontal = Control.GrowDirection.Both;
         strip.GrowVertical = Control.GrowDirection.Begin;
         _root.AddChild(strip);
+        // 中途加入時不知道整局多長，就不顯示開場字樣
+        _fullTicks = first.Phase == MatchPhase.Countdown ? first.TicksLeft : int.MaxValue;
         Refresh(first);
     }
 
     public void Refresh(MatchSnapshot s)
     {
         _help.Text = PlayerInput.HelpText;
+        _strip.Visible = _overlay != null || ++_refreshes < HelpTicks;
         int seconds = (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
         _timer.Text = $"{seconds / 60}:{seconds % 60:00}";
         _timer.LabelSettings.FontColor = seconds <= 60 ? Palette.Cinnabar : Palette.Ink;
@@ -116,7 +122,7 @@ public partial class Hud : CanvasLayer
         _skill.LabelSettings.FontColor = s.SkillCooldown == 0 ? Palette.Jade : Palette.InkSoft;
         _skillIcon.Modulate = s.SkillCooldown == 0 ? Colors.White : new(.5f, .48f, .5f);
 
-        int sinceStart = 8 * 60 * MatchConfig.TickRate - s.TicksLeft;
+        int sinceStart = _fullTicks - s.TicksLeft;
         _center.Text = s.Phase switch
         {
             MatchPhase.Countdown => ((s.CountdownLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate).ToString(),
@@ -171,16 +177,43 @@ public partial class Hud : CanvasLayer
     private static VBoxContainer Step(PlayerView p, int rank)
     {
         var step = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
-        // 半身像腳下留有兩格空白，往下疊才會站在台上
-        step.AddThemeConstantOverride("separation", -6);
+        step.AddThemeConstantOverride("separation", 0);
         if (rank == 1) step.AddChild(Ui.Picture(Ui.Image("crown"), 2));
-        step.AddChild(Ui.Picture(Art.Portrait(p.Profession), 3));
+        step.AddChild(new Winner(p));
         Label number = Ui.Centered($"{rank}", 48, rank == 1 ? new("f0c860") : Palette.Paper);
         number.VerticalAlignment = VerticalAlignment.Center;
         PanelContainer block = Ui.Plate(number, rank == 1 ? "main" : "button", 8);
         block.CustomMinimumSize = new(112, rank switch { 1 => 132, 2 => 100, _ => 72 });
         step.AddChild(block);
         return step;
+    }
+
+    /// <summary>頒獎台上反覆做勝利動作的角色，放大三倍。</summary>
+    private partial class Winner(PlayerView player) : Control
+    {
+        private const int Scaling = 3;
+        private float _time;
+
+        public Winner() : this(default) { }
+
+        public override void _Ready()
+        {
+            CustomMinimumSize = new Vector2(32, 34) * Scaling;
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+            MouseFilter = MouseFilterEnum.Ignore;
+        }
+
+        public override void _Process(double delta)
+        {
+            _time += (float)delta;
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            DrawSetTransform(Vector2.Zero, 0, Vector2.One * Scaling);
+            Art.DrawPlayer(this, player, new(16, 34), _time, Colors.White, Art.Pose.Victory);
+        }
     }
 
     private static readonly int[] ColumnWidths = [30, 130, 80, 60, 60, 60, 64];
@@ -245,6 +278,7 @@ public partial class Hud : CanvasLayer
     public void ShowPause()
     {
         VBoxContainer box = OpenOverlay();
+        _strip.Visible = true;
         box.AddChild(Ui.Centered(Online ? "對局仍在進行" : "暫停", 60, Palette.Ink));
         box.AddChild(Ui.Row(Ui.VolumeRow(Settings), Ui.ControlsButton(_overlay!, Settings)));
         if (Online) AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("離開房間", () => MenuRequested?.Invoke()));

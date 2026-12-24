@@ -74,8 +74,8 @@ godot --path . -- --demo --seed=5 --speed=60 --shots=/tmp/shots --shot-ticks=420
 | `server/` | ENet 伺服器節點，可 headless 執行，也可由客戶端開房時內嵌 |
 | `client/` | 畫面、介面、輸入。只讀 `MatchSnapshot`，不改規則 |
 | `tools/` | 產生素材的腳本 |
-| `assets/` | 圖片、字型與聲音。角色圖每格 48x48，四列依序為待機、跑、跳、受擊 |
+| `assets/` | 圖片、字型與聲音。角色圖每格 48x48，七列依序為待機、跑、跳、受擊、放爆竹、施法、勝利，以 `tools/pack_characters.py` 組成 |
 | `backend/` | Nakama 後端與本機 Docker 設定 |
 | `tests/` | 規則與完整 Bot 對局測試 |
 
-字型為 [Fusion Pixel](https://github.com/TakWolf/fusion-pixel-font)，採 OFL 1.1 授權，授權文件在 `assets/fonts/`。美術素材以 PixelLab 產生。音效與音樂由 `tools/make_audio.py` 合成（需要 numpy 與 ffmpeg），修改後重跑即可。
+字型為 [Fusion Pixel](https://github.com/TakWolf/fusion-pixel-font)，採 OFL 1.1 授權，授權文件在 `assets/fonts/`。角色、場景等美術以 PixelLab 產生。介面圖與特效由 `tools/make_ui.py`、`tools/make_fx.py` 產生（需要 Pillow）。音效與音樂由 `tools/make_audio.py` 合成（需要 numpy 與 ffmpeg），修改後重跑即可。
