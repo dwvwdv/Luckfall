@@ -103,6 +103,62 @@ public partial class ArenaView(ArenaMap map) : Node2D
     }
 }
 
+/// <summary>上升氣流：淡色風紋與幾片葉子不停往上飄。</summary>
+public partial class WindView(ArenaMap map) : Node2D
+{
+    private const int S = ArenaMap.TileSize;
+    private const float Speed = 120;
+    private readonly List<Rect2> _columns = [.. Columns(map)];
+    private float _time;
+
+    public WindView() : this(Maps.Courtyard) { }
+
+    /// <summary>把相鄰的氣流格併成直條；中間隔著一層平台的上下兩段也算同一條。</summary>
+    private static IEnumerable<Rect2> Columns(ArenaMap map)
+    {
+        bool Wind(int x, int y) => map.WindAt(x, y) || (map.At(x, y) == Tile.OneWay && map.WindAt(x, y - 1) && map.WindAt(x, y + 1));
+        for (int x = 0; x < map.Width; x++)
+            for (int y = 0; y < map.Height; y++)
+            {
+                if (!Wind(x, y) || Wind(x - 1, y) || Wind(x, y - 1)) continue;
+                int right = x, bottom = y;
+                while (Wind(right, y)) right++;
+                while (Wind(x, bottom)) bottom++;
+                yield return new Rect2(x * S, y * S, (right - x) * S, (bottom - y) * S);
+            }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_columns.Count == 0) return;
+        _time += (float)delta;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        foreach (Rect2 c in _columns)
+        {
+            DrawRect(c, new Color(Palette.Jade, .16f));
+            int count = (int)(c.Size.Y / 11);
+            for (int i = 0; i < count; i++)
+            {
+                // 每條風紋的位置、長度與快慢固定，只隨時間往上循環
+                float speed = Speed * (.8f + i * 7 % 5 * .1f), length = 12 + i * 5 % 4 * 5;
+                float travelled = Mathf.PosMod(_time * speed + i * .618f % 1 * c.Size.Y, c.Size.Y);
+                float x = c.Position.X + 3 + i * 7 % ((int)c.Size.X - 5), y = c.End.Y - travelled;
+                float fade = Mathf.Min(1, Mathf.Min(travelled, c.Size.Y - travelled) / 40);
+                if (i % 5 == 0)
+                {
+                    float sway = Mathf.Sin(_time * 5 + i) * 4;
+                    DrawRect(new Rect2(new Vector2(x + sway, y).Round(), new(3, 2)), new Color(Palette.Jade, .8f * fade));
+                }
+                else DrawRect(new Rect2(new Vector2(x, y).Round(), new(i % 3 == 0 ? 2 : 1, Mathf.Min(length, c.End.Y - y))), new Color(1, 1, 1, .85f * fade));
+            }
+        }
+    }
+}
+
 /// <summary>遠景，隨鏡頭緩慢移動。</summary>
 public partial class Backdrop(ArenaMap map) : Node2D
 {

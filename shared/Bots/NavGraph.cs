@@ -70,7 +70,7 @@ public sealed class NavGraph
         for (sbyte dir = -1; dir <= 1; dir += 2)
         {
             Try(new(from, -1, Kind.Walk, dir, 0, 0, 0));
-            foreach (byte hold in (byte[])[4, 30])
+            foreach (byte hold in (byte[])[4, 16, 30])
                 foreach (byte delay in (byte[])[0, 6, 12])
                     Try(new(from, -1, Kind.Jump, dir, delay, hold, 0));
         }

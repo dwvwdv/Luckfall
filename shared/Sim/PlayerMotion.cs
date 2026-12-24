@@ -36,6 +36,8 @@ public static class PlayerMotion
     public const float Gravity = 900f, JumpSpeed = 375f, MaxFall = 420f, JumpCut = 0.45f;
     /// <summary>大鼓彈起的初速，約 8 格半高，也就是兩層。</summary>
     public const float DrumSpeed = 510f;
+    /// <summary>在上升氣流裡按住跳躍時，至少維持的上升速度。</summary>
+    public const float WindSpeed = 280f;
     public const float RollSpeed = 330f;
     public const byte RollTicks = 7;
     private const byte CoyoteTicks = 3, BufferTicks = 4, DropTicks = 6;
@@ -80,6 +82,9 @@ public static class PlayerMotion
         else if (jumpReleased && vy < 0 && !stunned) vy *= JumpCut;
 
         vy = MathF.Min(vy + Gravity * dt, MaxFall);
+        // 只托住正在上升的人，放開或開始下墜就失效，所以不會有人被困在半空
+        if (s.Vel.Y < 0 && vy > -WindSpeed && input.HasFlag(Buttons.Jump) && map.WindAt(ArenaMap.ToTile(s.Pos.X), ArenaMap.ToTile(s.Pos.Y - Height / 2)))
+            vy = -WindSpeed;
         s.Prev = raw;
         s.Vel = new(vx, vy);
         MoveX(ref s, vx * dt, map);

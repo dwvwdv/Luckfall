@@ -42,6 +42,7 @@ public partial class MatchView : Node2D
         _backdrop = new(map) { ZIndex = -20 };
         AddChild(_backdrop);
         AddChild(new ArenaView(map) { ZIndex = -10 });
+        AddChild(new WindView(map) { ZIndex = -9 });
         _camera = new Camera2D
         {
             Zoom = Vector2.One * Zoom, LimitLeft = 0, LimitTop = 0,
