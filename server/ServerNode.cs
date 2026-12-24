@@ -11,6 +11,7 @@ public partial class ServerNode : Node
     public const int DefaultPort = 7777;
     private readonly ENetMultiplayerPeer _peer = new();
     private RoomDirectory _rooms = null!;
+    private ConnectionGuard _guard = null!;
     private double _accumulator, _statusTimer;
     private long _slowTicks;
 
@@ -18,8 +19,9 @@ public partial class ServerNode : Node
     private bool _finishedNotified;
 
     /// <param name="maxRooms">同時最多幾個房間；區網房主只需要一間。</param>
-    public Error Start(int port, HostConfig config, int maxRooms = 1)
+    public Error Start(int port, HostConfig config, int maxRooms = 1, GuardConfig? guard = null)
     {
+        _guard = new(guard ?? new());
         // 多留幾個位置，讓超額的人收得到「已滿」而不是連不上
         Error error = _peer.CreateServer(port, maxRooms * MatchSim.MaxPlayers + 8);
         if (error != Error.Ok) return error;
@@ -29,8 +31,12 @@ public partial class ServerNode : Node
             Kick = c => _peer.DisconnectPeer(c),
             Log = text => GD.Print($"[server] {text}"),
         };
-        _peer.PeerConnected += id => _rooms.Connected((int)id);
-        _peer.PeerDisconnected += id => _rooms.Disconnected((int)id);
+        _peer.PeerConnected += id =>
+        {
+            if (_guard.Accept((int)id, _peer.GetPeer((int)id)?.GetRemoteAddress() ?? "")) _rooms.Connected((int)id);
+            else _peer.DisconnectPeer((int)id);
+        };
+        _peer.PeerDisconnected += id => { _guard.Closed((int)id); _rooms.Disconnected((int)id); };
         GD.Print($"[server] 監聽 UDP {port}，地圖 {(config.MapIndex is { } m ? Maps.All[m].Name : "輪替")}，最多 {maxRooms} 間房");
         return Error.Ok;
     }
@@ -50,7 +56,9 @@ public partial class ServerNode : Node
         while (_peer.GetAvailablePacketCount() > 0)
         {
             int from = _peer.GetPacketPeer();
-            _rooms.Receive(from, _peer.GetPacket());
+            byte[] packet = _peer.GetPacket();
+            if (_guard.Allow(from, packet.Length, out bool kick)) _rooms.Receive(from, packet);
+            else if (kick) { GD.Print($"[server] 中斷濫發封包的連線 {from}"); _peer.DisconnectPeer(from); }
         }
         // 卡頓後最多補跑半秒，避免越追越慢
         _accumulator = Math.Min(_accumulator + delta, .5);
@@ -58,6 +66,7 @@ public partial class ServerNode : Node
         {
             _accumulator -= MatchConfig.Dt;
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            _guard.Tick();
             _rooms.Tick();
             if (System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalSeconds > MatchConfig.Dt) _slowTicks++;
         }
@@ -68,7 +77,7 @@ public partial class ServerNode : Node
         _statusTimer += delta;
         if (_statusTimer < 60) return;
         _statusTimer = 0;
-        if (_rooms.HumanCount > 0) GD.Print($"[server] {_rooms.RoomCount} 間房、{_rooms.HumanCount} 人在線，逾時 tick {_slowTicks}，壞封包 {_rooms.BadPackets}");
+        if (_rooms.HumanCount > 0) GD.Print($"[server] {_rooms.RoomCount} 間房、{_rooms.HumanCount} 人在線，逾時 tick {_slowTicks}，壞封包 {_rooms.BadPackets}，限流丟棄 {_guard.Dropped}，拒絕連線 {_guard.Refused}");
     }
 
     public override void _ExitTree() => _peer.Close();

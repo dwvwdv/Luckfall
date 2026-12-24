@@ -5,7 +5,7 @@ namespace Luckfall.Client;
 
 /// <summary>
 /// 命令列參數（放在 -- 之後）。
-/// 專用伺服器：--server --port=7777 --rooms=10。直接連線：--connect=位址 --port=7777 --name=名字 --room=房號。
+/// 專用伺服器：--server --port=7777 --rooms=10 --per-ip=8。直接連線：--connect=位址 --port=7777 --name=名字 --room=房號。
 /// 開發用：--match-seconds=N 縮短伺服器對局、--demo 自動對戰、--seed=N、--speed=N、--profession=0..3、--map=0..2（伺服器也適用，省略則輪替）、
 /// --bots=0..2 電腦難度、
 /// --shots=資料夾 --shot-ticks=100,900 在指定 tick 截圖，結算畫面也會截一張後結束；
@@ -24,6 +24,8 @@ public sealed class DevOptions
     public int? Map { get; private init; }
     /// <summary>專用伺服器最多幾間房。</summary>
     public int Rooms { get; private init; }
+    /// <summary>專用伺服器允許同一位址的連線數。</summary>
+    public int PerAddress { get; private init; }
     public string Room { get; private init; } = "";
     public BotLevel? Bots { get; private init; }
     public int MatchSeconds { get; private init; }
@@ -47,6 +49,7 @@ public sealed class DevOptions
             Connect = Get("connect"),
             Name = Get("name"),
             Rooms = int.TryParse(Get("rooms"), out int rooms) && rooms > 0 ? rooms : 10,
+            PerAddress = int.TryParse(Get("per-ip"), out int per) && per > 0 ? per : 8,
             Room = Wire.CleanRoom(Get("room")),
             Bots = int.TryParse(Get("bots"), out int bots) && bots >= 0 && bots < BotTuning.All.Count ? (BotLevel)bots : null,
             Map = int.TryParse(Get("map"), out int map) && map >= 0 && map < Maps.All.Count ? map : null,
