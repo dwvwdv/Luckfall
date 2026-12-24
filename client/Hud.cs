@@ -55,7 +55,7 @@ public partial class Hud : CanvasLayer
         _cooldown.AddThemeStyleboxOverride("fill", fill);
         var bar = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         foreach (Control c in (Control[])[_skill, _cooldown]) bar.AddChild(c);
-        HBoxContainer luck = Ui.Row(Ui.Picture(Coin(), 2), _own, _place), skill = Ui.Row(_skillIcon, bar);
+        HBoxContainer luck = Ui.Row(Ui.Picture(Art.Icon(Art.Item.Coin), 2), _own, _place), skill = Ui.Row(_skillIcon, bar);
         var lines = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         lines.AddThemeConstantOverride("separation", 4);
         foreach (HBoxContainer row in (HBoxContainer[])[luck, skill])
@@ -287,8 +287,6 @@ public partial class Hud : CanvasLayer
         line.AddThemeStyleboxOverride("panel", Ui.RowBox(mine, 8, 3));
         return line;
     }
-
-    private static AtlasTexture Coin() => new() { Atlas = Art.Items, Region = new((int)Art.Item.Coin * 16, 0, 16, 16) };
 
     /// <summary>氣運榜的一列：名次、頭像、名字、氣運。整張榜寬度固定，MatchView 靠它留出右側空間。</summary>
     private sealed partial class BoardRow : PanelContainer
