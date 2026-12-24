@@ -20,8 +20,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private double _untilPoll;
     private bool _polling;
 
-    public event Action<Handoff>? Matched;
-    public event Action<ResumeFile>? ResumeRequested;
+    public event Action<BackendClient, Handoff>? Matched;
+    public event Action<BackendClient, ResumeFile>? ResumeRequested;
     public event Action? BackRequested, DirectRequested;
 
     public BackendMenu() : this(new(), new(), null) { }
@@ -101,11 +101,11 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         {
             settings.Save();
             if (settings.Room == "") { Say("先填房號，朋友填一樣的就會同房", true); return; }
-            Run("進房中……", async () => Matched?.Invoke(await _backend.Play(settings.Room, _closed.Token)));
+            Run("進房中……", async () => Matched?.Invoke(_backend, await _backend.Play(settings.Room, _closed.Token)));
         }));
         Button friends = Small("好友", ShowFriends);
         List<Control> more = [Small("排行榜", () => ShowBoard("week_wins")), Small("最近對局", ShowHistory), friends, Small("帳號", () => ShowAccount()), Small("返回", Back)];
-        Button? resume = unfinished == null ? null : Small("回到對局", () => ResumeRequested?.Invoke(unfinished));
+        Button? resume = unfinished == null ? null : Small("回到對局", () => ResumeRequested?.Invoke(_backend, unfinished));
         if (resume != null) more.Insert(0, resume);
         Add([.. more]);
         (resume ?? start).GrabFocus();
@@ -123,7 +123,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
     private void ShowFriends() => Run("讀取中……", async () =>
     {
-        FriendList now = await _backend!.Friends(_closed.Token);
+        FriendList now = await _backend!.Friends(cancel: _closed.Token);
         Page("好友");
         var rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         rows.AddThemeConstantOverride("separation", 2);
@@ -161,9 +161,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             string? focused = GetViewport().GuiGetFocusOwner() is { } f && rows.IsAncestorOf(f) ? f.Name : null;
             foreach (Node child in rows.GetChildren()) { rows.RemoveChild(child); child.QueueFree(); }
             if (shown.Length == 0) rows.AddChild(Ui.Centered("還沒有好友。把你的代碼傳給朋友，或填上朋友的代碼", 24, Palette.InkSoft));
-            // 有事要處理的排前面，再來是在線上的
-            foreach (Friend friend in shown.OrderBy(f => (f.Room != "", f.State, f.Place) switch { (true, _, _) => 0, (_, "asking", _) => 1, (_, _, "menu") => 2, (_, _, "game") => 3, (_, "friend", _) => 4, _ => 5 }).ThenBy(f => f.Name, StringComparer.Ordinal))
-                rows.AddChild(Row(friend));
+            foreach (Friend friend in Sorted(shown)) rows.AddChild(Row(friend));
             if (focused != null) ((rows.FindChild(focused, true, false) as Control) ?? back).GrabFocus();
         }
 
@@ -174,12 +172,10 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
                 _ when f.Room != "" => ($"邀請你到房號 {f.Room}", Palette.Cinnabar),
                 ("asking", _) => ("想加你好友", Palette.Cinnabar),
                 ("asked", _) => ("等對方答應", Palette.InkSoft),
-                (_, "menu") => ("在線上", Palette.Jade),
-                (_, "game") => ("對局中", Palette.Ink),
-                _ => ("離線", Palette.InkSoft),
+                _ => Whereabouts(f),
             };
             List<Control> cells = [Cell(f.Name, 226), Cell(text, 250, color)];
-            if (f.Room != "") cells.Add(Act("加入", "yes", () => Enter(f.Room)));
+            if (f.Room != "") cells.Add(Act("加入", "yes", () => Run("進房中……", async () => Matched?.Invoke(_backend, await _backend.AcceptInvite(f.Id, _closed.Token)))));
             else if (f.State == "asking") cells.Add(Act("答應", "yes", () => Do("處理中……", async () => { await _backend.AcceptFriend(f.Id, _closed.Token); return $"和 {f.Name} 成為好友"; })));
             else if (f.Place == "menu") cells.Add(Act("邀請進房", "yes", () => Invite(f)));
             cells.Add(Act(f.State switch { "asking" => "拒絕", "asked" => "收回", _ => "移除" }, "no", () =>
@@ -204,21 +200,21 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             // 沒約好房號就臨時取一個，朋友按加入就會到，不必自己輸入
             if (settings.Room == "") { settings.Room = Guid.NewGuid().ToString("N")[..4].ToUpperInvariant(); room.Text = settings.Room; }
             string where = settings.Room;
-            Do("邀請中……", async () => { await _backend.InviteFriend(f.Id, where, _closed.Token); enter.GrabFocus(); return $"已邀請 {f.Name} 到房號 {where}，按「進房」等對方"; });
+            Do("邀請中……", async () => { await _backend.InviteFriend(f.Id, where, cancel: _closed.Token); enter.GrabFocus(); return $"已邀請 {f.Name} 到房號 {where}，按「進房」等對方"; });
         }
 
         void Enter(string where)
         {
             if (where == "") { Say("先填房號，或按「邀請進房」", true); return; }
             settings.Save();
-            Run("進房中……", async () => Matched?.Invoke(await _backend.Play(where, _closed.Token)));
+            Run("進房中……", async () => Matched?.Invoke(_backend, await _backend.Play(where, _closed.Token)));
         }
 
         // 做完就重讀名單，不必等下一次更新
         void Do(string doing, Func<Task<string>> action) => Run(doing, async () =>
         {
             string done = await action();
-            Fill(await _backend.Friends(_closed.Token));
+            Fill(await _backend.Friends(cancel: _closed.Token));
             Say(done);
         });
     });
@@ -316,7 +312,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         _polling = true;
         try
         {
-            FriendList list = await _backend!.Friends(_closed.Token);
+            FriendList list = await _backend!.Friends(cancel: _closed.Token);
             // 等回覆時可能已經換頁或離開；正在做別的事時留到下一次，免得舊名單蓋掉新的
             if (_watch == page && !_busy && !_closed.IsCancellationRequested) page(list);
         }
@@ -357,7 +353,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         _search = null;
         if (_closed.IsCancellationRequested) return;
         // 剛好在成局時按下取消，仍以取消為準
-        if (found != null && !search.IsCancellationRequested) Matched?.Invoke(found);
+        if (found != null && !search.IsCancellationRequested) Matched?.Invoke(_backend!, found);
         else ShowHome(problem);
     }
 
@@ -400,14 +396,27 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
     // ---- 元件 ----
 
-    private static Button Small(string text, Action pressed)
+    /// <summary>有事要處理的排前面，再來是在線上的。</summary>
+    internal static IEnumerable<Friend> Sorted(Friend[] friends) => friends.OrderBy(f => (f.Room != "", f.State, f.Place) switch
+    {
+        (true, _, _) => 0, (_, "asking", _) => 1, (_, _, "menu") => 2, (_, _, "game") => 3, (_, "friend", _) => 4, _ => 5,
+    }).ThenBy(f => f.Name, StringComparer.Ordinal);
+
+    internal static (string Text, Color Color) Whereabouts(Friend f) => f.Place switch
+    {
+        "menu" => ("在線上", Palette.Jade),
+        "game" => ("對局中", Palette.Ink),
+        _ => ("離線", Palette.InkSoft),
+    };
+
+    internal static Button Small(string text, Action pressed)
     {
         Button b = Ui.Small(text, pressed);
         b.CustomMinimumSize = new(140, 0);
         return b;
     }
 
-    private static Label Cell(string text, int width, Color? color = null, bool number = false)
+    internal static Label Cell(string text, int width, Color? color = null, bool number = false)
     {
         Label cell = Ui.Text(text, 24, color ?? Palette.Ink);
         cell.CustomMinimumSize = new(width, 0);
@@ -417,7 +426,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         return cell;
     }
 
-    private static PanelContainer Line(bool highlight, params Control[] cells)
+    internal static PanelContainer Line(bool highlight, params Control[] cells)
     {
         HBoxContainer row = Ui.Row(cells);
         row.AddThemeConstantOverride("separation", 12);

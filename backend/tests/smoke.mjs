@@ -67,6 +67,15 @@ test("遊戲伺服器登記後才分配，下線與格式不合的不會", async
   assert.ok(!(await Promise.all(Array.from({ length: 24 }, (_, i) => where(`R${i}`)))).includes(7998));
 });
 
+test("遊戲伺服器當掉重開後，不會再分配到舊憑證", async () => {
+  const u = await login("甲"), old = randomUUID(), fresh = randomUUID();
+  await beat({ id: old, port: 7997, cert: "OLD" });
+  await beat({ id: fresh, port: 7997, cert: "NEW" });
+  const certs = await Promise.all(Array.from({ length: 24 }, async (_, i) => (await u.rpc("play", { room: `R${i}` })).body.cert));
+  await beat({ id: fresh, maxRooms: 0 });
+  assert.ok(certs.includes("NEW") && !certs.includes("OLD"), certs.join());
+});
+
 test("改名會清理內容，資料可讀回", async () => {
   const u = await login();
   assert.equal((await u.rpc("profile")).body.name, "");
@@ -194,6 +203,19 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
   assert.equal((await a.rpc("friend_invite", { id: c.id, room: "R1" })).status, 403);
   await a.rpc("play", { room: "R1" });
   assert.deepEqual((await list(b)).friends, [{ id: a.id, name: "甲", state: "friend", place: "game", room: "R1" }]);
+  assert.equal((await b.rpc("play", { from: a.id })).body.room, "R1");
+  assert.equal((await b.rpc("play", { from: a.id })).status, 404, "邀請只能用一次");
+  // 已經在房裡的人邀請時指定哪一台，不受房號分配影響
+  const other = randomUUID();
+  await beat({ id: other, port: 7998 });
+  for (const port of [7998, 7999]) {
+    assert.equal((await a.rpc("friend_invite", { id: b.id, room: "R1", host: "game.test", port })).status, 200);
+    assert.equal((await b.rpc("play", { from: a.id })).body.port, port);
+  }
+  await beat({ id: other, maxRooms: 0 });
+  assert.equal((await a.rpc("friend_invite", { id: b.id, room: "R1", host: "evil.test", port: 1 })).status, 503);
+  await a.rpc("friends", { inRoom: true });
+  assert.equal((await list(b)).friends[0].place, "game");
   await report(match(player(a.id, 1, 1)));
   assert.equal((await list(b)).friends[0].place, "offline", "打完就不再是對局中");
 

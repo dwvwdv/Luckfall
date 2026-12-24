@@ -91,7 +91,8 @@ public sealed class BackendClient
     public Task<Board> Leaderboard(string board, CancellationToken cancel = default) => Guard(() => Call<Board>("leaderboard", new { board }, cancel));
 
     /// <summary>好友名單與自己的代碼。定時呼叫，好友才看得到你在線上。</summary>
-    public Task<FriendList> Friends(CancellationToken cancel = default) => Guard(() => Call<FriendList>("friends", new { }, cancel));
+    /// <param name="inRoom">已經在房間裡，好友看到的是「對局中」而不是「在線上」。</param>
+    public Task<FriendList> Friends(bool inRoom = false, CancellationToken cancel = default) => Guard(() => Call<FriendList>("friends", new { inRoom }, cancel));
 
     /// <summary>用代碼送出好友邀請，回傳對方的名字。</summary>
     public Task<string> AddFriend(string code, CancellationToken cancel = default) =>
@@ -103,7 +104,12 @@ public sealed class BackendClient
     public Task RemoveFriend(string id, CancellationToken cancel = default) => Guard(() => Call<Dictionary<string, string>>("friend_remove", new { id }, cancel));
 
     /// <summary>請好友到這個房號，三分鐘內有效。</summary>
-    public Task InviteFriend(string id, string room, CancellationToken cancel = default) => Guard(() => Call<Dictionary<string, string>>("friend_invite", new { id, room }, cancel));
+    /// <param name="host">已經在房裡時填那台伺服器的位址，好友才會到同一台。</param>
+    public Task InviteFriend(string id, string room, string host = "", int port = 0, CancellationToken cancel = default) =>
+        Guard(() => Call<Dictionary<string, string>>("friend_invite", new { id, room, host, port }, cancel));
+
+    /// <summary>接受好友的邀請，直接進他那間房。</summary>
+    public Task<Handoff> AcceptInvite(string from, CancellationToken cancel = default) => Guard(() => Call<Handoff>("play", new { from }, cancel));
 
     /// <summary>不等配對直接進場；房號空白為公開房。</summary>
     public Task<Handoff> Play(string room, CancellationToken cancel = default) => Guard(() => Call<Handoff>("play", new { room }, cancel));

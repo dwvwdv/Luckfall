@@ -120,6 +120,9 @@ public class BackendClientTests : IAsyncLifetime
         await b.InviteFriend(request.Id, "ABC");
         Friend host = Assert.Single((await a.Friends()).Friends);
         Assert.Equal(("friend", "menu", "ABC"), (host.State, host.Place, host.Room));
+        Assert.Equal("ABC", (await a.AcceptInvite(host.Id)).Room);
+        await b.InviteFriend(request.Id, "XYZ", _server.Host, _server.Port);
+        Assert.Equal(("XYZ", _server.Port), await a.AcceptInvite(host.Id) is var h ? (h.Room, h.Port) : default);
         await a.RemoveFriend(host.Id);
         Assert.Empty((await b.Friends()).Friends);
     }

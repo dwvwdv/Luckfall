@@ -23,6 +23,8 @@ public partial class Main : Node
     private int _shownMatch;
     /// <summary>離開目前這間房後回到哪一頁。</summary>
     private Action<string?> _leaveRoom = null!;
+    /// <summary>用房號做出邀請好友的畫面；沒有經過後端的房間為 null。</summary>
+    private Func<string, Control>? _invite;
     /// <summary>大廳裡告訴房主怎麼找朋友進來；不是房主時為空。</summary>
     private Func<string> _hint = () => "";
 
@@ -97,16 +99,16 @@ public partial class Main : Node
         LeaveEverything();
         AccountFile account = _dev.Online != null ? AccountFile.Temporary(_dev.Online) : AccountFile.Load();
         var menu = new BackendMenu(_settings, account, notice, autoStart: _dev.Online != null && notice == null);
-        menu.Matched += h =>
+        menu.Matched += (backend, h) =>
         {
             LeaveEverything();
-            Connect(h.Host, h.Room, h.Port, h.Ticket, h.Cert);
+            Connect(h.Host, h.Room, h.Port, h.Ticket, h.Cert, invite: room => new InvitePanel(backend, room, h.Host, h.Port));
             _leaveRoom = ShowMatchmaking;
         };
-        menu.ResumeRequested += r =>
+        menu.ResumeRequested += (backend, r) =>
         {
             LeaveEverything();
-            Connect(r.Host, "", r.Port, "", r.Cert, r.Token);
+            Connect(r.Host, "", r.Port, "", r.Cert, r.Token, room => new InvitePanel(backend, room, r.Host, r.Port));
             _leaveRoom = ShowMatchmaking;
         };
         menu.DirectRequested += () => ShowOnline(null);
@@ -156,12 +158,13 @@ public partial class Main : Node
         Connect(address, room, port);
     }
 
-    private void Connect(string address, string room = "", int? port = null, string? ticket = null, string cert = "", ulong seat = 0)
+    private void Connect(string address, string room = "", int? port = null, string? ticket = null, string cert = "", ulong seat = 0, Func<string, Control>? invite = null)
     {
         _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert) { Seat = seat, RememberSeat = cert != "" && _dev.Online == null };
         AddChild(_session);
         _match = _session;
         _leaveRoom = ShowOnline;
+        _invite = invite;
         _shownMatch = 0;
         _hint = () => "";
         ShowLobby();
@@ -170,7 +173,7 @@ public partial class Main : Node
     private void ShowLobby()
     {
         CloseMatchView();
-        var lobby = new LobbyMenu(_session!, _settings, () => _hint());
+        var lobby = new LobbyMenu(_session!, _settings, () => _hint(), _invite);
         lobby.LeaveRequested += () => _leaveRoom(null);
         SetMenu(lobby);
     }
