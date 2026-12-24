@@ -11,6 +11,8 @@ public static class Art
     private const float RunStride = 8;
     /// <summary>角色腳底在格子內的 y。</summary>
     private const int FootY = 38;
+    /// <summary>腰線在格子內的 y，上下半身分開畫時從這裡切。</summary>
+    private const int WaistY = 31;
     private static readonly string[] SkinNames = ["talisman_adept", "formation_master", "fortune_teller", "commoner"];
     private static readonly Texture2D[] Skins = [.. SkinNames.Select(n => Load($"characters/{n}"))];
     public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum");
@@ -57,15 +59,19 @@ public static class Art
         float t = time + p.Id * .37f;
         // 爆竹一按就出手，所以動作跳過前兩格預備姿勢
         int step = 2 + (int)(poseTime * (pose == Pose.Throw ? 14 : 11));
+        bool running = p.OnGround && Mathf.Abs(p.Vel.X) > 12;
+        int stride = Mathf.PosMod(Mathf.FloorToInt(feet.X * p.Facing / RunStride) + p.Id, 6);
+        // 邊跑邊放爆竹時只取出手那兩格，之後立刻接回跑步
+        bool runningThrow = pose == Pose.Throw && running && step < 4 && !p.Stunned && !p.Rolling;
         (int row, int frame) = p switch
         {
             _ when pose == Pose.Victory => (6, 2 + (int)(t * 8) % 5),
             { Rolling: true } => (2, 4),
             { Stunned: true } => (3, 2 + (int)(t * 8) % 3),
-            _ when pose == Pose.Throw && step < 6 => (4, step),
+            _ when pose == Pose.Throw && step < (running ? 4 : 6) => (4, step),
             _ when pose == Pose.Cast && step < 7 => (5, Math.Min(step, 5)),
             { OnGround: false } => (2, p.Vel.Y < -120 ? 3 : p.Vel.Y < 120 ? 4 : 5),
-            _ when Mathf.Abs(p.Vel.X) > 12 => (1, Mathf.PosMod(Mathf.FloorToInt(feet.X * p.Facing / RunStride) + p.Id, 6)),
+            _ when running => (1, stride),
             _ => (0, (int)(t * 4) % 4),
         };
         bool rolling = p.Rolling && pose != Pose.Victory;
@@ -77,12 +83,29 @@ public static class Art
         }
         // 寬度給負值即水平翻轉
         var at = new Rect2(Mathf.Round(feet.X) - Cell / 2, Mathf.Round(feet.Y) - FootY, p.Facing < 0 ? -Cell : Cell, Cell);
-        c.DrawTextureRectRegion(Skins[(int)p.Profession], at, new Rect2(frame * Cell, row * Cell, Cell, Cell), tint);
+        if (runningThrow)
+        {
+            // 上半身出手，下半身繼續跑
+            Slice(row, frame, 0, WaistY);
+            Slice(1, stride, WaistY, Cell - WaistY);
+        }
+        else Slice(row, frame, 0, Cell);
         if (rolling) c.DrawSetTransform(Vector2.Zero);
+
+        void Slice(int row, int frame, int top, int height) => c.DrawTextureRectRegion(Skins[(int)p.Profession],
+            new Rect2(at.Position + new Vector2(0, top), at.Size.X, height), new Rect2(frame * Cell, row * Cell + top, Cell, height), tint);
     }
 
     /// <summary>選職業用的半身像，取待機第一格。</summary>
     public static AtlasTexture Portrait(Profession p) => new() { Atlas = Skins[(int)p], Region = new(8, 4, 32, 36) };
+
+    /// <summary>讓半身像動起來：<paramref name="cheer"/> 是選定後過了幾秒，先做一次勝利動作，再回到待機呼吸。</summary>
+    public static void AnimatePortrait(AtlasTexture portrait, float cheer)
+    {
+        int step = (int)(cheer * 9);
+        (int row, int frame) = step < 7 ? (6, step) : (0, (int)(cheer * 4) % 4);
+        portrait.Region = new(8 + frame * Cell, 4 + row * Cell, 32, 36);
+    }
 
     public static void DrawItem(CanvasItem c, Item item, Vector2 center, Color? tint = null) =>
         c.DrawTextureRectRegion(Items, new Rect2((center - new Vector2(8, 8)).Round(), new(16, 16)),

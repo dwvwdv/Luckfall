@@ -12,6 +12,10 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
 
     private readonly ButtonGroup _group = new();
 
+    private readonly Dictionary<Profession, AtlasTexture> _portraits = [];
+    /// <summary>選定目前職業後過了幾秒；一開始直接待機。</summary>
+    private float _chosen = 1;
+
     public event Action<Profession>? Picked;
     public Button Selected => (Button)_group.GetPressedButton();
 
@@ -46,7 +50,9 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
         card.AddThemeStyleboxOverride("pressed", Ui.Skin("card_on", 8));
         card.AddThemeStyleboxOverride("hover_pressed", Ui.Skin("card_on", 8));
 
-        TextureRect portrait = Ui.Picture(Art.Portrait(p), 3);
+        AtlasTexture frames = Art.Portrait(p);
+        _portraits[p] = frames;
+        TextureRect portrait = Ui.Picture(frames, 3);
         portrait.Position = new(26, 8);
         card.AddChild(portrait);
         Label name = Ui.Centered(p.Info().Name, 24, Palette.Ink);
@@ -56,10 +62,15 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
         return card;
     }
 
+    /// <summary>選中的那張牌會動，其他人站著等。</summary>
+    public override void _Process(double delta) => Art.AnimatePortrait(_portraits[settings.Profession], _chosen += (float)delta);
+
     private void Choose(Profession p)
     {
         if (settings.Profession == p) return;
+        _portraits[settings.Profession].Region = Art.Portrait(p).Region;
         settings.Profession = p;
+        _chosen = 0;
         settings.Save();
         Describe();
         Picked?.Invoke(p);
