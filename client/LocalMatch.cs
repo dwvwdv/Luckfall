@@ -3,7 +3,7 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>在本機跑權威模擬的單機對局：玩家 0 是真人，其餘由 Bot 補滿。</summary>
-public sealed class LocalMatch
+public sealed class LocalMatch : IMatchSource
 {
     private static readonly string[] BotNames = ["阿福", "錢半仙", "柳三娘", "鐵算盤", "小滿", "黑貓", "老茶", "雲遊客"];
     private static readonly Dictionary<ArenaMap, NavGraph> Navs = [];
@@ -12,8 +12,9 @@ public sealed class LocalMatch
     private readonly BotBrain?[] _bots;
     private readonly Buttons[] _inputs;
 
+    public int LocalId => 0;
     public ArenaMap Map => _sim.Map;
-    public MatchSnapshot Current { get; private set; }
+    public MatchSnapshot? Current { get; private set; }
     public IReadOnlyList<GameEvent> Events => _sim.Events;
 
     /// <param name="demo">展示模式：玩家 0 也交給 Bot。</param>

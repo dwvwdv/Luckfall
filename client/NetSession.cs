@@ -1,0 +1,89 @@
+using Godot;
+using Luckfall.Shared;
+
+namespace Luckfall.Client;
+
+/// <summary>ENet 連線加上 NetClient。對局中斷線會自動用原本的座位重連。</summary>
+public partial class NetSession(string host, int port, string name) : Node, IMatchSource
+{
+    private const int MaxRetries = 5;
+    private const double RetryDelay = 2, ConnectTimeout = 6;
+    private ENetMultiplayerPeer _peer = null!;
+    private NetClient _client = null!;
+    private bool _connected;
+    private double _timer;
+    private int _retries;
+
+    public NetSession() : this("127.0.0.1", 7777, "") { }
+
+    public NetClient Client => _client;
+    public ArenaMap Map => _client.Map;
+    public int LocalId => _client.LocalId;
+    public MatchSnapshot? Current => _client.Current;
+    public IReadOnlyList<GameEvent> Events => _client.Events;
+    /// <summary>無法繼續時的原因；null 表示仍在運作。</summary>
+    public string? Failure { get; private set; }
+    public bool Reconnecting => _retries > 0 && !_connected;
+
+    public override void _Ready() => Open(0);
+
+    private void Open(ulong token)
+    {
+        _connected = false;
+        _timer = 0;
+        _peer = new();
+        _client = new(name, token) { Send = Send };
+        if (_peer.CreateClient(host, port) != Error.Ok) Failure = "位址無效";
+    }
+
+    private void Send(byte[] packet, bool reliable)
+    {
+        if (!_connected) return;
+        _peer.SetTargetPeer((int)MultiplayerPeer.TargetPeerServer);
+        _peer.TransferMode = reliable ? MultiplayerPeer.TransferModeEnum.Reliable : MultiplayerPeer.TransferModeEnum.Unreliable;
+        _peer.PutPacket(packet);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (Failure != null) return;
+        _peer.Poll();
+        _timer += delta;
+        switch (_peer.GetConnectionStatus())
+        {
+            case MultiplayerPeer.ConnectionStatus.Connected:
+                if (!_connected) { _connected = true; _client.Connected(); }
+                while (_peer.GetAvailablePacketCount() > 0)
+                {
+                    try { _client.Receive(_peer.GetPacket()); }
+                    catch (Exception e) when (e is IOException or InvalidDataException) { GD.PushWarning($"丟棄無法解讀的封包：{e.Message}"); }
+                }
+                if (_client.State is NetState.Playing or NetState.Lobby) _retries = 0;
+                if (_client.State == NetState.Rejected)
+                    Failure = _client.Rejection switch
+                    {
+                        RejectReason.WrongVersion => "遊戲版本與伺服器不同",
+                        RejectReason.Full => "房間已滿",
+                        _ => "伺服器拒絕連線",
+                    };
+                break;
+            case MultiplayerPeer.ConnectionStatus.Connecting when _timer > ConnectTimeout:
+            case MultiplayerPeer.ConnectionStatus.Disconnected when !_connected && _timer > RetryDelay:
+            case MultiplayerPeer.ConnectionStatus.Disconnected when _connected:
+                Lost();
+                break;
+        }
+    }
+
+    private void Lost()
+    {
+        _peer.Close();
+        bool canResume = _client.Token != 0;
+        if (!canResume || ++_retries > MaxRetries) { Failure = canResume ? "與伺服器中斷連線" : "連不上伺服器"; return; }
+        Open(_client.Token);
+    }
+
+    public void Step(Buttons local) => _client.Step(local);
+
+    public override void _ExitTree() => _peer.Close();
+}

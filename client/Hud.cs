@@ -11,13 +11,15 @@ public partial class Hud : CanvasLayer
     private Panel? _overlay;
     private int _localId;
 
+    /// <summary>連線對局不能暫停或重開，選單只留必要選項。</summary>
+    public bool Online { get; init; }
     public event Action? RestartRequested, MenuRequested, ResumeRequested;
 
     public void Setup(MatchSnapshot first, int localId)
     {
         _localId = localId;
         _root = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
-        _root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        _root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(_root);
 
         _timer = Ui.Text("8:00", 48, Palette.Ink, Palette.Paper);
@@ -84,6 +86,9 @@ public partial class Hud : CanvasLayer
         };
     }
 
+    /// <summary>畫面中央的臨時訊息，下一次 Refresh 會蓋掉。</summary>
+    public void Notice(string text) => _center.Text = text;
+
     public void ShowResult(MatchSnapshot s)
     {
         List<RankEntry> ranking = s.Ranking();
@@ -102,14 +107,20 @@ public partial class Hud : CanvasLayer
                 grid.AddChild(Ui.Text(cell, 24, c));
         }
         box.AddChild(grid);
-        AddButtons(box, ("再來一局", () => RestartRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()));
+        if (Online)
+        {
+            box.AddChild(Ui.Centered("稍後自動回到大廳", 24, Palette.InkSoft));
+            AddButtons(box, ("離開房間", () => MenuRequested?.Invoke()));
+        }
+        else AddButtons(box, ("再來一局", () => RestartRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()));
     }
 
     public void ShowPause()
     {
         VBoxContainer box = OpenOverlay();
-        box.AddChild(Ui.Centered("暫停", 60, Palette.Ink));
-        AddButtons(box, ("繼續", () => ResumeRequested?.Invoke()), ("重新開始", () => RestartRequested?.Invoke()),
+        box.AddChild(Ui.Centered(Online ? "對局仍在進行" : "暫停", 60, Palette.Ink));
+        if (Online) AddButtons(box, ("繼續", () => ResumeRequested?.Invoke()), ("離開房間", () => MenuRequested?.Invoke()));
+        else AddButtons(box, ("繼續", () => ResumeRequested?.Invoke()), ("重新開始", () => RestartRequested?.Invoke()),
             ("回主選單", () => MenuRequested?.Invoke()));
     }
 
@@ -119,23 +130,13 @@ public partial class Hud : CanvasLayer
     {
         CloseOverlay();
         _overlay = new Panel();
-        _overlay.AddThemeStyleboxOverride("panel", Ui.Box(new Color(Palette.Paper, .94f), 0));
-        _overlay.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(_overlay);
-        var center = new CenterContainer();
-        center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        _overlay.AddChild(center);
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 20);
-        center.AddChild(box);
-        return box;
+        return Ui.Screen(_overlay, .94f);
     }
 
     private static void AddButtons(VBoxContainer box, params (string Text, Action Pressed)[] buttons)
     {
-        var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        row.AddThemeConstantOverride("separation", 16);
-        foreach (var (text, pressed) in buttons) row.AddChild(Ui.Button(text, pressed));
+        HBoxContainer row = Ui.Row([.. buttons.Select(b => Ui.Button(b.Text, b.Pressed))]);
         box.AddChild(row);
         row.GetChild<Button>(0).CallDeferred(Control.MethodName.GrabFocus);
     }

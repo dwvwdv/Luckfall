@@ -1,0 +1,258 @@
+using Luckfall.Shared;
+using Xunit.Abstractions;
+
+namespace Luckfall.Tests;
+
+/// <summary>用記憶體內的假網路跑真正的 MatchHost 與 NetClient，可控制延遲、抖動、掉包。</summary>
+public sealed class FakeNetwork
+{
+    private readonly DetRandom _rng = new(99);
+    private readonly PriorityQueue<Action, (int, int)> _inFlight = new();
+    private readonly Dictionary<int, NetClient> _clients = [];
+    private readonly Dictionary<int, int> _reliableUntil = [];
+    private int _now, _order, _nextConnection = 1;
+
+    public int Delay { get; set; }
+    public int Jitter { get; set; }
+    public float Loss { get; set; }
+    public MatchHost Host { get; }
+    public List<int> Kicked { get; } = [];
+    public int MaxSnapshotBytes { get; private set; }
+
+    public FakeNetwork(HostConfig? config = null)
+    {
+        Host = new(config ?? new(), 5)
+        {
+            Send = (c, packet, reliable) =>
+            {
+                if ((MessageKind)packet[0] == MessageKind.Snapshot) MaxSnapshotBytes = Math.Max(MaxSnapshotBytes, packet.Length);
+                Post(c, reliable, () => { if (_clients.TryGetValue(c, out NetClient? client)) client.Receive(packet); });
+            },
+            Kick = c => { Kicked.Add(c); Drop(c); },
+        };
+    }
+
+    private void Post(int channel, bool reliable, Action deliver)
+    {
+        if (!reliable && _rng.NextFloat() < Loss) return;
+        int at = _now + Delay + (Jitter > 0 ? _rng.Range(0, Jitter) : 0);
+        // 可靠訊息保持順序
+        if (reliable) _reliableUntil[channel] = at = Math.Max(at, _reliableUntil.GetValueOrDefault(channel));
+        _inFlight.Enqueue(deliver, (at, _order++));
+    }
+
+    public (int Connection, NetClient Client) Join(string name, ulong token = 0)
+    {
+        int c = _nextConnection++;
+        var client = new NetClient(name, token) { Send = (packet, reliable) => Post(-c, reliable, () => Host.Receive(c, packet)) };
+        _clients[c] = client;
+        Host.Connected(c);
+        client.Connected();
+        return (c, client);
+    }
+
+    public void Drop(int connection)
+    {
+        _clients.Remove(connection);
+        Host.Disconnected(connection);
+    }
+
+    public void Tick()
+    {
+        _now++;
+        while (_inFlight.TryPeek(out _, out var when) && when.Item1 <= _now) _inFlight.Dequeue()();
+        Host.Tick();
+    }
+
+    public void Tick(int count) { for (int i = 0; i < count; i++) Tick(); }
+}
+
+public class NetTests(ITestOutputHelper output)
+{
+    private static readonly HostConfig Short = new()
+    {
+        LobbyTicks = 60, ResultTicks = 30, Match = new() { CountdownTicks = 5, MatchTicks = 20 * 30 },
+    };
+
+    private static (FakeNetwork, List<(int Connection, NetClient Client)>) StartMatch(int humans, HostConfig? config = null, Action<FakeNetwork>? setup = null)
+    {
+        var net = new FakeNetwork(config ?? Short);
+        setup?.Invoke(net);
+        var clients = Enumerable.Range(0, humans).Select(i => net.Join($"P{i}")).ToList();
+        net.Tick(20);
+        foreach (var c in clients) c.Client.SetReady(true);
+        for (int i = 0; i < 60 && clients.Exists(c => c.Client.State != NetState.Playing); i++) net.Tick();
+        Assert.All(clients, c => Assert.Equal(NetState.Playing, c.Client.State));
+        return (net, clients);
+    }
+
+    [Fact]
+    public void Lobby_starts_when_everyone_is_ready_and_fills_with_bots()
+    {
+        var (net, clients) = StartMatch(3);
+        Assert.Equal(8, net.Host.Sim!.Players.Count);
+        Assert.Equal([0, 1, 2], clients.Select(c => c.Client.LocalId));
+        Assert.Equal(["P0", "P1", "P2"], net.Host.Sim.Players.Take(3).Select(p => p.Name));
+    }
+
+    [Fact]
+    public void Full_cycle_returns_everyone_to_the_lobby()
+    {
+        var (net, clients) = StartMatch(4);
+        bool sawResult = false;
+        for (int i = 0; i < 1000 && net.Host.Sim != null; i++)
+        {
+            foreach (var c in clients) c.Client.Step(Buttons.Right);
+            net.Tick();
+            if (net.Host.Sim is { Phase: MatchPhase.Finished } sim && clients[0].Client.Current is { Phase: MatchPhase.Finished } shown)
+            {
+                sawResult = true;
+                Assert.Equal(sim.Players.Select(p => p.Luck), shown.Players.Select(p => p.Luck));
+            }
+        }
+        net.Tick(3);
+        Assert.True(sawResult);
+        Assert.All(clients, c => Assert.Equal(NetState.Lobby, c.Client.State));
+    }
+
+    [Theory]
+    [InlineData(0, 0, 0f)]
+    [InlineData(1, 1, .02f)]  // 約 100ms 來回
+    [InlineData(2, 2, .10f)]  // 約 200ms 來回、10% 掉包
+    public void Prediction_stays_close_and_all_clients_agree(int delay, int jitter, float loss)
+    {
+        var (net, clients) = StartMatch(4, null, n => (n.Delay, n.Jitter, n.Loss) = (delay, jitter, loss));
+        var rng = new DetRandom(3);
+        var held = new Buttons[4];
+        int bombs = 0, corrections = 0, samples = 0;
+        var hits = new int[4];
+        int serverHits = 0;
+        while (net.Host.Sim is { } sim && (sim.Phase != MatchPhase.Finished || clients.Exists(c => c.Client.Current?.Phase != MatchPhase.Finished)))
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                if (rng.NextFloat() < .08f) held[i] = (Buttons)rng.Range(0, 63);
+                NetClient c = clients[i].Client;
+                c.Step(held[i]);
+                hits[i] += c.Events.Count(e => e.Kind == EventKind.PlayerHit);
+                if (c.Current is not { Phase: MatchPhase.Playing } || sim.Players[c.LocalId].Stunned) continue;
+                samples++;
+                if (c.LastCorrection > 2) corrections++;
+                Assert.True(c.PendingInputs < 40);
+            }
+            net.Tick();
+            serverHits += sim.Events.Count(e => e.Kind == EventKind.PlayerHit);
+            bombs += sim.Events.Count(e => e.Kind == EventKind.BombPlaced && e.PlayerId < 4);
+        }
+        output.WriteLine($"delay={delay} loss={loss} 需明顯修正的比例={(float)corrections / samples:P1} 爆竹={bombs} 命中={serverHits} 最大快照={net.MaxSnapshotBytes}B");
+        Assert.True(bombs > 10);
+        Assert.True((float)corrections / samples < .02f + loss * 2 + jitter * .05f, $"修正太頻繁 {corrections}/{samples}");
+        Assert.All(hits, h => Assert.Equal(serverHits, h));
+        Assert.True(net.MaxSnapshotBytes < 1200, $"快照 {net.MaxSnapshotBytes} 超過單一封包");
+        Assert.Equal(0, net.Host.BadPackets);
+    }
+
+    [Fact]
+    public void Flooding_inputs_does_not_make_a_player_faster()
+    {
+        var (net, clients) = StartMatch(1);
+        net.Tick(10);
+        PlayerState me = net.Host.Sim!.Players[0];
+        uint seq = 0;
+        for (int t = 0; t < 120; t++)
+        {
+            float before = me.Motion.Pos.X;
+            for (int n = 0; n < 5; n++) { seq += 8; net.Host.Receive(clients[0].Connection, Wire.Input(seq, Enumerable.Repeat(Buttons.Right, 8).ToArray())); }
+            net.Tick();
+            if (!me.Stunned) Assert.True(me.Motion.Pos.X - before <= PlayerMotion.RunSpeed * MatchConfig.Dt + 8, "移動超過上限");
+        }
+    }
+
+    [Fact]
+    public void Garbage_packets_are_dropped_without_side_effects()
+    {
+        var (net, clients) = StartMatch(2);
+        var rng = new DetRandom(8);
+        for (int i = 0; i < 5000; i++)
+        {
+            byte[] junk = [.. Enumerable.Range(0, rng.Range(0, 40)).Select(_ => (byte)rng.Range(0, 255))];
+            if (junk.Length > 0 && i % 2 == 0) junk[0] = (byte)rng.Range(1, 3);
+            net.Host.Receive(clients[0].Connection, junk);
+            net.Host.Receive(12345, junk);
+        }
+        net.Tick(5);
+        Assert.True(net.Host.BadPackets > 0);
+        Assert.Equal(2, net.Host.HumanCount);
+    }
+
+    [Fact]
+    public void Dropped_player_is_covered_by_a_bot_and_can_reclaim_the_seat()
+    {
+        var (net, clients) = StartMatch(2);
+        net.Tick(10);
+        ulong token = clients[1].Client.Token;
+        net.Drop(clients[1].Connection);
+        PlayerState abandoned = net.Host.Sim!.Players[1];
+        Vec2 before = abandoned.Motion.Pos;
+        net.Tick(90);
+        Assert.NotEqual(before, abandoned.Motion.Pos);
+
+        NetClient thief = net.Join("小偷", token ^ 2).Client;
+        NetClient back = net.Join("P1", token).Client;
+        net.Tick(3);
+        Assert.NotEqual(1, thief.LocalId); // 猜錯憑證只會當成新玩家
+        Assert.Equal((NetState.Playing, 1), (back.State, back.LocalId));
+        for (int i = 0; i < 10; i++) { back.Step(Buttons.Right); net.Tick(); }
+        Assert.Equal(PlayerMotion.RunSpeed, back.Current!.Players[1].Vel.X, 1f);
+    }
+
+    [Fact]
+    public void Latecomers_replace_bots_and_everyone_sees_the_new_name()
+    {
+        var (net, clients) = StartMatch(2);
+        net.Tick(10);
+        List<NetClient> late = [.. Enumerable.Range(0, 7).Select(i => net.Join($"遲到{i}").Client)];
+        for (int i = 0; i < 12; i++)
+        {
+            foreach (NetClient c in late.Append(clients[0].Client)) c.Step(Buttons.None);
+            net.Tick();
+        }
+        Assert.Equal(6, late.Take(6).Where(c => c.State == NetState.Playing).Select(c => c.LocalId).Where(id => id >= 2).Distinct().Count());
+        Assert.Equal(NetState.Rejected, late[6].State);
+        Assert.Equal("遲到0", clients[0].Client.Current!.Players[late[0].LocalId].Name);
+    }
+
+    [Fact]
+    public void Joining_during_the_result_screen_waits_for_the_next_lobby()
+    {
+        var (net, _) = StartMatch(1);
+        while (net.Host.Sim!.Phase != MatchPhase.Finished) net.Tick();
+        NetClient late = net.Join("下一局").Client;
+        net.Tick(5);
+        Assert.Equal(NetState.Joining, late.State);
+        net.Tick(40);
+        Assert.Equal(NetState.Lobby, late.State);
+    }
+
+    [Fact]
+    public void Ninth_player_wrong_version_and_silent_connections_are_turned_away()
+    {
+        var net = new FakeNetwork(Short with { LobbyTicks = 9000 });
+        for (int i = 0; i < 8; i++) net.Join("同名");
+        NetClient ninth = net.Join("第九").Client;
+        net.Host.Connected(100);
+        net.Host.Connected(101);
+        net.Host.Receive(101, [(byte)MessageKind.Hello, 250]);
+        net.Tick(200);
+        Assert.Equal((NetState.Rejected, RejectReason.Full), (ninth.State, ninth.Rejection));
+        Assert.Contains(100, net.Kicked);
+        Assert.Contains(101, net.Kicked);
+        Assert.Equal(8, net.Host.HumanCount);
+    }
+
+    [Theory]
+    [InlineData("  小明\n\u202e ", "小明")]
+    [InlineData("", "無名氏")]
+    [InlineData("一二三四五六七八九十", "一二三四五六七八")]
+    public void Names_are_sanitised(string raw, string expected) => Assert.Equal(expected, Wire.CleanName(raw));
+}

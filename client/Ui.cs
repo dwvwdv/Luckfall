@@ -49,4 +49,38 @@ public static class Ui
         b.Pressed += pressed;
         return b;
     }
+
+    /// <summary>鋪滿畫面的紙底選單，回傳置中的直排容器。</summary>
+    public static VBoxContainer Screen(Panel panel, float opacity = 1)
+    {
+        panel.AddThemeStyleboxOverride("panel", Box(new Color(Palette.Paper, opacity), 0));
+        panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        var center = new CenterContainer();
+        center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        panel.AddChild(center);
+        var box = new VBoxContainer();
+        box.AddThemeConstantOverride("separation", 20);
+        center.AddChild(box);
+        return box;
+    }
+
+    public static HBoxContainer Row(params Control[] items)
+    {
+        var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        row.AddThemeConstantOverride("separation", 16);
+        foreach (Control item in items) row.AddChild(item);
+        return row;
+    }
+
+    public static LineEdit Field(string text, int maxLength, Action<string> changed)
+    {
+        var field = new LineEdit { Text = text, MaxLength = maxLength, CustomMinimumSize = new(240, 0) };
+        field.AddThemeFontSizeOverride("font_size", 24);
+        field.AddThemeColorOverride("font_color", Palette.Ink);
+        field.AddThemeColorOverride("caret_color", Palette.Cinnabar);
+        field.AddThemeStyleboxOverride("normal", Box(Colors.White with { A = .6f }, 10));
+        field.AddThemeStyleboxOverride("focus", Box(Colors.Transparent, 10, Palette.Gold));
+        field.TextChanged += t => changed(t);
+        return field;
+    }
 }

@@ -2,7 +2,7 @@
 
 沒有死亡、以氣運掠奪為核心的中式 2D 橫版亂鬥。4–8 人、8 分鐘、各自為戰：把別人炸得氣運四散，搶到最後的人贏。
 
-目前進度：Phase 0，單機可玩（1 名玩家對電腦）。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)。
+目前進度：Phase 2，單機與區網連線可玩，空位由電腦補滿。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)。
 
 ## 執行
 
@@ -21,6 +21,16 @@ godot --path .
 | 放爆竹 | J 或 X | X |
 | 拋爆竹 | W + J | 上 + X |
 
+## 連線
+
+主選單的「開房間」會在本機開伺服器並加入，朋友輸入你的區網位址按「加入」即可（UDP 7777）。也可以開專用伺服器：
+
+```bash
+godot --headless --path . -- --server --port=7777
+```
+
+協定與已知限制見 [docs/06_network_protocol.md](docs/06_network_protocol.md)。目前沒有加密與帳號驗證，請只在信任的網路使用。
+
 ## 測試
 
 ```bash
@@ -38,6 +48,7 @@ godot --path . -- --demo --seed=5 --speed=60 --shots=/tmp/shots --shot-ticks=420
 | 目錄 | 內容 |
 |---|---|
 | `shared/` | 規則、地圖、模擬、Bot。純 .NET，不依賴 Godot，Client 與 Server 共用 |
+| `server/` | ENet 伺服器節點，可 headless 執行，也可由客戶端開房時內嵌 |
 | `client/` | 畫面、介面、輸入。只讀 `MatchSnapshot`，不改規則 |
 | `assets/` | 圖片與字型。角色圖每格 48x48，四列依序為待機、跑、跳、受擊 |
 | `tests/` | 規則與完整 Bot 對局測試 |

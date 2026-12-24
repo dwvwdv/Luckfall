@@ -1,0 +1,269 @@
+using System.Security.Cryptography;
+
+namespace Luckfall.Shared;
+
+public sealed record HostConfig
+{
+    public int MapIndex { get; init; }
+    /// <summary>開局時用電腦補到這個人數。</summary>
+    public int FillTo { get; init; } = MatchSim.MaxPlayers;
+    public int LobbyTicks { get; init; } = 30 * MatchConfig.TickRate;
+    public int ResultTicks { get; init; } = 15 * MatchConfig.TickRate;
+    public int HelloTimeoutTicks { get; init; } = 5 * MatchConfig.TickRate;
+    public MatchConfig Match { get; init; } = new();
+}
+
+/// <summary>
+/// 一個房間的伺服器邏輯：大廳 → 對局 → 結算 → 回大廳。不知道底層用什麼傳輸，
+/// 只透過 <see cref="Send"/> 送、<see cref="Receive"/> 收，所以能在測試裡模擬延遲與掉包。
+/// </summary>
+public sealed class MatchHost(HostConfig config, ulong seed)
+{
+    private const int MaxQueuedInputs = 3;
+    private static readonly string[] BotNames = ["阿福", "錢半仙", "柳三娘", "鐵算盤", "小滿", "黑貓", "老茶", "雲遊客"];
+
+    private sealed class Seat
+    {
+        public required string Name;
+        public required ulong Token;
+        public int? Connection;
+        public bool Ready;
+        public int PlayerId = -1;
+        public uint AckSeq;
+        public Buttons Last;
+        public readonly SortedDictionary<uint, Buttons> Inputs = [];
+    }
+
+    private readonly DetRandom _rng = new(seed);
+    private readonly List<Seat> _seats = [];
+    private readonly Dictionary<int, int> _pending = [];
+    private readonly NavGraph _nav = new(Maps.All[config.MapIndex]);
+    private BotBrain[] _bots = [];
+    private string[] _names = [];
+    private int _timer;
+
+    /// <summary>連線編號、封包、是否需要可靠送達。</summary>
+    public required Action<int, byte[], bool> Send { private get; init; }
+    public required Action<int> Kick { private get; init; }
+    public Action<string>? Log { private get; init; }
+
+    public MatchSim? Sim { get; private set; }
+    public int HumanCount => _seats.Count(s => s.Connection != null);
+    /// <summary>被丟棄的不合法封包數。</summary>
+    public int BadPackets { get; private set; }
+
+    public void Connected(int connection) => _pending[connection] = config.HelloTimeoutTicks;
+
+    public void Disconnected(int connection)
+    {
+        _pending.Remove(connection);
+        if (Find(connection) is not { } seat) return;
+        seat.Connection = null;
+        seat.Inputs.Clear();
+        seat.Last = Buttons.None;
+        Log?.Invoke($"{seat.Name} 離線{(Sim != null ? "，由電腦代打，可重連" : "")}");
+        if (Sim == null) { _seats.Remove(seat); SendLobby(); }
+        else if (seat.PlayerId < 0) _seats.Remove(seat);
+    }
+
+    public void Receive(int connection, byte[] packet)
+    {
+        try
+        {
+            var (kind, r) = Wire.Open(packet);
+            using (r) Handle(connection, kind, r);
+        }
+        catch (Exception e) when (e is EndOfStreamException or InvalidDataException or IOException)
+        {
+            BadPackets++;
+        }
+    }
+
+    private Seat? Find(int connection) => _seats.Find(s => s.Connection == connection);
+
+    private void Handle(int connection, MessageKind kind, BinaryReader r)
+    {
+        Seat? seat = Find(connection);
+        switch (kind)
+        {
+            case MessageKind.Hello when seat == null && _pending.ContainsKey(connection):
+                Join(connection, Wire.ReadHello(r));
+                break;
+            case MessageKind.Ready when seat != null && Sim == null:
+                bool ready = r.ReadBoolean();
+                if (ready == seat.Ready) break;
+                seat.Ready = ready;
+                SendLobby();
+                break;
+            case MessageKind.Input when seat != null && Sim != null:
+                var (newest, recent) = Wire.ReadInput(r);
+                for (int i = 0; i < recent.Length; i++)
+                {
+                    long seq = (long)newest - recent.Length + 1 + i;
+                    // 太舊的已處理；離目前太遠的不合理，直接忽略
+                    if (seq > seat.AckSeq && seq <= seat.AckSeq + 600L) seat.Inputs.TryAdd((uint)seq, recent[i]);
+                }
+                break;
+        }
+    }
+
+    private void Join(int connection, (byte Version, ulong Token, string Name) hello)
+    {
+        if (hello.Version != Wire.Version) { Refuse(connection, RejectReason.WrongVersion); return; }
+        Seat? seat = hello.Token == 0 ? null : _seats.Find(s => s.Token == hello.Token);
+        if (seat != null)
+        {
+            // 重連：舊連線若還掛著就換掉
+            if (seat.Connection is { } old) Kick(old);
+            seat.Inputs.Clear();
+            seat.AckSeq = 0;
+        }
+        else if (_seats.Count >= MatchSim.MaxPlayers || (Sim is { Phase: not MatchPhase.Finished } && BotToReplace() < 0)) { Refuse(connection, RejectReason.Full); return; }
+        else
+        {
+            seat = new() { Name = UniqueName(hello.Name), Token = BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8)) | 1 };
+            _seats.Add(seat);
+            if (Sim == null && _seats.Count == 1) _timer = config.LobbyTicks;
+            // 對局中加入：接手目前氣運最少的電腦。結算畫面時加入則等下一局
+            if (Sim is { Phase: not MatchPhase.Finished })
+            {
+                seat.PlayerId = BotToReplace(exclude: seat);
+                Sim.Players[seat.PlayerId].Name = _names[seat.PlayerId] = seat.Name;
+            }
+        }
+        _pending.Remove(connection);
+        seat.Connection = connection;
+        Send(connection, Wire.Welcome(seat.Token), true);
+        Log?.Invoke($"{seat.Name} 加入（{HumanCount} 人）");
+        if (Sim == null) { SendLobby(); return; }
+        SendStart(seat);
+        foreach (Seat s in _seats)
+            if (s != seat && s is { PlayerId: >= 0, Connection: { } c }) Send(c, Wire.Roster(_names), true);
+    }
+
+    private int BotToReplace(Seat? exclude = null)
+    {
+        int[] free = [.. Sim!.Players.Select(p => p.Id).Where(id => !_seats.Exists(s => s != exclude && s.PlayerId == id))];
+        return free.Length == 0 ? -1 : free.MinBy(id => Sim.Players[id].Luck);
+    }
+
+    private string UniqueName(string name)
+    {
+        string result = name;
+        for (int n = 2; _seats.Exists(s => s.Name == result) || (Sim != null && _names.Contains(result)); n++) result = $"{name}{n}";
+        return result;
+    }
+
+    private void Refuse(int connection, RejectReason reason)
+    {
+        // 稍後才踢，讓拒絕原因有時間送到
+        Send(connection, Wire.Reject(reason), true);
+        _pending[connection] = Math.Min(_pending.GetValueOrDefault(connection, 15), 15);
+    }
+
+    public void Tick()
+    {
+        foreach (int c in _pending.Keys.ToArray())
+            if (--_pending[c] <= 0) { _pending.Remove(c); Kick(c); }
+
+        if (Sim == null) TickLobby();
+        else if (Sim.Phase == MatchPhase.Finished) { if (--_timer <= 0) EndMatch(); }
+        else TickMatch();
+    }
+
+    private void TickLobby()
+    {
+        if (_seats.Count == 0) return;
+        _timer--;
+        if (_timer <= 0 || _seats.TrueForAll(s => s.Ready)) StartMatch();
+        else if (_timer % MatchConfig.TickRate == 0) SendLobby();
+    }
+
+    private void SendLobby()
+    {
+        var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Ready))],
+            Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 0, 255));
+        Broadcast(Wire.Lobby(info));
+    }
+
+    private void StartMatch()
+    {
+        int total = Math.Clamp(Math.Max(config.FillTo, _seats.Count), 1, MatchSim.MaxPlayers);
+        List<string> names = [.. _seats.Select(s => s.Name)];
+        names.AddRange(BotNames.Where(b => !names.Contains(b)).Take(total - names.Count));
+        _names = [.. names];
+        Sim = new(Maps.All[config.MapIndex], _names, _rng.NextULong(), config.Match);
+        _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, _nav, _rng.NextULong()))];
+        for (int i = 0; i < _seats.Count; i++)
+        {
+            Seat s = _seats[i];
+            (s.PlayerId, s.AckSeq, s.Last) = (i, 0, Buttons.None);
+            s.Inputs.Clear();
+            SendStart(s);
+        }
+        Log?.Invoke($"開局：{_seats.Count} 名玩家、{total - _seats.Count} 名電腦");
+    }
+
+    private void SendStart(Seat s)
+    {
+        if (s is { PlayerId: >= 0, Connection: { } c }) Send(c, Wire.MatchStart(new(s.PlayerId, config.MapIndex, _names)), true);
+    }
+
+    private void TickMatch()
+    {
+        var inputs = new Buttons[_names.Length];
+        for (int i = 0; i < inputs.Length; i++)
+        {
+            Seat? seat = _seats.Find(s => s.PlayerId == i);
+            inputs[i] = seat?.Connection != null ? NextInput(seat) : _bots[i].Think(Sim!);
+        }
+        Sim!.Step(inputs);
+
+        MatchSnapshot snapshot = MatchSnapshot.Capture(Sim);
+        foreach (Seat s in _seats)
+            if (s is { PlayerId: >= 0, Connection: { } c }) Send(c, Wire.Snapshot(snapshot, s.AckSeq, Sim.Players[s.PlayerId].Motion), false);
+        if (Sim.Events.Count > 0)
+            foreach (GameEvent[] chunk in Sim.Events.Chunk(200)) Broadcast(Wire.Events(Sim.Tick, chunk));
+        if (Sim.Phase != MatchPhase.Finished) return;
+
+        _timer = config.ResultTicks;
+        // 結束畫面不能依賴會掉的封包
+        foreach (Seat s in _seats)
+            if (s is { PlayerId: >= 0, Connection: { } c }) Send(c, Wire.Snapshot(snapshot, s.AckSeq, Sim.Players[s.PlayerId].Motion), true);
+        Log?.Invoke("終局：" + string.Join("、", Sim.Ranking().Select(r => $"{r.Rank}.{r.Name} {r.Luck}")));
+    }
+
+    /// <summary>
+    /// 每 tick 只套用一格輸入，所以灌封包不會變快。沒收到就沿用上一格；
+    /// 積太多時把舊的合併掉，按下的瞬間（跳、放爆竹）不會遺失。
+    /// </summary>
+    private static Buttons NextInput(Seat s)
+    {
+        if (s.Inputs.Count == 0) return s.Last;
+        Buttons merged = Buttons.None;
+        do
+        {
+            (uint seq, Buttons b) = s.Inputs.First();
+            s.Inputs.Remove(seq);
+            s.AckSeq = seq;
+            s.Last = b;
+            merged |= b & (Buttons.Jump | Buttons.Bomb | Buttons.Skill);
+        }
+        while (s.Inputs.Count > MaxQueuedInputs);
+        return s.Last | merged;
+    }
+
+    private void EndMatch()
+    {
+        Sim = null;
+        _seats.RemoveAll(s => s.Connection == null);
+        foreach (Seat s in _seats) { s.Ready = false; s.PlayerId = -1; }
+        _timer = config.LobbyTicks;
+        SendLobby();
+    }
+
+    private void Broadcast(byte[] packet)
+    {
+        foreach (Seat s in _seats) if (s.Connection is { } c) Send(c, packet, true);
+    }
+}
