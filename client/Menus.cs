@@ -134,7 +134,10 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
 
         LineEdit name = Ui.Field(settings.PlayerName, Wire.MaxNameLength, t => settings.PlayerName = Wire.CleanName(t));
         Button host = Ui.Dress(Ui.Button("開房間", () => Go(HostRequested)), Ui.Look.Main);
-        box.AddChild(Ui.Row(Ui.Text("名字", 24, Palette.Ink), name, host));
+        Button internet = null!;
+        internet = Ui.Small(InternetText(), () => { settings.OpenToInternet = !settings.OpenToInternet; internet.Text = InternetText(); });
+        internet.CustomMinimumSize = new(230, 0);
+        box.AddChild(Ui.Row(Ui.Text("名字", 24, Palette.Ink), name, host, internet));
 
         box.AddChild(_search = Ui.Centered("", 24, Palette.InkSoft));
         var list = new VBoxContainer();
@@ -159,6 +162,8 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
         box.AddChild(Ui.Row(Ui.Small("返回", () => Go(BackRequested))));
         host.GrabFocus();
     }
+
+    private string InternetText() => $"外網朋友加入：{(settings.OpenToInternet ? "開" : "關")}";
 
     public override void _Process(double delta)
     {
@@ -191,15 +196,15 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
     }
 }
 
-public partial class LobbyMenu(NetSession session, Settings settings, string hint) : Panel
+public partial class LobbyMenu(NetSession session, Settings settings, Func<string> hint) : Panel
 {
-    private Label _status = null!;
+    private Label _status = null!, _tip = null!;
     private Seat[] _seats = [];
     private Button _ready = null!, _map = null!, _level = null!, _length = null!;
 
     public event Action? LeaveRequested;
 
-    public LobbyMenu() : this(new(), new(), "") { }
+    public LobbyMenu() : this(new(), new(), () => "") { }
 
     public override void _Ready()
     {
@@ -221,13 +226,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, string hin
         _level = Setting(s => s with { BotLevel = (BotLevel)(((int)s.BotLevel + 1) % BotTuning.All.Count) });
         _length = Setting(s => s with { MatchSeconds = RoomSettings.Lengths[(RoomSettings.Lengths.ToList().IndexOf(s.MatchSeconds) + 1) % RoomSettings.Lengths.Count] });
         box.AddChild(Ui.Row(_map, _level, _length));
-        if (hint != "")
-        {
-            // 電腦有好幾個區網位址時這行很長，讓它換行而不是撐寬紙牌
-            Label tip = Ui.Centered(hint, 24, Palette.InkSoft);
-            (tip.AutowrapMode, tip.CustomMinimumSize) = (TextServer.AutowrapMode.WordSmart, new(1000, 0));
-            box.AddChild(tip);
-        }
+        // 電腦有好幾個區網位址時這行很長，讓它換行而不是撐寬紙牌
+        _tip = Ui.Centered("", 24, Palette.InkSoft);
+        (_tip.AutowrapMode, _tip.CustomMinimumSize) = (TextServer.AutowrapMode.WordSmart, new(1000, 0));
+        box.AddChild(_tip);
         _ready = Ui.Dress(Ui.Button("準備", () => { if (Lobby is { } l) session.Client.SetReady(!l.Seats[l.LocalSeat].Ready); }), Ui.Look.Main);
         box.AddChild(Ui.Row(_ready, Ui.Button("離開", () => LeaveRequested?.Invoke())));
         _ready.GrabFocus();
@@ -245,6 +247,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, string hin
 
     public override void _Process(double delta)
     {
+        // 外網位址要等路由器回應才知道
+        _tip.Text = hint();
+        _tip.Visible = _tip.Text != "";
         LobbyInfo? lobby = Lobby;
         _ready.Disabled = lobby == null;
         if (lobby == null) return;

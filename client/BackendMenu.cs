@@ -18,7 +18,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
     public event Action<Handoff>? Matched;
     public event Action<ResumeFile>? ResumeRequested;
-    public event Action? BackRequested;
+    public event Action? BackRequested, DirectRequested;
 
     public BackendMenu() : this(new(), new(), null) { }
 
@@ -56,14 +56,16 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
     private void ShowOffline(string reason)
     {
-        Page("線上配對", reason, true);
-        LineEdit url = Ui.Field(account.Url, 100, t => account.Url = t.Trim());
-        url.CustomMinimumSize = new(480, 0);
-        Add(Ui.Text("後端位址", 24, Palette.Ink), url);
-        _box.AddChild(Ui.Centered("沒有後端也能玩：單機對戰，或在「連線對戰」和同一個網路的朋友開房間", 24, Palette.InkSoft));
+        Page(account.Unconfigured ? "線上配對目前沒有開放" : "線上配對", account.Unconfigured ? "想和朋友一起玩，可以在「連線對戰」開房間，或加入朋友的房間" : reason, !account.Unconfigured);
         Button retry = Ui.Button("重試", () => { account.Save(); Connect(); });
-        Add(retry, Ui.Button("返回", Back));
-        retry.GrabFocus();
+        Button direct = Ui.Button("連線對戰", () => DirectRequested?.Invoke());
+        Button main = Ui.Dress(account.Unconfigured ? direct : retry, Ui.Look.Main);
+        Add(main, main == direct ? retry : direct, Ui.Button("返回", Back));
+        LineEdit url = Ui.Field(account.Unconfigured ? "" : account.Url, 100, t => { if (t.Trim() != "") account.Url = t.Trim(); });
+        url.PlaceholderText = "https://";
+        url.CustomMinimumSize = new(480, 0);
+        Add(Ui.Text("自架伺服器的網址", 24, Palette.InkSoft), url);
+        main.GrabFocus();
     }
 
     private void ShowHome(string? message = null)

@@ -14,7 +14,7 @@ public partial class MapCard : HBoxContainer
         "九層高塔，搭上升氣流搶高處",
         "洞室與豎井，爆炸傳不遠",
         "踩上大鼓，一次彈上兩層",
-        "場地最小，沒有角落可以躲",
+        "場地最小，適合四人混戰",
     ];
     private readonly Thumb _thumb = new();
     private readonly Label _blurb = Ui.Text("", 24, Palette.InkSoft);
