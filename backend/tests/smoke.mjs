@@ -1,0 +1,144 @@
+// 對執行中的後端做端到端檢查：node tests/smoke.mjs（需要 Node 22，會讀 ../.env）。
+// 每次都用新帳號，不影響既有資料。
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHmac, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+
+const env = Object.fromEntries(readFileSync(new URL("../.env", import.meta.url), "utf8")
+  .split("\n").filter(l => l && !l.startsWith("#")).map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+const base = process.env.NAKAMA_URL ?? "http://127.0.0.1:7350";
+
+async function post(path, body, headers = {}) {
+  const r = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+  const text = await r.text();
+  return { status: r.status, body: text ? JSON.parse(text) : null };
+}
+
+async function login(name) {
+  const basic = { Authorization: "Basic " + Buffer.from(env.NAKAMA_SERVER_KEY + ":").toString("base64") };
+  const { status, body } = await post("/v2/account/authenticate/device?create=true", { id: randomUUID() }, basic);
+  assert.equal(status, 200);
+  const user = { token: body.token, id: JSON.parse(Buffer.from(body.token.split(".")[1], "base64url")).uid };
+  user.rpc = async (id, payload = {}) => {
+    const r = await post(`/v2/rpc/${id}?unwrap`, payload, { Authorization: `Bearer ${user.token}` });
+    return { status: r.status, body: r.body };
+  };
+  if (name) assert.equal((await user.rpc("rename", { name })).status, 200);
+  return user;
+}
+
+const report = (body, key = env.NAKAMA_HTTP_KEY) => post(`/v2/rpc/report_match?unwrap&http_key=${key}`, body);
+
+const player = (userId, rank, luck, extra = {}) => ({ userId, name: "測", profession: 0, luck, rank, hits: 1, taken: 1, left: false, ...extra });
+const match = (...players) => ({ matchId: randomUUID(), map: 1, seconds: 480, players });
+
+function openTicket(ticket) {
+  const parts = ticket.split(".");
+  assert.equal(parts.length, 6);
+  const expected = createHmac("sha256", env.TICKET_SECRET).update(parts.slice(0, 5).join(".")).digest("base64url");
+  assert.equal(parts[5], expected, "簽章要能用共用密鑰驗證");
+  return { user: parts[0], expires: Number(parts[1]), room: parts[2], name: Buffer.from(parts[3], "base64url").toString("utf8") };
+}
+
+test("改名會清理內容，資料可讀回", async () => {
+  const u = await login();
+  assert.equal((await u.rpc("profile")).body.name, "");
+  assert.equal((await u.rpc("rename", { name: "  阿\u0007福\u202e一二三四五六七八 " })).body.name, "阿福一二三四五六");
+  assert.equal((await u.rpc("rename", { name: "😀".repeat(9) })).body.name, "😀".repeat(8));
+  assert.equal((await u.rpc("rename", { name: 5 })).body.name, "無名氏");
+  const p = (await u.rpc("profile")).body;
+  assert.deepEqual([p.name, p.stats, p.history], ["無名氏", { matches: 0, wins: 0, bestLuck: 0 }, []]);
+});
+
+test("快速開始給公開房的票證", async () => {
+  const u = await login("小滿");
+  const h = (await u.rpc("play")).body;
+  assert.deepEqual([h.host, h.port, h.room], [env.GAME_HOST, Number(env.GAME_PORT), ""]);
+  const t = openTicket(h.ticket);
+  assert.deepEqual([t.user, t.room, t.name], [u.id.replaceAll("-", ""), "", "小滿"]);
+  assert.ok(Math.abs(t.expires - Date.now() / 1000 - 90) < 10);
+});
+
+test("配對成功的人拿到同一個房號與各自的票證", { timeout: 60000 }, async () => {
+  const users = await Promise.all(["甲", "乙", "丙"].map(login));
+  const found = await Promise.all(users.map(u => new Promise((resolve, reject) => {
+    const ws = new WebSocket(`${base.replace("http", "ws")}/ws?lang=en&status=true&token=${u.token}`);
+    ws.onerror = () => reject(new Error("連不上即時服務"));
+    // 客戶端亂填條件也不影響結果
+    ws.onopen = () => ws.send(JSON.stringify({ cid: "1", matchmaker_add: { min_count: 5, max_count: 5, query: "+properties.x:nope" } }));
+    ws.onmessage = e => {
+      const m = JSON.parse(e.data);
+      const n = m.notifications?.notifications.find(x => x.code === 100);
+      if (m.error) reject(new Error(m.error.message));
+      if (n) { ws.close(); resolve(JSON.parse(n.content)); }
+    };
+  })));
+  assert.match(found[0].room, /^[0-9A-F]{6}$/);
+  assert.equal(new Set(found.map(f => f.room)).size, 1);
+  found.forEach((f, i) => assert.deepEqual([openTicket(f.ticket).user, openTicket(f.ticket).room], [users[i].id.replaceAll("-", ""), f.room]));
+});
+
+test("對局結果寫入戰績、歷史與排行榜，重送不會重複計算", async () => {
+  const [a, b, c] = await Promise.all(["甲", "乙", "丙"].map(login));
+  const m = match(player(a.id, 1, 900000), player(null, 2, 500), player(b.id, 3, 300), player(c.id, 1, 950000, { left: true }));
+  assert.deepEqual((await report(m)).body, { duplicate: false, ranked: true });
+  assert.deepEqual((await report(m)).body, { duplicate: true, ranked: true });
+  const [pa, pb, pc] = await Promise.all([a, b, c].map(async u => (await u.rpc("profile")).body));
+  assert.deepEqual(pa.stats, { matches: 1, wins: 1, bestLuck: 900000 });
+  assert.deepEqual(pb.stats, { matches: 1, wins: 0, bestLuck: 300 });
+  assert.deepEqual(pc.stats, { matches: 1, wins: 0, bestLuck: 0 }, "中途離開不算贏");
+  assert.equal(pa.history.length, 1);
+  assert.deepEqual([pa.history[0].rank, pa.history[0].players, pa.history[0].ranked], [1, 4, true]);
+  const board = (await a.rpc("leaderboard", { board: "best_luck" })).body;
+  assert.deepEqual([board.own.name, board.own.score, board.own.me], ["甲", 900000, true]);
+  assert.ok(board.records.length >= 1);
+  assert.equal((await a.rpc("leaderboard", { board: "wins" })).body.own.score, 1);
+  assert.equal((await b.rpc("leaderboard", { board: "wins" })).body.own, null);
+});
+
+test("只有一名真人的對局留在歷史，不進戰績", async () => {
+  const u = await login("獨");
+  assert.deepEqual((await report(match(player(u.id, 1, 700), player(null, 2, 5)))).body, { duplicate: false, ranked: false });
+  const p = (await u.rpc("profile")).body;
+  assert.deepEqual([p.stats.matches, p.history.length, p.history[0].ranked], [0, 1, false]);
+});
+
+test("同一人的多場結果同時送達也不會漏算", async () => {
+  const [a, b] = await Promise.all(["甲", "乙"].map(login));
+  const results = await Promise.all([1, 2, 3].map(i => report(match(player(a.id, 1, i * 100), player(b.id, 2, 1)))));
+  assert.deepEqual(results.map(r => r.status), [200, 200, 200]);
+  const p = (await a.rpc("profile")).body;
+  assert.deepEqual([p.stats, p.history.length], [{ matches: 3, wins: 3, bestLuck: 300 }, 3]);
+});
+
+test("對局中刪除的帳號不會擋住其他人的結果", async () => {
+  const [a, b] = await Promise.all(["甲", "乙"].map(login));
+  assert.equal((await report(match(player(a.id, 1, 5), player(randomUUID(), 2, 1), player(b.id, 3, 1)))).status, 200);
+  assert.equal((await a.rpc("profile")).body.stats.wins, 1);
+});
+
+test("玩家不能偽造結果，也碰不到關閉的入口", async () => {
+  const u = await login("壞");
+  const auth = { Authorization: `Bearer ${u.token}` };
+  assert.equal((await u.rpc("report_match", match(player(u.id, 1, 999999)))).status, 403);
+  assert.equal((await report(match(player(u.id, 1, 1)), "wrong")).status, 401);
+  assert.equal((await post("/v2/rpc/report_match?unwrap", match(player(u.id, 1, 1)))).status, 401);
+  const put = async (path, body) => (await fetch(base + path, { method: "PUT", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify(body) })).status;
+  assert.equal(await put("/v2/storage", { objects: [{ collection: "player", key: "stats", value: "{\"wins\":99}" }] }), 403);
+  assert.equal(await put("/v2/account", { display_name: "很長很長很長很長的名字" }), 403);
+  const basic = { Authorization: "Basic " + Buffer.from(env.NAKAMA_SERVER_KEY + ":").toString("base64") };
+  assert.equal((await post("/v2/account/authenticate/google?create=true", { token: "x" }, basic)).status, 403);
+  assert.notEqual((await post("/v2/leaderboard/wins", { score: "99" }, auth)).status, 200);
+  assert.deepEqual((await u.rpc("profile")).body.stats, { matches: 0, wins: 0, bestLuck: 0 });
+});
+
+test("格式不合的結果一律拒絕", async () => {
+  const id = randomUUID();
+  const bad = [
+    {}, { ...match(player(null, 1, 1)), matchId: "x" }, match(), match(player("nope", 1, 1)),
+    match(player(id, 1, 1), player(id, 2, 1)), match(player(null, 9, 1)), match(player(null, 1, -1)), match(player(null, 1, 1.5)),
+    match(...Array.from({ length: 9 }, () => player(null, 1, 1))), match(null),
+  ];
+  for (const b of bad) assert.equal((await report(b)).status, 400, JSON.stringify(b));
+});
