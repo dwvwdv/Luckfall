@@ -346,7 +346,8 @@ public partial class Hud : CanvasLayer
     private VBoxContainer OpenOverlay()
     {
         CloseOverlay();
-        _overlay = new Panel();
+        // 指定畫在最上層。只靠節點順序的話，關過一次再開，第一格會畫在對局介面底下
+        _overlay = new Panel { ZIndex = 1 };
         AddChild(_overlay);
         return Ui.Screen(_overlay, .94f);
     }
