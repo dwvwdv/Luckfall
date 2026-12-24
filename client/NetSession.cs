@@ -8,6 +8,8 @@ public partial class NetSession(string host, int port, Settings settings, string
 {
     private const int MaxRetries = 5;
     private const double RetryDelay = 2, ConnectTimeout = 6;
+    /// <summary>加密交握要多來回幾趟，掉包時第三次重送在第 7 秒；伺服器只等 8 秒，再久也沒用。</summary>
+    private const double SecureConnectTimeout = 9;
     private ENetMultiplayerPeer _peer = null!;
     private NetClient _client = null!;
     private bool _connected;
@@ -30,6 +32,7 @@ public partial class NetSession(string host, int port, Settings settings, string
     public IReadOnlyList<Shout> Said => _client.Said;
     /// <summary>無法繼續時的原因；null 表示仍在運作。</summary>
     public string? Failure { get; private set; }
+    private bool _triedAgain;
     public bool Reconnecting => _retries > 0 && !_connected;
 
     public override void _Ready()
@@ -87,7 +90,7 @@ public partial class NetSession(string host, int port, Settings settings, string
                         _ => "伺服器拒絕連線",
                     };
                 break;
-            case MultiplayerPeer.ConnectionStatus.Connecting when _timer > ConnectTimeout:
+            case MultiplayerPeer.ConnectionStatus.Connecting when _timer > (cert != "" ? SecureConnectTimeout : ConnectTimeout):
             case MultiplayerPeer.ConnectionStatus.Disconnected when !_connected && _timer > RetryDelay:
             case MultiplayerPeer.ConnectionStatus.Disconnected when _connected:
                 Lost();
@@ -112,6 +115,8 @@ public partial class NetSession(string host, int port, Settings settings, string
     {
         _peer.Close();
         bool canResume = _client.Token != 0;
+        // 線上配對的加密交握在掉包的網路上不一定一次就成；票證還沒用掉，換一條連線再試一次
+        if (!canResume && !_connected && cert != "" && !_triedAgain) { _triedAgain = true; Open(0); return; }
         if (!canResume || ++_retries > MaxRetries) { Failure = canResume ? "與伺服器中斷連線" : (cert != "" ? "連不上遊戲伺服器。可能是你的網路擋了 UDP，換個網路再試" : $"連不上這間房。請確認位址正確、房主已開房，且防火牆允許 UDP {port}"); return; }
         Open(_client.Token);
     }
