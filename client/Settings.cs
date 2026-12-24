@@ -11,6 +11,8 @@ public sealed class Settings
     public string Address { get; set; } = "127.0.0.1";
     public int PlayerCount { get; set; } = MatchSim.MaxPlayers;
 
+    public Profession Profession { get; set; } = Profession.Commoner;
+
     public static Settings Load()
     {
         var file = new ConfigFile();
@@ -19,6 +21,8 @@ public sealed class Settings
         s.PlayerName = Wire.CleanName(file.GetValue("player", "name", s.PlayerName).AsString());
         s.Address = file.GetValue("net", "address", s.Address).AsString();
         s.PlayerCount = Math.Clamp(file.GetValue("solo", "players", s.PlayerCount).AsInt32(), MatchSim.MinPlayers, MatchSim.MaxPlayers);
+        int job = file.GetValue("player", "profession", (int)s.Profession).AsInt32();
+        if (job >= 0 && job < Professions.All.Count) s.Profession = (Profession)job;
         return s;
     }
 
@@ -26,6 +30,7 @@ public sealed class Settings
     {
         var file = new ConfigFile();
         file.SetValue("player", "name", PlayerName);
+        file.SetValue("player", "profession", (int)Profession);
         file.SetValue("net", "address", Address);
         file.SetValue("solo", "players", PlayerCount);
         file.Save(Path);

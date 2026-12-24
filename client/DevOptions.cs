@@ -1,11 +1,12 @@
 using Godot;
+using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
 /// <summary>
 /// 命令列參數（放在 -- 之後）。
 /// 專用伺服器：--server --port=7777。直接連線：--connect=位址 --port=7777 --name=名字。
-/// 開發用：--match-seconds=N 縮短伺服器對局、--demo 自動對戰、--seed=N、--speed=N、
+/// 開發用：--match-seconds=N 縮短伺服器對局、--demo 自動對戰、--seed=N、--speed=N、--profession=0..3、
 /// --shots=資料夾 --shot-ticks=100,900 在指定 tick 截圖，結算畫面也會截一張後結束；
 /// --quit-on-finish 打完一場就結束，供 CI 使用。
 /// </summary>
@@ -18,6 +19,7 @@ public sealed class DevOptions
     public int Port { get; private init; }
     public string? Connect { get; private init; }
     public string? Name { get; private init; }
+    public Profession? Profession { get; private init; }
     public int MatchSeconds { get; private init; }
     /// <summary>連線展示模式等大廳到齊幾人才準備。</summary>
     public int ReadyAt { get; private init; }
@@ -38,6 +40,7 @@ public sealed class DevOptions
             Port = int.TryParse(Get("port"), out int port) ? port : Luckfall.Server.ServerNode.DefaultPort,
             Connect = Get("connect"),
             Name = Get("name"),
+            Profession = int.TryParse(Get("profession"), out int job) && job >= 0 && job < Professions.All.Count ? (Profession)job : null,
             ReadyAt = int.TryParse(Get("ready-at"), out int at) ? at : 1,
             MatchSeconds = int.TryParse(Get("match-seconds"), out int sec) ? sec : 8 * 60,
             _shotDir = Get("shots"),

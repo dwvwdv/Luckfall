@@ -6,7 +6,7 @@ public enum NetState { Joining, Lobby, Playing, Rejected }
 /// 連線端邏輯：自己的角色立刻預測、收到權威狀態後回溯重算；其他東西稍微延後播放並內插。
 /// 同樣不碰傳輸層。
 /// </summary>
-public sealed class NetClient(string name, ulong token = 0)
+public sealed class NetClient(string name, ulong token = 0, Profession profession = Profession.Commoner)
 {
     /// <summary>播放落後最新快照的 tick 數，用來吸收網路抖動。</summary>
     private const double PlaybackDelay = 2.5;
@@ -20,7 +20,7 @@ public sealed class NetClient(string name, ulong token = 0)
     private double _playhead;
     private MotionState _predicted;
     private Vec2 _error;
-    private string[] _names = [];
+    private PlayerCard[] _cards = [];
 
     public required Action<byte[], bool> Send { private get; init; }
 
@@ -39,7 +39,8 @@ public sealed class NetClient(string name, ulong token = 0)
     public float LastCorrection { get; private set; }
     public int PendingInputs => _unacked.Count;
 
-    public void Connected() => Send(Wire.Hello(name, Token), true);
+    public void Connected() => Send(Wire.Hello(name, Token, profession), true);
+    public void Pick(Profession p) => Send(Wire.Pick(p), true);
     public void SetReady(bool ready) => Send(Wire.Ready(ready), true);
 
     public void Receive(byte[] packet)
@@ -53,17 +54,17 @@ public sealed class NetClient(string name, ulong token = 0)
             case MessageKind.Lobby: (State, Lobby) = (NetState.Lobby, Wire.ReadLobby(r)); break;
             case MessageKind.MatchStart: Begin(Wire.ReadMatchStart(r)); break;
             case MessageKind.Roster when State == NetState.Playing:
-                string[] names = Wire.ReadRoster(r);
-                if (names.Length == _names.Length) _names = names;
+                PlayerCard[] cards = Wire.ReadRoster(r);
+                if (cards.Length == _cards.Length) _cards = cards;
                 break;
-            case MessageKind.Snapshot when State == NetState.Playing: Accept(Wire.ReadSnapshot(r, _names)); break;
+            case MessageKind.Snapshot when State == NetState.Playing: Accept(Wire.ReadSnapshot(r, _cards)); break;
             case MessageKind.Events when State == NetState.Playing: _eventQueue.Enqueue(Wire.ReadEvents(r)); break;
         }
     }
 
     private void Begin(MatchStartInfo info)
     {
-        (LocalId, Map, _names) = (info.LocalId, Maps.All[info.MapIndex], info.Names);
+        (LocalId, Map, _cards) = (info.LocalId, Maps.All[info.MapIndex], info.Cards);
         _unacked.Clear();
         _buffer.Clear();
         _eventQueue.Clear();
@@ -124,9 +125,10 @@ public sealed class NetClient(string name, ulong token = 0)
         if (shown.Phase == MatchPhase.Playing)
             shown.Players[LocalId] = shown.Players[LocalId] with
             {
-                Pos = _predicted.Pos + _error, Vel = _predicted.Vel, Facing = _predicted.Facing, OnGround = _predicted.OnGround,
+                Pos = _predicted.Pos + _error, Vel = _predicted.Vel, Facing = _predicted.Facing, OnGround = _predicted.OnGround, Rolling = _predicted.Roll > 0,
             };
         Current = shown;
+        shown.SkillCooldown = _predicted.SkillCooldown;
         while (_eventQueue.TryPeek(out var e) && e.Tick <= _playhead + .5) _events.AddRange(_eventQueue.Dequeue().Events);
     }
 
@@ -140,7 +142,7 @@ public sealed class NetClient(string name, ulong token = 0)
         return new()
         {
             Tick = near.Tick, Phase = near.Phase, CountdownLeft = near.CountdownLeft, TicksLeft = near.TicksLeft,
-            PendingNatural = near.PendingNatural,
+            PendingNatural = near.PendingNatural, Zones = near.Zones, SkillCooldown = near.SkillCooldown,
             Players = [.. near.Players.Select((p, i) => p with { Pos = Mix(a.Players[i].Pos, b.Players[i].Pos) })],
             Bombs = [.. near.Bombs.Select(x => t < 1 && bombs.TryGetValue(x.Id, out BombView y) ? x with { Pos = Mix(x.Pos, y.Pos) } : x)],
             Orbs = [.. near.Orbs.Select(x => t < 1 && orbs.TryGetValue(x.Id, out OrbView y) ? x with { Pos = Mix(x.Pos, y.Pos) } : x)],

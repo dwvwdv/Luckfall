@@ -25,15 +25,26 @@ public static class Art
         float t = time + p.Id * .37f;
         (int row, int frame) = p switch
         {
+            { Rolling: true } => (2, 4),
             { Stunned: true } => (3, 2 + (int)(t * 8) % 3),
             { OnGround: false } => (2, p.Vel.Y < -120 ? 3 : p.Vel.Y < 120 ? 4 : 5),
             _ when Mathf.Abs(p.Vel.X) > 12 => (1, (int)(t * 13) % 6),
             _ => (0, (int)(t * 4) % 4),
         };
+        if (p.Rolling)
+        {
+            // 繞著身體中心打滾
+            c.DrawSetTransform(feet + new Vector2(0, -11), t * 22 * p.Facing);
+            feet = new(0, 11);
+        }
         // 寬度給負值即水平翻轉
         var at = new Rect2(Mathf.Round(feet.X) - Cell / 2, Mathf.Round(feet.Y) - FootY, p.Facing < 0 ? -Cell : Cell, Cell);
-        c.DrawTextureRectRegion(Skins[p.Id % Skins.Length], at, new Rect2(frame * Cell, row * Cell, Cell, Cell), tint);
+        c.DrawTextureRectRegion(Skins[(int)p.Profession], at, new Rect2(frame * Cell, row * Cell, Cell, Cell), tint);
+        if (p.Rolling) c.DrawSetTransform(Vector2.Zero);
     }
+
+    /// <summary>選職業用的半身像，取待機第一格。</summary>
+    public static AtlasTexture Portrait(Profession p) => new() { Atlas = Skins[(int)p], Region = new(8, 4, 32, 36) };
 
     public static void DrawItem(CanvasItem c, Item item, Vector2 center, Color? tint = null) =>
         c.DrawTextureRectRegion(Items, new Rect2((center - new Vector2(8, 8)).Round(), new(16, 16)),

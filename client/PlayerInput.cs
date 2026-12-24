@@ -13,6 +13,7 @@ public static class PlayerInput
         ("lf_down", Buttons.Down, [Key.S, Key.Down], [JoyButton.DpadDown]),
         ("lf_jump", Buttons.Jump, [Key.Space, Key.K], [JoyButton.A]),
         ("lf_bomb", Buttons.Bomb, [Key.J, Key.X], [JoyButton.X]),
+        ("lf_skill", Buttons.Skill, [Key.L, Key.C], [JoyButton.B]),
     ];
 
     public static void Register()

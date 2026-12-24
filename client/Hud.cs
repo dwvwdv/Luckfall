@@ -5,7 +5,8 @@ namespace Luckfall.Client;
 
 public partial class Hud : CanvasLayer
 {
-    private Label _timer = null!, _center = null!, _own = null!;
+    private Label _timer = null!, _center = null!, _own = null!, _skill = null!;
+    private ProgressBar _cooldown = null!;
     private Label[] _rows = [];
     private Control _root = null!;
     private Panel? _overlay;
@@ -29,7 +30,13 @@ public partial class Hud : CanvasLayer
         _root.AddChild(clock);
 
         _own = Ui.Text("", 36, Palette.Cinnabar, Palette.Paper);
-        PanelContainer own = Ui.Plate(_own);
+        _skill = Ui.Text("", 24, Palette.Ink);
+        _cooldown = new() { ShowPercentage = false, CustomMinimumSize = new(0, 10), MouseFilter = Control.MouseFilterEnum.Ignore };
+        _cooldown.AddThemeStyleboxOverride("background", Ui.Box(Palette.PaperShade, 0));
+        _cooldown.AddThemeStyleboxOverride("fill", Ui.Box(Palette.Jade, 0));
+        var status = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        foreach (Control c in (Control[])[_own, _skill, _cooldown]) status.AddChild(c);
+        PanelContainer own = Ui.Plate(status);
         own.Position = new(16, 12);
         _root.AddChild(own);
 
@@ -51,7 +58,7 @@ public partial class Hud : CanvasLayer
         foreach (Label row in _rows) { row.CustomMinimumSize = new(210, 0); list.AddChild(row); }
         _root.AddChild(board);
 
-        Label help = Ui.Text("A/D 移動　空白鍵 跳　S+空白鍵 下平台　J 放爆竹　W+J 拋出　Esc 選單", 24, Palette.Paper, Palette.Ink);
+        Label help = Ui.Text("A/D 移動　空白鍵 跳　S+空白鍵 下平台　J 放爆竹　W+J 拋出　L 技能　Esc 選單", 24, Palette.Paper, Palette.Ink);
         help.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterBottom, Control.LayoutPresetMode.Minsize, 6);
         help.GrowHorizontal = Control.GrowDirection.Both;
         help.GrowVertical = Control.GrowDirection.Begin;
@@ -76,6 +83,12 @@ public partial class Hud : CanvasLayer
         RankEntry me = ranking.First(r => r.PlayerId == _localId);
         _own.Text = $"氣運 {me.Luck}　第 {me.Rank} 名";
 
+        ProfessionInfo job = s.Players[_localId].Profession.Info();
+        _cooldown.MaxValue = job.CooldownTicks;
+        _cooldown.Value = job.CooldownTicks - s.SkillCooldown;
+        _skill.Text = s.SkillCooldown == 0 ? $"{job.Skill}　可用" : $"{job.Skill}　{(s.SkillCooldown - 1) / MatchConfig.TickRate + 1} 秒";
+        _skill.LabelSettings.FontColor = s.SkillCooldown == 0 ? Palette.Jade : Palette.InkSoft;
+
         int sinceStart = 8 * 60 * MatchConfig.TickRate - s.TicksLeft;
         _center.Text = s.Phase switch
         {
@@ -96,14 +109,14 @@ public partial class Hud : CanvasLayer
         int mine = ranking.First(r => r.PlayerId == _localId).Rank;
         box.AddChild(Ui.Centered(mine == 1 ? "鴻運當頭！" : $"第 {mine} 名", 60, Palette.Cinnabar));
 
-        var grid = new GridContainer { Columns = 6, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
+        var grid = new GridContainer { Columns = 7, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
         grid.AddThemeConstantOverride("h_separation", 34);
-        foreach (string h in (string[])["名次", "玩家", "氣運", "炸中", "被炸", "撿取"]) grid.AddChild(Ui.Text(h, 24, Palette.InkSoft));
+        foreach (string h in (string[])["名次", "玩家", "職業", "氣運", "炸中", "被炸", "撿取"]) grid.AddChild(Ui.Text(h, 24, Palette.InkSoft));
         foreach (RankEntry r in ranking)
         {
             PlayerView p = s.Players[r.PlayerId];
             Color c = Palette.Players[p.Id];
-            foreach (string cell in (string[])[$"{r.Rank}", p.Name, $"{r.Luck}", $"{p.HitsLanded}", $"{p.HitsTaken}", $"{p.Collected}"])
+            foreach (string cell in (string[])[$"{r.Rank}", p.Name, p.Profession.Info().Name, $"{r.Luck}", $"{p.HitsLanded}", $"{p.HitsTaken}", $"{p.Collected}"])
                 grid.AddChild(Ui.Text(cell, 24, c));
         }
         box.AddChild(grid);

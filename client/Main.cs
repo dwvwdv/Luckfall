@@ -70,7 +70,7 @@ public partial class Main : Node
     private void StartSolo()
     {
         LeaveEverything();
-        _match = new LocalMatch(Maps.Courtyard, _settings.PlayerCount, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo);
+        _match = new LocalMatch(Maps.Courtyard, _settings.PlayerCount, _dev.Profession ?? _settings.Profession, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo);
     }
 
     private void HostRoom()
@@ -91,7 +91,7 @@ public partial class Main : Node
 
     private void Connect(string address, string hint)
     {
-        _session = new(address, _dev.Port, _dev.Name ?? _settings.PlayerName);
+        _session = new(address, _dev.Port, _settings, _dev.Name);
         AddChild(_session);
         _match = _session;
         _shownMatch = 0;
@@ -101,7 +101,7 @@ public partial class Main : Node
     private void ShowLobby(string hint)
     {
         CloseMatchView();
-        var lobby = new LobbyMenu(_session!, hint);
+        var lobby = new LobbyMenu(_session!, _settings, hint);
         lobby.LeaveRequested += ShowMenu;
         SetMenu(lobby);
     }
@@ -200,7 +200,7 @@ public partial class Main : Node
     /// <summary>連線展示模式用的隨機走動。</summary>
     private Buttons DemoWalk()
     {
-        if (GD.Randf() < .08f) _walk = (Buttons)GD.RandRange(0, 63);
+        if (GD.Randf() < .08f) _walk = (Buttons)GD.RandRange(0, 127);
         return _walk;
     }
 }
