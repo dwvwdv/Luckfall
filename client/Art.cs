@@ -18,6 +18,8 @@ public static class Art
     private const int WaistY = 31;
     private static readonly string[] SkinNames = ["talisman_adept", "formation_master", "fortune_teller", "commoner"];
     private static readonly Texture2D[] Skins = [.. SkinNames.Select(n => Load($"characters/{n}"))];
+    /// <summary>角色外緣一像素的白色描邊，格子與 <see cref="Skins"/> 相同，由遊戲以玩家顏色著色。</summary>
+    private static readonly Texture2D[] Rims = [.. Skins.Select(Rim)];
     public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum");
 
     /// <summary>快照看不出來、要由呼叫端依事件指定的動作。放爆竹與施法播完會自動回到 Auto。</summary>
@@ -63,8 +65,30 @@ public static class Art
 
     private static Texture2D Load(string path) => GD.Load<Texture2D>($"res://assets/{path}.png");
 
+    private static ImageTexture Rim(Texture2D skin)
+    {
+        Image from = skin.GetImage();
+        if (from.IsCompressed()) from.Decompress();
+        from.Convert(Image.Format.Rgba8);
+        int w = from.GetWidth(), h = from.GetHeight();
+        byte[] body = from.GetData(), rim = new byte[w * h * 4];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                // 只看同一格，相鄰影格才不會互相描到
+                int cx = x % Cell, cy = y % Cell;
+                if (Solid(x, y) || !(cx > 0 && Solid(x - 1, y) || cx < Cell - 1 && Solid(x + 1, y)
+                    || cy > 0 && Solid(x, y - 1) || cy < Cell - 1 && Solid(x, y + 1))) continue;
+                rim.AsSpan((y * w + x) * 4, 4).Fill(255);
+            }
+        return ImageTexture.CreateFromImage(Image.CreateFromData(w, h, false, Image.Format.Rgba8, rim));
+
+        bool Solid(int x, int y) => body[(y * w + x) * 4 + 3] > 127;
+    }
+
+    /// <param name="rim">描邊顏色，不給就不描。</param>
     /// <param name="poseTime">指定的動作已經播了幾秒；翻滾中則是已經滾了幾秒。</param>
-    public static void DrawPlayer(CanvasItem c, PlayerView p, Vector2 feet, float time, Color tint, Pose pose = Pose.Auto, float poseTime = 0)
+    public static void DrawPlayer(CanvasItem c, PlayerView p, Vector2 feet, float time, Color tint, Pose pose = Pose.Auto, float poseTime = 0, Color? rim = null)
     {
         // 每人錯開相位，站在一起時才不會整齊劃一地呼吸
         float t = time + p.Id * .37f;
@@ -96,8 +120,13 @@ public static class Art
         }
         else Slice(row, frame, 0, Cell);
 
-        void Slice(int row, int frame, int top, int height) => c.DrawTextureRectRegion(Skins[(int)p.Profession],
-            new Rect2(at.Position + new Vector2(0, top), at.Size.X, height), new Rect2(frame * Cell, row * Cell + top, Cell, height), tint);
+        void Slice(int row, int frame, int top, int height)
+        {
+            var to = new Rect2(at.Position + new Vector2(0, top), at.Size.X, height);
+            var from = new Rect2(frame * Cell, row * Cell + top, Cell, height);
+            if (rim is { } color) c.DrawTextureRectRegion(Rims[(int)p.Profession], to, from, color);
+            c.DrawTextureRectRegion(Skins[(int)p.Profession], to, from, tint);
+        }
     }
 
     /// <summary>選職業用的半身像，取待機第一格。</summary>
