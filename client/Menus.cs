@@ -252,7 +252,12 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _tip.Visible = _tip.Text != "";
         LobbyInfo? lobby = Lobby;
         _ready.Disabled = lobby == null;
-        if (lobby == null) return;
+        if (lobby == null)
+        {
+            _status.Text = session.Reconnecting ? "和伺服器失去連線，重新連線中……" : "連線中……";
+            _map.Disabled = _level.Disabled = _length.Disabled = true;
+            return;
+        }
         // 改設定會取消所有人的準備，所以以伺服器的狀態為準
         _ready.Text = lobby.Seats[lobby.LocalSeat].Ready ? "取消準備" : "準備";
         RoomSettings room = lobby.Settings;
