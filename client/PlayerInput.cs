@@ -77,6 +77,18 @@ public static class PlayerInput
         return keys.Select((k, i) => k - i).Distinct().Count() == 1 ? $"{Name(0)}-{Name(keys.Length - 1)}" : string.Join('/', keys.Select((_, i) => Name(i)));
     }
 
+    /// <summary>接受好友邀請的鍵。玩家把它改給別的動作時就讓給那個動作，只能用滑鼠按。</summary>
+    private static bool JoinFree(bool pad) => pad ? Pad.ActionFor((int)JoyButton.Back) < 0 : Keys.ActionFor((int)Key.F2) < 0;
+
+    public static string? JoinKeyName => !JoinFree(UsingPad) ? null : UsingPad ? PadName(JoyButton.Back) : "F2";
+
+    public static bool IsJoin(InputEvent e) => e switch
+    {
+        InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.F2 } => JoinFree(false),
+        InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.Back } => JoinFree(true),
+        _ => false,
+    };
+
     public static string HelpText
     {
         get

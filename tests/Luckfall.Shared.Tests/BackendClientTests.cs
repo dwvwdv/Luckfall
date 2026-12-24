@@ -53,6 +53,18 @@ public class BackendClientTests : IAsyncLifetime
     }
 
     [BackendFact]
+    public async Task Resuming_never_creates_an_account()
+    {
+        string device = NewId();
+        var client = new BackendClient(BackendFactAttribute.Url);
+        Assert.False(await client.Resume(device));
+        Assert.False(await client.Resume(device));
+        await SignIn("甲", device);
+        Assert.True(await client.Resume(device));
+        Assert.Equal("甲", client.Profile!.Name);
+    }
+
+    [BackendFact]
     public async Task Email_opens_the_same_account_on_another_device()
     {
         string email = $"{Guid.NewGuid():N}@example.com", secondDevice = NewId();
