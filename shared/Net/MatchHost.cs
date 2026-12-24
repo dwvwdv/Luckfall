@@ -157,6 +157,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 seat.Ready = ready;
                 SendLobby();
                 break;
+            // 結算時按「再來一局」：先記著，不能送大廳名單，否則客戶端會提早離開結算畫面
+            case MessageKind.Ready when seat != null && Sim!.Phase == MatchPhase.Finished:
+                seat.Ready = r.ReadBoolean();
+                break;
             case MessageKind.Pick when seat != null && Sim == null:
                 Profession pick = Wire.ReadPick(r);
                 if (pick == seat.Profession) break;
@@ -287,9 +291,12 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
 
         _lobbyBudget = Math.Min(_lobbyBudget + 1, LobbyBurst * LobbyRefillTicks);
         if (Sim == null) TickLobby();
-        else if (Sim.Phase == MatchPhase.Finished) { if (--_timer <= 0) EndMatch(); }
+        else if (Sim.Phase == MatchPhase.Finished) { if (--_timer <= 0 || AgainAll) EndMatch(); }
         else TickMatch();
     }
+
+    /// <summary>在線的人都按了「再來一局」，不必等結算時間走完。</summary>
+    private bool AgainAll => HumanCount > 0 && _seats.TrueForAll(s => s.Connection == null || s.Ready);
 
     private void TickLobby()
     {
@@ -331,6 +338,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         for (int i = 0; i < _seats.Count; i++)
         {
             Seat s = _seats[i];
+            s.Ready = false;
             (s.PlayerId, s.AckSeq, s.Last, s.BusySeconds, s.BusyAt, s.Idle) = (i, 0, Buttons.None, 0, -1, 0);
             s.Inputs.Clear();
             SendStart(s);
@@ -436,7 +444,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     {
         Sim = null;
         _seats.RemoveAll(s => s.Connection == null);
-        foreach (Seat s in _seats) { s.Ready = false; s.PlayerId = -1; }
+        // 結算時按過「再來一局」的人維持準備
+        foreach (Seat s in _seats) s.PlayerId = -1;
         _map = _settings.MapIndex ?? (_map + 1) % Maps.All.Count;
         _timer = config.LobbyTicks;
         SendLobby();
