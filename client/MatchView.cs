@@ -14,7 +14,7 @@ public partial class MatchView : Node2D
     private ArenaMap _map = null!;
     private MatchSnapshot _prev = null!, _now = null!;
     private int _localId;
-    private float _alpha, _shake, _time;
+    private float _alpha, _shake, _time, _hurt;
     private Camera2D _camera = null!;
     private Backdrop _backdrop = null!;
     private Font _font = null!;
@@ -59,6 +59,12 @@ public partial class MatchView : Node2D
         _prev = _now;
         _now = next;
         foreach (GameEvent e in events) Spawn(e);
+        for (int i = 0; i < next.Players.Length; i++)
+        {
+            // 落地揚塵
+            if (_prev.Players[i].OnGround || !next.Players[i].OnGround || _prev.Players[i].Vel.Y < 150) continue;
+            for (int k = 0; k < 5; k++) Burst(V(next.Players[i].Pos), new Color(Palette.PaperShade, .8f), 45, 1.5f);
+        }
         if (_audio != null) PlaySounds(events, _audio);
     }
 
@@ -97,6 +103,7 @@ public partial class MatchView : Node2D
         _alpha = alpha;
         _time += delta;
         _shake = Mathf.Max(0, _shake - delta * 24);
+        _hurt = Mathf.Max(0, _hurt - delta * 2.2f);
         for (int i = _fx.Count - 1; i >= 0; i--)
         {
             Fx f = _fx[i];
@@ -124,6 +131,7 @@ public partial class MatchView : Node2D
                 if (at.DistanceTo(PlayerPos(_localId)) < 260) _shake = 7;
                 break;
             case EventKind.PlayerHit:
+                if (e.PlayerId == _localId) _hurt = 1;
                 _fx.Add(new() { Pos = at + new Vector2(0, -20), Vel = new(0, -26), Life = 1.1f, Color = Palette.Cinnabar, Text = $"-{e.Amount}" });
                 break;
             case EventKind.LuckPicked:
@@ -179,6 +187,11 @@ public partial class MatchView : Node2D
         foreach (PlayerView p in _now.Players) if (p.Id != _localId) DrawPlayer(p, p.Id == leader);
         DrawPlayer(_now.Players[_localId], _localId == leader);
         foreach (Fx f in _fx) DrawFx(f);
+        if (_hurt <= 0) return;
+        // 自己被炸時畫面邊緣閃紅
+        Vector2 view = GetViewportRect().Size / Zoom;
+        var frame = new Rect2(_camera.GetScreenCenterPosition() - view / 2, view);
+        for (int i = 0; i < 6; i++) DrawRect(frame.Grow(-i * 4 - 2), new Color(Palette.Cinnabar, _hurt * (.5f - i * .08f)), false, 4);
     }
 
     private void DrawZone(ZoneView z)
