@@ -70,6 +70,8 @@ public partial class MapCard : HBoxContainer
             // 等比裁切遠景填滿畫框
             float height = art.X * Frame.Y / Frame.X;
             DrawTextureRectRegion(theme.Backdrop, inner, new Rect2(0, art.Y - height, art.X, height));
+            // 夜景太暗，墨線畫上去看不見，改用紙色
+            Color line = IsDark(theme.Backdrop) ? Palette.PaperShade : Palette.Ink;
             int hidden = Math.Max(0, Map.Height - 34), pad = Math.Max(0, 34 - Map.Height), left = (60 - Map.Width) / 2;
             for (int y = hidden; y < Map.Height; y++)
                 for (int x = 0; x < Map.Width; x++)
@@ -78,11 +80,19 @@ public partial class MapCard : HBoxContainer
                     if (Map.WindAt(x, y)) DrawRect(cell, new Color(1, 1, 1, .55f));
                     switch (Map.At(x, y))
                     {
-                        case Tile.Solid: DrawRect(cell, Map.BeltAt(x, y) != 0 || Map.PassageAt(x, y) ? Palette.Gold : Palette.Ink); break;
-                        case Tile.OneWay: DrawRect(cell with { Size = new(Cell, 2) }, Palette.Ink); break;
+                        case Tile.Solid: DrawRect(cell, Map.BeltAt(x, y) != 0 || Map.PassageAt(x, y) ? Palette.Gold : line); break;
+                        case Tile.OneWay: DrawRect(cell with { Size = new(Cell, 2) }, line); break;
                         case Tile.Drum: DrawRect(cell, Palette.Cinnabar); break;
                     }
                 }
+        }
+
+        private static bool IsDark(Texture2D backdrop)
+        {
+            Image image = backdrop.GetImage();
+            if (image.IsCompressed()) image.Decompress();
+            image.Resize(1, 1, Image.Interpolation.Trilinear);
+            return image.GetPixel(0, 0).Luminance < .35f;
         }
     }
 }
