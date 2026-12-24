@@ -325,7 +325,11 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
                 if (sure) evict(_name.Text);
             });
             // 比一列的頭像矮，滿 8 人時整頁高度不變；寬度固定，換字才不會推擠
-            foreach (string state in (string[])["normal", "hover", "pressed"]) _evict.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 8, 0));
+            // 平常只有字，指到才出現底色；每列都加框會上下黏成一片
+            var bare = new StyleBoxEmpty { ContentMarginLeft = 8, ContentMarginRight = 8 };
+            _evict.AddThemeStyleboxOverride("normal", bare);
+            foreach (string state in (string[])["hover", "pressed"]) _evict.AddThemeStyleboxOverride(state, Ui.Skin($"quiet_{state}", 8, 0));
+            foreach (string color in (string[])["font_color", "font_hover_color", "font_pressed_color"]) _evict.AddThemeColorOverride(color, Palette.Cinnabar);
             _evict.CustomMinimumSize = new(92, 0);
             _evict.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             _evict.FocusExited += () => Arm(false);

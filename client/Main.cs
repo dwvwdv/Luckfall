@@ -145,7 +145,7 @@ public partial class Main : Node
         PortMapper? mapper = _settings.OpenToInternet ? new(_dev.Port) : null;
         if (mapper != null) server.AddChild(mapper);
         // 虛擬區網（Tailscale）的位址也列出來，用它的朋友看不到自動公告
-        string ips = string.Join("、", IP.GetLocalAddresses().Where(a => NetAddress.IsLan(a) || NetAddress.IsShared(a)).Take(3));
+        string ips = string.Join("、", LanAddress.ForFriends().Take(3));
         string lan = $"同一個網路的朋友會在「連線對戰」看到這間房，也可以輸入位址：{(ips == "" ? "（找不到區網位址）" : ips)}";
         Connect("127.0.0.1");
         _hint = () => mapper?.Status ?? lan;

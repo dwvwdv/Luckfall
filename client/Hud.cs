@@ -98,7 +98,7 @@ public partial class Hud : CanvasLayer
         _root.AddChild(board);
 
         // 和教學提示同一個位置，代打時教學先收起
-        _covered = Ui.Plate(Ui.Centered("電腦代打中，按任一操作鍵接手", 36, Palette.Paper), "plate_dark", 20);
+        _covered = Ui.Plate(Ui.Centered("電腦代打中，按任一操作鍵接手", 24, Palette.Paper), "plate_dark", 16);
         _covered.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 180);
         _covered.GrowHorizontal = Control.GrowDirection.Both;
         _covered.Visible = false;
