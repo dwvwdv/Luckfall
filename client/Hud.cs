@@ -171,16 +171,43 @@ public partial class Hud : CanvasLayer
     private static VBoxContainer Step(PlayerView p, int rank)
     {
         var step = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
-        // 半身像腳下留有兩格空白，往下疊才會站在台上
-        step.AddThemeConstantOverride("separation", -6);
+        step.AddThemeConstantOverride("separation", 0);
         if (rank == 1) step.AddChild(Ui.Picture(Ui.Image("crown"), 2));
-        step.AddChild(Ui.Picture(Art.Portrait(p.Profession), 3));
+        step.AddChild(new Winner(p));
         Label number = Ui.Centered($"{rank}", 48, rank == 1 ? new("f0c860") : Palette.Paper);
         number.VerticalAlignment = VerticalAlignment.Center;
         PanelContainer block = Ui.Plate(number, rank == 1 ? "main" : "button", 8);
         block.CustomMinimumSize = new(112, rank switch { 1 => 132, 2 => 100, _ => 72 });
         step.AddChild(block);
         return step;
+    }
+
+    /// <summary>頒獎台上反覆做勝利動作的角色，放大三倍。</summary>
+    private partial class Winner(PlayerView player) : Control
+    {
+        private const int Scaling = 3;
+        private float _time;
+
+        public Winner() : this(default) { }
+
+        public override void _Ready()
+        {
+            CustomMinimumSize = new Vector2(32, 34) * Scaling;
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+            MouseFilter = MouseFilterEnum.Ignore;
+        }
+
+        public override void _Process(double delta)
+        {
+            _time += (float)delta;
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            DrawSetTransform(Vector2.Zero, 0, Vector2.One * Scaling);
+            Art.DrawPlayer(this, player, new(16, 34), _time, Colors.White, Art.Pose.Victory);
+        }
     }
 
     private static readonly int[] ColumnWidths = [30, 130, 80, 60, 60, 60, 64];

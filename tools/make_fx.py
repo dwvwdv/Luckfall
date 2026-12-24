@@ -1,0 +1,236 @@
+"""產生 assets/fx 的像素特效圖格（需要 numpy 與 Pillow）。
+
+用法：python3 tools/make_fx.py [輸出資料夾]
+每張圖都是一列等寬的影格。白色的圖由遊戲以隊伍色著色。尺寸要和 client/Effects.cs 的常數一致。
+"""
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent.parent / "assets/fx"
+PAPER, SHADE, INK, SOFT = (0xF6, 0xEE, 0xD8), (0xCF, 0xC2, 0xA3), (0x1D, 0x1B, 0x22), (0x4A, 0x46, 0x50)
+MIST, RED, DARK_RED = (0x7A, 0x74, 0x7A), (0xB8, 0x38, 0x2C), (0x7C, 0x22, 0x22)
+ORANGE, GOLD, WHITE = (0xE0, 0x6A, 0x2C), (0xE8, 0xB0, 0x3C), (255, 255, 255)
+JADE, MINT = (0x2F, 0x85, 0x74), (0x8F, 0xD0, 0xB8)
+
+
+class Sheet:
+    def __init__(self, width, height, frames):
+        self.w, self.h = width, height
+        self.px = np.zeros((height, width * frames, 4), np.uint8)
+        y, x = np.mgrid[:height, :width]
+        self.x, self.y = x - (width - 1) / 2, y - (height - 1) / 2
+        self.r, self.a = np.hypot(self.x, self.y), np.arctan2(self.y, self.x)
+
+    def put(self, frame, mask, color, alpha=255):
+        self.px[:, frame * self.w:(frame + 1) * self.w][mask] = (*color, alpha)
+
+    def frame(self, i):
+        return self.px[:, i * self.w:(i + 1) * self.w]
+
+    def save(self, name):
+        OUT.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(self.px, "RGBA").save(OUT / f"{name}.png")
+
+
+def art(rows, colors):
+    """用文字畫小圖。"""
+    px = np.zeros((len(rows), len(rows[0]), 4), np.uint8)
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            if ch in colors:
+                px[y, x] = (*colors[ch], 255)
+    return px
+
+
+def strip(name, frames):
+    Image.fromarray(np.hstack(frames), "RGBA").save(OUT / f"{name}.png")
+
+
+def blotch(shape, rng, cells):
+    """0..1 的塊狀雜訊，讓煙邊緣像暈開的墨。"""
+    grid = Image.fromarray((rng.random((cells, cells)) * 255).astype(np.uint8))
+    return np.asarray(grid.resize((shape[1], shape[0]), Image.BICUBIC)) / 255
+
+
+def blast():
+    """爆炸：閃光、火球、墨煙。外圈筆觸半徑 50，就是真實的爆炸半徑。"""
+    rng = np.random.default_rng(7)
+    s = Sheet(112, 112, 8)
+    lobes = [(rng.uniform(0, math.tau), rng.uniform(.35, 1), rng.uniform(.7, 1.25)) for _ in range(20)]
+    noise, fine = blotch(s.r.shape, rng, 14), blotch(s.r.shape, rng, 34)
+
+    def cloud(reach, size, lift=0):
+        d = np.full(s.r.shape, 9.0)
+        for a, dist, k in lobes:
+            dx, dy = s.x - math.cos(a) * dist * reach, s.y - math.sin(a) * dist * reach * .9 + lift
+            d = np.minimum(d, np.hypot(dx, dy) / (size * k))
+        return d + (noise - .5) * .35  # < 1 是煙的內部
+
+    spikes = 1 + .45 * np.abs(np.cos(s.a * 4 + .4)) ** 3 + (noise - .5) * .3
+    for limit, color in ((25, INK), (23, RED), (19, GOLD), (14, PAPER)):
+        s.put(0, s.r < limit * spikes, color)
+    for f, (reach, size, core) in enumerate([(26, 17, 1.0), (33, 16, .72)], 1):
+        c = cloud(reach, size)
+        body = s.r + (noise - .5) * 14
+        for mask, color in (((c < 1) | (body < reach + 6), INK), ((c < .86) | (body < reach + 3), DARK_RED), ((c < .7) | (body < reach), RED),
+                            (body < reach * 1.02 * core + 4, ORANGE), (body < reach * .8 * core + 2, GOLD), (body < reach * .5 * core, PAPER)):
+            s.put(f, mask & (s.r < 49), color)
+    for f, (reach, size, lift, cut) in enumerate([(35, 14, 1, .16), (36, 13, 4, .34), (37, 11.5, 7, .47), (38, 9.5, 11, .56), (38, 7, 15, .62)], 3):
+        c = cloud(reach, size, lift)
+        solid = (c < 1) & (fine > cut * .75) & (s.r < 53)
+        fade = 255 - max(0, f - 3) * 38
+        s.put(f, solid, INK if f < 5 else SOFT, fade)
+        s.put(f, solid & (c < .8), SOFT if f < 5 else MIST, fade)
+        s.put(f, solid & (c < .45) & (noise > .35), MIST if f < 5 else SHADE, fade)
+        if f == 3:
+            s.put(f, solid & (c < .62), DARK_RED)
+            s.put(f, solid & (c < .4), RED)
+            s.put(f, solid & (c < .2), ORANGE)
+        if f == 4:
+            s.put(f, solid & (c < .22), DARK_RED)
+    # 乾筆圓圈：越晚斷得越開
+    wear = .5 + .5 * np.sin(s.a * 3 + 1) * np.cos(s.a * 7)
+    for f, (thick, keep) in {1: (3, 1.1), 2: (3, 1.1), 3: (2, .95), 4: (2, .75), 5: (1, .55), 6: (1, .35)}.items():
+        s.put(f, (np.abs(s.r - 50 + thick / 2) < thick / 2 + .1) & (wear < keep), RED)
+    s.save("blast")
+
+
+def reach_ring():
+    """爆竹範圍圈（半徑 50，白色著色）：前兩格是行進虛線，第三格是快爆前的粗線。"""
+    s = Sheet(102, 102, 3)
+    line = np.abs(s.r - 49.6) < .55
+    dash = (s.a / math.tau * 32) % 1
+    s.put(0, line & (dash < .5), WHITE)
+    s.put(1, line & ((dash + .5) % 1 < .5), WHITE)
+    s.put(2, np.abs(s.r - 49) < 1.3, WHITE)
+    s.save("reach")
+
+
+def zone():
+    """聚運陣：八卦外圈（白色著色），半徑 84。卦象依先天八卦，內側是初爻。"""
+    s = Sheet(170, 170, 1)
+    s.put(0, (np.abs(s.r - 83) < 1.2) | (np.abs(s.r - 78) < .55) | (np.abs(s.r - 34) < .8), WHITE)
+    trigrams = [0b000, 0b001, 0b101, 0b011, 0b111, 0b110, 0b010, 0b100]  # 坤震離兌乾巽坎艮，由下方起順時針
+    for i, bits in enumerate(trigrams):
+        ang = math.pi / 2 + i * math.tau / 8
+        u, v = s.x * math.cos(ang) + s.y * math.sin(ang), -s.x * math.sin(ang) + s.y * math.cos(ang)
+        for k in range(3):
+            bar = (np.abs(u - 50 - k * 8) < 2.1) & (np.abs(v) < 12)
+            if not bits >> k & 1:
+                bar &= np.abs(v) > 2.6
+            s.put(0, bar, WHITE)
+        tick = ang + math.pi / 8
+        s.put(0, (np.abs(-s.x * math.sin(tick) + s.y * math.cos(tick)) < .8) & (s.x * math.cos(tick) + s.y * math.sin(tick) > 38) & (s.r < 78), WHITE, 110)
+    # 內部用稀疏網點上底，不遮住場景
+    grid = (np.indices(s.r.shape).sum(0) % 4 == 0) & (np.indices(s.r.shape)[0] % 2 == 0)
+    s.put(0, (s.r < 77) & grid & (s.frame(0)[..., 3] == 0), WHITE, 120)
+    s.save("zone")
+
+
+def taiji():
+    """聚運陣中央旋轉的太極，十六格一圈。"""
+    n, radius = 16, 20
+    s = Sheet(44, 44, n)
+    for f in range(n):
+        t = f * math.tau / n
+        x, y = s.x * math.cos(t) + s.y * math.sin(t), -s.x * math.sin(t) + s.y * math.cos(t)
+        up, down = np.hypot(x, y + radius / 2), np.hypot(x, y - radius / 2)
+        dark = ((x > 0) & (down > radius / 2)) | (up < radius / 2)
+        dark = (dark & (up > 3)) | (down < 3)
+        s.put(f, s.r < radius + 1.4, INK)
+        s.put(f, s.r < radius, PAPER)
+        s.put(f, (s.r < radius) & dark, INK)
+    s.save("taiji")
+
+
+def ward():
+    """避劫護罩：前四格是流轉的光罩，後五格是擋下爆炸時碎開。"""
+    s = Sheet(64, 64, 9)
+    for f in range(4):
+        spin = (s.a / math.tau * 3 + f / 4) % 1
+        s.put(f, (s.r < 19) & (np.indices(s.r.shape).sum(0) % 2 == 0), JADE, 90)
+        s.put(f, np.abs(s.r - 20) < 1.6, JADE)
+        s.put(f, (np.abs(s.r - 20) < .8) & (spin < .6), MINT)
+        s.put(f, (np.abs(s.r - 20) < 1.6) & (spin < .18), PAPER)
+        s.put(f, (np.abs(s.r - 15) < .7) & (np.abs(s.a + 2.2) < .5), PAPER)
+    rng = np.random.default_rng(3)
+    cuts = np.sort(rng.uniform(-math.pi, math.pi, 13))
+    shard = np.searchsorted(cuts, s.a) % 13
+    speed = rng.uniform(.7, 1.3, 13)[shard]
+    for f in range(5):
+        r0 = 20 + f * 2.6 * speed
+        gap = np.min(np.abs(s.a[..., None] - cuts), axis=-1) * s.r > f * 1.1
+        thick = 2.6 - f * .5
+        s.put(4 + f, (np.abs(s.r - r0) < thick) & gap & (s.r < 32), JADE)
+        s.put(4 + f, (np.abs(s.r - r0) < thick - 1) & gap & (s.r < 32), PAPER if f < 2 else MINT)
+        if f == 0:
+            s.put(4, (s.r < 18) & (np.indices(s.r.shape).sum(0) % 2 == 0), PAPER, 200)
+    s.save("ward")
+
+
+def puff():
+    """塵土與輕煙（白色著色），六格由濃到散。"""
+    rng = np.random.default_rng(11)
+    s = Sheet(16, 16, 6)
+    fine = blotch(s.r.shape, rng, 8)
+    for f, (size, spread, cut) in enumerate([(2.6, 1, 0), (3.4, 2, 0), (3.8, 3, .1), (3.6, 4, .3), (3, 4.6, .45), (2.2, 5, .55)]):
+        d = np.minimum.reduce([np.hypot(s.x - ox * spread, s.y - oy * spread + f * .4) for ox, oy in ((-1, .3), (.9, .5), (.1, -.7))])
+        s.put(f, (d < size) & (fine >= cut), (140, 140, 140))
+        s.put(f, (d < size - 1.2) & (fine >= cut), WHITE)
+    s.save("puff")
+
+
+def pulse():
+    """自然氣運將至與降臨的金色圓圈，六格向外擴散。"""
+    s = Sheet(84, 84, 6)
+    for f, r in enumerate((8, 16, 24, 31, 36, 40)):
+        thick = 2.2 - f * .28
+        s.put(f, np.abs(s.r - r) < thick + .8, INK, 150)
+        s.put(f, np.abs(s.r - r) < thick, GOLD)
+        s.put(f, (np.abs(s.r - r) < thick - .9) & (s.y < 0), PAPER)
+    s.save("pulse")
+
+
+def small():
+    OUT.mkdir(parents=True, exist_ok=True)
+    c = {"k": INK, "r": RED, "g": GOLD, "p": PAPER, "o": ORANGE, "w": WHITE, "s": SHADE}
+    # 符紙：正面、側轉、薄邊、側轉
+    strip("talisman", [art(rows, c) for rows in (
+        ["kkkkkkkkk", "kgggggggk", "kgrrrrrgk", "kggrgrggk", "kgrrrrrgk", "kgggrgggk", "kggrrrggk", "kgrgrgrgk", "kgggrgggk", "kggrgrggk", "kgrgggrgk", "kgggggggk", "kkkkkkkkk"],
+        [".kkkkkk..", ".kggggk..", ".kgrrrgk.", ".kggrggk.", ".kgrrrgk.", ".kggrggk.", ".kgrrggk.", ".kgrgrgk.", ".kggrggk.", ".kgrgrgk.", ".kggggk..", ".kggggk..", ".kkkkkk.."],
+        ["...kkk...", "...kgk...", "...kgk...", "...krk...", "...kgk...", "...krk...", "...kgk...", "...krk...", "...kgk...", "...krk...", "...kgk...", "...kgk...", "...kkk..."],
+        ["..kkkkkk.", "..kggggk.", ".kgrrrgk.", ".kggrggk.", ".kgrrrgk.", ".kggrggk.", ".kggrrgk.", ".kgrgrgk.", ".kggrggk.", ".kgrgrgk.", "..kggggk.", "..kggggk.", "..kkkkkk."],
+    )])
+    # 引信火花
+    strip("spark", [art(rows, c) for rows in (
+        ["...o...", ".g.g.g.", "..gpg..", "ogpppgo", "..gpg..", ".g.g.g.", "...o..."],
+        ["o.....o", ".g.g.g.", "..ppp..", "..pppg.", ".gppp..", ".g...g.", "o..o..."],
+        [".......", "..ogo..", ".ogpgo.", "..gppg.", ".ogpgo.", "..o.o..", "......."],
+    )])
+    strip("star", [art(rows, c) for rows in (
+        ["...k...", "..kgk..", ".kgpgk.", "kgpppgk", ".kgpgk.", "..kgk..", "...k..."],
+        [".......", "...k...", "..kgk..", ".kgpgk.", "..kgk..", "...k...", "......."],
+    )])
+    strip("crown", [art([
+        "........k........", ".kk....kgk....kk.", "kggk...kpk...kggk", "kgpk..kgpgk..kgpk", ".kgkkkgpggkkkggk.",
+        ".kgpgggpgggggggk.", ".kgpggggrggggggk.", ".kgpgggrrrgggggk.", ".kgpggggrggggggk.", ".koooooooooooook.", ".kkkkkkkkkkkkkkk."], c)])
+    # 腳下色圈（白色著色，深色邊讓它在任何地面都看得到）
+    s = Sheet(24, 10, 1)
+    e = np.hypot(s.x / 11.5, s.y / 4.6)
+    s.put(0, (e < 1.02) & (e > .5), INK, 170)
+    s.put(0, (e < .92) & (e > .62), WHITE)
+    s.save("foot")
+    # 畫面外指標的底盤
+    s = Sheet(31, 31, 1)
+    s.put(0, s.r < 15.4, INK)
+    s.put(0, s.r < 13.4, PAPER)
+    s.put(0, (s.r < 13.4) & (s.r > 11.6) & (s.y > 0), SHADE)
+    s.save("badge")
+
+
+for make in (blast, reach_ring, zone, taiji, ward, puff, pulse, small):
+    make()
