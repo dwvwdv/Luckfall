@@ -8,7 +8,7 @@ public enum RejectReason : byte { WrongVersion = 1, Full, BadToken }
 
 public readonly record struct PlayerCard(string Name, Profession Profession);
 public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready);
-public sealed record LobbyInfo(LobbySeat[] Seats, int SecondsLeft);
+public sealed record LobbyInfo(LobbySeat[] Seats, int SecondsLeft, int MapIndex);
 public sealed record MatchStartInfo(int LocalId, int MapIndex, PlayerCard[] Cards);
 /// <summary>伺服器快照。Own 是收件者自己的完整移動狀態，供預測回溯；AckSeq 是伺服器已套用到的輸入序號。</summary>
 public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionState Own);
@@ -19,7 +19,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 2;
+    public const byte Version = 3;
     public const int MaxNameLength = 8;
     public const int InputRedundancy = 8;
     private const float PosScale = 32f, VelScale = 16f;
@@ -128,16 +128,18 @@ public static class Wire
     public static byte[] Lobby(LobbyInfo info) => Write(MessageKind.Lobby, w =>
     {
         w.Write((byte)info.SecondsLeft);
+        w.Write((byte)info.MapIndex);
         w.Write((byte)info.Seats.Length);
         foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write((byte)s.Profession); w.Write(s.Ready); }
     });
 
     public static LobbyInfo ReadLobby(BinaryReader r)
     {
-        int seconds = r.ReadByte();
+        int seconds = r.ReadByte(), map = r.ReadByte();
+        if (map >= Maps.All.Count) throw new InvalidDataException("未知的地圖");
         var seats = new LobbySeat[ReadCount(r, MatchSim.MaxPlayers)];
         for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean());
-        return new(seats, seconds);
+        return new(seats, seconds, map);
     }
 
     public static byte[] MatchStart(MatchStartInfo info) => Write(MessageKind.MatchStart, w =>

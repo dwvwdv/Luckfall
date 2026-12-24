@@ -25,7 +25,15 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
             count.Text = CountText();
         });
         count.Text = CountText();
-        box.AddChild(Ui.Row(solo, count));
+        Button map = null!;
+        string MapText() => settings.Map < 0 ? "場地：隨機" : $"場地：{Maps.All[settings.Map].Name}";
+        map = Ui.Button("", () =>
+        {
+            settings.Map = settings.Map + 1 < Maps.All.Count ? settings.Map + 1 : -1;
+            map.Text = MapText();
+        });
+        map.Text = MapText();
+        box.AddChild(Ui.Row(solo, count, map));
 
         box.AddChild(new ProfessionPicker(settings));
 
@@ -83,7 +91,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, string hin
         _ready.Disabled = lobby == null;
         _ready.Text = _isReady ? "取消準備" : "準備";
         if (lobby == null) return;
-        _status.Text = $"全員準備後立即開始，否則 {lobby.SecondsLeft} 秒後開局，空位由電腦補上";
+        _status.Text = $"場地「{Maps.All[lobby.MapIndex].Name}」。全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局，空位由電腦補上";
         for (int i = 0; i < _seats.Length; i++)
         {
             _seats[i].Visible = i < lobby.Seats.Length;

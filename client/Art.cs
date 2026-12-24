@@ -11,11 +11,23 @@ public static class Art
     private const int FootY = 38;
     private static readonly string[] SkinNames = ["talisman_adept", "formation_master", "fortune_teller", "commoner"];
     private static readonly Texture2D[] Skins = [.. SkinNames.Select(n => Load($"characters/{n}"))];
-    public static readonly Texture2D Tiles = Load("tiles/temple"), Backdrop = Load("backgrounds/ink_mountains"),
-        Props = Load("props/props"), Items = Load("props/items");
+    public static readonly Texture2D Props = Load("props/props"), Items = Load("props/items");
 
     public enum Item { Firecracker, Coin, Ingot }
     public enum Prop { Censer = 6, Lantern = 7, Lion = 11, Burner = 12, Bonsai = 13, Banner = 14, Urn = 15 }
+
+    /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右。</summary>
+    public sealed record Theme(Texture2D Tiles, Texture2D Backdrop, Color Sky);
+
+    // 順序與 Maps.All 相同
+    private static readonly Theme[] Themes =
+    [
+        new(Load("tiles/temple"), Load("backgrounds/ink_mountains"), new("e4dac0")),
+        new(Load("tiles/market"), Load("backgrounds/night_market"), new("6a6776")),
+        new(Load("tiles/cliff"), Load("backgrounds/karst_mountains"), new("cecfb9")),
+    ];
+
+    public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map)) % Themes.Length];
 
     private static Texture2D Load(string path) => GD.Load<Texture2D>($"res://assets/{path}.png");
 
