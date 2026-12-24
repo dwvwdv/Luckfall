@@ -22,6 +22,16 @@ const RANKED_MIN = 2;
 /** 票證只用來進場，之後靠遊戲伺服器的重連憑證。 */
 const TICKET_SECONDS = 90;
 
+const MAX_FRIENDS = 50;
+/** 好友代碼就是 Nakama 的 username；去掉 0、1、I、O 免得唸錯。 */
+const CODE_LETTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const CODE = /^[2-9A-HJ-NP-Z]{6}$/;
+/** 選單每 5 秒讀一次好友名單，這麼久沒讀就當作離線。 */
+const PRESENCE_SECONDS = 20;
+/** 對局中不會讀名單；含等人的時間，打完回報結果時提早清掉。 */
+const PLAYING_SECONDS = 900;
+const INVITE_SECONDS = 180;
+
 /** 每週一 00:00（台灣時間）換週，也就是 UTC 週日 16:00；兩個常數要一致。 */
 const WEEK_RESET = "0 16 * * 0";
 const WEEK_ORIGIN = 3 * 86400 + 16 * 3600;
@@ -32,6 +42,8 @@ interface HistoryEntry { matchId: string; time: number; map: number; rank: numbe
 interface GameServer { id: string; host: string; port: number; rooms: number; maxRooms: number; cert: string; time: number }
 interface Handoff { host: string; port: number; room: string; ticket: string; cert: string }
 interface ReportedPlayer { userId: string | null; name: string; profession: number; luck: number; rank: number; hits: number; taken: number; left: boolean }
+/** state：friend 互為好友、asked 我送出的、asking 對方送來的。room 是對方邀請我去的房號。 */
+interface FriendRow { id: string; name: string; state: string; place: string; room: string }
 interface Report { matchId: string; map: number; seconds: number; players: ReportedPlayer[] }
 
 function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, initializer: nkruntime.Initializer) {
@@ -49,6 +61,11 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerRpc("delete_account", rpcDeleteAccount);
   initializer.registerRpc("play", rpcPlay);
   initializer.registerRpc("leaderboard", rpcLeaderboard);
+  initializer.registerRpc("friends", rpcFriends);
+  initializer.registerRpc("friend_add", rpcFriendAdd);
+  initializer.registerRpc("friend_accept", rpcFriendAccept);
+  initializer.registerRpc("friend_remove", rpcFriendRemove);
+  initializer.registerRpc("friend_invite", rpcFriendInvite);
   initializer.registerRpc("report_match", rpcReportMatch);
   initializer.registerRpc("server_heartbeat", rpcServerHeartbeat);
 
@@ -57,7 +74,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerBeforeAuthenticateDevice(beforeDeviceLogin);
   initializer.registerBeforeAuthenticateEmail(beforeEmailLogin);
 
-  // 用不到的入口全部關掉：客戶端不能直接寫資料、改名要經過 rename、刪帳號要經過 delete_account、
+  // 用不到的入口全部關掉：客戶端不能直接寫資料、改名、刪帳號與好友都要經過上面的 RPC、
   // 只用裝置與信箱登入、不提供聊天與轉送對局。
   initializer.registerBeforeWriteStorageObjects(rejectRequest);
   initializer.registerBeforeUpdateAccount(rejectRequest);
@@ -69,6 +86,11 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerBeforeAuthenticateGameCenter(rejectRequest);
   initializer.registerBeforeAuthenticateGoogle(rejectRequest);
   initializer.registerBeforeAuthenticateSteam(rejectRequest);
+  initializer.registerBeforeAddFriends(rejectRequest);
+  initializer.registerBeforeDeleteFriends(rejectRequest);
+  initializer.registerBeforeBlockFriends(rejectRequest);
+  initializer.registerBeforeListFriendsOfFriends(rejectRequest);
+  initializer.registerBeforeGetUsers(rejectRequest);
   initializer.registerRtBefore("ChannelJoin", rejectRealtime);
   initializer.registerRtBefore("MatchCreate", rejectRealtime);
   initializer.registerRtBefore("MatchJoin", rejectRealtime);
@@ -116,6 +138,10 @@ function cleanName(raw: any): string {
     i++;
   }
   return result.trim() || DEFAULT_NAME;
+}
+
+function cleanRoom(raw: any): string {
+  return typeof raw === "string" ? raw.replace(/[^0-9A-Za-z\u4e00-\u9fff]/g, "").substr(0, MAX_ROOM).toUpperCase() : "";
 }
 
 // ---- 登入限流 ----
@@ -238,6 +264,7 @@ function onMatched(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunti
   const names = displayNames(nk, matches.map(function (m) { return m.presence.userId; }));
   nk.notificationsSend(matches.map(function (m) {
     const id = m.presence.userId;
+    setPlace(nk, id, "game");
     return { code: NOTIFY_MATCHED, subject: "matched", content: handoff(ctx, nk, server, id, names[id] || DEFAULT_NAME, room) as any, persistent: false, userId: id };
   }));
   logger.info("配對成功：%d 人，房號 %s", matches.length, room);
@@ -255,11 +282,115 @@ function rpcPlay(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime
   const name = displayNames(nk, [id])[id];
   // 帳號刪除後，別台電腦上還沒過期的登入仍會進到這裡
   if (name === undefined) throw fail(nkruntime.Codes.NOT_FOUND, "帳號不存在");
-  const raw = parse(payload).room;
-  const room = typeof raw === "string" ? raw.replace(/[^0-9A-Za-z\u4e00-\u9fff]/g, "").substr(0, MAX_ROOM).toUpperCase() : "";
+  const room = cleanRoom(parse(payload).room);
   const server = serverForRoom(nk, liveServers(nk), room);
   if (server === null) throw fail(nkruntime.Codes.UNAVAILABLE, "目前沒有可用的遊戲伺服器");
+  setPlace(nk, id, "game");
   return JSON.stringify(handoff(ctx, nk, server, id, name, room));
+}
+
+// ---- 好友 ----
+// 名單存在 Nakama 內建的好友功能；在哪裡與邀請只有短時間有用，放程序共用的快取，重啟就清空。
+
+function setPlace(nk: nkruntime.Nakama, id: string, place: "menu" | "game"): void {
+  nk.localcachePut("place:" + id, place, place === "game" ? PLAYING_SECONDS : PRESENCE_SECONDS);
+}
+
+function inviteKey(to: string, from: string): string { return "invite:" + to + ":" + from; }
+
+function friendsOf(nk: nkruntime.Nakama, id: string): nkruntime.Friend[] {
+  return nk.friendsList(id, 1000).friends || [];
+}
+
+/** 第一次用到好友功能時才發代碼。 */
+function friendCode(nk: nkruntime.Nakama, id: string): string {
+  const old = nk.accountGetId(id).user.username;
+  if (CODE.test(old)) return old;
+  for (let attempt = 0; ; attempt++) {
+    const hex = nk.uuidv4().replace(/-/g, "").substr(0, 12);
+    let code = "";
+    for (let i = 0; i < hex.length; i += 2) code += CODE_LETTERS.charAt(parseInt(hex.substr(i, 2), 16) % CODE_LETTERS.length);
+    try {
+      nk.accountUpdateId(id, code);
+      return code;
+    } catch (e) {
+      // 剛好和別人重複，換一個再試
+      if (attempt >= 4) throw e;
+    }
+  }
+}
+
+/** 名單與我的代碼。客戶端定時呼叫，所以也順便表示我正在選單。 */
+function rpcFriends(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx);
+  const code = friendCode(nk, id);
+  setPlace(nk, id, "menu");
+  const states: { [state: number]: string } = { 0: "friend", 1: "asked", 2: "asking" };
+  const rows: FriendRow[] = [];
+  friendsOf(nk, id).forEach(function (f) {
+    const state = states[f.state || 0], user = f.user;
+    if (!state || !user) return;
+    const mutual = state === "friend";
+    rows.push({
+      id: user.userId, name: user.displayName || DEFAULT_NAME, state: state,
+      place: mutual ? nk.localcacheGet("place:" + user.userId, "offline") : "",
+      room: mutual ? nk.localcacheGet(inviteKey(id, user.userId), "") : "",
+    });
+  });
+  return JSON.stringify({ code: code, friends: rows });
+}
+
+/** 用代碼送出好友邀請；對方已經邀過我就直接成為好友。 */
+function rpcFriendAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx);
+  limit(nk, "friend:" + id, 20, 60);
+  const raw = parse(payload).code;
+  const code = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+  const target = CODE.test(code) ? nk.usersGetUsername([code])[0] : undefined;
+  if (!target) throw fail(nkruntime.Codes.NOT_FOUND, "沒有這個好友代碼");
+  if (target.userId === id) throw fail(nkruntime.Codes.INVALID_ARGUMENT, "不能加自己");
+  const mine = friendsOf(nk, id);
+  if (!mine.some(function (f) { return f.user !== undefined && f.user.userId === target.userId; }) &&
+      (mine.length >= MAX_FRIENDS || friendsOf(nk, target.userId).length >= MAX_FRIENDS))
+    throw fail(nkruntime.Codes.FAILED_PRECONDITION, "好友已滿");
+  nk.friendsAdd(id, friendCode(nk, id), [target.userId], [], {});
+  return JSON.stringify({ name: target.displayName || DEFAULT_NAME });
+}
+
+function friendId(payload: string): string {
+  const target = parse(payload).id;
+  if (typeof target !== "string" || !UUID.test(target)) throw fail(nkruntime.Codes.INVALID_ARGUMENT, "編號格式不合");
+  return target;
+}
+
+function hasFriend(nk: nkruntime.Nakama, id: string, target: string, state: number): boolean {
+  return friendsOf(nk, id).some(function (f) { return f.user !== undefined && f.user.userId === target && (f.state || 0) === state; });
+}
+
+/** 答應對方送來的邀請。 */
+function rpcFriendAccept(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx), target = friendId(payload);
+  if (!hasFriend(nk, id, target, 2)) throw fail(nkruntime.Codes.NOT_FOUND, "沒有這個邀請");
+  nk.friendsAdd(id, friendCode(nk, id), [target], [], {});
+  return "{}";
+}
+
+/** 移除好友、收回或拒絕邀請，兩邊的名單都會消失。 */
+function rpcFriendRemove(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx), target = friendId(payload);
+  nk.friendsDelete(id, friendCode(nk, id), [target], []);
+  nk.localcacheDelete(inviteKey(id, target));
+  nk.localcacheDelete(inviteKey(target, id));
+  return "{}";
+}
+
+/** 請好友到某個房號；對方下次讀名單時看到。 */
+function rpcFriendInvite(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx), target = friendId(payload), room = cleanRoom(parse(payload).room);
+  if (room === "") throw fail(nkruntime.Codes.INVALID_ARGUMENT, "需要房號");
+  if (!hasFriend(nk, id, target, 0)) throw fail(nkruntime.Codes.PERMISSION_DENIED, "只能邀請好友");
+  nk.localcachePut(inviteKey(target, id), room, INVITE_SECONDS);
+  return "{}";
 }
 
 // ---- 玩家資料 ----
@@ -356,6 +487,7 @@ function rpcReportMatch(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
   const members = report.players.filter(function (p) { return p.userId !== null && known[p.userId] !== undefined; });
   const memberIds = members.map(function (p) { return p.userId as string; });
   const ranked = members.length >= RANKED_MIN;
+  memberIds.forEach(function (id) { nk.localcacheDelete("place:" + id); });
 
   const duplicate = saveReport(nk, report, members, memberIds, ranked);
   // 排行榜由已存的戰績重算，所以重送時也能補上之前沒寫成功的部分

@@ -3,7 +3,7 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>線上配對：登入後端、改名、找對手、和朋友同房，以及戰績、排行榜與信箱帳號。</summary>
+/// <summary>線上配對：登入後端、改名、找對手、好友與同房，以及戰績、排行榜與信箱帳號。</summary>
 public partial class BackendMenu(Settings settings, AccountFile account, string? notice, bool autoStart = false) : Panel
 {
     /// <summary>等這麼久還沒湊到人，就進公開房由電腦補位。</summary>
@@ -15,6 +15,10 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private bool _busy;
     private VBoxContainer _box = null!;
     private Label _status = null!;
+    /// <summary>目前頁面要的好友名單更新；換頁就清掉。</summary>
+    private Action<FriendList>? _watch;
+    private double _untilPoll;
+    private bool _polling;
 
     public event Action<Handoff>? Matched;
     public event Action<ResumeFile>? ResumeRequested;
@@ -40,6 +44,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     /// <summary>清空頁面並放上標題與狀態列。</summary>
     private void Page(string title, string status = "", bool warn = false)
     {
+        _watch = null;
         foreach (Node child in _box.GetChildren()) { _box.RemoveChild(child); child.QueueFree(); }
         _box.AddChild(Ui.Centered(title, 48, Palette.Cinnabar));
         _box.AddChild(_status = Ui.Centered("", 24, Palette.InkSoft));
@@ -98,12 +103,125 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             if (settings.Room == "") { Say("先填房號，朋友填一樣的就會同房", true); return; }
             Run("進房中……", async () => Matched?.Invoke(await _backend.Play(settings.Room, _closed.Token)));
         }));
-        List<Control> more = [Small("排行榜", () => ShowBoard("week_wins")), Small("最近對局", ShowHistory), Small("帳號", () => ShowAccount()), Small("返回", Back)];
+        Button friends = Small("好友", ShowFriends);
+        List<Control> more = [Small("排行榜", () => ShowBoard("week_wins")), Small("最近對局", ShowHistory), friends, Small("帳號", () => ShowAccount()), Small("返回", Back)];
         Button? resume = unfinished == null ? null : Small("回到對局", () => ResumeRequested?.Invoke(unfinished));
         if (resume != null) more.Insert(0, resume);
         Add([.. more]);
         (resume ?? start).GrabFocus();
+        string told = "";
+        Watch(list =>
+        {
+            int news = list.Friends.Count(f => f.Room != "" || f.State == "asking");
+            friends.Text = news == 0 ? "好友" : $"好友（{news}）";
+            // 同一個邀請只說一次，免得一直蓋掉其他訊息
+            if (list.Friends.FirstOrDefault(f => f.Room != "") is not { } host || told == host.Id + host.Room || _busy) return;
+            told = host.Id + host.Room;
+            Say($"{host.Name} 邀請你到房號 {host.Room}，按「好友」加入");
+        });
     }
+
+    private void ShowFriends() => Run("讀取中……", async () =>
+    {
+        FriendList now = await _backend!.Friends(_closed.Token);
+        Page("好友");
+        var rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        rows.AddThemeConstantOverride("separation", 2);
+        var scroll = new ScrollContainer { CustomMinimumSize = new(820, 270), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
+        scroll.AddChild(rows);
+        LineEdit room = Ui.Field(settings.Room, Wire.MaxRoomLength, t => settings.Room = Wire.CleanRoom(t));
+        room.CustomMinimumSize = new(170, 0);
+        Button enter = Small("進房", () => Enter(settings.Room)), back = Small("返回", () => ShowHome());
+        Friend[] shown = [];
+        string removing = "";
+
+        string code = "";
+        LineEdit add = Ui.Field("", 6, t => code = t.Trim().ToUpperInvariant());
+        add.PlaceholderText = "朋友的代碼";
+        add.CustomMinimumSize = new(190, 0);
+        Add(Ui.Text("你的代碼", 24, Palette.InkSoft), Ui.Text(now.Code, 32, Palette.Cinnabar),
+            Small("複製", () => { DisplayServer.ClipboardSet(now.Code); Say("代碼已複製，傳給朋友就能加你"); }),
+            add, Small("加好友", () =>
+            {
+                if (code == "") { Say("先填朋友的代碼", true); return; }
+                if (code == now.Code) { Say("這是你自己的代碼，要填朋友的", true); return; }
+                Do("送出中……", async () => { string name = await _backend.AddFriend(code, _closed.Token); add.Clear(); code = ""; return $"已邀請 {name} 當好友"; });
+            }));
+        _box.AddChild(Ui.Row(Ui.Plate(scroll, "inset", 8)));
+        Add(Ui.Text("房號", 24, Palette.Ink), room, enter, back);
+        Fill(now);
+        ((Control)(now.Friends.Length == 0 ? add : back)).GrabFocus();
+        Watch(Fill);
+
+        void Fill(FriendList list)
+        {
+            // 沒有變化就不重畫，才不會打斷正在操作的人
+            if (rows.GetChildCount() > 0 && list.Friends.SequenceEqual(shown)) return;
+            shown = list.Friends;
+            string? focused = GetViewport().GuiGetFocusOwner() is { } f && rows.IsAncestorOf(f) ? f.Name : null;
+            foreach (Node child in rows.GetChildren()) { rows.RemoveChild(child); child.QueueFree(); }
+            if (shown.Length == 0) rows.AddChild(Ui.Centered("還沒有好友。把你的代碼傳給朋友，或填上朋友的代碼", 24, Palette.InkSoft));
+            // 有事要處理的排前面，再來是在線上的
+            foreach (Friend friend in shown.OrderBy(f => (f.Room != "", f.State, f.Place) switch { (true, _, _) => 0, (_, "asking", _) => 1, (_, _, "menu") => 2, (_, _, "game") => 3, (_, "friend", _) => 4, _ => 5 }).ThenBy(f => f.Name, StringComparer.Ordinal))
+                rows.AddChild(Row(friend));
+            if (focused != null) ((rows.FindChild(focused, true, false) as Control) ?? back).GrabFocus();
+        }
+
+        PanelContainer Row(Friend f)
+        {
+            (string text, Color color) = (f.State, f.Place) switch
+            {
+                _ when f.Room != "" => ($"邀請你到房號 {f.Room}", Palette.Cinnabar),
+                ("asking", _) => ("想加你好友", Palette.Cinnabar),
+                ("asked", _) => ("等對方答應", Palette.InkSoft),
+                (_, "menu") => ("在線上", Palette.Jade),
+                (_, "game") => ("對局中", Palette.Ink),
+                _ => ("離線", Palette.InkSoft),
+            };
+            List<Control> cells = [Cell(f.Name, 226), Cell(text, 250, color)];
+            if (f.Room != "") cells.Add(Act("加入", "yes", () => Enter(f.Room)));
+            else if (f.State == "asking") cells.Add(Act("答應", "yes", () => Do("處理中……", async () => { await _backend.AcceptFriend(f.Id, _closed.Token); return $"和 {f.Name} 成為好友"; })));
+            else if (f.Place == "menu") cells.Add(Act("邀請進房", "yes", () => Invite(f)));
+            cells.Add(Act(f.State switch { "asking" => "拒絕", "asked" => "收回", _ => "移除" }, "no", () =>
+            {
+                if (f.State == "friend" && removing != f.Id) { removing = f.Id; Say($"要移除 {f.Name} 的話再按一次", true); return; }
+                Do("處理中……", async () => { await _backend.RemoveFriend(f.Id, _closed.Token); return ""; });
+            }));
+            var gap = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            cells.Insert(2, gap);
+            return Line(f.Room != "" || f.State == "asking", [.. cells]);
+
+            Button Act(string label, string kind, Action pressed)
+            {
+                Button b = Small(label, pressed);
+                b.Name = kind + f.Id;
+                return b;
+            }
+        }
+
+        void Invite(Friend f)
+        {
+            // 沒約好房號就臨時取一個，朋友按加入就會到，不必自己輸入
+            if (settings.Room == "") { settings.Room = Guid.NewGuid().ToString("N")[..4].ToUpperInvariant(); room.Text = settings.Room; }
+            string where = settings.Room;
+            Do("邀請中……", async () => { await _backend.InviteFriend(f.Id, where, _closed.Token); enter.GrabFocus(); return $"已邀請 {f.Name} 到房號 {where}，按「進房」等對方"; });
+        }
+
+        void Enter(string where)
+        {
+            if (where == "") { Say("先填房號，或按「邀請進房」", true); return; }
+            settings.Save();
+            Run("進房中……", async () => Matched?.Invoke(await _backend.Play(where, _closed.Token)));
+        }
+
+        // 做完就重讀名單，不必等下一次更新
+        void Do(string doing, Func<Task<string>> action) => Run(doing, async () =>
+        {
+            string done = await action();
+            Fill(await _backend.Friends(_closed.Token));
+            Say(done);
+        });
+    });
 
     private void ShowBoard(string board) => Run("讀取中……", async () =>
     {
@@ -189,6 +307,23 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
     // ---- 動作 ----
 
+    /// <summary>留在這一頁時每 5 秒讀一次好友名單，好友也才看得到你在線上。</summary>
+    private void Watch(Action<FriendList> changed) => (_watch, _untilPoll) = (changed, 0);
+
+    private async void Poll()
+    {
+        if (_watch is not { } page || _polling) return;
+        _polling = true;
+        try
+        {
+            FriendList list = await _backend!.Friends(_closed.Token);
+            // 等回覆時可能已經換頁或離開；正在做別的事時留到下一次，免得舊名單蓋掉新的
+            if (_watch == page && !_busy && !_closed.IsCancellationRequested) page(list);
+        }
+        catch (Exception e) when (e is BackendException or OperationCanceledException) { /* 下次再讀；真的斷線時其他動作會說明 */ }
+        finally { _polling = false; }
+    }
+
     private void Connect()
     {
         Page("線上配對");
@@ -250,6 +385,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
     public override void _Process(double delta)
     {
+        if (_watch != null && (_untilPoll -= delta) <= 0) { _untilPoll = 5; Poll(); }
         if (_search == null) return;
         _searchTime += delta;
         Say($"尋找對手中…… {(int)_searchTime} 秒。{Patience.TotalSeconds:0} 秒內沒有人，就由電腦補位");

@@ -16,8 +16,11 @@ public readonly record struct HelloInfo(byte Version, ulong Token, Profession Pr
 /// <param name="MapIndex">固定的地圖；null 為每局輪替。</param>
 public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int MatchSeconds)
 {
-    /// <summary>可選的對局秒數。8 分鐘是定案，較短的只供自訂房間練習。</summary>
-    public static readonly IReadOnlyList<int> Lengths = [8 * 60, 5 * 60, 3 * 60];
+    /// <summary>可選的對局秒數，預設見 <see cref="MatchConfig.MatchTicks"/>。</summary>
+    public static readonly IReadOnlyList<int> Lengths = [3 * 60, 5 * 60, 8 * 60, 10 * 60];
+
+    /// <summary>設定按鈕每按一次換到的下一個長度。</summary>
+    public static int NextLength(int seconds) => Lengths.FirstOrDefault(l => l > seconds, Lengths[0]);
 }
 /// <param name="MapIndex">這一局的地圖；輪替時也會先公布。</param>
 /// <param name="SecondsLeft">0 表示還沒開始倒數。</param>

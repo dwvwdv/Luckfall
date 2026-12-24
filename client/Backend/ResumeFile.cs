@@ -8,8 +8,8 @@ namespace Luckfall.Client;
 public sealed record ResumeFile(string Host, int Port, ulong Token, string Cert)
 {
     private const string Path = "user://resume.cfg";
-    /// <summary>一場 8 分鐘，超過這麼久一定打完了。</summary>
-    private const double KeepSeconds = 10 * 60;
+    /// <summary>一場最長 10 分鐘，超過這麼久一定打完了。</summary>
+    private const double KeepSeconds = 12 * 60;
 
     public static ResumeFile? Load()
     {

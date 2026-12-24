@@ -22,6 +22,8 @@ public sealed class Settings
     /// <summary>單機使用的地圖編號；-1 為隨機。</summary>
     public int Map { get; set; } = -1;
     public BotLevel BotLevel { get; set; } = BotLevel.Easy;
+    /// <summary>單機的對局秒數，也是自己開房時的初始值。</summary>
+    public int MatchSeconds { get; set; } = new MatchConfig().MatchTicks / MatchConfig.TickRate;
     public bool TutorialDone { get; set; }
     /// <summary>0–1。</summary>
     public float SoundVolume { get; set; } = .8f;
@@ -44,6 +46,8 @@ public sealed class Settings
         s.MusicVolume = Math.Clamp(file.GetValue("audio", "music", s.MusicVolume).AsSingle(), 0, 1);
         s.Map = Math.Clamp(file.GetValue("solo", "map", s.Map).AsInt32(), -1, Maps.All.Count - 1);
         s.BotLevel = (BotLevel)Math.Clamp(file.GetValue("solo", "level", (int)s.BotLevel).AsInt32(), 0, BotTuning.All.Count - 1);
+        int seconds = file.GetValue("solo", "seconds", s.MatchSeconds).AsInt32();
+        if (RoomSettings.Lengths.Contains(seconds)) s.MatchSeconds = seconds;
         s.TutorialDone = file.GetValue("player", "tutorial_done", false).AsBool();
         s.Room = Wire.CleanRoom(file.GetValue("net", "room", "").AsString());
         s.Keys = file.GetValue("input", "keys", "").AsString();
@@ -65,6 +69,7 @@ public sealed class Settings
         file.SetValue("solo", "players", PlayerCount);
         file.SetValue("solo", "map", Map);
         file.SetValue("solo", "level", (int)BotLevel);
+        file.SetValue("solo", "seconds", MatchSeconds);
         file.SetValue("audio", "sound", SoundVolume);
         file.SetValue("audio", "music", MusicVolume);
         file.SetValue("input", "keys", Keys);

@@ -87,7 +87,7 @@ public class BackendTests
         NetClient host = new Server(new MatchConfig().MatchTicks).Join(Ticket(A, room: "R")).Client;
         Assert.True(host.Lobby is { IsHost: true, LengthLocked: true });
         host.SetRoom(host.Lobby!.Settings with { MatchSeconds = 3 * 60 });
-        Assert.Equal(8 * 60, host.Lobby.Settings.MatchSeconds);
+        Assert.Equal(5 * 60, host.Lobby.Settings.MatchSeconds);
     }
 
     [Fact]

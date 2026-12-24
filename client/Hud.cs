@@ -37,7 +37,7 @@ public partial class Hud : CanvasLayer
         _root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(_root);
 
-        _timer = Ui.Text("8:00", 48, Palette.Ink, Palette.Paper);
+        _timer = Ui.Text("5:00", 48, Palette.Ink, Palette.Paper);
         PanelContainer clock = Ui.Plate(_timer);
         clock.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 12);
         clock.GrowHorizontal = Control.GrowDirection.Both;
