@@ -2,7 +2,7 @@ namespace Luckfall.Shared;
 
 public enum BotLevel : byte { Easy, Normal, Hard }
 
-/// <summary>難度只改變判斷快慢與積極程度，不給任何額外數值或資訊。</summary>
+/// <summary>難度只改變判斷快慢與失誤多寡，不給任何額外數值或資訊。困難不比普通更常出手：實測出手越頻繁反而拿得越少。</summary>
 /// <param name="PauseScale">兩次攻擊之間的間隔倍率。</param>
 /// <param name="AttackChance">看到目標時每 tick 出手的機率。</param>
 /// <param name="NoticeFuse">引信剩多少 tick 才會注意到危險；炸彈剛放下時不會立刻反應。</param>
@@ -15,7 +15,7 @@ public sealed record BotTuning(string Name, float PauseScale, float AttackChance
     [
         new("輕鬆", 2.6f, .08f, 10, .3f, 45, 40),
         new("普通", 1f, .25f, 60, 1f, 0, 12),
-        new("困難", .7f, .4f, 34, 2.2f, 0, 5),
+        new("困難", 1f, .25f, 34, 2.2f, 0, 5),
     ];
 }
 
@@ -31,6 +31,8 @@ public sealed class BotBrain(int playerId, NavGraph nav, ulong seed, BotLevel le
     private int _goal = -1;
     private int _rethink;
     private int _attackPause, _idle;
+    /// <summary>撤到高處的剩餘時間；期間不換目標，除非有危險或有人追上來。</summary>
+    private int _retreat;
     private bool _bombHeld, _skillHeld;
 
     public Buttons Think(MatchSim sim)
@@ -63,9 +65,14 @@ public sealed class BotBrain(int playerId, NavGraph nav, ulong seed, BotLevel le
         if (here < 0) return Buttons.None;
 
         bool danger = InDanger(sim, nav.Feet(here));
-        if (danger) { _goal = SafestNear(sim, here); _rethink = 6; }
+        if (_retreat > 0) _retreat--;
+        // 撤退路上的下一步若是安全的就繼續走，不必先停下來閃
+        bool escaping = _retreat > 0 && _goal >= 0 && nav.Next(here, _goal) is { } next && !InDanger(sim, nav.Feet(next.To));
+        if (danger && !escaping) { _goal = SafestNear(sim, here); _rethink = 6; }
+        else if (_retreat > 0 && _goal >= 0 && (_goal != here || Others(sim, me.Motion.Pos, 110) == 0)) { }
         else if (--_rethink <= 0 || _goal == here || _goal < 0)
         {
+            _retreat = 0;
             _goal = ChooseGoal(sim, me, here);
             _rethink = _rng.Range(_tuning.Rethink, _tuning.Rethink * 2);
             if (_tuning.Hesitate > 0) _idle = _rng.Range(0, _tuning.Hesitate);
@@ -117,13 +124,40 @@ public sealed class BotBrain(int playerId, NavGraph nav, ulong seed, BotLevel le
             float score = value / (cost + 25) * _rng.Range(.8f, 1.2f);
             if (score > bestScore) { best = node; bestScore = score; }
         }
-        foreach (LuckOrb o in sim.Orbs) Consider(nav.NodeBelow(o.Body.Pos), 6 + o.Value * 4);
+        // 人越多越容易被波及，同樣的目標會挑人少的
+        float Crowded(Vec2 at) => 1 + .4f * Others(sim, at, 70);
+        foreach (LuckOrb o in sim.Orbs) Consider(nav.NodeBelow(o.Body.Pos), (6 + o.Value * 4) / Crowded(o.Body.Pos));
         if (sim.NaturalSeenBy(playerId) is { } soon) Consider(nav.NodeBelow(soon), 30);
         if (_attackPause == 0 && me.ActiveBombs < sim.BombLimit(me))
             foreach (PlayerState p in sim.Players)
                 if (p != me && p.CanBeHit)
-                    Consider(nav.NodeBelow(p.Motion.Pos with { Y = p.Motion.Pos.Y - 1 }), p.Luck * sim.Config.DropPercent / 100f);
+                    Consider(nav.NodeBelow(p.Motion.Pos with { Y = p.Motion.Pos.Y - 1 }), p.Luck * sim.Config.DropPercent / 100f / (Crowded(p.Motion.Pos) - .4f));
+
+        int pressure = Others(sim, me.Motion.Pos, 110);
+        if (pressure >= 2 && me.Luck * sim.Players.Count > sim.Players.Sum(p => p.Luck))
+        {
+            // 氣運高於平均又被圍住：找高處沒人的地方躲，逼別人追上來
+            int refuge = -1;
+            float before = bestScore;
+            for (int i = 0; i < 8; i++)
+            {
+                int n = _rng.Range(0, nav.Count - 1);
+                Vec2 feet = nav.Feet(n);
+                if (feet.Y > me.Motion.Pos.Y - 60 || Others(sim, feet, 110) > 0) continue;
+                Consider(n, me.Luck * sim.Config.DropPercent / 100f * pressure);
+                if (bestScore > before) (refuge, before) = (best, bestScore);
+            }
+            if (refuge >= 0) _retreat = _rng.Range(150, 300);
+        }
         return best >= 0 ? best : _rng.Range(0, nav.Count - 1);
+    }
+
+    private int Others(MatchSim sim, Vec2 at, float radius)
+    {
+        int count = 0;
+        foreach (PlayerState p in sim.Players)
+            if (p.Id != playerId && p.Motion.Pos.DistanceTo(at) < radius) count++;
+        return count;
     }
 
     private bool WantsSkill(MatchSim sim, PlayerState me)
