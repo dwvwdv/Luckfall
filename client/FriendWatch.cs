@@ -18,13 +18,16 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     /// <summary>對局中排在八人氣運榜的底下。</summary>
     private const int BelowBoard = 340;
     private readonly CancellationTokenSource _closed = new();
-    private readonly Label _text = Ui.Text("", 24, Palette.Ink);
+    private readonly Label _text = Ui.Text("", 24, Palette.Paper);
     private readonly BoxContainer _box = new();
     private PanelContainer _card = null!;
     private Button _join = null!;
+    private HBoxContainer _choices = null!;
     private BackendClient? _backend;
     private (string Url, string Device) _account;
     private Friend? _host;
+    /// <summary>按過「略過」的邀請，同一個人叫去同一間房就不再提醒，直到那個邀請失效。</summary>
+    private readonly HashSet<(string Id, string Room)> _skipped = [];
     private string _problem = "";
     private double _untilPoll, _shown;
     private bool _active, _polling, _joining;
@@ -41,11 +44,18 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         _join.AddThemeFontSizeOverride("font_size", 24);
         // 不搶選單的焦點，鍵盤和手把用專用的鍵
         _join.FocusMode = Control.FocusModeEnum.None;
+        _join.CustomMinimumSize = new(150, 0);
+        Button skip = Ui.Dress(Ui.Button("略過", Skip), Ui.Look.Quiet);
+        skip.AddThemeFontSizeOverride("font_size", 24);
+        skip.FocusMode = Control.FocusModeEnum.None;
+        skip.CustomMinimumSize = new(90, 0);
+        _choices = Ui.Row(_join, skip);
         _text.HorizontalAlignment = HorizontalAlignment.Center;
         _box.AddThemeConstantOverride("separation", 12);
         _box.AddChild(_text);
-        _box.AddChild(_join);
-        _card = Ui.Plate(_box);
+        _box.AddChild(_choices);
+        // 深色底才不會和選單的紙牌混在一起
+        _card = Ui.Plate(_box, "plate_dark", 14);
         _card.Visible = false;
         AddChild(_card);
     }
@@ -72,7 +82,7 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     private void Fill()
     {
         _text.Text = _problem != "" ? _problem : _joining ? "進房中……" : $"{_host!.Name} 邀請你到房號 {_host.Room}";
-        _join.Visible = _problem == "" && !_joining;
+        _choices.Visible = _problem == "" && !_joining;
         _join.Text = PlayerInput.JoinKeyName is { } key ? $"加入（{key}）" : "加入";
         // 選單中貼著上緣；對局中改成直排靠右，中間留給畫面與大字
         bool side = playing();
@@ -88,8 +98,10 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         try
         {
             if (!await SignedIn()) { _untilPoll = double.MaxValue; return; }
-            Friend? host = (await _backend!.Friends(cancel: _closed.Token)).Friends.FirstOrDefault(f => f.Room != "");
+            Friend[] hosts = [.. (await _backend!.Friends(cancel: _closed.Token)).Friends.Where(f => f.Room != "")];
             if (!_active || _joining) return;
+            _skipped.IntersectWith(hosts.Select(f => (f.Id, f.Room)));
+            Friend? host = hosts.FirstOrDefault(f => !_skipped.Contains((f.Id, f.Room)));
             if (host != null && (host.Id, host.Room) != (_host?.Id, _host?.Room)) (_shown, _problem) = (0, "");
             _host = host;
         }
@@ -126,9 +138,18 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         finally { (_joining, _host) = (false, null); }
     }
 
+    private void Skip()
+    {
+        if (_joining || _host is not { } host) return;
+        _skipped.Add((host.Id, host.Room));
+        _host = null;
+        // 還有別人的邀請就馬上接著顯示
+        _untilPoll = 0;
+    }
+
     public override void _UnhandledInput(InputEvent e)
     {
-        if (!_card.Visible || !_join.Visible || !PlayerInput.IsJoin(e)) return;
+        if (!_card.Visible || !_choices.Visible || !PlayerInput.IsJoin(e)) return;
         GetViewport().SetInputAsHandled();
         Join();
     }
