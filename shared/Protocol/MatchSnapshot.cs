@@ -1,0 +1,54 @@
+namespace Luckfall.Shared;
+
+public readonly record struct PlayerView(
+    int Id, string Name, Vec2 Pos, Vec2 Vel, sbyte Facing, bool OnGround, bool Stunned, bool Protected,
+    int Luck, int HitsLanded, int HitsTaken, int Collected);
+public readonly record struct BombView(int Id, int OwnerId, Vec2 Pos, int Fuse);
+public readonly record struct OrbView(int Id, Vec2 Pos, int Value, bool Natural, int Life);
+
+/// <summary>
+/// 畫面唯一的資料來源。單機由本地模擬擷取，連線時由伺服器送來，畫面層分不出差別，
+/// 也因此碰不到「下一波氣運在哪」這類不該提前知道的資訊。
+/// </summary>
+public sealed class MatchSnapshot
+{
+    public required int Tick { get; init; }
+    public required MatchPhase Phase { get; init; }
+    public required int CountdownLeft { get; init; }
+    public required int TicksLeft { get; init; }
+    public required Vec2? PendingNatural { get; init; }
+    public required PlayerView[] Players { get; init; }
+    public required BombView[] Bombs { get; init; }
+    public required OrbView[] Orbs { get; init; }
+
+    public static MatchSnapshot Capture(MatchSim sim) => new()
+    {
+        Tick = sim.Tick,
+        Phase = sim.Phase,
+        CountdownLeft = sim.CountdownLeft,
+        TicksLeft = sim.TicksLeft,
+        PendingNatural = sim.PendingNatural,
+        Players = [.. sim.Players.Select(p => new PlayerView(p.Id, p.Name, p.Motion.Pos, p.Motion.Vel, p.Motion.Facing,
+            p.Motion.OnGround, p.Stunned, p.Protect > 0, p.Luck, p.HitsLanded, p.HitsTaken, p.LuckCollected))],
+        Bombs = [.. sim.Bombs.Select(b => new BombView(b.Id, b.OwnerId, b.Body.Pos, b.Fuse))],
+        Orbs = [.. sim.Orbs.Select(o => new OrbView(o.Id, o.Body.Pos, o.Value, o.Natural, o.Life))],
+    };
+
+    public List<RankEntry> Ranking() =>
+        Rankings.Build(Players.Select(p => (p.Id, p.Name, p.Luck)));
+}
+
+public static class Rankings
+{
+    /// <summary>依氣運排名，同分同名次（1、1、3）。</summary>
+    public static List<RankEntry> Build(IEnumerable<(int Id, string Name, int Luck)> players)
+    {
+        var result = new List<RankEntry>();
+        foreach (var (id, name, luck) in players.OrderByDescending(p => p.Luck).ThenBy(p => p.Id))
+        {
+            int rank = result.Count > 0 && result[^1].Luck == luck ? result[^1].Rank : result.Count + 1;
+            result.Add(new(rank, id, name, luck));
+        }
+        return result;
+    }
+}

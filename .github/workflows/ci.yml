@@ -1,0 +1,43 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet test tests/Luckfall.Shared.Tests
+
+  godot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GODOT: 4.8-stable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: 安裝 Godot
+        run: |
+          name=Godot_v${GODOT}_mono_linux
+          curl -sSfL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT}/${name}_x86_64.zip"
+          unzip -q godot.zip -d "$RUNNER_TEMP/godot"
+          ln -s "$RUNNER_TEMP/godot/${name}_x86_64/${name}.x86_64" "$RUNNER_TEMP/godot/godot"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          rm godot.zip
+      - run: dotnet build Luckfall.csproj
+      - run: godot --headless --import
+      - name: 跑完一整場自動對戰
+        run: |
+          godot --headless -- --demo --seed=5 --speed=200 --quit-on-finish 2>&1 | tee run.log
+          grep -q "MATCH_FINISHED" run.log
+          ! grep -E "ERROR|Exception" run.log

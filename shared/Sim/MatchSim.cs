@@ -1,0 +1,257 @@
+namespace Luckfall.Shared;
+
+/// <summary>
+/// 一場對局的權威模擬。只吃「玩家按鍵」，其餘結果全部在這裡算出。
+/// 每 tick 的固定順序：移動 → 放置 → 爆炸命中 → 物件移動 → 撿取 → 自然生成 → 計時。
+/// 命中早於撿取，所以同一 tick 被炸的人一定撿不到氣運。
+/// </summary>
+public sealed class MatchSim
+{
+    public const int MinPlayers = 4, MaxPlayers = 8;
+
+    private readonly DetRandom _rng;
+    private readonly List<PlayerState> _players = [];
+    private readonly List<BombState> _bombs = [];
+    private readonly List<LuckOrb> _orbs = [];
+    private readonly List<GameEvent> _events = [];
+    private int _nextEntityId = 1;
+    private int _naturalTimer;
+    private int _naturalPoint = -1;
+
+    public MatchConfig Config { get; }
+    public ArenaMap Map { get; }
+    public MatchPhase Phase { get; private set; } = MatchPhase.Countdown;
+    public int Tick { get; private set; }
+    public int CountdownLeft { get; private set; }
+    public int TicksLeft { get; private set; }
+    public IReadOnlyList<PlayerState> Players => _players;
+    public IReadOnlyList<BombState> Bombs => _bombs;
+    public IReadOnlyList<LuckOrb> Orbs => _orbs;
+    /// <summary>最近一次 Step 產生的事件。</summary>
+    public IReadOnlyList<GameEvent> Events => _events;
+    /// <summary>已預告、尚未生成的自然氣運位置。預告前不對外公開。</summary>
+    public Vec2? PendingNatural => _naturalPoint >= 0 ? Map.LuckSpawns[_naturalPoint] : null;
+
+    public MatchSim(ArenaMap map, IReadOnlyList<string> playerNames, ulong seed, MatchConfig? config = null)
+    {
+        if (playerNames.Count is < 1 or > MaxPlayers)
+            throw new ArgumentOutOfRangeException(nameof(playerNames), "玩家數必須是 1–8");
+        Map = map;
+        Config = config ?? new();
+        _rng = new(seed);
+        CountdownLeft = Config.CountdownTicks;
+        TicksLeft = Config.MatchTicks;
+        _naturalTimer = Config.NaturalFirstDelayTicks;
+
+        // 出生點洗牌，避免固定座位優勢
+        int[] order = Enumerable.Range(0, map.PlayerSpawns.Count).ToArray();
+        for (int i = order.Length - 1; i > 0; i--)
+        {
+            int j = _rng.Range(0, i);
+            (order[i], order[j]) = (order[j], order[i]);
+        }
+        for (int i = 0; i < playerNames.Count; i++)
+        {
+            Vec2 spawn = map.PlayerSpawns[order[i % order.Length]];
+            _players.Add(new()
+            {
+                Id = i,
+                Name = playerNames[i],
+                Luck = Config.StartingLuck,
+                Motion = new() { Pos = spawn, Facing = (sbyte)(spawn.X < map.PixelWidth / 2 ? 1 : -1), OnGround = true },
+            });
+        }
+    }
+
+    /// <param name="inputs">索引即玩家 Id；不足的視為沒有按鍵。</param>
+    public void Step(ReadOnlySpan<Buttons> inputs)
+    {
+        _events.Clear();
+        if (Phase == MatchPhase.Finished) return;
+        Tick++;
+        if (Phase == MatchPhase.Countdown)
+        {
+            if (--CountdownLeft > 0) return;
+            Phase = MatchPhase.Playing;
+            _events.Add(new(EventKind.MatchStarted, Vec2.Zero));
+            return;
+        }
+
+        foreach (PlayerState p in _players)
+        {
+            Buttons input = p.Id < inputs.Length ? inputs[p.Id] : Buttons.None;
+            StepPlayer(p, input);
+        }
+        StepBombs();
+        StepOrbs();
+        ResolvePickups();
+        StepNatural();
+
+        if (--TicksLeft > 0) return;
+        Phase = MatchPhase.Finished;
+        _events.Add(new(EventKind.MatchEnded, Vec2.Zero));
+    }
+
+    private void StepPlayer(PlayerState p, Buttons input)
+    {
+        bool wasStunned = p.Stunned;
+        bool bombPressed = input.HasFlag(Buttons.Bomb) && !p.Motion.Prev.HasFlag(Buttons.Bomb);
+        PlayerMotion.Step(ref p.Motion, input, Map);
+        if (wasStunned && !p.Stunned) p.Protect = Config.ProtectTicks;
+        else if (p.Protect > 0) p.Protect--;
+        if (p.BombCooldown > 0) p.BombCooldown--;
+        if (bombPressed && !wasStunned) TryPlaceBomb(p, input);
+    }
+
+    private void TryPlaceBomb(PlayerState p, Buttons input)
+    {
+        if (p.BombCooldown > 0 || p.ActiveBombs >= Config.MaxActiveBombs) return;
+        p.BombCooldown = Config.BombCooldownTicks;
+        p.ActiveBombs++;
+        bool toss = input.HasFlag(Buttons.Up);
+        Vec2 pos = new(p.Motion.Pos.X, p.Motion.Pos.Y - (toss ? 16 : BombState.Radius));
+        Vec2 vel = toss ? new(p.Motion.Facing * 170f + p.Motion.Vel.X * .3f, -230f) : Vec2.Zero;
+        _bombs.Add(new()
+        {
+            Id = _nextEntityId++, OwnerId = p.Id, Fuse = Config.BombFuseTicks, Body = new() { Pos = pos, Vel = vel },
+        });
+        _events.Add(new(EventKind.BombPlaced, pos, p.Id));
+    }
+
+    private void StepBombs()
+    {
+        foreach (BombState b in _bombs)
+        {
+            b.Body.Step(Map, BombState.Radius, .35f);
+            b.Fuse--;
+        }
+        // 先取出本 tick 所有到期者，依 Id 順序結算；連鎖只縮短引信，下幾 tick 才爆
+        List<BombState> due = _bombs.FindAll(b => b.Fuse <= 0);
+        if (due.Count == 0) return;
+        _bombs.RemoveAll(b => b.Fuse <= 0);
+        foreach (BombState b in due) Explode(b);
+    }
+
+    private void Explode(BombState b)
+    {
+        Vec2 at = b.Body.Pos;
+        PlayerState owner = _players[b.OwnerId];
+        owner.ActiveBombs--;
+        _events.Add(new(EventKind.Exploded, at, b.OwnerId));
+        foreach (BombState other in _bombs)
+            if (other.Body.Pos.DistanceTo(at) <= Config.BlastRadius && Map.HasLineOfSight(at, other.Body.Pos))
+                other.Fuse = Math.Min(other.Fuse, Config.ChainFuseTicks);
+        foreach (PlayerState p in _players)
+            if (p.CanBeHit && BlastReaches(Map, at, p.Motion.Pos, Config.BlastRadius))
+                Hit(p, owner, at);
+    }
+
+    /// <summary>爆炸是否碰得到站在 feet 的玩家：碰撞框在半徑內，且頭、胸、腳任一點沒被牆擋住。</summary>
+    public static bool BlastReaches(ArenaMap map, Vec2 at, Vec2 feet, float radius)
+    {
+        Vec2 nearest = new(
+            Math.Clamp(at.X, feet.X - PlayerMotion.HalfWidth, feet.X + PlayerMotion.HalfWidth),
+            Math.Clamp(at.Y, feet.Y - PlayerMotion.Height, feet.Y));
+        if (nearest.DistanceTo(at) > radius) return false;
+        for (int i = 0; i < 3; i++)
+            if (map.HasLineOfSight(at, new(feet.X, feet.Y - 3 - i * 9))) return true;
+        return false;
+    }
+
+    private void Hit(PlayerState p, PlayerState attacker, Vec2 from)
+    {
+        int drop = LuckMath.DropAmount(p.Luck, Config.DropPercent);
+        p.Luck -= drop;
+        p.LuckLost += drop;
+        p.HitsTaken++;
+        if (attacker != p) attacker.HitsLanded++;
+
+        Vec2 center = p.Motion.Center;
+        float side = center.X >= from.X ? 1 : -1;
+        p.Motion.Stun = (byte)Config.StunTicks;
+        p.Motion.Vel = new(side * Config.KnockbackSpeed, -Config.KnockbackSpeed * .9f);
+        p.Motion.OnGround = false;
+        p.Motion.JumpBuffer = p.Motion.Coyote = 0;
+
+        foreach (int value in LuckMath.Split(drop, Config.MaxDropOrbs))
+            _orbs.Add(new()
+            {
+                Id = _nextEntityId++, Value = value, Natural = false,
+                PickupDelay = Config.DropPickupDelayTicks, Life = Config.DropLifeTicks,
+                Body = new() { Pos = center, Vel = new(_rng.Range(-190f, 190f), _rng.Range(-300f, -120f)) },
+            });
+        _events.Add(new(EventKind.PlayerHit, center, p.Id, attacker.Id, drop));
+    }
+
+    private void StepOrbs()
+    {
+        foreach (LuckOrb o in _orbs)
+        {
+            o.Body.Step(Map, LuckOrb.Radius, .5f);
+            if (o.PickupDelay > 0) o.PickupDelay--;
+            o.Life--;
+        }
+        _orbs.RemoveAll(o => o.Life <= 0);
+    }
+
+    /// <summary>一顆氣運只有一個得主：最近者；等距時氣運較少者；再相同時 Id 較小者。</summary>
+    private void ResolvePickups()
+    {
+        for (int i = _orbs.Count - 1; i >= 0; i--)
+        {
+            LuckOrb orb = _orbs[i];
+            if (orb.PickupDelay > 0) continue;
+            PlayerState? winner = null;
+            float best = float.MaxValue;
+            foreach (PlayerState p in _players)
+            {
+                if (p.Stunned) continue;
+                float d = DistanceToBody(p, orb.Body.Pos);
+                if (d > Config.PickupRadius) continue;
+                if (winner == null || d < best || (d == best && p.Luck < winner.Luck)) { winner = p; best = d; }
+            }
+            if (winner == null) continue;
+            winner.Luck += orb.Value;
+            winner.LuckCollected += orb.Value;
+            _orbs.RemoveAt(i);
+            _events.Add(new(EventKind.LuckPicked, orb.Body.Pos, winner.Id, -1, orb.Value));
+        }
+    }
+
+    /// <summary>到身體中軸線段的距離，站在旁邊與跳過上方都合理。</summary>
+    private static float DistanceToBody(PlayerState p, Vec2 at)
+    {
+        Vec2 feet = p.Motion.Pos;
+        return at.DistanceTo(new(feet.X, Math.Clamp(at.Y, feet.Y - PlayerMotion.Height, feet.Y)));
+    }
+
+    private void StepNatural()
+    {
+        if (Map.LuckSpawns.Count == 0) return;
+        _naturalTimer--;
+        if (_naturalTimer == Config.NaturalWarningTicks)
+        {
+            _naturalPoint = _rng.Range(0, Map.LuckSpawns.Count - 1);
+            _events.Add(new(EventKind.NaturalWarning, Map.LuckSpawns[_naturalPoint]));
+        }
+        if (_naturalTimer > 0) return;
+
+        if (_naturalPoint < 0) _naturalPoint = _rng.Range(0, Map.LuckSpawns.Count - 1);
+        Vec2 at = Map.LuckSpawns[_naturalPoint];
+        int amount = _rng.Range(Config.NaturalLuckMin, Config.NaturalLuckMax);
+        for (int i = 0; i < amount; i++)
+            _orbs.Add(new()
+            {
+                Id = _nextEntityId++, Value = 1, Natural = true, Life = Config.NaturalLifeTicks,
+                Body = new() { Pos = at, Vel = new(_rng.Range(-90f, 90f), _rng.Range(-200f, -60f)) },
+            });
+        _events.Add(new(EventKind.NaturalSpawned, at, -1, -1, amount));
+        _naturalPoint = -1;
+        _naturalTimer = _rng.Range(Config.NaturalIntervalMinTicks, Config.NaturalIntervalMaxTicks);
+    }
+
+    public List<RankEntry> Ranking() => Rankings.Build(_players.Select(p => (p.Id, p.Name, p.Luck)));
+
+    /// <summary>場上總氣運（持有加地面），用來驗證沒有憑空增減。</summary>
+    public int TotalLuck => _players.Sum(p => p.Luck) + _orbs.Sum(o => o.Value);
+}

@@ -1,0 +1,135 @@
+namespace Luckfall.Shared;
+
+[Flags]
+public enum Buttons : byte
+{
+    None = 0, Left = 1, Right = 2, Up = 4, Down = 8, Jump = 16, Bomb = 32, Skill = 64,
+}
+
+/// <summary>移動所需的全部狀態。獨立成 struct，Client 預測與回溯可直接複製重算。</summary>
+public struct MotionState
+{
+    /// <summary>腳底中心。</summary>
+    public Vec2 Pos;
+    public Vec2 Vel;
+    public sbyte Facing;
+    public bool OnGround;
+    public byte Coyote;
+    public byte JumpBuffer;
+    public byte DropThrough;
+    public byte Stun;
+    public Buttons Prev;
+
+    public readonly Vec2 Center => new(Pos.X, Pos.Y - PlayerMotion.Height / 2);
+}
+
+/// <summary>玩家移動規則。Server 模擬、Client 預測、Bot 尋路共用同一份。</summary>
+public static class PlayerMotion
+{
+    public const float HalfWidth = 6f, Height = 24f;
+    public const float RunSpeed = 130f, GroundAccel = 1500f, AirAccel = 900f, StunFriction = 260f;
+    public const float Gravity = 900f, JumpSpeed = 375f, MaxFall = 420f, JumpCut = 0.45f;
+    private const byte CoyoteTicks = 3, BufferTicks = 4, DropTicks = 6;
+
+    public static void Step(ref MotionState s, Buttons input, ArenaMap map, float speedScale = 1f)
+    {
+        const float dt = MatchConfig.Dt;
+        Buttons raw = input;
+        bool stunned = s.Stun > 0;
+        if (stunned) { s.Stun--; input = Buttons.None; }
+
+        int dir = (input.HasFlag(Buttons.Right) ? 1 : 0) - (input.HasFlag(Buttons.Left) ? 1 : 0);
+        if (dir != 0) s.Facing = (sbyte)dir;
+        float accel = stunned ? (s.OnGround ? StunFriction : 0) : s.OnGround ? GroundAccel : AirAccel;
+        float vx = Approach(s.Vel.X, dir * RunSpeed * speedScale, accel * dt);
+        float vy = s.Vel.Y;
+
+        bool jumpPressed = input.HasFlag(Buttons.Jump) && !s.Prev.HasFlag(Buttons.Jump);
+        bool jumpReleased = !input.HasFlag(Buttons.Jump) && s.Prev.HasFlag(Buttons.Jump);
+        if (s.OnGround) s.Coyote = CoyoteTicks; else if (s.Coyote > 0) s.Coyote--;
+        if (jumpPressed) s.JumpBuffer = BufferTicks; else if (s.JumpBuffer > 0) s.JumpBuffer--;
+        if (s.DropThrough > 0) s.DropThrough--;
+
+        if (s.JumpBuffer > 0 && s.Coyote > 0 && !stunned)
+        {
+            s.JumpBuffer = 0;
+            s.Coyote = 0;
+            if (input.HasFlag(Buttons.Down) && StandingOnlyOnOneWay(s, map)) s.DropThrough = DropTicks;
+            else vy = -JumpSpeed;
+        }
+        else if (jumpReleased && vy < 0 && !stunned) vy *= JumpCut;
+
+        vy = MathF.Min(vy + Gravity * dt, MaxFall);
+        s.Prev = raw;
+        s.Vel = new(vx, vy);
+        MoveX(ref s, vx * dt, map);
+        MoveY(ref s, vy * dt, map);
+    }
+
+    private static float Approach(float v, float target, float delta) =>
+        v < target ? MathF.Min(v + delta, target) : MathF.Max(v - delta, target);
+
+    private static bool StandingOnlyOnOneWay(in MotionState s, ArenaMap map)
+    {
+        int row = ArenaMap.ToTile(s.Pos.Y + 1);
+        bool any = false;
+        for (int x = ArenaMap.ToTile(s.Pos.X - HalfWidth); x <= ArenaMap.ToTile(s.Pos.X + HalfWidth - .01f); x++)
+        {
+            Tile t = map.At(x, row);
+            if (t == Tile.Solid) return false;
+            any |= t == Tile.OneWay;
+        }
+        return any;
+    }
+
+    private static void MoveX(ref MotionState s, float dx, ArenaMap map)
+    {
+        if (dx == 0) return;
+        float nx = s.Pos.X + dx;
+        int col = ArenaMap.ToTile(dx > 0 ? nx + HalfWidth - .01f : nx - HalfWidth);
+        int top = ArenaMap.ToTile(s.Pos.Y - Height + .01f), bottom = ArenaMap.ToTile(s.Pos.Y - .01f);
+        for (int y = top; y <= bottom; y++)
+        {
+            if (map.At(col, y) != Tile.Solid) continue;
+            nx = dx > 0 ? col * ArenaMap.TileSize - HalfWidth : (col + 1) * ArenaMap.TileSize + HalfWidth;
+            s.Vel = new(0, s.Vel.Y);
+            break;
+        }
+        s.Pos = new(nx, s.Pos.Y);
+    }
+
+    private static void MoveY(ref MotionState s, float dy, ArenaMap map)
+    {
+        float oldY = s.Pos.Y, ny = oldY + dy;
+        s.OnGround = false;
+        int left = ArenaMap.ToTile(s.Pos.X - HalfWidth), right = ArenaMap.ToTile(s.Pos.X + HalfWidth - .01f);
+        if (dy >= 0)
+        {
+            int row = ArenaMap.ToTile(ny);
+            float rowTop = row * ArenaMap.TileSize;
+            for (int x = left; x <= right; x++)
+            {
+                Tile t = map.At(x, row);
+                bool lands = t == Tile.Solid ||
+                    (t == Tile.OneWay && s.DropThrough == 0 && oldY <= rowTop + .01f);
+                if (!lands) continue;
+                ny = rowTop;
+                s.OnGround = true;
+                s.Vel = new(s.Vel.X, 0);
+                break;
+            }
+        }
+        else
+        {
+            int row = ArenaMap.ToTile(ny - Height);
+            for (int x = left; x <= right; x++)
+            {
+                if (map.At(x, row) != Tile.Solid) continue;
+                ny = (row + 1) * ArenaMap.TileSize + Height;
+                s.Vel = new(s.Vel.X, 0);
+                break;
+            }
+        }
+        s.Pos = new(s.Pos.X, ny);
+    }
+}
