@@ -63,6 +63,11 @@ public partial class MatchView : Node2D
         foreach (GameEvent e in events) Spawn(e);
         for (int i = 0; i < next.Players.Length; i++)
         {
+            if (Bounced(i))
+            {
+                _fx.Add(new() { Pos = V(next.Players[i].Pos), Vel = default, Life = .25f, Color = Palette.Gold, Ring = true, Radius = 22 });
+                for (int k = 0; k < 6; k++) Burst(V(next.Players[i].Pos), Palette.Gold, 110, 1.5f);
+            }
             // 落地揚塵
             if (_prev.Players[i].OnGround || !next.Players[i].OnGround || _prev.Players[i].Vel.Y < 150) continue;
             for (int k = 0; k < 5; k++) Burst(V(next.Players[i].Pos), new Color(Palette.PaperShade, .8f), 45, 1.5f);
@@ -91,11 +96,20 @@ public partial class MatchView : Node2D
         // 沒有對應事件的動作，從前後兩份快照的差異判斷
         foreach (BombView b in _now.Bombs)
             if (!_bombPrev.ContainsKey(b.Id)) audio.Play(Audio.Sound.Place, V(b.Pos) - ear);
+        for (int i = 0; i < _now.Players.Length; i++)
+            if (Bounced(i)) audio.Play(Audio.Sound.Drum, V(_now.Players[i].Pos) - ear);
         PlayerView was = _prev.Players[_localId], me = _now.Players[_localId];
-        if (was.OnGround && !me.OnGround && me.Vel.Y < -150 && !me.Stunned) audio.Play(Audio.Sound.Jump);
+        if (was.OnGround && !me.OnGround && me.Vel.Y < -150 && !me.Stunned && !Bounced(_localId)) audio.Play(Audio.Sound.Jump);
         if (_now.Phase == MatchPhase.Countdown ? Second(_now.CountdownLeft) != Second(_prev.CountdownLeft)
             : _now.Phase == MatchPhase.Playing && Second(_now.TicksLeft) <= 10 && Second(_now.TicksLeft) != Second(_prev.TicksLeft))
             audio.Play(Audio.Sound.Tick);
+    }
+
+    /// <summary>踩到大鼓的那一刻：只有鼓能讓上升速度遠超過跳躍。</summary>
+    private bool Bounced(int id)
+    {
+        const float Fast = -(PlayerMotion.DrumSpeed + PlayerMotion.JumpSpeed) / 2;
+        return _now.Players[id].Vel.Y < Fast && _prev.Players[id].Vel.Y >= Fast;
     }
 
     private static int Second(int ticks) => (ticks + MatchConfig.TickRate - 1) / MatchConfig.TickRate;

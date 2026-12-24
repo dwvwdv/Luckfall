@@ -34,6 +34,8 @@ public static class PlayerMotion
     public const float HalfWidth = 6f, Height = 24f;
     public const float RunSpeed = 130f, GroundAccel = 1500f, AirAccel = 900f, StunFriction = 260f;
     public const float Gravity = 900f, JumpSpeed = 375f, MaxFall = 420f, JumpCut = 0.45f;
+    /// <summary>大鼓彈起的初速，約 8 格半高，也就是兩層。</summary>
+    public const float DrumSpeed = 510f;
     public const float RollSpeed = 330f;
     public const byte RollTicks = 7;
     private const byte CoyoteTicks = 3, BufferTicks = 4, DropTicks = 6;
@@ -125,16 +127,27 @@ public static class PlayerMotion
         {
             int row = ArenaMap.ToTile(ny);
             float rowTop = row * ArenaMap.TileSize;
+            bool drum = false, firm = false;
             for (int x = left; x <= right; x++)
             {
                 Tile t = map.At(x, row);
+                if (t == Tile.Drum && oldY <= rowTop + .01f) { drum = true; continue; }
                 bool lands = t == Tile.Solid ||
                     (t == Tile.OneWay && s.DropThrough == 0 && oldY <= rowTop + .01f);
-                if (!lands) continue;
+                firm |= lands;
+            }
+            // 一腳踩鼓、一腳踩地時，看身體中心在哪一邊
+            if (drum && (!firm || map.At(ArenaMap.ToTile(s.Pos.X), row) == Tile.Drum))
+            {
+                ny = rowTop;
+                s.Vel = new(s.Vel.X, -DrumSpeed);
+                s.Coyote = 0;
+            }
+            else if (firm)
+            {
                 ny = rowTop;
                 s.OnGround = true;
                 s.Vel = new(s.Vel.X, 0);
-                break;
             }
         }
         else
