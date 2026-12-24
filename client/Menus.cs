@@ -86,8 +86,8 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
         right.AddChild(Ui.Text("單機設定", 24, Palette.Cinnabar));
         right.AddChild(Ui.Row(count, length, level, map));
         right.AddChild(card);
-        right.AddChild(Ui.Text("聲音與操作", 24, Palette.Cinnabar));
-        right.AddChild(Ui.Row(Ui.VolumeRow(settings), Ui.ControlsButton(this, settings)));
+        right.AddChild(Ui.Text("聲音、畫面與操作", 24, Palette.Cinnabar));
+        right.AddChild(Ui.OptionsRow(this, settings));
         // 時間與場地的字數會變，留好最長的寬度才不會每按一次就推擠版面
         foreach (var (b, width) in ((Button, int)[])[(count, 150), (length, 190), (level, 160), (map, 172)]) b.CustomMinimumSize = new(width, 0);
 
