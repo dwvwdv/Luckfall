@@ -9,6 +9,9 @@ public static class Art
     private const int Cell = 48;
     /// <summary>跑步每前進這麼多像素換一格。跟著位移走，被陣法減速時腳步也會跟著變慢，不會滑步。</summary>
     private const float RunStride = 8;
+    // 翻滾一次的長度要跟著 PlayerMotion.RollTicks
+    private const float RollSeconds = PlayerMotion.RollTicks * MatchConfig.Dt;
+    private const int RollFrames = 8;
     /// <summary>角色腳底在格子內的 y。</summary>
     private const int FootY = 38;
     /// <summary>腰線在格子內的 y，上下半身分開畫時從這裡切。</summary>
@@ -54,7 +57,7 @@ public static class Art
 
     private static Texture2D Load(string path) => GD.Load<Texture2D>($"res://assets/{path}.png");
 
-    /// <param name="poseTime">指定的動作已經播了幾秒。</param>
+    /// <param name="poseTime">指定的動作已經播了幾秒；翻滾中則是已經滾了幾秒。</param>
     public static void DrawPlayer(CanvasItem c, PlayerView p, Vector2 feet, float time, Color tint, Pose pose = Pose.Auto, float poseTime = 0)
     {
         // 每人錯開相位，站在一起時才不會整齊劃一地呼吸
@@ -68,7 +71,8 @@ public static class Art
         (int row, int frame) = p switch
         {
             _ when pose == Pose.Victory => (6, 2 + (int)(t * 8) % 5),
-            { Rolling: true } => (2, 4),
+            // 只有凡人會翻滾，所以他的施法列放的是整圈前滾翻
+            { Rolling: true } => (5, Math.Min((int)(poseTime / RollSeconds * RollFrames), RollFrames - 1)),
             { Stunned: true } => (3, 2 + (int)(t * 8) % 3),
             _ when pose == Pose.Throw && step < (running ? 4 : 6) => (4, step),
             _ when pose == Pose.Cast && step < 7 => (5, Math.Min(step, 5)),
@@ -76,13 +80,6 @@ public static class Art
             _ when running => (1, stride),
             _ => (0, (int)(t * 4) % 4),
         };
-        bool rolling = p.Rolling && pose != Pose.Victory;
-        if (rolling)
-        {
-            // 繞著身體中心打滾
-            c.DrawSetTransform(feet + new Vector2(0, -11), t * 22 * p.Facing);
-            feet = new(0, 11);
-        }
         // 寬度給負值即水平翻轉
         var at = new Rect2(Mathf.Round(feet.X) - Cell / 2, Mathf.Round(feet.Y) - FootY, p.Facing < 0 ? -Cell : Cell, Cell);
         if (runningThrow)
@@ -92,7 +89,6 @@ public static class Art
             Slice(1, stride, WaistY, Cell - WaistY);
         }
         else Slice(row, frame, 0, Cell);
-        if (rolling) c.DrawSetTransform(Vector2.Zero);
 
         void Slice(int row, int frame, int top, int height) => c.DrawTextureRectRegion(Skins[(int)p.Profession],
             new Rect2(at.Position + new Vector2(0, top), at.Size.X, height), new Rect2(frame * Cell, row * Cell + top, Cell, height), tint);
