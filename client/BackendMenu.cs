@@ -24,6 +24,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     public override void _Ready()
     {
         _box = Ui.Screen(this);
+        _box.AddThemeConstantOverride("separation", 12);
         Connect();
     }
 
@@ -39,7 +40,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private void Page(string title, string status = "", bool warn = false)
     {
         foreach (Node child in _box.GetChildren()) { _box.RemoveChild(child); child.QueueFree(); }
-        _box.AddChild(Ui.Centered(title, 60, Palette.Cinnabar));
+        _box.AddChild(Ui.Centered(title, 48, Palette.Cinnabar));
         _box.AddChild(_status = Ui.Centered("", 24, Palette.InkSoft));
         Say(status, warn);
     }
@@ -81,12 +82,12 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         })));
 
         _box.AddChild(new ProfessionPicker(settings));
-        Button start = Ui.Button("開始配對", StartSearch);
-        Add(start);
+        Button start = Ui.Dress(Ui.Button("開始配對", StartSearch), Ui.Look.Main);
 
         LineEdit room = Ui.Field(settings.Room, Wire.MaxRoomLength, t => settings.Room = Wire.CleanRoom(t));
         room.PlaceholderText = "和朋友約好";
-        Add(Ui.Text("房號", 24, Palette.Ink), room, Small("進房", () =>
+        room.CustomMinimumSize = new(170, 0);
+        Add(start, Ui.Text("房號", 24, Palette.Ink), room, Small("進房", () =>
         {
             settings.Save();
             if (settings.Room == "") { Say("先填房號，朋友填一樣的就會同房", true); return; }
@@ -239,8 +240,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
     private static Button Small(string text, Action pressed)
     {
-        Button b = Ui.Button(text, pressed);
-        b.AddThemeFontSizeOverride("font_size", 24);
+        Button b = Ui.Small(text, pressed);
         b.CustomMinimumSize = new(140, 0);
         return b;
     }

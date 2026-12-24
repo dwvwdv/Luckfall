@@ -1,4 +1,5 @@
 using Godot;
+using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
@@ -20,13 +21,52 @@ public static class Ui
     }
 
     /// <summary>紙底墨框的資訊牌。</summary>
-    public static PanelContainer Plate(Control content)
+    public static PanelContainer Plate(Control content) => Plate(content, "plate", 12);
+
+    public static PanelContainer Plate(Control content, string skin, int margin)
     {
         var plate = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        plate.AddThemeStyleboxOverride("panel", Box(new Color(Palette.Paper, .9f), 10));
+        plate.AddThemeStyleboxOverride("panel", Skin(skin, margin));
         plate.AddChild(content);
         return plate;
     }
+
+    public static Texture2D Image(string name) => GD.Load<Texture2D>($"res://assets/ui/{name}.png");
+
+    /// <summary>assets/ui 裡的九宮格圖，已放大兩倍，四角各 16 像素。</summary>
+    public static StyleBoxTexture Skin(string name, int marginX, int? marginY = null)
+    {
+        var box = new StyleBoxTexture { Texture = Image(name) };
+        box.SetTextureMarginAll(16);
+        (box.ContentMarginLeft, box.ContentMarginRight) = (marginX, marginX);
+        (box.ContentMarginTop, box.ContentMarginBottom) = (marginY ?? marginX, marginY ?? marginX);
+        return box;
+    }
+
+    /// <summary>手把與鍵盤的焦點：框在元件外圍的金框。</summary>
+    public static StyleBoxTexture FocusFrame()
+    {
+        StyleBoxTexture box = Skin("focus", 0);
+        box.SetExpandMarginAll(6);
+        return box;
+    }
+
+    /// <summary>技能圖示，48x48。</summary>
+    public static TextureRect SkillIcon(Profession p) => Picture(SkillTexture(p));
+
+    public static AtlasTexture SkillTexture(Profession p) => new() { Atlas = Image("skills"), Region = new((int)p * 48, 0, 48, 48) };
+
+    /// <summary>依整數倍放大的像素圖。</summary>
+    public static TextureRect Picture(Texture2D texture, int scale = 1) => new()
+    {
+        Texture = texture,
+        MouseFilter = Control.MouseFilterEnum.Ignore,
+        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+        StretchMode = TextureRect.StretchModeEnum.Scale,
+        CustomMinimumSize = texture.GetSize() * scale,
+        SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter,
+        SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+    };
 
     public static StyleBoxFlat Box(Color fill, int margin, Color? border = null)
     {
@@ -36,19 +76,39 @@ public static class Ui
         return box;
     }
 
+    /// <summary>按鈕的輕重：主要行動、一般、設定類。</summary>
+    public enum Look { Main, Dark, Quiet }
+
     public static Button Button(string text, Action pressed)
     {
         var b = new Button { Text = text, CustomMinimumSize = new(220, 0) };
         b.AddThemeFontSizeOverride("font_size", 36);
-        foreach (string state in (string[])["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"])
-            b.AddThemeColorOverride(state, Palette.Paper);
-        b.AddThemeStyleboxOverride("normal", Box(Palette.Ink, 12));
-        b.AddThemeStyleboxOverride("hover", Box(Palette.Cinnabar, 12));
-        b.AddThemeStyleboxOverride("pressed", Box(Palette.Cinnabar.Darkened(.3f), 12));
-        b.AddThemeStyleboxOverride("focus", Box(Palette.Cinnabar, 12, Palette.Gold));
-        b.AddThemeStyleboxOverride("disabled", Box(Palette.InkSoft, 12));
+        b.AddThemeStyleboxOverride("focus", FocusFrame());
+        b.AddThemeStyleboxOverride("disabled", Skin("button_disabled", 16, 12));
+        b.AddThemeColorOverride("font_disabled_color", new Color(Palette.Paper, .7f));
+        Dress(b, Look.Dark);
         b.Pressed += pressed;
         b.Pressed += () => Audio.Instance?.Play(Audio.Sound.Click);
+        return b;
+    }
+
+    public static Button Dress(Button b, Look look)
+    {
+        string skin = look switch { Look.Main => "main", Look.Dark => "button", _ => "quiet" };
+        foreach (string state in (string[])["normal", "hover", "pressed"])
+            b.AddThemeStyleboxOverride(state, Skin(state == "normal" ? skin : $"{skin}_{state}", 16, 12));
+        Color ink = look == Look.Quiet ? Palette.Ink : Palette.Paper;
+        foreach (string state in (string[])["font_color", "font_hover_color", "font_pressed_color"]) b.AddThemeColorOverride(state, ink);
+        // 焦點除了外框，字色也跟著變，手把操作時一眼就找得到
+        b.AddThemeColorOverride("font_focus_color", look switch { Look.Main => Colors.White, Look.Dark => new("f0c860"), _ => Palette.Cinnabar });
+        return b;
+    }
+
+    /// <summary>設定類的小按鈕。</summary>
+    public static Button Small(string text, Action pressed)
+    {
+        Button b = Dress(Button(text, pressed), Look.Quiet);
+        b.AddThemeFontSizeOverride("font_size", 24);
         return b;
     }
 
@@ -57,14 +117,13 @@ public static class Ui
     {
         Button b = null!;
         string Text() => get() == 0 ? $"{label}　關" : $"{label}　{get() * 100:0}%";
-        b = Button("", () =>
+        b = Small("", () =>
         {
             float[] steps = [0, .2f, .4f, .6f, .8f, 1];
             set(get() >= .99f ? 0 : steps.First(s => s > get() + .01f));
             b.Text = Text();
         });
         b.Text = Text();
-        b.AddThemeFontSizeOverride("font_size", 24);
         return b;
     }
 
@@ -72,25 +131,29 @@ public static class Ui
         VolumeButton("音效", () => settings.SoundVolume, v => { settings.SoundVolume = v; settings.Save(); }),
         VolumeButton("音樂", () => settings.MusicVolume, v => { settings.MusicVolume = v; settings.Save(); }));
 
-    public static Button ControlsButton(Node host, Settings settings)
-    {
-        Button b = Button("按鍵設定", () => host.AddChild(new ControlsMenu(settings)));
-        b.AddThemeFontSizeOverride("font_size", 24);
-        return b;
-    }
+    public static Button ControlsButton(Node host, Settings settings) =>
+        Small("按鍵設定", () => host.AddChild(new ControlsMenu(settings)));
 
-    /// <summary>鋪滿畫面的紙底選單，回傳置中的直排容器。</summary>
+    /// <summary>鋪滿畫面的選單，回傳紙牌裡的直排容器。</summary>
+    /// <param name="opacity">小於 1 時不畫山水，改成壓暗底下的對局。</param>
     public static VBoxContainer Screen(Panel panel, float opacity = 1)
     {
-        panel.AddThemeStyleboxOverride("panel", Box(new Color(Palette.Paper, opacity), 0));
-        panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        Backdrop(panel, opacity);
         var center = new CenterContainer();
         center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         panel.AddChild(center);
         var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 20);
-        center.AddChild(box);
+        box.AddThemeConstantOverride("separation", 16);
+        center.AddChild(Plate(box, "plate", 26));
         return box;
+    }
+
+    /// <summary>讓面板鋪滿畫面並畫上底圖。</summary>
+    public static void Backdrop(Panel panel, float opacity = 1)
+    {
+        panel.AddThemeStyleboxOverride("panel", Box(opacity < 1 ? new Color(Palette.Ink, .6f) : Palette.Paper, 0));
+        panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        if (opacity >= 1) panel.AddChild(new InkBackdrop());
     }
 
     public static HBoxContainer Row(params Control[] items)
@@ -108,9 +171,46 @@ public static class Ui
         field.AddThemeColorOverride("font_color", Palette.Ink);
         field.AddThemeColorOverride("font_placeholder_color", new Color(Palette.InkSoft, .6f));
         field.AddThemeColorOverride("caret_color", Palette.Cinnabar);
-        field.AddThemeStyleboxOverride("normal", Box(Colors.White with { A = .6f }, 10));
-        field.AddThemeStyleboxOverride("focus", Box(Colors.Transparent, 10, Palette.Gold));
+        field.AddThemeStyleboxOverride("normal", Skin("inset", 14, 10));
+        field.AddThemeStyleboxOverride("focus", FocusFrame());
         field.TextChanged += t => changed(t);
         return field;
+    }
+}
+
+/// <summary>選單底圖：水墨山水與緩緩飄落的爆竹紙屑。</summary>
+public partial class InkBackdrop : Control
+{
+    private const int Scraps = 26;
+    private readonly Texture2D _scene = GD.Load<Texture2D>("res://assets/backgrounds/ink_mountains.png");
+    private float _time;
+
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Ignore;
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    }
+
+    public override void _Process(double delta)
+    {
+        _time += (float)delta;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        // 等比放大到鋪滿，貼齊底部，寬螢幕只裁掉天空
+        Vector2 size = _scene.GetSize() * Mathf.Max(Size.X / _scene.GetWidth(), Size.Y / _scene.GetHeight());
+        DrawTextureRect(_scene, new Rect2((Size.X - size.X) / 2, Size.Y - size.Y, size), false);
+        for (int i = 0; i < Scraps; i++)
+        {
+            // 每片的位置只由編號與時間決定，不必保存狀態
+            float seed = Mathf.PosMod(i * .618f, 1), speed = 26 + seed * 34;
+            float y = Mathf.PosMod(_time * speed + i * 97, Size.Y + 20) - 10;
+            float x = Mathf.PosMod(seed * Size.X + _time * 9 + Mathf.Sin(_time * 1.3f + i) * 18, Size.X);
+            float width = 2 + 6 * Mathf.Abs(Mathf.Cos(_time * (1.5f + seed) + i));
+            DrawRect(new Rect2(new Vector2(x, y).Snapped(Vector2.One * 2), new Vector2(width, 6).Snapped(Vector2.One * 2)),
+                new Color(i % 5 == 0 ? Palette.Gold : Palette.Cinnabar, .7f));
+        }
     }
 }
