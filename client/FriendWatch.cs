@@ -81,11 +81,11 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
 
     private void Fill()
     {
-        _text.Text = _problem != "" ? _problem : _joining ? "進房中……" : $"{_host!.Name} 邀請你到房號 {_host.Room}";
+        // 選單中貼著上緣；對局中折成窄的直排靠右，不蓋住站在場邊的自己，中間也留給畫面與大字
+        bool side = playing();
+        _text.Text = _problem != "" ? _problem : _joining ? "進房中……" : $"{_host!.Name} 邀請你{(side ? "\n" : "")}到房號 {_host.Room}";
         _choices.Visible = _problem == "" && !_joining;
         _join.Text = PlayerInput.JoinKeyName is { } key ? $"加入（{key}）" : "加入";
-        // 選單中貼著上緣；對局中改成直排靠右，中間留給畫面與大字
-        bool side = playing();
         _box.Vertical = side;
         Vector2 size = _card.GetCombinedMinimumSize();
         _card.Size = size;
