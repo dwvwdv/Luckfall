@@ -178,7 +178,7 @@ public sealed class MatchSim
     {
         foreach (BombState b in _bombs)
         {
-            b.Body.Step(Map, BombState.Radius, BombState.Bounce);
+            b.Body.Step(Map, BombState.Radius, BombState.Bounce, true);
             b.Fuse--;
         }
         // 先取出本 tick 所有到期者，依 Id 順序結算；連鎖只縮短引信，下幾 tick 才爆
