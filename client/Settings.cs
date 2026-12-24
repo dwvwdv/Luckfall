@@ -7,8 +7,10 @@ namespace Luckfall.Client;
 public sealed class Settings
 {
     private const string Path = "user://settings.cfg";
-    public string PlayerName { get; set; } = "無名氏";
-    public string Address { get; set; } = "127.0.0.1";
+    private static readonly string[] Nicknames = ["錦鯉", "香客", "福星", "貴人", "喜鵲"];
+    /// <summary>沒取過名字的人各給一個，大廳裡才分得出誰是誰。</summary>
+    public string PlayerName { get; set; } = $"{Nicknames[Random.Shared.Next(Nicknames.Length)]}{Random.Shared.Next(10, 100)}";
+    public string Address { get; set; } = "";
     /// <summary>空白為快速配對。</summary>
     public string Room { get; set; } = "";
     public int PlayerCount { get; set; } = MatchSim.MaxPlayers;

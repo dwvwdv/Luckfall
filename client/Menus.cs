@@ -46,7 +46,9 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
         left.AddThemeConstantOverride("separation", 14);
         left.AddChild(Ui.Picture(Ui.Image("title")));
         left.AddChild(Slogan("沒有死亡，只有誰的運氣更好"));
-        left.AddChild(Slogan("八分鐘後，氣運最多的人贏"));
+        const string goal = "八分鐘後，氣運最多的人贏";
+        Label about = Slogan(goal);
+        left.AddChild(about);
         if (notice != null)
         {
             Label warning = Ui.Centered(notice, 24, Palette.Cinnabar);
@@ -55,8 +57,15 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
         }
         left.AddChild(new Control { CustomMinimumSize = new(0, 6) });
         Button online = Ui.Button("連線對戰", () => Go(OnlineRequested));
-        foreach (Button b in (Button[])[solo, Ui.Button("線上配對", () => Go(MatchmakingRequested)), online, Ui.Small("離開遊戲", () => GetTree().Quit())])
+        foreach (var (b, text) in ((Button, string)[])
+        [
+            (solo, goal), (Ui.Button("線上配對", () => Go(MatchmakingRequested)), "自動找對手，或用房號約朋友"),
+            (online, "自己開房，或加入朋友的房間"), (Ui.Small("離開遊戲", () => GetTree().Quit()), goal),
+        ])
         {
+            // 選到或指到時才說明，不必多占一行
+            b.FocusEntered += () => about.Text = text;
+            b.MouseEntered += () => about.Text = text;
             b.CustomMinimumSize = new(320, 0);
             b.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
             left.AddChild(b);
@@ -142,6 +151,7 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
         }
 
         LineEdit address = Ui.Field(settings.Address, 64, t => settings.Address = t.Trim());
+        address.PlaceholderText = "朋友給你的位址";
         LineEdit room = Ui.Field(settings.Room, Wire.MaxRoomLength, t => settings.Room = Wire.CleanRoom(t));
         room.PlaceholderText = "可不填";
         room.CustomMinimumSize = new(130, 0);
@@ -185,8 +195,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, string hin
 {
     private Label _status = null!;
     private Seat[] _seats = [];
-    private Button _ready = null!;
-    private bool _isReady;
+    private Button _ready = null!, _map = null!, _level = null!, _length = null!;
 
     public event Action? LeaveRequested;
 
@@ -208,6 +217,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, string hin
         HBoxContainer middle = Ui.Row(Ui.Plate(seats, "inset", 12), picker);
         middle.AddThemeConstantOverride("separation", 28);
         box.AddChild(middle);
+        _map = Setting(s => s with { MapIndex = s.MapIndex is not { } m ? 0 : m + 1 < Maps.All.Count ? m + 1 : null });
+        _level = Setting(s => s with { BotLevel = (BotLevel)(((int)s.BotLevel + 1) % BotTuning.All.Count) });
+        _length = Setting(s => s with { MatchSeconds = RoomSettings.Lengths[(RoomSettings.Lengths.ToList().IndexOf(s.MatchSeconds) + 1) % RoomSettings.Lengths.Count] });
+        box.AddChild(Ui.Row(_map, _level, _length));
         if (hint != "")
         {
             // 電腦有好幾個區網位址時這行很長，讓它換行而不是撐寬紙牌
@@ -215,22 +228,40 @@ public partial class LobbyMenu(NetSession session, Settings settings, string hin
             (tip.AutowrapMode, tip.CustomMinimumSize) = (TextServer.AutowrapMode.WordSmart, new(1000, 0));
             box.AddChild(tip);
         }
-        _ready = Ui.Dress(Ui.Button("準備", () => { _isReady = !_isReady; session.Client.SetReady(_isReady); }), Ui.Look.Main);
+        _ready = Ui.Dress(Ui.Button("準備", () => { if (Lobby is { } l) session.Client.SetReady(!l.Seats[l.LocalSeat].Ready); }), Ui.Look.Main);
         box.AddChild(Ui.Row(_ready, Ui.Button("離開", () => LeaveRequested?.Invoke())));
         _ready.GrabFocus();
     }
 
+    private LobbyInfo? Lobby => session.Client.State == NetState.Lobby ? session.Client.Lobby : null;
+
+    /// <summary>每按一次換下一個值的設定按鈕。顯示的永遠是伺服器回報的設定。</summary>
+    private Button Setting(Func<RoomSettings, RoomSettings> next)
+    {
+        Button b = Ui.Small("", () => { if (Lobby is { } l) session.Client.SetRoom(next(l.Settings)); });
+        b.Disabled = true;
+        return b;
+    }
+
     public override void _Process(double delta)
     {
-        LobbyInfo? lobby = session.Client.State == NetState.Lobby ? session.Client.Lobby : null;
+        LobbyInfo? lobby = Lobby;
         _ready.Disabled = lobby == null;
-        _ready.Text = _isReady ? "取消準備" : "準備";
         if (lobby == null) return;
+        // 改設定會取消所有人的準備，所以以伺服器的狀態為準
+        _ready.Text = lobby.Seats[lobby.LocalSeat].Ready ? "取消準備" : "準備";
+        RoomSettings room = lobby.Settings;
+        _map.Text = $"場地：{(room.MapIndex is { } m ? Maps.All[m].Name : "輪替")}";
+        _level.Text = $"電腦：{BotTuning.All[(int)room.BotLevel].Name}";
+        _length.Text = $"時間：{(room.MatchSeconds % 60 == 0 ? $"{room.MatchSeconds / 60} 分鐘" : $"{room.MatchSeconds} 秒")}{(room.MatchSeconds < RoomSettings.Lengths[0] ? "（練習）" : "")}";
+        _level.Disabled = !lobby.IsHost;
+        _map.Disabled = !lobby.IsHost || lobby.MapLocked;
+        _length.Disabled = !lobby.IsHost || lobby.LengthLocked;
         _status.Text = $"房號 {lobby.Room}，場地「{Maps.All[lobby.MapIndex].Name}」。全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局，空位由電腦補上";
         for (int i = 0; i < _seats.Length; i++)
         {
             _seats[i].Visible = i < lobby.Seats.Length;
-            if (_seats[i].Visible) _seats[i].Show(lobby.Seats[i]);
+            if (_seats[i].Visible) _seats[i].Show(lobby.Seats[i], i == lobby.HostSeat);
         }
     }
 
@@ -247,10 +278,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, string hin
             foreach (Control c in (Control[])[Ui.Picture(_head, 2), _name, _state]) AddChild(c);
         }
 
-        public void Show(LobbySeat s)
+        public void Show(LobbySeat s, bool host)
         {
             _head.Atlas = Art.Portrait(s.Profession).Atlas;
-            (_name.Text, _state.Text) = (s.Name, s.Ready ? "已準備" : "等待中");
+            (_name.Text, _state.Text) = (s.Name, (host ? "房主・" : "") + (s.Ready ? "已準備" : "等待中"));
             _state.LabelSettings.FontColor = s.Ready ? Palette.Jade : Palette.InkSoft;
         }
     }

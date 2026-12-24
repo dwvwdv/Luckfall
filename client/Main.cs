@@ -80,7 +80,11 @@ public partial class Main : Node
         LeaveEverything();
         var menu = new OnlineMenu(_settings, notice);
         menu.HostRequested += HostRoom;
-        menu.JoinRequested += () => Join(_settings.Address, "", _settings.Room);
+        menu.JoinRequested += () =>
+        {
+            if (_settings.Address == "") ShowOnline("先填朋友給你的位址");
+            else Join(_settings.Address, "", _settings.Room);
+        };
         menu.LanRoomPicked += (address, port) => { LeaveEverything(); Connect(address, "", "", port); };
         menu.BackRequested += ShowMenu;
         SetMenu(menu);
@@ -170,7 +174,7 @@ public partial class Main : Node
         AddChild(_hud);
         _hud.Setup(first, _match.LocalId);
         _curtain.Sweep();
-        if (_session == null && !_dev.Demo && !_settings.TutorialDone) _hud.StartCoach(first.Players[_match.LocalId].Profession);
+        if (!_dev.Demo && !_settings.TutorialDone) _hud.StartCoach(first.Players[_match.LocalId].Profession);
         _hud.RestartRequested += StartSolo;
         _hud.MenuRequested += ShowMenu;
         _hud.ResumeRequested += ToggleMenu;
