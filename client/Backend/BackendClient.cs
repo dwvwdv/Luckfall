@@ -66,6 +66,14 @@ public sealed class BackendClient
     public Task ChangePassword(string password, CancellationToken cancel = default) =>
         Guard(() => Call<Dictionary<string, string>>("change_password", new { password }, cancel));
 
+    /// <summary>永久刪除帳號與戰績。之後同一個裝置編號再登入會是全新的帳號。</summary>
+    public Task DeleteAccount(CancellationToken cancel = default) => Guard(async () =>
+    {
+        await Call<Dictionary<string, string>>("delete_account", new { }, cancel);
+        _session = null;
+        Profile = null;
+    });
+
     /// <summary>改用信箱帳號，並把新的裝置編號綁上去，下次開啟就會自動登入。</summary>
     public Task SwitchToEmail(string email, string password, string newDeviceId, CancellationToken cancel = default) => Guard(async () =>
     {

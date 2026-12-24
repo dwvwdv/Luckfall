@@ -56,12 +56,13 @@ public sealed class Effects
         public float Age;
     }
 
-    private readonly record struct Ghost(PlayerView Player, float Time, float Born);
+    private readonly record struct Ghost(PlayerView Player, float Rolled, float Born);
 
     private readonly List<Bit> _bits = [];
     private readonly List<Clip> _clips = [];
     private readonly List<Number> _numbers = [];
     private readonly List<Ghost> _ghosts = [];
+    private readonly Dictionary<int, float> _rolls = [];
     private float _time;
 
     /// <summary>畫面震動幅度（世界像素）。</summary>
@@ -80,7 +81,8 @@ public sealed class Effects
             if (feet.DistanceTo(ear) > Nearby) continue;
             if (p.Rolling)
             {
-                _ghosts.Add(new(p, _time, _time));
+                if (!prev.Players[i].Rolling) _rolls[p.Id] = _time;
+                _ghosts.Add(new(p, RollTime(p.Id), _time));
                 if (p.OnGround) Dust(feet, -p.Facing * 40);
             }
             if (!prev.Players[i].OnGround && p.OnGround && prev.Players[i].Vel.Y >= 150)
@@ -90,6 +92,9 @@ public sealed class Effects
             }
         }
     }
+
+    /// <summary>這名玩家這次翻滾已經滾了幾秒。</summary>
+    public float RollTime(int id) => _time - _rolls.GetValueOrDefault(id, _time);
 
     /// <summary>踩上大鼓彈起的一圈鼓波。</summary>
     public void Drum(Vector2 at)
@@ -222,7 +227,7 @@ public sealed class Effects
         foreach (Clip k in _clips) if (!k.Above) DrawClip(c, k);
         foreach (Bit b in _bits) if (b.Kind != BitKind.Talisman) DrawBit(c, b);
         foreach (Ghost g in _ghosts)
-            Art.DrawPlayer(c, g.Player, V(g.Player.Pos), g.Time, new Color(.6f, 1.1f, .95f, .7f * (1 - (_time - g.Born) / .22f)));
+            Art.DrawPlayer(c, g.Player, V(g.Player.Pos), g.Born, new Color(.6f, 1.1f, .95f, .7f * (1 - (_time - g.Born) / .22f)), poseTime: g.Rolled);
     }
 
     /// <summary>角色上面的一層：符紙、化解、數字。</summary>

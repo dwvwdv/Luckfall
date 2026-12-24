@@ -39,6 +39,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerRpc("profile", rpcProfile);
   initializer.registerRpc("rename", rpcRename);
   initializer.registerRpc("change_password", rpcChangePassword);
+  initializer.registerRpc("delete_account", rpcDeleteAccount);
   initializer.registerRpc("play", rpcPlay);
   initializer.registerRpc("leaderboard", rpcLeaderboard);
   initializer.registerRpc("report_match", rpcReportMatch);
@@ -49,10 +50,11 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerBeforeAuthenticateDevice(beforeDeviceLogin);
   initializer.registerBeforeAuthenticateEmail(beforeEmailLogin);
 
-  // 用不到的入口全部關掉：客戶端不能直接寫資料、改名要經過 rename、
+  // 用不到的入口全部關掉：客戶端不能直接寫資料、改名要經過 rename、刪帳號要經過 delete_account、
   // 只用裝置與信箱登入、不提供聊天與轉送對局。
   initializer.registerBeforeWriteStorageObjects(rejectRequest);
   initializer.registerBeforeUpdateAccount(rejectRequest);
+  initializer.registerBeforeDeleteAccount(rejectRequest);
   initializer.registerBeforeAuthenticateCustom(rejectRequest);
   initializer.registerBeforeAuthenticateApple(rejectRequest);
   initializer.registerBeforeAuthenticateFacebook(rejectRequest);
@@ -243,11 +245,14 @@ function displayNames(nk: nkruntime.Nakama, ids: string[]): { [id: string]: stri
 /** 不等配對直接進場：沒有房號進公開房，有房號就和朋友同房，空位由電腦補上。 */
 function rpcPlay(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
+  const name = displayNames(nk, [id])[id];
+  // 帳號刪除後，別台電腦上還沒過期的登入仍會進到這裡
+  if (name === undefined) throw fail(nkruntime.Codes.NOT_FOUND, "帳號不存在");
   const raw = parse(payload).room;
   const room = typeof raw === "string" ? raw.replace(/[^0-9A-Za-z\u4e00-\u9fff]/g, "").substr(0, MAX_ROOM).toUpperCase() : "";
   const server = serverForRoom(nk, liveServers(nk), room);
   if (server === null) throw fail(nkruntime.Codes.UNAVAILABLE, "目前沒有可用的遊戲伺服器");
-  return JSON.stringify(handoff(ctx, nk, server, id, displayNames(nk, [id])[id] || DEFAULT_NAME, room));
+  return JSON.stringify(handoff(ctx, nk, server, id, name, room));
 }
 
 // ---- 玩家資料 ----
@@ -276,6 +281,23 @@ function rpcChangePassword(ctx: nkruntime.Context, logger: nkruntime.Logger, nk:
   // 先解除再綁定。中途失敗時裝置登入仍在，重新綁定即可
   nk.unlinkEmail(id, account.email);
   nk.linkEmail(id, account.email, password);
+  return "{}";
+}
+
+/**
+ * 刪除帳號。登入方式、戰績、歷史與排行榜紀錄由 Nakama 一起刪；
+ * 對局紀錄別人也有份所以留著，只抹掉這個人的編號與名字。
+ */
+function rpcDeleteAccount(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx);
+  // 先抹紀錄再刪帳號：中途失敗時帳號還在，玩家可以再刪一次
+  nk.sqlExec(
+    `UPDATE storage SET value = jsonb_set(value, '{players}', (
+       SELECT jsonb_agg(CASE WHEN p->>'userId' = $1 THEN p || '{"userId": null, "name": ""}' ELSE p END ORDER BY n)
+       FROM jsonb_array_elements(value->'players') WITH ORDINALITY AS t(p, n)))
+     WHERE collection = 'matches' AND value @> jsonb_build_object('players', jsonb_build_array(jsonb_build_object('userId', $1::text)))`, [id]);
+  nk.accountDeleteId(id, false);
+  logger.info("玩家刪除了帳號");
   return "{}";
 }
 

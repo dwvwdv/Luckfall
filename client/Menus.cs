@@ -184,7 +184,7 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
 public partial class LobbyMenu(NetSession session, Settings settings, string hint) : Panel
 {
     private Label _status = null!;
-    private Label[] _seats = [];
+    private Seat[] _seats = [];
     private Button _ready = null!;
     private bool _isReady;
 
@@ -201,8 +201,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, string hin
         // 座位直排在職業牌旁邊，滿 8 人也不會把整頁撐高
         var seats = new VBoxContainer { CustomMinimumSize = new(370, 0) };
         seats.AddThemeConstantOverride("separation", 0);
-        _seats = [.. Enumerable.Range(0, MatchSim.MaxPlayers).Select(_ => Ui.Text("", 24, Palette.Ink))];
-        foreach (Label seat in _seats) seats.AddChild(seat);
+        _seats = [.. Enumerable.Range(0, MatchSim.MaxPlayers).Select(_ => new Seat { Visible = false })];
+        foreach (Seat seat in _seats) seats.AddChild(seat);
         var picker = new ProfessionPicker(settings);
         picker.Picked += p => { if (session.Client.State == NetState.Lobby) session.Client.Pick(p); };
         HBoxContainer middle = Ui.Row(Ui.Plate(seats, "inset", 12), picker);
@@ -230,10 +230,28 @@ public partial class LobbyMenu(NetSession session, Settings settings, string hin
         for (int i = 0; i < _seats.Length; i++)
         {
             _seats[i].Visible = i < lobby.Seats.Length;
-            if (i >= lobby.Seats.Length) continue;
-            LobbySeat s = lobby.Seats[i];
-            _seats[i].Text = $"{s.Name}　{s.Profession.Info().Name}　{(s.Ready ? "已準備" : "等待中")}";
-            _seats[i].LabelSettings.FontColor = s.Ready ? Palette.Jade : Palette.Ink;
+            if (_seats[i].Visible) _seats[i].Show(lobby.Seats[i]);
+        }
+    }
+
+    /// <summary>座位的一列：頭像、名字、準備狀態。</summary>
+    private partial class Seat : HBoxContainer
+    {
+        private readonly AtlasTexture _head = Art.Head(Profession.Commoner);
+        private readonly Label _name = Ui.Text("", 24, Palette.Ink), _state = Ui.Text("", 24, Palette.Ink);
+
+        public override void _Ready()
+        {
+            AddThemeConstantOverride("separation", 10);
+            _name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            foreach (Control c in (Control[])[Ui.Picture(_head, 2), _name, _state]) AddChild(c);
+        }
+
+        public void Show(LobbySeat s)
+        {
+            _head.Atlas = Art.Portrait(s.Profession).Atlas;
+            (_name.Text, _state.Text) = (s.Name, s.Ready ? "已準備" : "等待中");
+            _state.LabelSettings.FontColor = s.Ready ? Palette.Jade : Palette.InkSoft;
         }
     }
 }
