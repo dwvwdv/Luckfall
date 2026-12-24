@@ -158,7 +158,14 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             });
         });
         Add(link, login);
-        Add(Small("返回", () => ShowHome()));
+        bool sure = false;
+        Add(Small("刪除帳號", () =>
+        {
+            if (_busy) return;
+            if (!sure) { sure = true; Say("帳號、戰績與排行榜紀錄會永久刪除，無法復原。確定的話再按一次", true); return; }
+            // 刪完離開這一頁；留著會馬上又建立新帳號
+            Run("刪除中……", async () => { await _backend.DeleteAccount(_closed.Token); Back(); });
+        }), Small("返回", () => ShowHome()));
         mail.GrabFocus();
     }
 

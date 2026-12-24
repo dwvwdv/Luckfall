@@ -78,6 +78,18 @@ public class BackendClientTests : IAsyncLifetime
     }
 
     [BackendFact]
+    public async Task Deleted_account_is_gone_and_its_email_is_free_again()
+    {
+        string device = NewId(), email = $"{Guid.NewGuid():N}@example.com";
+        BackendClient a = await SignIn("甲", device);
+        await a.LinkEmail(email, "correct horse");
+        await a.DeleteAccount();
+        BackendClient again = await SignIn("新人", device);
+        Assert.Equal(("新人", ""), (again.Profile!.Name, again.Profile.Email));
+        await again.LinkEmail(email, "another horse");
+    }
+
+    [BackendFact]
     public async Task Two_players_searching_get_the_same_room()
     {
         BackendClient a = await SignIn("甲"), b = await SignIn("乙");
