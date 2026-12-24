@@ -34,6 +34,9 @@ public static class Art
         FishingNet, Oars, Steamer, Oranges, RiceSacks, Signboard, Curtain, Hawthorn,
         TeaTable, Pine, Stele, StoneLantern, Bamboo, Vine, Crane, Rocks,
         Censer, Lion, Flowers, Lantern, WeaponRack, Cart, WineJar, BambooFence,
+        Gong, StageDrum, CostumeRack, MaskRack, StageChair, Screen, Flags, Trunks,
+        // 以下掛在平台下
+        RedLanterns, Pennants,
     }
 
     /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右；擺飾分放在地上與掛在平台下的。</summary>
@@ -60,6 +63,9 @@ public static class Art
         new(Load("tiles/teahouse"), Load("backgrounds/teahouse"), new("705e4e"),
             [Prop.TeaTable, Prop.Flowers, Prop.WineJar, Prop.Steamer, Prop.Signboard, Prop.Censer], [Prop.Lantern, Prop.Curtain],
             new([new("f8dc98"), new("f0c070")], new(-5, 5), new(2, 2), 12, Twinkle: true)),
+        new(Load("tiles/stage"), Load("backgrounds/opera_stage"), new("8f6a5c"),
+            [Prop.StageDrum, Prop.CostumeRack, Prop.Gong, Prop.Screen, Prop.MaskRack, Prop.StageChair, Prop.Flags, Prop.Trunks], [Prop.RedLanterns, Prop.Pennants],
+            new([new("f8d070"), new("d85040")], new(6, 16), new(3, 2), 12)),
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map)) % Themes.Length];
