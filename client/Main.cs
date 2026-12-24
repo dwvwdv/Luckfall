@@ -39,7 +39,11 @@ public partial class Main : Node
         PlayerInput.Register(_settings);
         AddChild(_curtain);
         // 無畫面模式（CI、測試用客戶端）不需要聲音
-        if (DisplayServer.GetName() != "headless") AddChild(_audio = new Audio(_settings));
+        if (DisplayServer.GetName() != "headless")
+        {
+            AddChild(_audio = new Audio(_settings));
+            if (_settings.Fullscreen) Ui.ApplyFullscreen(_settings);
+        }
         if (_dev.Online != null)
         {
             _settings.PlayerName = _dev.Name ?? _settings.PlayerName;
@@ -154,7 +158,7 @@ public partial class Main : Node
     {
         LeaveEverything();
         var server = new ServerNode();
-        if (server.Start(_dev.Port, new() { Match = Length(_dev.MatchSeconds ?? _settings.MatchSeconds), MapIndex = _dev.Map, BotLevel = _dev.Bots ?? _settings.BotLevel }) != Error.Ok) { server.Free(); ShowOnline($"無法開房：UDP {_dev.Port} 已被占用"); return; }
+        if (server.Start(_dev.Port, new() { Match = Length(_dev.MatchSeconds ?? _settings.MatchSeconds), MapIndex = _dev.Map, BotLevel = _dev.Bots ?? _settings.BotLevel, FillTo = _settings.PlayerCount }) != Error.Ok) { server.Free(); ShowOnline($"無法開房：UDP {_dev.Port} 已被占用"); return; }
         AddChild(_server = server);
         server.AddChild(new LanAdvertiser(server, _dev.Port, _settings.PlayerName));
         PortMapper? mapper = _settings.OpenToInternet ? new(_dev.Port) : null;
@@ -238,9 +242,7 @@ public partial class Main : Node
     {
         if (_dev.Server) return;
         PlayerInput.Observe(e);
-        if (!e.IsActionPressed(PlayerInput.Fullscreen)) return;
-        bool full = DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Fullscreen;
-        DisplayServer.WindowSetMode(full ? DisplayServer.WindowMode.Windowed : DisplayServer.WindowMode.Fullscreen);
+        if (e.IsActionPressed(PlayerInput.Fullscreen)) Ui.ToggleFullscreen(_settings);
     }
 
     public override void _UnhandledInput(InputEvent e)

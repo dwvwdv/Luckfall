@@ -376,7 +376,7 @@ public partial class Hud : CanvasLayer
         VBoxContainer box = OpenOverlay();
         _strip.Visible = true;
         box.AddChild(Ui.Centered(Online ? "對局仍在進行" : "暫停", 60, Palette.Ink));
-        box.AddChild(Ui.Row(Ui.VolumeRow(Settings), Ui.ControlsButton(_overlay!, Settings)));
+        box.AddChild(Ui.OptionsRow(_overlay!, Settings));
         if (Online) AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("離開房間", () => MenuRequested?.Invoke()));
         else AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("重新開始", () => RestartRequested?.Invoke()),
             ("回主選單", () => MenuRequested?.Invoke()));
