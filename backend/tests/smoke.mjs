@@ -97,23 +97,40 @@ test("快速開始給公開房的票證", async () => {
   assert.ok(Math.abs(t.expires - Date.now() / 1000 - 90) < 10);
 });
 
+const search = (u, extra = {}) => new Promise((resolve, reject) => {
+  const ws = new WebSocket(`${base.replace("http", "ws")}/ws?lang=en&status=true&token=${u.token}`);
+  ws.onerror = () => reject(new Error("連不上即時服務"));
+  // 客戶端亂填條件也不影響結果
+  ws.onopen = () => ws.send(JSON.stringify({ cid: "1", matchmaker_add: { min_count: 5, max_count: 5, query: "+properties.x:nope", ...extra } }));
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    const n = m.notifications?.notifications.find(x => x.code === 100 || x.code === 101);
+    if (m.error) reject(new Error(m.error.message));
+    if (n) { ws.close(); resolve({ code: n.code, content: JSON.parse(n.content) }); }
+  };
+});
+
 test("配對成功的人拿到同一個房號與各自的票證", { timeout: 60000 }, async () => {
   const users = await Promise.all(["甲", "乙", "丙"].map(login));
-  const found = await Promise.all(users.map(u => new Promise((resolve, reject) => {
-    const ws = new WebSocket(`${base.replace("http", "ws")}/ws?lang=en&status=true&token=${u.token}`);
-    ws.onerror = () => reject(new Error("連不上即時服務"));
-    // 客戶端亂填條件也不影響結果
-    ws.onopen = () => ws.send(JSON.stringify({ cid: "1", matchmaker_add: { min_count: 5, max_count: 5, query: "+properties.x:nope" } }));
-    ws.onmessage = e => {
-      const m = JSON.parse(e.data);
-      const n = m.notifications?.notifications.find(x => x.code === 100);
-      if (m.error) reject(new Error(m.error.message));
-      if (n) { ws.close(); resolve(JSON.parse(n.content)); }
-    };
-  })));
+  const found = (await Promise.all(users.map(u => search(u)))).map(n => n.content);
   assert.match(found[0].room, /^[0-9A-F]{6}$/);
   assert.equal(new Set(found.map(f => f.room)).size, 1);
   found.forEach((f, i) => assert.deepEqual([openTicket(f.ticket).user, openTicket(f.ticket).room], [users[i].id.replaceAll("-", ""), "~" + f.room]));
+});
+
+test("只分配到同版本的伺服器，不同版本的人不會配在一起", { timeout: 60000 }, async () => {
+  const other = randomUUID();
+  assert.equal((await beat({ id: other, port: 7996, version: 0 })).status, 400);
+  await beat({ id: other, port: 7996, version: 250 });
+  const users = await Promise.all(["甲", "乙", "丙", "丁"].map(login));
+  const [u] = users;
+  for (const room of ["", "A", "B", "C", "D"]) assert.equal((await u.rpc("play", { room, version: 250 })).body.port, 7996);
+  assert.equal((await u.rpc("play", { version: 251 })).status, 501);
+  assert.deepEqual([(await u.rpc("profile", { version: 250 })).body.outdated, (await u.rpc("profile", { version: 251 })).body.outdated, (await u.rpc("profile")).body.outdated], [false, true, false]);
+  const seen = await Promise.all(users.map((x, i) => search(x, { string_properties: { version: i < 2 ? "250" : "251" } })));
+  await beat({ id: other, port: 7996, maxRooms: 0 });
+  assert.deepEqual([seen[0].content.port, seen[0].content.room], [7996, seen[1].content.room]);
+  assert.deepEqual(seen.slice(2).map(n => n.code), [101, 101], "沒有同版本的伺服器");
 });
 
 test("對局結果寫入戰績、歷史與排行榜，重送不會重複計算", async () => {

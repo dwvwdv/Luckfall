@@ -39,7 +39,7 @@ const WEEK_ORIGIN = 3 * 86400 + 16 * 3600;
 /** weekWins 只在 week 是本週時有效；早期的資料沒有這兩欄。 */
 interface Stats { matches: number; wins: number; bestLuck: number; week?: number; weekWins?: number }
 interface HistoryEntry { matchId: string; time: number; map: number; rank: number; players: number; luck: number; profession: number; ranked: boolean }
-interface GameServer { id: string; host: string; port: number; rooms: number; maxRooms: number; cert: string; time: number }
+interface GameServer { id: string; host: string; port: number; rooms: number; maxRooms: number; cert: string; version: number; time: number }
 interface Handoff { host: string; port: number; room: string; ticket: string; cert: string }
 interface ReportedPlayer { userId: string | null; name: string; profession: number; luck: number; rank: number; hits: number; taken: number; left: boolean; idle: boolean }
 /** state：friend 互為好友、asked 我送出的、asking 對方送來的。room 是對方邀請我去的房號。 */
@@ -199,6 +199,18 @@ function liveServers(nk: nkruntime.Nakama): GameServer[] {
     .sort(function (a, b) { return a.id < b.id ? -1 : 1; });
 }
 
+/** 連線格式的版本，每次改版加一。沒帶版本的客戶端回傳 0，照舊放行，由遊戲伺服器判斷。 */
+function clientVersion(raw: any): number { return isInt(raw, 1, 255) ? raw : 0; }
+
+function sameVersion(servers: GameServer[], version: number): GameServer[] {
+  return version === 0 ? servers : servers.filter(function (s) { return s.version === version; });
+}
+
+/** 有伺服器開著，但沒有一台能和這個版本的遊戲連線。 */
+function isOutdated(servers: GameServer[], version: number): boolean {
+  return servers.length > 0 && sameVersion(servers, version).length === 0;
+}
+
 function hasRoom(s: GameServer): boolean { return s.rooms < s.maxRooms; }
 
 /** 配對好的一組人：放到最空的伺服器。 */
@@ -225,12 +237,12 @@ function rpcServerHeartbeat(ctx: nkruntime.Context, logger: nkruntime.Logger, nk
   if (ctx.userId) throw fail(nkruntime.Codes.PERMISSION_DENIED, "只有遊戲伺服器能登記");
   const s = parse(payload);
   if (typeof s.id !== "string" || !UUID.test(s.id) || typeof s.host !== "string" || !/^[0-9A-Za-z.:-]{1,253}$/.test(s.host) ||
-      !isInt(s.port, 1, 65535) || !isInt(s.rooms, 0, 10000) || !isInt(s.maxRooms, 0, 10000) || typeof s.cert !== "string" || s.cert.length > 4096)
+      !isInt(s.port, 1, 65535) || !isInt(s.rooms, 0, 10000) || !isInt(s.maxRooms, 0, 10000) || typeof s.cert !== "string" || s.cert.length > 4096 || s.version !== undefined && !isInt(s.version, 1, 255))
     throw fail(nkruntime.Codes.INVALID_ARGUMENT, "伺服器資料格式不合");
   const now = Math.floor(Date.now() / 1000);
   const key = { collection: "servers", key: s.id, userId: SYSTEM_USER };
   if (s.maxRooms === 0) { nk.storageDelete([key]); return "{}"; }
-  const value: GameServer = { id: s.id, host: s.host, port: s.port, rooms: s.rooms, maxRooms: s.maxRooms, cert: s.cert, time: now };
+  const value: GameServer = { id: s.id, host: s.host, port: s.port, rooms: s.rooms, maxRooms: s.maxRooms, cert: s.cert, version: s.version || 0, time: now };
   const isNew = nk.storageRead([key]).length === 0;
   nk.storageWrite([{ collection: key.collection, key: key.key, userId: key.userId, value: value, permissionRead: 0, permissionWrite: 0 }]);
   if (isNew) {
@@ -244,13 +256,14 @@ function rpcServerHeartbeat(ctx: nkruntime.Context, logger: nkruntime.Logger, nk
   return "{}";
 }
 
-/** 條件由伺服器決定，客戶端送什麼都一樣。 */
+/** 條件由伺服器決定，只採用客戶端的版本：不同版本的人不能同場。 */
 function beforeMatchmakerAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, envelope: nkruntime.EnvelopeMatchmakerAdd): nkruntime.EnvelopeMatchmakerAdd {
   const add: any = envelope.matchmakerAdd;
   add.minCount = 2;
   add.maxCount = MAX_PLAYERS;
-  add.query = "*";
-  add.stringProperties = {};
+  const version = "v" + clientVersion(Number((add.stringProperties || {}).version));
+  add.query = "+properties.version:" + version;
+  add.stringProperties = { version: version };
   add.numericProperties = {};
   delete add.countMultiple;
   return envelope;
@@ -258,7 +271,8 @@ function beforeMatchmakerAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, n
 
 /** 湊到人之後，每人各拿到同一個房號與自己的票證。 */
 function onMatched(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, matches: nkruntime.MatchmakerResult[]): void {
-  const server = emptiestServer(liveServers(nk));
+  const version = Number(String(matches[0].properties["version"]).substr(1));
+  const server = emptiestServer(sameVersion(liveServers(nk), version));
   if (server === null) {
     logger.error("配對成功但沒有可用的遊戲伺服器");
     nk.notificationsSend(matches.map(function (m) { return { code: NOTIFY_NO_SERVER, subject: "no_server", content: { ok: false }, persistent: false, userId: m.presence.userId }; }));
@@ -286,7 +300,9 @@ function rpcPlay(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime
   const name = displayNames(nk, [id])[id];
   // 帳號刪除後，別台電腦上還沒過期的登入仍會進到這裡
   if (name === undefined) throw fail(nkruntime.Codes.NOT_FOUND, "帳號不存在");
-  const p = parse(payload), servers = liveServers(nk);
+  const p = parse(payload), version = clientVersion(p.version), live = liveServers(nk);
+  if (isOutdated(live, version)) throw fail(nkruntime.Codes.UNIMPLEMENTED, "遊戲版本和伺服器不同");
+  const servers = sameVersion(live, version);
   let room = cleanRoom(p.room), server: GameServer | null = null;
   if (typeof p.from === "string") {
     const invite = readInvite(nk, id, p.from);
@@ -420,7 +436,8 @@ function rpcProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   const id = requireUser(ctx);
   const account = nk.accountGetId(id);
   const saved = readPlayers(nk, [id])[id], s = saved.stats;
-  return JSON.stringify({ name: account.user.displayName || "", email: account.email || "", stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, history: saved.history });
+  return JSON.stringify({ name: account.user.displayName || "", email: account.email || "", stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, history: saved.history,
+    outdated: isOutdated(liveServers(nk), clientVersion(parse(payload).version)) });
 }
 
 function rpcRename(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {

@@ -1,5 +1,6 @@
 using System.Net.Http;
 using System.Text.Json;
+using Luckfall.Shared;
 using Nakama;
 
 namespace Luckfall.Client;
@@ -7,7 +8,8 @@ namespace Luckfall.Client;
 public sealed record PlayerStats(int Matches, int Wins, int BestLuck);
 /// <param name="Ranked">至少兩名沒有掛機的真人才列入戰績。</param>
 public sealed record PastMatch(long Time, int Map, int Rank, int Players, int Luck, int Profession, bool Ranked);
-public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History);
+/// <param name="Outdated">線上的遊戲伺服器都是別的版本，進不了場。</param>
+public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History, bool Outdated = false);
 public sealed record BoardRow(int Rank, string Name, int Score, bool Me);
 public sealed record Board(BoardRow[] Records, BoardRow? Own);
 /// <param name="State">friend 互為好友、asked 我送出還沒答應、asking 對方送來的。</param>
@@ -30,6 +32,7 @@ public sealed class BackendClient
     /// <summary>內建的公開識別，要和後端的 NAKAMA_SERVER_KEY 相同。</summary>
     public const string ServerKey = "luckfall";
     private const int MatchedCode = 100, NoServerCode = 101;
+    public const string WrongVersion = "遊戲版本和線上伺服器不同，請更新到最新版";
     private const string NoServer = "目前沒有可用的遊戲伺服器";
     private readonly Nakama.Client _client;
     private ISession? _session;
@@ -52,7 +55,7 @@ public sealed class BackendClient
 
     public Task Refresh(CancellationToken cancel = default) => Guard(() => Load(cancel));
 
-    private async Task Load(CancellationToken cancel) => Profile = await Call<Profile>("profile", new { }, cancel);
+    private async Task Load(CancellationToken cancel) => Profile = await Call<Profile>("profile", new { version = Wire.Version }, cancel);
 
     public Task Rename(string name, CancellationToken cancel = default) => Guard(async () =>
     {
@@ -111,14 +114,19 @@ public sealed class BackendClient
         Guard(() => Call<Dictionary<string, string>>("friend_invite", new { id, room, host, port }, cancel));
 
     /// <summary>接受好友的邀請，直接進他那間房。</summary>
-    public Task<Handoff> AcceptInvite(string from, CancellationToken cancel = default) => Guard(() => Call<Handoff>("play", new { from }, cancel));
+    public Task<Handoff> AcceptInvite(string from, CancellationToken cancel = default) => Guard(() => Call<Handoff>("play", new { from, version = Wire.Version }, cancel), "邀請已經過期，請對方再邀請一次");
 
     /// <summary>不等配對直接進場；房號空白為公開房。</summary>
-    public Task<Handoff> Play(string room, CancellationToken cancel = default) => Guard(() => Call<Handoff>("play", new { room }, cancel));
+    public Task<Handoff> Play(string room, CancellationToken cancel = default) => Guard(() => PlayIn(room, cancel));
+
+    private Task<Handoff> PlayIn(string room, CancellationToken cancel) => Call<Handoff>("play", new { room, version = Wire.Version }, cancel);
 
     /// <summary>找其他玩家；等到 <paramref name="patience"/> 仍沒人就進公開房，由電腦補位。</summary>
     public Task<Handoff> FindMatch(TimeSpan patience, CancellationToken cancel = default) => Guard(async () =>
     {
+        // 停在選單時伺服器可能已經更新，先確認才不會白等
+        await Load(cancel);
+        if (Profile!.Outdated) throw new BackendException(WrongVersion);
         var matched = new TaskCompletionSource<Handoff>(TaskCreationOptions.RunContinuationsAsynchronously);
         // 預設的轉接器在關閉 IPv6 的電腦上連不出去，改用 .NET 內建的 WebSocket
         ISocket socket = Socket.From(_client, new WebSocketStdlibAdapter());
@@ -132,7 +140,7 @@ public sealed class BackendClient
         try
         {
             await socket.ConnectAsync(_session!).WaitAsync(cancel);
-            IMatchmakerTicket ticket = await socket.AddMatchmakerAsync("*", 2, 8).WaitAsync(cancel);
+            IMatchmakerTicket ticket = await socket.AddMatchmakerAsync("*", 2, 8, new() { ["version"] = $"{Wire.Version}" }).WaitAsync(cancel);
             if (await Within(matched.Task, patience, cancel) is { } found) return found;
             // 退出的同時可能剛好湊成一局，那時退出會失敗，通知隨後就到
             try { await socket.RemoveMatchmakerAsync(ticket).WaitAsync(cancel); }
@@ -140,7 +148,7 @@ public sealed class BackendClient
             {
                 if (await Within(matched.Task, TimeSpan.FromSeconds(2), cancel) is { } late) return late;
             }
-            return matched.Task.IsCompletedSuccessfully ? matched.Task.Result : await Call<Handoff>("play", new { room = "" }, cancel);
+            return matched.Task.IsCompletedSuccessfully ? matched.Task.Result : await PlayIn("", cancel);
         }
         // 中斷連線就會自動退出配對
         finally { try { await socket.CloseAsync(); } catch (Exception) { /* 已經斷線 */ } }
@@ -162,7 +170,7 @@ public sealed class BackendClient
 
     private static Task Guard(Func<Task> action) => Guard(async () => { await action(); return true; });
 
-    private static async Task<T> Guard<T>(Func<Task<T>> action)
+    private static async Task<T> Guard<T>(Func<Task<T>> action, string notFound = "找不到這個帳號")
     {
         try { return await action(); }
         catch (ApiResponseException e)
@@ -170,10 +178,11 @@ public sealed class BackendClient
             throw new BackendException(e.GrpcStatusCode switch
             {
                 3 => "格式不正確。密碼至少要 8 個字",
-                5 => "找不到這個帳號",
+                5 => notFound,
                 8 => "嘗試太多次，請稍後再試",
                 9 => "其中一方的好友已經滿 50 人",
                 6 => "這個信箱已經被別的帳號使用",
+                12 => WrongVersion,
                 14 => NoServer,
                 16 => "帳號或密碼不對",
                 _ => $"後端拒絕了這個操作（{e.StatusCode}）",

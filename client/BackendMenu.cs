@@ -81,6 +81,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         PlayerStats s = me.Stats;
         ResumeFile? unfinished = ResumeFile.Load();
         if (unfinished != null) message ??= "剛才的對局可能還沒打完，現在由電腦代打";
+        if (me.Outdated) message ??= BackendClient.WrongVersion;
         Page("線上配對", message ?? (s.Matches == 0 ? "還沒有真人對局的戰績" : $"真人對局 {s.Matches} 場　奪運 {s.Wins} 次　單局最高氣運 {s.BestLuck}"), message != null);
 
         string typed = me.Name;
