@@ -16,6 +16,7 @@ public partial class MatchView : Node2D
     private int _localId;
     private float _alpha, _shake, _time;
     private Camera2D _camera = null!;
+    private Backdrop _backdrop = null!;
     private Font _font = null!;
 
     private sealed class Fx
@@ -34,6 +35,8 @@ public partial class MatchView : Node2D
         _prev = _now = first;
         _localId = localId;
         _font = ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
+        _backdrop = new() { ZIndex = -20 };
+        AddChild(_backdrop);
         AddChild(new ArenaView(map) { ZIndex = -10 });
         _camera = new Camera2D
         {
@@ -72,6 +75,7 @@ public partial class MatchView : Node2D
         Vector2 target = PlayerPos(_localId) + new Vector2(0, -30);
         _camera.Position = _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
         _camera.Offset = new Vector2(GD.Randf() - .5f, GD.Randf() - .5f) * _shake;
+        _backdrop.Follow(_camera.GetScreenCenterPosition(), GetViewportRect().Size / Zoom, _map);
         QueueRedraw();
     }
 
@@ -121,10 +125,7 @@ public partial class MatchView : Node2D
             if (o.Life < 90 && o.Life % 8 < 3) continue;
             Vector2 at = V(o.Pos);
             if (_orbPrev.TryGetValue(o.Id, out Vector2 p)) at = p.Lerp(at, _alpha);
-            float r = o.Value >= 5 ? 5.5f : o.Value >= 2 ? 4.5f : 3.5f;
-            DrawCircle(at, r + 1, Palette.Ink);
-            DrawCircle(at, r, Palette.Gold);
-            DrawRect(new Rect2(at - Vector2.One * 1.2f, Vector2.One * 2.4f), Palette.Ink);
+            Art.DrawItem(this, o.Value >= 5 ? Art.Item.Ingot : Art.Item.Coin, at + new Vector2(0, -4));
         }
         foreach (BombView b in _now.Bombs) DrawBomb(b);
         List<RankEntry> ranking = _now.Ranking();
@@ -143,11 +144,8 @@ public partial class MatchView : Node2D
         float urgency = 1 - Mathf.Clamp(b.Fuse / 48f, 0, 1);
         DrawArc(at, 50, 0, Mathf.Tau, 48, new Color(Palette.Cinnabar, .15f + urgency * .45f), 1);
         bool flash = b.Fuse < 15 && b.Fuse % 4 < 2;
-        DrawRect(new Rect2(at + new Vector2(-4, -6), new Vector2(8, 11)), Palette.Ink);
-        DrawRect(new Rect2(at + new Vector2(-3, -5), new Vector2(6, 9)), flash ? Colors.White : Palette.Cinnabar);
-        DrawRect(new Rect2(at + new Vector2(-3, -2), new Vector2(6, 2)), Palette.Gold);
-        DrawLine(at + new Vector2(0, -6), at + new Vector2(3, -10), Palette.Ink, 1);
-        DrawCircle(at + new Vector2(3, -10), 1 + GD.Randf() * 1.5f, Palette.Gold);
+        Art.DrawItem(this, Art.Item.Firecracker, at + new Vector2(0, -3), flash ? new Color(3, 3, 3) : null);
+        DrawCircle(at + new Vector2(2, -11), 1 + GD.Randf() * 1.5f, Palette.Gold);
     }
 
     private void DrawPlayer(PlayerView p, bool leader)
@@ -155,21 +153,15 @@ public partial class MatchView : Node2D
         Vector2 feet = PlayerPos(p.Id);
         Color color = Palette.Players[p.Id];
         if (p.Protected && (int)(_time * 16) % 2 == 0) color.A = .35f;
-        float bob = p.OnGround && Mathf.Abs(p.Vel.X) > 10 ? Mathf.Abs(Mathf.Sin(_time * 14)) * 2 : 0;
-        DrawSetTransform(feet + new Vector2(0, -bob), p.Stunned ? Mathf.Sin(_time * 30) * .25f : 0);
-        var ink = new Color(Palette.Ink, color.A);
-        DrawRect(new Rect2(-7, -16, 14, 16), ink);
-        DrawRect(new Rect2(-6, -15, 12, 14), color);
-        DrawRect(new Rect2(-6, -9, 12, 2), ink);
-        DrawCircle(new(0, -19), 6.5f, ink);
-        DrawCircle(new(0, -19), 5.5f, new Color("f0d2b0", color.A));
-        DrawRect(new Rect2(-6, -26, 12, 5), ink);
-        DrawRect(new Rect2(p.Facing * 2 - 1, -20, 2, 3), ink);
+        // 腳下色圈對應氣運榜顏色，同造型的玩家也分得出來
+        DrawSetTransform(feet, 0, new Vector2(1, .35f));
+        DrawArc(Vector2.Zero, 10, 0, Mathf.Tau, 24, color, 3);
         DrawSetTransform(Vector2.Zero);
+        Art.DrawPlayer(this, p, feet, _time, new Color(1, 1, 1, color.A));
 
         string label = p.Name;
         Vector2 size = _font.GetStringSize(label, HorizontalAlignment.Left, -1, 12);
-        Vector2 at = new(Mathf.Round(feet.X - size.X / 2), Mathf.Round(feet.Y - 32));
+        Vector2 at = new(Mathf.Round(feet.X - size.X / 2), Mathf.Round(feet.Y - 34));
         DrawStringOutline(_font, at, label, HorizontalAlignment.Left, -1, 12, 4, Palette.Paper);
         DrawString(_font, at, label, HorizontalAlignment.Left, -1, 12, p.Id == _localId ? Palette.Cinnabar : Palette.Ink);
         if (leader)
@@ -195,6 +187,7 @@ public partial class MatchView : Node2D
         {
             float r = f.Radius * Mathf.Ease(t, .3f);
             DrawCircle(f.Pos, r, new Color(f.Color, .35f * (1 - t)));
+            if (t < .35f) DrawCircle(f.Pos, r * .6f, new Color(1, .95f, .75f, 1 - t / .35f));
             DrawArc(f.Pos, r, 0, Mathf.Tau, 40, color, 3);
         }
         else DrawCircle(f.Pos, f.Radius, color);
@@ -203,33 +196,3 @@ public partial class MatchView : Node2D
     private static Vector2 V(Vec2 v) => new(v.X, v.Y);
 }
 
-/// <summary>靜態場地，只畫一次。</summary>
-public partial class ArenaView(ArenaMap map) : Node2D
-{
-    public ArenaView() : this(Maps.Courtyard) { }
-
-    public override void _Draw()
-    {
-        const int s = ArenaMap.TileSize;
-        DrawRect(new Rect2(0, 0, map.PixelWidth, map.PixelHeight), Palette.Paper);
-        var hill = new Color(Palette.PaperShade, .55f);
-        for (int i = 0; i < 7; i++)
-            DrawCircle(new(i * 170 - 20, map.PixelHeight + 60 - i % 3 * 50), 210, hill);
-        for (int y = 0; y < map.Height; y++)
-            for (int x = 0; x < map.Width; x++)
-            {
-                var at = new Vector2(x * s, y * s);
-                switch (map.At(x, y))
-                {
-                    case Tile.Solid:
-                        DrawRect(new Rect2(at, new(s, s)), Palette.Ink);
-                        if (y > 0 && map.At(x, y - 1) != Tile.Solid) DrawRect(new Rect2(at, new(s, 3)), Palette.InkSoft);
-                        break;
-                    case Tile.OneWay:
-                        DrawRect(new Rect2(at, new(s, 5)), Palette.Cinnabar.Darkened(.25f));
-                        DrawRect(new Rect2(at + new Vector2(0, 5), new(s, 1)), Palette.Ink);
-                        break;
-                }
-            }
-    }
-}

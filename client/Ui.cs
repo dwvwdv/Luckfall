@@ -19,6 +19,15 @@ public static class Ui
         return label;
     }
 
+    /// <summary>紙底墨框的資訊牌。</summary>
+    public static PanelContainer Plate(Control content)
+    {
+        var plate = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        plate.AddThemeStyleboxOverride("panel", Box(new Color(Palette.Paper, .9f), 10));
+        plate.AddChild(content);
+        return plate;
+    }
+
     public static StyleBoxFlat Box(Color fill, int margin, Color? border = null)
     {
         var box = new StyleBoxFlat { BgColor = fill, BorderColor = border ?? Palette.Ink };
