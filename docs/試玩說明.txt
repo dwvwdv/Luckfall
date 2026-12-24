@@ -1,0 +1,18 @@
+奪運 Luckfall 試玩版
+
+Windows：執行 Luckfall.exe（未簽章，SmartScreen 可能會警告）
+Linux：chmod +x Luckfall.x86_64 後執行
+data_ 開頭的資料夾必須和執行檔放在一起。
+
+操作
+  A/D 移動　空白鍵 跳　S+空白鍵 穿下平台
+  J 放爆竹　W+J 拋出　L 職業技能　Esc 選單
+
+連線
+  一人按「開房間」，其他人輸入畫面上顯示的區網位址後按「加入」（UDP 7777）。
+  專用伺服器：Luckfall.x86_64 --headless -- --server --port=7777
+  目前沒有加密，請只在信任的網路使用。
+
+授權
+  本遊戲使用 Godot Engine（MIT，https://godotengine.org/license）、
+  .NET（MIT）與 Fusion Pixel 字型（SIL OFL 1.1，全文見 OFL.txt）。

@@ -53,3 +53,49 @@ jobs:
           grep -q "開局：4 名玩家" server.log
           test "$(grep -l MATCH_FINISHED client*.log | wc -l)" = 4
           ! grep -E "ERROR|Exception" server.log client*.log
+
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GODOT: 4.8-stable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: 安裝 Godot 與匯出範本
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT}"
+          name=Godot_v${GODOT}_mono_linux
+          curl -sSfL -o godot.zip "$base/${name}_x86_64.zip"
+          curl -sSfL -o templates.zip "$base/Godot_v${GODOT}_mono_export_templates.tpz"
+          unzip -q godot.zip -d "$RUNNER_TEMP/godot"
+          ln -s "$RUNNER_TEMP/godot/${name}_x86_64/${name}.x86_64" "$RUNNER_TEMP/godot/godot"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          dest="$HOME/.local/share/godot/export_templates/${GODOT/-/.}.mono"
+          mkdir -p "$dest"
+          unzip -qjo templates.zip templates/version.txt templates/linux_release.x86_64 'templates/windows_release_x86_64*.exe' -d "$dest"
+          rm godot.zip templates.zip
+      - run: dotnet build Luckfall.csproj
+      - run: godot --headless --import
+      - name: 匯出 Windows 與 Linux
+        run: |
+          mkdir -p build/windows build/linux
+          godot --headless --export-release Windows
+          godot --headless --export-release Linux
+          for d in windows linux; do cp -r docs/試玩說明.txt assets/fonts/OFL.txt assets/fonts/LICENSES build/$d/; done
+          test -s build/windows/Luckfall.exe
+      - name: 用匯出的 Linux 版跑完一整場
+        run: |
+          ./build/linux/Luckfall.x86_64 --headless -- --demo --seed=5 --speed=200 --quit-on-finish 2>&1 | tee run.log
+          grep -q "MATCH_FINISHED" run.log
+          ! grep -E "ERROR|Exception" run.log
+      # 上傳會丟失執行權限，先包成 tar
+      - if: github.ref == 'refs/heads/master'
+        run: tar czf build/Luckfall-linux.tar.gz -C build/linux .
+      - if: github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@v4
+        with: { name: Luckfall-windows, path: build/windows, retention-days: 30 }
+      - if: github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@v4
+        with: { name: Luckfall-linux, path: build/Luckfall-linux.tar.gz, retention-days: 30 }

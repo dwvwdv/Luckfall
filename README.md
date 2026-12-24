@@ -4,7 +4,11 @@
 
 目前進度：Phase 2，單機與區網連線可玩，空位由電腦補滿，並有四種職業可選。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)，職業見 [docs/04_professions.md](docs/04_professions.md)。
 
-## 執行
+## 直接試玩
+
+每次合併到 master，CI 都會匯出 Windows 與 Linux 版。到 [Actions](https://github.com/dwvwdv/luckfall/actions/workflows/ci.yml?query=branch%3Amaster) 點最新一次成功的執行，在頁面底部的 Artifacts 下載（需登入 GitHub，保留 30 天）。執行檔與 `data_` 資料夾要放在一起。
+
+## 從原始碼執行
 
 需要 [Godot 4.8 .NET 版](https://godotengine.org/download) 與 .NET SDK 10。
 
