@@ -46,7 +46,9 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
         left.AddThemeConstantOverride("separation", 14);
         left.AddChild(Ui.Picture(Ui.Image("title")));
         left.AddChild(Slogan("沒有死亡，只有誰的運氣更好"));
-        left.AddChild(Slogan("八分鐘後，氣運最多的人贏"));
+        const string goal = "八分鐘後，氣運最多的人贏";
+        Label about = Slogan(goal);
+        left.AddChild(about);
         if (notice != null)
         {
             Label warning = Ui.Centered(notice, 24, Palette.Cinnabar);
@@ -55,8 +57,15 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
         }
         left.AddChild(new Control { CustomMinimumSize = new(0, 6) });
         Button online = Ui.Button("連線對戰", () => Go(OnlineRequested));
-        foreach (Button b in (Button[])[solo, Ui.Button("線上配對", () => Go(MatchmakingRequested)), online, Ui.Small("離開遊戲", () => GetTree().Quit())])
+        foreach (var (b, text) in ((Button, string)[])
+        [
+            (solo, goal), (Ui.Button("線上配對", () => Go(MatchmakingRequested)), "自動找對手，或用房號約朋友"),
+            (online, "自己開房，或加入朋友的房間"), (Ui.Small("離開遊戲", () => GetTree().Quit()), goal),
+        ])
         {
+            // 選到或指到時才說明，不必多占一行
+            b.FocusEntered += () => about.Text = text;
+            b.MouseEntered += () => about.Text = text;
             b.CustomMinimumSize = new(320, 0);
             b.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
             left.AddChild(b);
@@ -142,6 +151,7 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
         }
 
         LineEdit address = Ui.Field(settings.Address, 64, t => settings.Address = t.Trim());
+        address.PlaceholderText = "朋友給你的位址";
         LineEdit room = Ui.Field(settings.Room, Wire.MaxRoomLength, t => settings.Room = Wire.CleanRoom(t));
         room.PlaceholderText = "可不填";
         room.CustomMinimumSize = new(130, 0);
