@@ -30,7 +30,7 @@ public partial class ServerNode : Node
         };
         _peer.PeerConnected += id => _host.Connected((int)id);
         _peer.PeerDisconnected += id => _host.Disconnected((int)id);
-        GD.Print($"[server] 監聽 UDP {port}，地圖 {Maps.All[config.MapIndex].Name}，補滿 {config.FillTo} 人");
+        GD.Print($"[server] 監聽 UDP {port}，地圖 {(config.MapIndex is { } m ? Maps.All[m].Name : "輪替")}，補滿 {config.FillTo} 人");
         return Error.Ok;
     }
 

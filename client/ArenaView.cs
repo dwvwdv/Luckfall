@@ -6,6 +6,7 @@ namespace Luckfall.Client;
 /// <summary>靜態場地，只畫一次。</summary>
 public partial class ArenaView(ArenaMap map) : Node2D
 {
+    private readonly Texture2D _tiles = Art.ThemeOf(map).Tiles;
     private const int S = ArenaMap.TileSize;
 
     public ArenaView() : this(Maps.Courtyard) { }
@@ -29,7 +30,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
     }
 
     private void Blit(int x, int y, int cell) =>
-        DrawTextureRectRegion(Art.Tiles, new Rect2(x * S, y * S, S, S), new Rect2(cell * S, 0, S, S));
+        DrawTextureRectRegion(_tiles, new Rect2(x * S, y * S, S, S), new Rect2(cell * S, 0, S, S));
 
     private void DrawSolid(int x, int y)
     {
@@ -63,12 +64,15 @@ public partial class ArenaView(ArenaMap map) : Node2D
 }
 
 /// <summary>遠景，隨鏡頭緩慢移動。</summary>
-public partial class Backdrop : Node2D
+public partial class Backdrop(ArenaMap map) : Node2D
 {
+    private readonly Art.Theme _theme = Art.ThemeOf(map);
     private const float Parallax = .3f;
     private Vector2 _size;
 
-    public void Follow(Vector2 center, Vector2 view, ArenaMap map)
+    public Backdrop() : this(Maps.Courtyard) { }
+
+    public void Follow(Vector2 center, Vector2 view)
     {
         Vector2 corner = center - view / 2;
         // 鏡頭越高，山越往下沉
@@ -81,12 +85,12 @@ public partial class Backdrop : Node2D
 
     public override void _Draw()
     {
-        Vector2 art = Art.Backdrop.GetSize();
+        Vector2 art = _theme.Backdrop.GetSize();
         float scale = Mathf.Max(1, Mathf.Ceil(_size.Y / art.Y));
         art *= scale;
-        DrawRect(new Rect2(-20, -400, art.X * 3, 400 + art.Y + 20), new Color("e4dac0"));
+        DrawRect(new Rect2(-20, -400, art.X * 3, 400 + art.Y + 20), _theme.Sky);
         // 左右交替鏡射，接縫處自然連續
         for (int i = 0; i < 3; i++)
-            DrawTextureRect(Art.Backdrop, new Rect2(i * art.X, 0, i % 2 == 1 ? -art.X : art.X, art.Y), false);
+            DrawTextureRect(_theme.Backdrop, new Rect2(i * art.X, 0, i % 2 == 1 ? -art.X : art.X, art.Y), false);
     }
 }

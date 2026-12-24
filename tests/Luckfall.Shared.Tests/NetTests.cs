@@ -153,6 +153,34 @@ public class NetTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Maps_rotate_every_match_unless_fixed()
+    {
+        List<string> Played(int? fixedMap)
+        {
+            var net = new FakeNetwork(new() { LobbyTicks = 5, ResultTicks = 5, MapIndex = fixedMap, Match = new() { CountdownTicks = 2, MatchTicks = 30 } });
+            NetClient client = net.Join("甲").Client;
+            var names = new List<string>();
+            int seen = 0;
+            for (int i = 0; i < 1000 && names.Count <= Maps.All.Count; i++)
+            {
+                string announced = client.Lobby is { } l ? Maps.All[l.MapIndex].Name : "";
+                net.Tick();
+                client.Step(Buttons.None);
+                if (client.MatchNumber == seen) continue;
+                seen = client.MatchNumber;
+                Assert.Equal(announced, client.Map.Name); // 大廳公布的就是實際開的
+                Assert.Same(client.Map, net.Host.Sim!.Map);
+                names.Add(client.Map.Name);
+            }
+            return names;
+        }
+
+        string[] all = [.. Maps.All.Select(m => m.Name)];
+        Assert.Equal([.. all, all[0]], Played(null));
+        Assert.All(Played(1), n => Assert.Equal(all[1], n));
+    }
+
+    [Fact]
     public void Flooding_inputs_does_not_make_a_player_faster()
     {
         var (net, clients) = StartMatch(1);

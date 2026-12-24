@@ -37,7 +37,7 @@ public partial class MatchView : Node2D
         _prev = _now = first;
         _localId = localId;
         _font = ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
-        _backdrop = new() { ZIndex = -20 };
+        _backdrop = new(map) { ZIndex = -20 };
         AddChild(_backdrop);
         AddChild(new ArenaView(map) { ZIndex = -10 });
         _camera = new Camera2D
@@ -108,7 +108,7 @@ public partial class MatchView : Node2D
         Vector2 target = PlayerPos(_localId) + new Vector2(0, -30);
         _camera.Position = _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
         _camera.Offset = new Vector2(GD.Randf() - .5f, GD.Randf() - .5f) * _shake;
-        _backdrop.Follow(_camera.GetScreenCenterPosition(), GetViewportRect().Size / Zoom, _map);
+        _backdrop.Follow(_camera.GetScreenCenterPosition(), GetViewportRect().Size / Zoom);
         QueueRedraw();
     }
 
@@ -135,7 +135,8 @@ public partial class MatchView : Node2D
                 Profession job = (Profession)e.Amount;
                 Color hue = job == Profession.TalismanAdept ? Palette.Cinnabar : Palette.Jade;
                 if (job != Profession.Commoner) _fx.Add(new() { Pos = at, Vel = default, Life = .35f, Color = hue, Ring = true, Radius = 26 });
-                _fx.Add(new() { Pos = at + new Vector2(-24, -34), Vel = new(0, -22), Life = .7f, Color = hue, Text = job.Info().Skill });
+                // 只標自己的招式名，八個人同時出招才不會滿畫面是字
+                if (e.PlayerId == _localId) _fx.Add(new() { Pos = at + new Vector2(-24, -34), Vel = new(0, -22), Life = .7f, Color = hue, Text = job.Info().Skill });
                 break;
             case EventKind.Warded:
                 for (int i = 0; i < 16; i++) Burst(at, Palette.Jade, 160, 2);

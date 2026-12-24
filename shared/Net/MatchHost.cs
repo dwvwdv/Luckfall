@@ -4,7 +4,8 @@ namespace Luckfall.Shared;
 
 public sealed record HostConfig
 {
-    public int MapIndex { get; init; }
+    /// <summary>固定使用的地圖；null 表示每局輪替。</summary>
+    public int? MapIndex { get; init; }
     /// <summary>開局時用電腦補到這個人數。</summary>
     public int FillTo { get; init; } = MatchSim.MaxPlayers;
     public int LobbyTicks { get; init; } = 30 * MatchConfig.TickRate;
@@ -38,7 +39,8 @@ public sealed class MatchHost(HostConfig config, ulong seed)
     private readonly DetRandom _rng = new(seed);
     private readonly List<Seat> _seats = [];
     private readonly Dictionary<int, int> _pending = [];
-    private readonly NavGraph _nav = new(Maps.All[config.MapIndex]);
+    private readonly Dictionary<int, NavGraph> _navs = [];
+    private int _map = config.MapIndex ?? 0;
     private BotBrain[] _bots = [];
     private PlayerCard[] _cards = [];
     private int _timer;
@@ -192,7 +194,7 @@ public sealed class MatchHost(HostConfig config, ulong seed)
     private void SendLobby()
     {
         var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready))],
-            Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 0, 255));
+            Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 0, 255), _map);
         Broadcast(Wire.Lobby(info));
     }
 
@@ -204,8 +206,9 @@ public sealed class MatchHost(HostConfig config, ulong seed)
         foreach (string bot in BotNames.Where(b => !_seats.Exists(s => s.Name == b)).Take(total - cards.Count))
             cards.Add(new(bot, Enum.GetValues<Profession>().MinBy(p => cards.Count(c => c.Profession == p))));
         _cards = [.. cards];
-        Sim = new(Maps.All[config.MapIndex], [.. _cards.Select(c => c.Name)], _rng.NextULong(), config.Match, [.. _cards.Select(c => c.Profession)]);
-        _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, _nav, _rng.NextULong()))];
+        if (!_navs.TryGetValue(_map, out NavGraph? nav)) _navs[_map] = nav = new(Maps.All[_map]);
+        Sim = new(Maps.All[_map], [.. _cards.Select(c => c.Name)], _rng.NextULong(), config.Match, [.. _cards.Select(c => c.Profession)]);
+        _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, nav, _rng.NextULong()))];
         for (int i = 0; i < _seats.Count; i++)
         {
             Seat s = _seats[i];
@@ -213,12 +216,12 @@ public sealed class MatchHost(HostConfig config, ulong seed)
             s.Inputs.Clear();
             SendStart(s);
         }
-        Log?.Invoke($"開局：{_seats.Count} 名玩家、{total - _seats.Count} 名電腦");
+        Log?.Invoke($"開局：{_seats.Count} 名玩家、{total - _seats.Count} 名電腦，地圖 {Maps.All[_map].Name}");
     }
 
     private void SendStart(Seat s)
     {
-        if (s is { PlayerId: >= 0, Connection: { } c }) Send(c, Wire.MatchStart(new(s.PlayerId, config.MapIndex, _cards)), true);
+        if (s is { PlayerId: >= 0, Connection: { } c }) Send(c, Wire.MatchStart(new(s.PlayerId, _map, _cards)), true);
     }
 
     private void TickMatch()
@@ -275,6 +278,7 @@ public sealed class MatchHost(HostConfig config, ulong seed)
         Sim = null;
         _seats.RemoveAll(s => s.Connection == null);
         foreach (Seat s in _seats) { s.Ready = false; s.PlayerId = -1; }
+        _map = config.MapIndex ?? (_map + 1) % Maps.All.Count;
         _timer = config.LobbyTicks;
         SendLobby();
     }

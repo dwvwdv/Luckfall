@@ -2,7 +2,7 @@
 
 沒有死亡、以氣運掠奪為核心的中式 2D 橫版亂鬥。4–8 人、8 分鐘、各自為戰：把別人炸得氣運四散，搶到最後的人贏。
 
-目前進度：Phase 2，單機與區網連線可玩，空位由電腦補滿，並有四種職業可選。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)，職業見 [docs/04_professions.md](docs/04_professions.md)。
+目前進度：Phase 2，單機與區網連線可玩，空位由電腦補滿，並有四種職業與三張地圖可選。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)，職業見 [docs/04_professions.md](docs/04_professions.md)。
 
 ## 直接試玩
 
@@ -33,6 +33,8 @@ godot --path .
 ```bash
 godot --headless --path . -- --server --port=7777
 ```
+
+地圖每局輪替，加上 `--map=0`（廟埕）、`1`（市集）或 `2`（懸山）可固定。
 
 協定與已知限制見 [docs/06_network_protocol.md](docs/06_network_protocol.md)。目前沒有加密與帳號驗證，請只在信任的網路使用。
 
