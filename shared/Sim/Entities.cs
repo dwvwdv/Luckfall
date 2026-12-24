@@ -53,6 +53,8 @@ public struct Body
 public sealed class BombState
 {
     public const float Radius = 5f;
+    /// <summary>拋出時的水平與向上初速、離腳底的高度，以及帶入多少跑動速度。電腦估落點也用這組。</summary>
+    public const float TossSpeed = 170f, TossLift = 230f, TossHeight = 16f, TossCarry = .3f;
     public required int Id { get; init; }
     public required int OwnerId { get; init; }
     public Body Body;

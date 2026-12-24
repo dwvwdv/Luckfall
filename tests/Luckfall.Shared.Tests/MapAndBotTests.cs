@@ -112,6 +112,102 @@ public class MapAndBotTests(ITestOutputHelper output)
         Assert.True(luck[0] < luck[1] && luck[1] < luck[2]);
     }
 
+    /// <summary>四種職業混在一起、每張地圖都要成立，不能只靠凡人在廟埕的結果。</summary>
+    [Theory, MemberData(nameof(MapNames))]
+    public void Higher_bot_levels_win_more_with_mixed_professions(string name)
+    {
+        const int matches = 48;
+        ArenaMap map = Find(name);
+        NavGraph nav = new(map);
+        for (int n = 0; n < nav.Count; n++) nav.CostTo(0, n);
+        var luck = new long[3];
+        Parallel.For(0, matches, m =>
+        {
+            // 座位、職業與難度錯開，每種組合出現的次數相近
+            var sim = new MatchSim(map, ["a", "b", "c", "d", "e", "f"], (ulong)m + 70, null, [.. Enumerable.Range(0, 6).Select(i => (Profession)((i + m) % 4))]);
+            BotBrain[] bots = [.. Enumerable.Range(0, 6).Select(i => new BotBrain(i, nav, (ulong)(m * 9 + i), (BotLevel)((i + m) % 3)))];
+            var inputs = new Buttons[6];
+            while (sim.Phase != MatchPhase.Finished)
+            {
+                for (int i = 0; i < 6; i++) inputs[i] = bots[i].Think(sim);
+                sim.Step(inputs);
+            }
+            foreach (PlayerState p in sim.Players) Interlocked.Add(ref luck[(p.Id + m) % 3], p.Luck);
+        });
+        output.WriteLine($"{name} 難度平均氣運 {string.Join(" / ", luck.Select(l => l / (matches * 2)))}");
+        Assert.True(luck[0] < luck[1] * .6 && luck[1] < luck[2]);
+    }
+
+    /// <summary>擋下「全部擠在地面」與「站著發呆」這兩種舊毛病。</summary>
+    [Theory, MemberData(nameof(MapNames))]
+    public void Bots_use_the_upper_levels_and_keep_moving(string name)
+    {
+        ArenaMap map = Find(name);
+        float top = Enumerable.Range(0, Navs[name].Count).Min(n => Navs[name].Feet(n).Y), ground = Enumerable.Range(0, Navs[name].Count).Max(n => Navs[name].Feet(n).Y);
+        int samples = 0, low = 0, still = 0;
+        for (ulong seed = 11; seed < 15; seed++)
+        {
+            var last = new Vec2[8];
+            Play(map, Navs[name], seed, s =>
+            {
+                foreach (PlayerState p in s.Players)
+                {
+                    samples++;
+                    if (p.Motion.Pos.Y > ground - (ground - top) / 4) low++;
+                    if (!p.Stunned && p.Motion.Pos.DistanceTo(last[p.Id]) < .5f) still++;
+                    last[p.Id] = p.Motion.Pos;
+                }
+            });
+        }
+        output.WriteLine($"{name} 最底層四分之一={low / (float)samples:P0} 站著不動={still / (float)samples:P0}");
+        Assert.True(low < samples * .72f);
+        Assert.True(still < samples * .14f);
+    }
+
+    /// <summary>四人局不能比八人局冷清太多。改版前每人每分鐘 1.6–1.9 次，八人約 2.5–3.4 次。</summary>
+    [Theory, MemberData(nameof(MapNames))]
+    public void Four_player_matches_stay_lively(string name)
+    {
+        (float hits, _) = HitRate(Find(name), 4);
+        output.WriteLine($"{name} 四人每人每分鐘命中 {hits:F2}");
+        Assert.InRange(hits, 2.1f, 4f);
+    }
+
+    /// <summary>石窟上層兩角是死路，電腦曾經躲進去後被自己的爆竹困住，每場自炸約 40 次。</summary>
+    [Fact]
+    public void Bots_do_not_dodge_into_dead_ends()
+    {
+        (_, float self) = HitRate(Maps.Grotto, 8);
+        output.WriteLine($"石窟八人每場自炸 {self:F1}");
+        Assert.True(self < 34);
+    }
+
+    private static (float perPlayerMinute, float selfPerMatch) HitRate(ArenaMap map, int players)
+    {
+        const int matches = 24;
+        NavGraph nav = new(map);
+        for (int n = 0; n < nav.Count; n++) nav.CostTo(0, n);
+        int hits = 0, self = 0;
+        Parallel.For(0, matches, m =>
+        {
+            var sim = new MatchSim(map, [.. Enumerable.Range(0, players).Select(i => $"{i}")], (ulong)m + 300);
+            BotBrain[] bots = [.. Enumerable.Range(0, players).Select(i => new BotBrain(i, nav, (ulong)(m * 9 + i)))];
+            var inputs = new Buttons[players];
+            while (sim.Phase != MatchPhase.Finished)
+            {
+                for (int i = 0; i < players; i++) inputs[i] = bots[i].Think(sim);
+                sim.Step(inputs);
+                foreach (GameEvent e in sim.Events)
+                {
+                    if (e.Kind != EventKind.PlayerHit) continue;
+                    Interlocked.Increment(ref hits);
+                    if (e.PlayerId == e.OtherId) Interlocked.Increment(ref self);
+                }
+            }
+        });
+        return (hits / (float)(matches * players * 8), self / (float)matches);
+    }
+
     [Fact]
     public void Same_seed_replays_identically()
     {

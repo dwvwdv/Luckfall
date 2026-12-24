@@ -166,8 +166,8 @@ public sealed class MatchSim
         p.BombCooldown = Config.BombCooldownTicks;
         p.ActiveBombs++;
         bool toss = input.HasFlag(Buttons.Up);
-        Vec2 pos = new(p.Motion.Pos.X, p.Motion.Pos.Y - (toss ? 16 : BombState.Radius));
-        Vec2 vel = toss ? new(p.Motion.Facing * 170f + p.Motion.Vel.X * .3f, -230f) : Vec2.Zero;
+        Vec2 pos = new(p.Motion.Pos.X, p.Motion.Pos.Y - (toss ? BombState.TossHeight : BombState.Radius));
+        Vec2 vel = toss ? new(p.Motion.Facing * BombState.TossSpeed + p.Motion.Vel.X * BombState.TossCarry, -BombState.TossLift) : Vec2.Zero;
         _bombs.Add(new()
         {
             Id = _nextEntityId++, OwnerId = p.Id, Fuse = Config.BombFuseTicks, Body = new() { Pos = pos, Vel = vel },
