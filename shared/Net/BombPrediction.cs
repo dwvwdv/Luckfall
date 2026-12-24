@@ -91,7 +91,7 @@ internal sealed class BombPrediction
         var body = BombState.Launch(own, input);
         var path = new Vec2[Rules.BombFuseTicks + 1];
         path[0] = body.Pos;
-        for (int i = 1; i < path.Length; i++) { body.Step(_map, BombState.Radius, BombState.Bounce); path[i] = body.Pos; }
+        for (int i = 1; i < path.Length; i++) { body.Step(_map, BombState.Radius, BombState.Bounce, true); path[i] = body.Pos; }
         _entries.Add(new() { Id = _nextId--, Seq = seq, Path = path, Placed = at, Offset = slide });
         Shown++;
     }

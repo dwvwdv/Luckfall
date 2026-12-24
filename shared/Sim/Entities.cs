@@ -25,10 +25,12 @@ public struct Body
 {
     public Vec2 Pos, Vel;
 
-    public void Step(ArenaMap map, float radius, float bounce)
+    /// <param name="floats">會不會被上升氣流托起。只有爆竹會；氣運太容易被吹走，撿不到。</param>
+    public void Step(ArenaMap map, float radius, float bounce, bool floats = false)
     {
         const float dt = MatchConfig.Dt;
         Vel = new(Vel.X, MathF.Min(Vel.Y + PlayerMotion.Gravity * dt, PlayerMotion.MaxFall));
+        if (floats && map.WindAt(ArenaMap.ToTile(Pos.X), ArenaMap.ToTile(Pos.Y))) Vel = new(Vel.X, MathF.Min(Vel.Y, -BombState.WindSpeed));
 
         float nx = Pos.X + Vel.X * dt;
         // 貼著牆角落下時，底部可能已低於牆頂；只看中心高度會橫移進牆裡
@@ -62,6 +64,8 @@ public sealed class BombState
     /// <summary>拋出時的水平與向上初速、離腳底的高度，以及帶入多少跑動速度。電腦估落點也用這組。</summary>
     public const float TossSpeed = 170f, TossLift = 230f, TossHeight = 16f, TossCarry = .3f;
     public const float Bounce = .35f;
+    /// <summary>被上升氣流托起的速度，比人慢一點，追得上自己丟出去的爆竹。</summary>
+    public const float WindSpeed = 240f;
     public required int Id { get; init; }
     public required int OwnerId { get; init; }
     public Body Body;

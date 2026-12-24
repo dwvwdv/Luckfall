@@ -52,7 +52,7 @@ public sealed partial class BotBrain
             Pos = me.Motion.Pos with { Y = me.Motion.Pos.Y - (dir != 0 ? BombState.TossHeight : BombState.Radius) },
             Vel = dir != 0 ? new(dir * BombState.TossSpeed + me.Motion.Vel.X * BombState.TossCarry, -BombState.TossLift) : Vec2.Zero,
         };
-        for (int t = 0; t < sim.Config.BombFuseTicks; t++) body.Step(sim.Map, BombState.Radius, .35f);
+        for (int t = 0; t < sim.Config.BombFuseTicks; t++) body.Step(sim.Map, BombState.Radius, .35f, true);
         float value = 0;
         foreach (PlayerState p in sim.Players)
         {
