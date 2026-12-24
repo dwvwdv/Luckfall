@@ -11,7 +11,7 @@ public static class Art
     private const int FootY = 38;
     private static readonly string[] SkinNames = ["talisman_adept", "formation_master", "fortune_teller", "commoner"];
     private static readonly Texture2D[] Skins = [.. SkinNames.Select(n => Load($"characters/{n}"))];
-    public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items");
+    public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum");
 
     public enum Item { Firecracker, Coin, Ingot }
     /// <summary>scenery.png 的格子順序，每列 8 格。</summary>
@@ -38,6 +38,8 @@ public static class Art
             [Prop.Pine, Prop.Rocks, Prop.Bamboo, Prop.Crane, Prop.Stele, Prop.BambooFence], [Prop.Vine]),
         new(Load("tiles/grotto"), Load("backgrounds/cave_buddha"), new("695d4d"),
             [Prop.Buddha, Prop.LotusLamp, Prop.Sutra, Prop.BrokenStatue, Prop.SandPot, Prop.Stupa], [Prop.PrayerBanner, Prop.OilLamp, Prop.Bell]),
+        new(Load("tiles/ferry"), Load("backgrounds/river_ferry"), new("dfe7d9"),
+            [Prop.Mooring, Prop.FishBarrel, Prop.DragonProw, Prop.FishTrap, Prop.Oars], [Prop.Zongzi, Prop.FishKite, Prop.FishingNet]),
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map)) % Themes.Length];
