@@ -19,9 +19,9 @@ public class AbuseTests(ITestOutputHelper output)
             Redeem = redeem,
         };
 
-        public void Hello(int c, string room = "", ulong token = 0, string ticket = "", string name = "客")
+        public void Hello(int c, string room = "", ulong token = 0, string ticket = "", string name = "客", string address = "")
         {
-            Rooms.Connected(c);
+            Rooms.Connected(c, address);
             Rooms.Receive(c, Wire.Hello(name, token, Profession.Commoner, room, ticket));
         }
 
@@ -67,6 +67,24 @@ public class AbuseTests(ITestOutputHelper output)
         s.Hello(100, "NEW");
         Assert.Equal(0, s.Count(100, MessageKind.Reject));
         Assert.Equal(10, s.Rooms.RoomCount);
+    }
+
+    [Fact]
+    public void One_address_cannot_open_every_room()
+    {
+        var s = new Server(10);
+        for (int c = 0; c < 8; c++) s.Hello(c, room: $"R{c}", address: "203.0.113.5");
+        Assert.Equal(3, s.Rooms.RoomCount);
+        Assert.Equal(1, s.Count(7, MessageKind.Reject));
+        // 進別人的房、別的位址開房都不受影響
+        s.Hello(20, room: "OTHER", address: "203.0.113.6");
+        s.Hello(21, room: "OTHER", address: "203.0.113.5");
+        Assert.Equal(2, s.Host("OTHER").HumanCount);
+        // 離開後就能再開
+        s.Rooms.Disconnected(0);
+        s.Tick(RoomDirectory.ReclaimTicks);
+        s.Hello(22, room: "AGAIN", address: "203.0.113.5");
+        Assert.Equal(1, s.Host("AGAIN").HumanCount);
     }
 
     [Fact]
