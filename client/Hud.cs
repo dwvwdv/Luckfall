@@ -15,6 +15,8 @@ public partial class Hud : CanvasLayer
     /// <summary>連線對局不能暫停或重開，選單只留必要選項。</summary>
     public bool Online { get; init; }
     public Settings Settings { get; init; } = new();
+    private Coach? _coach;
+
     public event Action? RestartRequested, MenuRequested, ResumeRequested;
 
     public void Setup(MatchSnapshot first, int localId)
@@ -98,6 +100,13 @@ public partial class Hud : CanvasLayer
             MatchPhase.Playing when seconds <= 10 => seconds.ToString(),
             _ => "",
         };
+    }
+
+    public void StartCoach(Profession profession) => _root.AddChild(_coach = new(Settings, profession, _localId));
+
+    public void AdvanceCoach(Buttons input, MatchSnapshot now)
+    {
+        if (IsInstanceValid(_coach)) _coach!.Advance(input, now);
     }
 
     /// <summary>畫面中央的臨時訊息，下一次 Refresh 會蓋掉。</summary>

@@ -121,6 +121,7 @@ public partial class Main : Node
         _hud = new() { Online = _session != null, Settings = _settings };
         AddChild(_hud);
         _hud.Setup(first, _match.LocalId);
+        if (_session == null && !_dev.Demo && !_settings.TutorialDone) _hud.StartCoach(first.Players[_match.LocalId].Profession);
         _hud.RestartRequested += StartSolo;
         _hud.MenuRequested += ShowMenu;
         _hud.ResumeRequested += ToggleMenu;
@@ -169,12 +170,14 @@ public partial class Main : Node
         while (_accumulator >= MatchConfig.Dt && !_finished)
         {
             _accumulator -= MatchConfig.Dt;
-            _match.Step(_session != null && _dev.Demo ? DemoWalk() : _latched);
+            Buttons input = _session != null && _dev.Demo ? DemoWalk() : _latched;
+            _match.Step(input);
             _latched = held;
             if (_match.Current is not { } now) continue;
             if (_view == null) OpenMatchView(now);
             _view!.Advance(now, _match.Events);
             _hud!.Refresh(now);
+            _hud.AdvanceCoach(input, now);
             if (now.Phase == MatchPhase.Finished) { _finished = true; _hud.ShowResult(now); }
             if (_dev.OnTick(this, now.Tick, _finished)) break;
         }
