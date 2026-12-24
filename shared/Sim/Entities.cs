@@ -31,7 +31,8 @@ public struct Body
         Vel = new(Vel.X, MathF.Min(Vel.Y + PlayerMotion.Gravity * dt, PlayerMotion.MaxFall));
 
         float nx = Pos.X + Vel.X * dt;
-        if (map.SolidAt(nx + MathF.CopySign(radius, Vel.X), Pos.Y)) { nx = Pos.X; Vel = new(-Vel.X * bounce, Vel.Y); }
+        // 貼著牆角落下時，底部可能已低於牆頂；只看中心高度會橫移進牆裡
+        if (map.SolidAt(nx + MathF.CopySign(radius, Vel.X), Pos.Y) || map.SolidAt(nx, Pos.Y + radius - .01f)) { nx = Pos.X; Vel = new(-Vel.X * bounce, Vel.Y); }
 
         float ny = Pos.Y + Vel.Y * dt;
         if (Vel.Y >= 0)
