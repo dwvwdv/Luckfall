@@ -11,6 +11,8 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         public required string Code;
         public required bool Private;
         public required MatchHost Host;
+        /// <summary>開這間房的人的位址；空白表示不知道。</summary>
+        public required string Opener;
         public int EmptyTicks;
         public readonly List<Bar> Bars = [];
     }
@@ -30,6 +32,8 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
     /// <summary>房間開滿時，離線超過這麼久的空房可以先讓給新的人。比客戶端自動重連的間隔長。</summary>
     public const int ReclaimTicks = 10 * MatchConfig.TickRate;
     private const int RefuseTicks = 15;
+    /// <summary>同一位址最多同時占著幾間自己開的房。否則一個人用不同房號就能開滿整台伺服器。</summary>
+    private readonly int _perAddress = Math.Max(2, maxRooms / 3);
 
     private readonly DetRandom _rng = new(seed);
     private readonly List<Room> _rooms = [];
@@ -110,7 +114,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         if (maxRooms == 1) hello = hello with { Room = "" };
         Room? room = own
             ?? (hello.Room != "" ? _rooms.Find(r => r.Code == hello.Room) : QuickMatch())
-            ?? Open(hello.Room, pass?.Matched == true);
+            ?? Open(hello.Room, pass?.Matched == true, _addresses.GetValueOrDefault(connection, ""));
         if (room == null) { Refuse(connection, RejectReason.Full); return; }
         if (own == null && IsBarred(room, connection, hello)) { Refuse(connection, RejectReason.Barred); return; }
         _pending.Remove(connection);
@@ -130,9 +134,11 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
     private Room? QuickMatch() =>
         _rooms.Where(r => !r.Private && r.Host.CanJoin).OrderBy(r => r.Host.Sim != null).ThenByDescending(r => r.Host.HumanCount).FirstOrDefault();
 
-    private Room? Open(string code, bool matched)
+    private Room? Open(string code, bool matched, string opener)
     {
         if (Closing) return null;
+        // 已經沒人的房不算，斷線的人重新開房才不會被自己擋住；開滿時它們也會先讓出來
+        if (opener != "" && _rooms.Count(r => r.Opener == opener && r.EmptyTicks < ReclaimTicks) >= _perAddress) return null;
         if (_rooms.Count >= maxRooms)
         {
             if (_rooms.Where(r => r.EmptyTicks >= ReclaimTicks).MaxBy(r => r.EmptyTicks) is not { } abandoned) return null;
@@ -145,7 +151,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         Room room = null!;
         room = new()
         {
-            Code = code, Private = isPrivate,
+            Code = code, Private = isPrivate, Opener = opener,
             Host = new(config with { RoomCode = code, LengthLocked = !friends, Start = friends ? LobbyStart.HostReady : matched ? LobbyStart.AnyReady : LobbyStart.Always }, _rng.NextULong(), _navs)
             {
                 Send = Send,
