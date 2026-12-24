@@ -51,7 +51,8 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
     public bool Closing { get; set; }
     public int RoomCount => _rooms.Count;
     public int HumanCount => _rooms.Sum(r => r.Host.HumanCount);
-    public IEnumerable<Guid> Users => _rooms.SelectMany(r => r.Host.Users);
+    /// <summary>在線的後端帳號，以及好友能不能去他那間。</summary>
+    public IEnumerable<OnlinePlayer> Users => _rooms.SelectMany(r => r.Host.Users.Select(id => new OnlinePlayer(id, r.Host.CanJoin && !Closing ? r.Code : "")));
     public int BadPackets => _badHellos + _closedBadPackets + _rooms.Sum(r => r.Host.BadPackets);
     public IEnumerable<(string Code, MatchHost Host)> Rooms => _rooms.Select(r => (r.Code, r.Host));
 

@@ -15,7 +15,8 @@ public sealed record Board(BoardRow[] Records, BoardRow? Own);
 /// <param name="State">friend 互為好友、asked 我送出還沒答應、asking 對方送來的。</param>
 /// <param name="Place">menu 在線上配對的選單、game 對局中、offline 離線；還不是好友時空白。</param>
 /// <param name="Room">對方邀請我去的房號，沒有就空白。</param>
-public sealed record Friend(string Id, string Name, string State, string Place, string Room);
+/// <param name="Open">對方在房間裡而且還有空位，可以直接加入。</param>
+public sealed record Friend(string Id, string Name, string State, string Place, string Room, bool Open);
 public sealed record FriendList(string Code, Friend[] Friends);
 /// <summary>配對結果：要連到哪台遊戲伺服器、哪個房間、入場票證，以及那台伺服器的憑證。</summary>
 public sealed record Handoff(string Host, int Port, string Room, string Ticket, string Cert);
@@ -115,6 +116,9 @@ public sealed class BackendClient
 
     /// <summary>接受好友的邀請，直接進他那間房。</summary>
     public Task<Handoff> AcceptInvite(string from, CancellationToken cancel = default) => Guard(() => Call<Handoff>("play", new { from, version = Wire.Version }, cancel), "邀請已經過期，請對方再邀請一次");
+
+    /// <summary>不用等邀請，直接去好友現在的房間。</summary>
+    public Task<Handoff> JoinFriend(string id, CancellationToken cancel = default) => Guard(() => Call<Handoff>("play", new { from = id, version = Wire.Version }, cancel), "對方的房間滿了，或已經離開");
 
     /// <summary>不等配對直接進場；房號空白為公開房。</summary>
     public Task<Handoff> Play(string room, CancellationToken cancel = default) => Guard(() => PlayIn(room, cancel));

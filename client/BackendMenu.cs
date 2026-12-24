@@ -186,6 +186,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             List<Control> cells = [Cell(f.Name, 226), Cell(text, 250, color)];
             if (f.Room != "") cells.Add(Act("加入", "yes", () => Run("進房中……", async () => Matched?.Invoke(_backend, await _backend.AcceptInvite(f.Id, _closed.Token)))));
             else if (f.State == "asking") cells.Add(Act("答應", "yes", () => Do("處理中……", async () => { await _backend.AcceptFriend(f.Id, _closed.Token); return $"和 {f.Name} 成為好友"; })));
+            else if (f.Open) cells.Add(Act("加入", "yes", () => Run("進房中……", async () => Matched?.Invoke(_backend, await _backend.JoinFriend(f.Id, _closed.Token)))));
             else if (f.Place == "menu") cells.Add(Act("邀請進房", "yes", () => Invite(f)));
             cells.Add(Act(f.State switch { "asking" => "拒絕", "asked" => "收回", _ => "移除" }, "no", () =>
             {

@@ -56,7 +56,7 @@ test("遊戲伺服器登記後才分配，下線與格式不合的不會", async
   const u = await login("甲");
   assert.equal((await u.rpc("server_heartbeat", {})).status, 403);
   assert.equal((await beat({}, "wrong")).status, 401);
-  for (const bad of [{ host: "a b" }, { port: 0 }, { id: "x" }, { cert: "x".repeat(5000) }, { maxRooms: -1 }, { players: ["x"] }, { players: "x" }]) assert.equal((await beat(bad)).status, 400);
+  for (const bad of [{ host: "a b" }, { port: 0 }, { id: "x" }, { cert: "x".repeat(5000) }, { maxRooms: -1 }, { players: [{ id: "x", room: "" }] }, { players: [null] }, { players: "x" }]) assert.equal((await beat(bad)).status, 400);
   const other = randomUUID();
   await beat({ id: other, port: 7998 });
   const where = async room => (await u.rpc("play", { room })).body.port;
@@ -215,18 +215,18 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
 
   assert.deepEqual((await a.rpc("friend_add", { code: ` ${code.toLowerCase()} ` })).body, { name: "乙" });
   assert.equal((await a.rpc("friend_add", { code })).status, 200, "重複送出不會壞");
-  assert.deepEqual((await list(a)).friends, [{ id: b.id, name: "乙", state: "asked", place: "", room: "" }], "對方答應前看不到狀態");
-  assert.deepEqual((await list(b)).friends, [{ id: a.id, name: "甲", state: "asking", place: "", room: "" }]);
+  assert.deepEqual((await list(a)).friends, [{ id: b.id, name: "乙", state: "asked", place: "", room: "", open: false }], "對方答應前看不到狀態");
+  assert.deepEqual((await list(b)).friends, [{ id: a.id, name: "甲", state: "asking", place: "", room: "", open: false }]);
   assert.equal((await a.rpc("friend_invite", { id: b.id, room: "R1" })).status, 403);
 
   assert.equal((await a.rpc("friend_accept", { id: b.id })).status, 404, "不能替對方答應");
   assert.equal((await b.rpc("friend_accept", { id: a.id })).status, 200);
-  assert.deepEqual((await list(a)).friends, [{ id: b.id, name: "乙", state: "friend", place: "menu", room: "" }]);
+  assert.deepEqual((await list(a)).friends, [{ id: b.id, name: "乙", state: "friend", place: "menu", room: "", open: false }]);
   assert.equal((await a.rpc("friend_invite", { id: b.id, room: " r-1 " })).status, 200);
   assert.equal((await a.rpc("friend_invite", { id: b.id, room: "" })).status, 400);
   assert.equal((await a.rpc("friend_invite", { id: c.id, room: "R1" })).status, 403);
   await a.rpc("play", { room: "R1" });
-  assert.deepEqual((await list(b)).friends, [{ id: a.id, name: "甲", state: "friend", place: "game", room: "R1" }]);
+  assert.deepEqual((await list(b)).friends, [{ id: a.id, name: "甲", state: "friend", place: "game", room: "R1", open: false }]);
   assert.equal((await b.rpc("play", { from: a.id })).body.room, "R1");
   assert.equal((await b.rpc("play", { from: a.id })).status, 404, "邀請只能用一次");
   // 已經在房裡的人邀請時指定哪一台，不受房號分配影響
@@ -248,8 +248,14 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
   // 遊戲伺服器說誰在房裡就算數，不必等客戶端自己講
   await a.rpc("friends");
   assert.equal((await list(b)).friends[0].place, "menu");
-  await beat({ players: [a.id] });
-  assert.equal((await list(b)).friends[0].place, "game");
+  const inside = async room => { await beat({ players: [{ id: a.id, room }] }); const f = (await list(b)).friends[0]; return [f.place, f.open]; };
+  assert.deepEqual(await inside(""), ["game", false]);
+  assert.equal((await b.rpc("play", { from: a.id })).status, 404, "滿了不能加入");
+  assert.deepEqual(await inside("R7"), ["game", true]);
+  assert.equal((await b.rpc("play", { from: a.id })).body.room, "R7");
+  assert.equal((await c.rpc("play", { from: a.id })).status, 404, "不是好友不能跟著進房");
+  await a.rpc("friends");
+  assert.equal((await b.rpc("play", { from: a.id })).status, 404, "回到選單就不能加入");
 
   assert.equal((await b.rpc("friend_remove", { id: a.id })).status, 200);
   assert.deepEqual([(await list(a)).friends, (await list(b)).friends], [[], []]);
