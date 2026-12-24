@@ -146,6 +146,23 @@ test("對局中刪除的帳號不會擋住其他人的結果", async () => {
   assert.equal((await a.rpc("profile")).body.stats.wins, 1);
 });
 
+test("刪除帳號會清掉個人資料，別人的紀錄不受影響", async () => {
+  const [a, b] = await Promise.all(["刪", "留"].map(login));
+  const m = match(player(a.id, 1, 990000), player(b.id, 2, 7));
+  assert.equal((await report(m)).status, 200);
+  const native = await fetch(base + "/v2/account", { method: "DELETE", headers: { Authorization: `Bearer ${a.token}` } });
+  assert.equal(native.status, 403, "只能走會清紀錄的入口");
+  assert.equal((await a.rpc("delete_account")).status, 200);
+  assert.notEqual((await a.rpc("profile")).status, 200);
+  assert.notEqual((await a.rpc("play")).status, 200, "舊的登入不能再拿票證");
+  const board = (await b.rpc("leaderboard", { board: "best_luck" })).body;
+  assert.ok(!board.records.some(r => r.score === 990000));
+  const p = (await b.rpc("profile")).body;
+  assert.deepEqual([p.stats.matches, p.history.length], [1, 1]);
+  assert.deepEqual((await report(m)).body.duplicate, true, "對局紀錄還在，重送不會重算");
+  assert.equal((await b.rpc("profile")).body.stats.matches, 1);
+});
+
 test("玩家不能偽造結果，也碰不到關閉的入口", async () => {
   const u = await login("壞");
   const auth = { Authorization: `Bearer ${u.token}` };

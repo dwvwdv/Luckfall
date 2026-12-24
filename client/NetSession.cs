@@ -13,8 +13,14 @@ public partial class NetSession(string host, int port, Settings settings, string
     private bool _connected;
     private double _timer;
     private int _retries;
+    private bool _remembered;
 
     public NetSession() : this("127.0.0.1", 7777, new(), null, "") { }
+
+    /// <summary>一開始就用這個座位憑證回到進行中的對局；0 表示新加入。</summary>
+    public ulong Seat { private get; init; }
+    /// <summary>對局中把座位記在本機，遊戲關掉後還回得來。</summary>
+    public bool RememberSeat { private get; init; }
 
     public NetClient Client => _client;
     public ArenaMap Map => _client.Map;
@@ -29,7 +35,7 @@ public partial class NetSession(string host, int port, Settings settings, string
     {
         // 比 Main 早收封包，這一幀到的快照這一幀就用得上
         ProcessPriority = -1;
-        Open(0);
+        Open(Seat);
     }
 
     private void Open(ulong token)
@@ -67,11 +73,13 @@ public partial class NetSession(string host, int port, Settings settings, string
                     catch (Exception e) when (e is IOException or InvalidDataException) { GD.PushWarning($"丟棄無法解讀的封包：{e.Message}"); }
                 }
                 if (_client.State is NetState.Playing or NetState.Lobby) _retries = 0;
+                Remember();
                 if (_client.State == NetState.Rejected)
                     Failure = _client.Rejection switch
                     {
                         RejectReason.WrongVersion => "遊戲版本與伺服器不同",
                         RejectReason.Full => "房間已滿，或伺服器已開滿房間",
+                        RejectReason.BadToken when _client.Token != 0 => "那場對局已經結束",
                         RejectReason.BadToken => "這台伺服器只收線上配對的玩家，或入場憑證已過期",
                         _ => "伺服器拒絕連線",
                     };
@@ -81,6 +89,19 @@ public partial class NetSession(string host, int port, Settings settings, string
             case MultiplayerPeer.ConnectionStatus.Disconnected when _connected:
                 Lost();
                 break;
+        }
+    }
+
+    /// <summary>重連途中狀態未定，不動紀錄；回到大廳、終局或座位失效才清掉。</summary>
+    private void Remember()
+    {
+        if (!RememberSeat) return;
+        bool finished = _client.State is NetState.Lobby or NetState.Rejected || Current?.Phase == MatchPhase.Finished;
+        if (finished) { if (_remembered || Seat != 0) ResumeFile.Delete(); _remembered = false; }
+        else if (_client.State == NetState.Playing && !_remembered)
+        {
+            new ResumeFile(host, port, _client.Token, cert).Save();
+            _remembered = true;
         }
     }
 

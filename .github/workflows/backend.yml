@@ -50,6 +50,11 @@ jobs:
           docker compose logs game | tee game.log
           grep -q "只收後端配對的玩家" game.log
           grep -q "已向後端登記" game.log
+      - name: 備份後能還原
+        run: |
+          docker compose exec -T backup sh /backup.sh now
+          docker compose stop nakama game
+          docker compose exec -T backup sh /backup.sh restore "$(sudo ls backups | tail -1)"
       - name: 公開架設用的 HTTPS 入口
         run: |
           docker compose down

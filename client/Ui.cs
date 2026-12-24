@@ -79,6 +79,14 @@ public static class Ui
     /// <summary>按鈕的輕重：主要行動、一般、設定類。</summary>
     public enum Look { Main, Dark, Quiet }
 
+    /// <summary>名單一列的底色；自己那列襯金色。</summary>
+    public static StyleBoxFlat RowBox(bool mine, int marginX, int marginY)
+    {
+        StyleBoxFlat box = Box(mine ? new Color(Palette.Gold, .35f) : Colors.Transparent, 0);
+        (box.ContentMarginLeft, box.ContentMarginRight, box.ContentMarginTop, box.ContentMarginBottom) = (marginX, marginX, marginY, marginY);
+        return box;
+    }
+
     public static Button Button(string text, Action pressed)
     {
         var b = new Button { Text = text, CustomMinimumSize = new(220, 0) };

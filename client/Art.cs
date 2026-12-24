@@ -9,6 +9,9 @@ public static class Art
     private const int Cell = 48;
     /// <summary>跑步每前進這麼多像素換一格。跟著位移走，被陣法減速時腳步也會跟著變慢，不會滑步。</summary>
     private const float RunStride = 8;
+    // 翻滾一次的長度要跟著 PlayerMotion.RollTicks
+    private const float RollSeconds = PlayerMotion.RollTicks * MatchConfig.Dt;
+    private const int RollFrames = 8;
     /// <summary>角色腳底在格子內的 y。</summary>
     private const int FootY = 38;
     /// <summary>腰線在格子內的 y，上下半身分開畫時從這裡切。</summary>
@@ -31,28 +34,36 @@ public static class Art
     }
 
     /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右；擺飾分放在地上與掛在平台下的。</summary>
-    public sealed record Theme(Texture2D Tiles, Texture2D Backdrop, Color Sky, Prop[] Standing, Prop[] Hanging);
+    public sealed record Theme(Texture2D Tiles, Texture2D Backdrop, Color Sky, Prop[] Standing, Prop[] Hanging, Air Air);
 
     // 順序與 Maps.All 相同
     private static readonly Theme[] Themes =
     [
         new(Load("tiles/temple"), Load("backgrounds/ink_mountains"), new("e4dac0"),
-            [Prop.Lion, Prop.Censer, Prop.Pine, Prop.WeaponRack, Prop.StoneLantern, Prop.Flowers], [Prop.Lantern]),
+            [Prop.Lion, Prop.Censer, Prop.Pine, Prop.WeaponRack, Prop.StoneLantern, Prop.Flowers], [Prop.Lantern],
+            new([new("d9707a"), new("f0b0a8")], new(-14, 20), new(4, 3), 14)),
         new(Load("tiles/market"), Load("backgrounds/night_market"), new("6a6776"),
-            [Prop.Signboard, Prop.Oranges, Prop.Steamer, Prop.WineJar, Prop.Cart, Prop.Hawthorn, Prop.TeaTable, Prop.RiceSacks], [Prop.Lantern, Prop.Curtain]),
+            [Prop.Signboard, Prop.Oranges, Prop.Steamer, Prop.WineJar, Prop.Cart, Prop.Hawthorn, Prop.TeaTable, Prop.RiceSacks], [Prop.Lantern, Prop.Curtain],
+            new([new("f0a040"), new("f8d070")], new(5, -22), new(2, 2), 8, Twinkle: true)),
         new(Load("tiles/cliff"), Load("backgrounds/karst_mountains"), new("cecfb9"),
-            [Prop.Pine, Prop.Rocks, Prop.Bamboo, Prop.Crane, Prop.Stele, Prop.BambooFence], [Prop.Vine]),
+            [Prop.Pine, Prop.Rocks, Prop.Bamboo, Prop.Crane, Prop.Stele, Prop.BambooFence], [Prop.Vine],
+            new([new("5c8a4c"), new("a8a040")], new(34, 14), new(5, 3), 10)),
         new(Load("tiles/grotto"), Load("backgrounds/cave_buddha"), new("695d4d"),
-            [Prop.Buddha, Prop.LotusLamp, Prop.Sutra, Prop.BrokenStatue, Prop.SandPot, Prop.Stupa], [Prop.PrayerBanner, Prop.OilLamp, Prop.Bell]),
+            [Prop.Buddha, Prop.LotusLamp, Prop.Sutra, Prop.BrokenStatue, Prop.SandPot, Prop.Stupa], [Prop.PrayerBanner, Prop.OilLamp, Prop.Bell],
+            new([new("f0dca0"), new("d8b060")], new(4, -6), new(2, 2), 10, Twinkle: true)),
         new(Load("tiles/ferry"), Load("backgrounds/river_ferry"), new("dfe7d9"),
-            [Prop.Mooring, Prop.FishBarrel, Prop.DragonProw, Prop.FishTrap, Prop.Oars], [Prop.Zongzi, Prop.FishKite, Prop.FishingNet]),
+            [Prop.Mooring, Prop.FishBarrel, Prop.DragonProw, Prop.FishTrap, Prop.Oars], [Prop.Zongzi, Prop.FishKite, Prop.FishingNet],
+            new([new("6f9098"), new("8fabac")], new(0, 320), new(1, 12), 0, Density: 3)),
+        new(Load("tiles/teahouse"), Load("backgrounds/teahouse"), new("705e4e"),
+            [Prop.TeaTable, Prop.Flowers, Prop.WineJar, Prop.Steamer, Prop.Signboard, Prop.Censer], [Prop.Lantern, Prop.Curtain],
+            new([new("f8dc98"), new("f0c070")], new(-5, 5), new(2, 2), 12, Twinkle: true)),
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map)) % Themes.Length];
 
     private static Texture2D Load(string path) => GD.Load<Texture2D>($"res://assets/{path}.png");
 
-    /// <param name="poseTime">指定的動作已經播了幾秒。</param>
+    /// <param name="poseTime">指定的動作已經播了幾秒；翻滾中則是已經滾了幾秒。</param>
     public static void DrawPlayer(CanvasItem c, PlayerView p, Vector2 feet, float time, Color tint, Pose pose = Pose.Auto, float poseTime = 0)
     {
         // 每人錯開相位，站在一起時才不會整齊劃一地呼吸
@@ -66,7 +77,8 @@ public static class Art
         (int row, int frame) = p switch
         {
             _ when pose == Pose.Victory => (6, 2 + (int)(t * 8) % 5),
-            { Rolling: true } => (2, 4),
+            // 只有凡人會翻滾，所以他的施法列放的是整圈前滾翻
+            { Rolling: true } => (5, Math.Min((int)(poseTime / RollSeconds * RollFrames), RollFrames - 1)),
             { Stunned: true } => (3, 2 + (int)(t * 8) % 3),
             _ when pose == Pose.Throw && step < (running ? 4 : 6) => (4, step),
             _ when pose == Pose.Cast && step < 7 => (5, Math.Min(step, 5)),
@@ -74,13 +86,6 @@ public static class Art
             _ when running => (1, stride),
             _ => (0, (int)(t * 4) % 4),
         };
-        bool rolling = p.Rolling && pose != Pose.Victory;
-        if (rolling)
-        {
-            // 繞著身體中心打滾
-            c.DrawSetTransform(feet + new Vector2(0, -11), t * 22 * p.Facing);
-            feet = new(0, 11);
-        }
         // 寬度給負值即水平翻轉
         var at = new Rect2(Mathf.Round(feet.X) - Cell / 2, Mathf.Round(feet.Y) - FootY, p.Facing < 0 ? -Cell : Cell, Cell);
         if (runningThrow)
@@ -90,7 +95,6 @@ public static class Art
             Slice(1, stride, WaistY, Cell - WaistY);
         }
         else Slice(row, frame, 0, Cell);
-        if (rolling) c.DrawSetTransform(Vector2.Zero);
 
         void Slice(int row, int frame, int top, int height) => c.DrawTextureRectRegion(Skins[(int)p.Profession],
             new Rect2(at.Position + new Vector2(0, top), at.Size.X, height), new Rect2(frame * Cell, row * Cell + top, Cell, height), tint);
@@ -98,6 +102,9 @@ public static class Art
 
     /// <summary>選職業用的半身像，取待機第一格。</summary>
     public static AtlasTexture Portrait(Profession p) => new() { Atlas = Skins[(int)p], Region = new(8, 4, 32, 36) };
+
+    /// <summary>名單用的小頭像。</summary>
+    public static AtlasTexture Head(Profession p) => new() { Atlas = Skins[(int)p], Region = new(15, 9, 18, 16) };
 
     /// <summary>讓半身像動起來：<paramref name="cheer"/> 是選定後過了幾秒，先做一次勝利動作，再回到待機呼吸。</summary>
     public static void AnimatePortrait(AtlasTexture portrait, float cheer)

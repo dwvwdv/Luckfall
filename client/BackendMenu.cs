@@ -17,6 +17,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private Label _status = null!;
 
     public event Action<Handoff>? Matched;
+    public event Action<ResumeFile>? ResumeRequested;
     public event Action? BackRequested;
 
     public BackendMenu() : this(new(), new(), null) { }
@@ -69,6 +70,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     {
         Profile me = _backend!.Profile!;
         PlayerStats s = me.Stats;
+        ResumeFile? unfinished = ResumeFile.Load();
+        if (unfinished != null) message ??= "剛才的對局可能還沒打完，現在由電腦代打";
         Page("線上配對", message ?? (s.Matches == 0 ? "還沒有真人對局的戰績" : $"真人對局 {s.Matches} 場　奪運 {s.Wins} 次　單局最高氣運 {s.BestLuck}"), message != null);
 
         string typed = me.Name;
@@ -93,8 +96,11 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             if (settings.Room == "") { Say("先填房號，朋友填一樣的就會同房", true); return; }
             Run("進房中……", async () => Matched?.Invoke(await _backend.Play(settings.Room, _closed.Token)));
         }));
-        Add(Small("排行榜", () => ShowBoard("wins")), Small("最近對局", ShowHistory), Small("帳號", () => ShowAccount()), Small("返回", Back));
-        start.GrabFocus();
+        List<Control> more = [Small("排行榜", () => ShowBoard("wins")), Small("最近對局", ShowHistory), Small("帳號", () => ShowAccount()), Small("返回", Back)];
+        Button? resume = unfinished == null ? null : Small("回到對局", () => ResumeRequested?.Invoke(unfinished));
+        if (resume != null) more.Insert(0, resume);
+        Add([.. more]);
+        (resume ?? start).GrabFocus();
     }
 
     private void ShowBoard(string board) => Run("讀取中……", async () =>
@@ -104,9 +110,10 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Page("排行榜", b.Records.Length == 0 ? "還沒有人上榜" : wins ? "真人對局的奪運次數" : "真人對局的單局最高氣運");
         // 分兩欄，前 20 名才放得進畫面
         var columns = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        columns.AddThemeConstantOverride("separation", 72);
-        foreach (BoardRow[] half in b.Records.Chunk(10)) columns.AddChild(Table(3, half.SelectMany(r => Cells(r.Me, $"{r.Rank}", r.Name, $"{r.Score}"))));
-        _box.AddChild(columns);
+        columns.AddThemeConstantOverride("separation", 16);
+        foreach (BoardRow[] half in b.Records.Chunk(10)) columns.AddChild(List(half.Select(r => Line(r.Me,
+            Cell($"{r.Rank}", 32, r.Rank <= 3 ? Palette.Cinnabar : Palette.InkSoft, true), Cell(r.Name, 226), Cell($"{r.Score}", 76, Palette.Ink, true)))));
+        if (b.Records.Length > 0) _box.AddChild(columns);
         if (b.Own is { } own && !b.Records.Any(r => r.Me)) _box.AddChild(Ui.Centered($"你是第 {own.Rank} 名，{own.Score}", 24, Palette.Jade));
         Button other = Small(wins ? "看最高氣運" : "看奪運次數", () => ShowBoard(wins ? "best_luck" : "wins"));
         Add(other, Small("返回", () => ShowHome()));
@@ -117,11 +124,13 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     {
         PastMatch[] all = _backend!.Profile!.History;
         Page("最近對局", all.Length == 0 ? "還沒有打完的對局" : "至少兩名真人的對局才列入戰績");
-        if (all.Length > 0) _box.AddChild(Table(6, all.Take(10).SelectMany(m => Cells(m.Ranked && m.Rank == 1,
-            DateTimeOffset.FromUnixTimeSeconds(m.Time).LocalDateTime.ToString("MM/dd HH:mm"),
-            m.Map < Maps.All.Count ? Maps.All[m.Map].Name : "？",
-            m.Profession < Professions.All.Count ? Professions.All[m.Profession].Name : "？",
-            $"第 {m.Rank} 名／{m.Players} 人", $"氣運 {m.Luck}", m.Ranked ? "列入戰績" : "只有電腦"))));
+        if (all.Length > 0) _box.AddChild(Ui.Row(List(all.Take(10).Select(m => Line(m.Ranked && m.Rank == 1,
+            Cell(DateTimeOffset.FromUnixTimeSeconds(m.Time).LocalDateTime.ToString("MM/dd HH:mm"), 140, Palette.InkSoft),
+            Ui.Picture(Art.Head(m.Profession < Professions.All.Count ? (Profession)m.Profession : Profession.Commoner), 2),
+            Cell(m.Map < Maps.All.Count ? Maps.All[m.Map].Name : "？", 84),
+            Cell($"第 {m.Rank} 名／{m.Players} 人", 168, m.Rank == 1 ? Palette.Cinnabar : Palette.Ink),
+            Cell($"氣運 {m.Luck}", 130, Palette.Ink, true),
+            Cell(m.Ranked ? "列入戰績" : "只有電腦", 110, m.Ranked ? Palette.Jade : Palette.InkSoft, true))))));
         Button back = Small("返回", () => ShowHome());
         Add(back);
         back.GrabFocus();
@@ -158,7 +167,14 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             });
         });
         Add(link, login);
-        Add(Small("返回", () => ShowHome()));
+        bool sure = false;
+        Add(Small("刪除帳號", () =>
+        {
+            if (_busy) return;
+            if (!sure) { sure = true; Say("帳號、戰績與排行榜紀錄會永久刪除，無法復原。確定的話再按一次", true); return; }
+            // 刪完離開這一頁；留著會馬上又建立新帳號
+            Run("刪除中……", async () => { await _backend.DeleteAccount(_closed.Token); Back(); });
+        }), Small("返回", () => ShowHome()));
         mail.GrabFocus();
     }
 
@@ -185,6 +201,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         var search = _search = new();
         _searchTime = 0;
         Page("線上配對");
+        _box.AddChild(new Runners());
         Button cancel = Ui.Button("取消", search.Cancel);
         Add(cancel);
         cancel.GrabFocus();
@@ -245,13 +262,63 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         return b;
     }
 
-    private static IEnumerable<Label> Cells(bool highlight, params string[] texts) => texts.Select(t => Ui.Text(t, 24, highlight ? Palette.Jade : Palette.Ink));
-
-    private static GridContainer Table(int columns, IEnumerable<Label> cells)
+    private static Label Cell(string text, int width, Color? color = null, bool number = false)
     {
-        var grid = new GridContainer { Columns = columns, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
-        grid.AddThemeConstantOverride("h_separation", 36);
-        foreach (Label cell in cells) grid.AddChild(cell);
-        return grid;
+        Label cell = Ui.Text(text, 24, color ?? Palette.Ink);
+        cell.CustomMinimumSize = new(width, 0);
+        // 數字靠右對齊，位數不同才好比大小
+        if (number) cell.HorizontalAlignment = HorizontalAlignment.Right;
+        else (cell.ClipText, cell.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
+        return cell;
+    }
+
+    private static PanelContainer Line(bool highlight, params Control[] cells)
+    {
+        HBoxContainer row = Ui.Row(cells);
+        row.AddThemeConstantOverride("separation", 12);
+        PanelContainer line = Ui.Plate(row);
+        line.AddThemeStyleboxOverride("panel", Ui.RowBox(highlight, 8, 2));
+        return line;
+    }
+
+    private static PanelContainer List(IEnumerable<PanelContainer> lines)
+    {
+        var list = new VBoxContainer();
+        list.AddThemeConstantOverride("separation", 2);
+        foreach (PanelContainer line in lines) list.AddChild(line);
+        return Ui.Plate(list, "inset", 8);
+    }
+
+    /// <summary>找對手時四個職業一個追一個，跑過整張紙牌。</summary>
+    private sealed partial class Runners : Control
+    {
+        private const int Scaling = 3, Gap = 34, Speed = 90;
+        private float _time;
+
+        public override void _Ready()
+        {
+            CustomMinimumSize = new Vector2(180, 36) * Scaling;
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+            ClipContents = true;
+        }
+
+        public override void _Process(double delta)
+        {
+            _time += (float)delta;
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            DrawSetTransform(Vector2.Zero, 0, Vector2.One * Scaling);
+            float loop = Size.X / Scaling + Gap * Professions.All.Count;
+            for (int i = 0; i < Professions.All.Count; i++)
+            {
+                // 兩端各留半個身位，出場和離場都在紙牌外
+                float x = Mathf.PosMod(_time * Speed - i * Gap + loop / 2, loop) - Gap / 2f;
+                var runner = new PlayerView { Id = i, Profession = (Profession)i, Facing = 1, OnGround = true, Vel = new(Speed, 0) };
+                Art.DrawPlayer(this, runner, new(x, 34), _time, Colors.White);
+            }
+        }
     }
 }
