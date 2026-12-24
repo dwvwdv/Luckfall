@@ -79,7 +79,7 @@ public partial class NetSession(string host, int port, Settings settings, string
                     Failure = _client.Rejection switch
                     {
                         RejectReason.WrongVersion => "遊戲版本和對方不同，請都更新到最新版",
-                        RejectReason.Full => "房間已滿，或伺服器已開滿房間",
+                        RejectReason.Full => "房間已滿、對局中沒有電腦可以接手，或伺服器已開滿房間",
                         RejectReason.BadToken when _client.Token != 0 => "那場對局已經結束",
                         RejectReason.BadToken => "這台伺服器只收線上配對的玩家，或入場憑證已過期",
                         RejectReason.Evicted => "房主請你離開了這間房",
