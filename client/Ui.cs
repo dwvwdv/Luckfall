@@ -46,6 +46,7 @@ public static class Ui
         b.AddThemeStyleboxOverride("hover", Box(Palette.Cinnabar, 12));
         b.AddThemeStyleboxOverride("pressed", Box(Palette.Cinnabar.Darkened(.3f), 12));
         b.AddThemeStyleboxOverride("focus", Box(Palette.Cinnabar, 12, Palette.Gold));
+        b.AddThemeStyleboxOverride("disabled", Box(Palette.InkSoft, 12));
         b.Pressed += pressed;
         b.Pressed += () => Audio.Instance?.Play(Audio.Sound.Click);
         return b;

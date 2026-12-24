@@ -151,9 +151,18 @@ public partial class Main : Node
         if (_menuOpen) _hud.ShowPause(); else _hud.CloseOverlay();
     }
 
+    public override void _Input(InputEvent e)
+    {
+        if (_dev.Server) return;
+        PlayerInput.Observe(e);
+        if (!e.IsActionPressed(PlayerInput.Fullscreen)) return;
+        bool full = DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Fullscreen;
+        DisplayServer.WindowSetMode(full ? DisplayServer.WindowMode.Windowed : DisplayServer.WindowMode.Fullscreen);
+    }
+
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e.IsActionPressed("ui_cancel")) ToggleMenu();
+        if (e.IsActionPressed(PlayerInput.Menu)) ToggleMenu();
     }
 
     public override void _Process(double delta)

@@ -14,10 +14,29 @@ public static class PlayerInput
         ("lf_jump", Buttons.Jump, [Key.Space, Key.K], [JoyButton.A]),
         ("lf_bomb", Buttons.Bomb, [Key.J, Key.X], [JoyButton.X]),
         ("lf_skill", Buttons.Skill, [Key.L, Key.C], [JoyButton.B]),
+        (Menu, Buttons.None, [Key.Escape], [JoyButton.Start]),
+        (Fullscreen, Buttons.None, [Key.F11], []),
     ];
+
+    public const string Menu = "lf_menu", Fullscreen = "lf_fullscreen";
+
+    /// <summary>最近一次操作來自手把。提示文字據此切換。</summary>
+    public static bool UsingPad { get; private set; }
+
+    public static void Observe(InputEvent e)
+    {
+        if (e is InputEventJoypadButton or InputEventJoypadMotion { AxisValue: > .5f or < -.5f }) UsingPad = true;
+        else if (e is InputEventKey or InputEventMouseButton) UsingPad = false;
+    }
+
+    public static string HelpText => UsingPad
+        ? "左類比 移動　A 跳　下+A 下平台　X 放爆竹　上+X 拋出　B 技能　Start 選單"
+        : "A/D 移動　空白鍵 跳　S+空白鍵 下平台　J 放爆竹　W+J 拋出　L 技能　Esc 選單";
 
     public static void Register()
     {
+        // Godot 內建的確認動作只有鍵盤，手把在選單按不了按鈕
+        InputMap.ActionAddEvent("ui_accept", new InputEventJoypadButton { ButtonIndex = JoyButton.A });
         foreach (var (name, button, keys, pad) in Bindings)
         {
             if (InputMap.HasAction(name)) continue;

@@ -7,14 +7,14 @@ namespace Luckfall.Client;
 public partial class Coach(Settings settings, Profession profession, int localId) : PanelContainer
 {
     private const int MinTicks = 45, FarewellTicks = 120;
-    private readonly (string Text, Func<Buttons, MatchSnapshot, bool> Done)[] _steps =
+    private readonly (string Keys, string Pad, Func<Buttons, MatchSnapshot, bool> Done)[] _steps =
     [
-        ("按 A / D 走動", (b, _) => (b & (Buttons.Left | Buttons.Right)) != 0),
-        ("按空白鍵跳上平台，按久一點跳更高", (b, _) => b.HasFlag(Buttons.Jump)),
-        ("按 J 放下爆竹，然後跑開，別炸到自己", (b, _) => b.HasFlag(Buttons.Bomb)),
-        ("按住 W 再按 J，把爆竹拋出去", (b, _) => b.HasFlag(Buttons.Up | Buttons.Bomb)),
-        ($"按 L 使用職業技能「{profession.Info().Skill}」", (b, _) => b.HasFlag(Buttons.Skill)),
-        ("被炸的人會掉出氣運，走過去撿起來", (_, s) => s.Players[localId].Collected > 0),
+        ("按 A / D 走動", "推左類比走動", (b, _) => (b & (Buttons.Left | Buttons.Right)) != 0),
+        ("按空白鍵跳上平台，按久一點跳更高", "按 A 跳上平台，按久一點跳更高", (b, _) => b.HasFlag(Buttons.Jump)),
+        ("按 J 放下爆竹，然後跑開，別炸到自己", "按 X 放下爆竹，然後跑開，別炸到自己", (b, _) => b.HasFlag(Buttons.Bomb)),
+        ("按住 W 再按 J，把爆竹拋出去", "左類比推上再按 X，把爆竹拋出去", (b, _) => b.HasFlag(Buttons.Up | Buttons.Bomb)),
+        ($"按 L 使用職業技能「{profession.Info().Skill}」", $"按 B 使用職業技能「{profession.Info().Skill}」", (b, _) => b.HasFlag(Buttons.Skill)),
+        ("被炸的人會掉出氣運，走過去撿起來", "被炸的人會掉出氣運，走過去撿起來", (_, s) => s.Players[localId].Collected > 0),
     ];
     private Label _text = null!;
     private int _step, _shown;
@@ -45,15 +45,19 @@ public partial class Coach(Settings settings, Profession profession, int localId
             if (_shown > FarewellTicks) QueueFree();
             return;
         }
+        Prompt(); // 中途換成手把或鍵盤時跟著改
         _done |= _steps[_step].Done(input, now);
         // 太快換下一句會來不及讀
         if (_done && _shown >= MinTicks) Show(_step + 1);
     }
 
+    private void Prompt() =>
+        _text.Text = $"{_step + 1}/{_steps.Length}　{(PlayerInput.UsingPad ? _steps[_step].Pad : _steps[_step].Keys)}";
+
     private void Show(int step)
     {
         (_step, _shown, _done) = (step, 0, false);
-        if (step < _steps.Length) { _text.Text = $"{step + 1}/{_steps.Length}　{_steps[step].Text}"; return; }
+        if (step < _steps.Length) { Prompt(); return; }
         _text.Text = "都會了！時間到時氣運最多的人贏，頭上有金冠的就是榜首";
         settings.TutorialDone = true;
         settings.Save();

@@ -5,12 +5,14 @@ namespace Luckfall.Client;
 
 public partial class Hud : CanvasLayer
 {
-    private Label _timer = null!, _center = null!, _own = null!, _skill = null!;
+    private Label _timer = null!, _center = null!, _own = null!, _skill = null!, _help = null!;
     private ProgressBar _cooldown = null!;
     private Label[] _rows = [];
     private Control _root = null!;
     private Panel? _overlay;
     private int _localId;
+    /// <summary>結算後過這麼久按鈕才有反應，免得還在按跳躍就誤觸重開。</summary>
+    private const double ResultDelay = 1;
 
     /// <summary>連線對局不能暫停或重開，選單只留必要選項。</summary>
     public bool Online { get; init; }
@@ -61,16 +63,17 @@ public partial class Hud : CanvasLayer
         foreach (Label row in _rows) { row.CustomMinimumSize = new(210, 0); list.AddChild(row); }
         _root.AddChild(board);
 
-        Label help = Ui.Text("A/D 移動　空白鍵 跳　S+空白鍵 下平台　J 放爆竹　W+J 拋出　L 技能　Esc 選單", 24, Palette.Paper, Palette.Ink);
-        help.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterBottom, Control.LayoutPresetMode.Minsize, 6);
-        help.GrowHorizontal = Control.GrowDirection.Both;
-        help.GrowVertical = Control.GrowDirection.Begin;
-        _root.AddChild(help);
+        _help = Ui.Text(PlayerInput.HelpText, 24, Palette.Paper, Palette.Ink);
+        _help.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterBottom, Control.LayoutPresetMode.Minsize, 6);
+        _help.GrowHorizontal = Control.GrowDirection.Both;
+        _help.GrowVertical = Control.GrowDirection.Begin;
+        _root.AddChild(_help);
         Refresh(first);
     }
 
     public void Refresh(MatchSnapshot s)
     {
+        _help.Text = PlayerInput.HelpText;
         int seconds = (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
         _timer.Text = $"{seconds / 60}:{seconds % 60:00}";
         _timer.LabelSettings.FontColor = seconds <= 60 ? Palette.Cinnabar : Palette.Ink;
@@ -133,9 +136,9 @@ public partial class Hud : CanvasLayer
         if (Online)
         {
             box.AddChild(Ui.Centered("稍後自動回到大廳", 24, Palette.InkSoft));
-            AddButtons(box, ("離開房間", () => MenuRequested?.Invoke()));
+            AddButtons(box, ResultDelay, ("離開房間", () => MenuRequested?.Invoke()));
         }
-        else AddButtons(box, ("再來一局", () => RestartRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()));
+        else AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()));
     }
 
     public void ShowPause()
@@ -143,8 +146,8 @@ public partial class Hud : CanvasLayer
         VBoxContainer box = OpenOverlay();
         box.AddChild(Ui.Centered(Online ? "對局仍在進行" : "暫停", 60, Palette.Ink));
         box.AddChild(Ui.VolumeRow(Settings));
-        if (Online) AddButtons(box, ("繼續", () => ResumeRequested?.Invoke()), ("離開房間", () => MenuRequested?.Invoke()));
-        else AddButtons(box, ("繼續", () => ResumeRequested?.Invoke()), ("重新開始", () => RestartRequested?.Invoke()),
+        if (Online) AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("離開房間", () => MenuRequested?.Invoke()));
+        else AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("重新開始", () => RestartRequested?.Invoke()),
             ("回主選單", () => MenuRequested?.Invoke()));
     }
 
@@ -158,10 +161,18 @@ public partial class Hud : CanvasLayer
         return Ui.Screen(_overlay, .94f);
     }
 
-    private static void AddButtons(VBoxContainer box, params (string Text, Action Pressed)[] buttons)
+    private static void AddButtons(VBoxContainer box, double delay, params (string Text, Action Pressed)[] buttons)
     {
         HBoxContainer row = Ui.Row([.. buttons.Select(b => Ui.Button(b.Text, b.Pressed))]);
         box.AddChild(row);
-        row.GetChild<Button>(0).CallDeferred(Control.MethodName.GrabFocus);
+        Button first = row.GetChild<Button>(0);
+        if (delay <= 0) { first.CallDeferred(Control.MethodName.GrabFocus); return; }
+        foreach (Button b in row.GetChildren().Cast<Button>()) b.Disabled = true;
+        row.GetTree().CreateTimer(delay).Timeout += () =>
+        {
+            if (!IsInstanceValid(row)) return;
+            foreach (Button b in row.GetChildren().Cast<Button>()) b.Disabled = false;
+            first.GrabFocus();
+        };
     }
 }
