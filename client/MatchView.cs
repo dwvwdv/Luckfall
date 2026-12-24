@@ -36,6 +36,7 @@ public partial class MatchView : Node2D
         _font = ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
         _backdrop = new(map) { ZIndex = -20 };
         AddChild(_backdrop);
+        AddChild(new AirView(map) { ZIndex = -15 });
         AddChild(new ArenaView(map) { ZIndex = -10 });
         AddChild(new WindView(map) { ZIndex = -9 });
         AddChild(_hint = new GimmickHint(map) { ZIndex = 1 });
