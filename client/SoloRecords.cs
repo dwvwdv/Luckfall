@@ -6,7 +6,7 @@ namespace Luckfall.Client;
 /// <summary>單機的成績，只存在這台電腦：打過幾局、贏過幾局，以及各場地的最高氣運。</summary>
 public static class SoloRecords
 {
-    private const string Path = "user://solo.cfg", Total = "total", Best = "best";
+    private const string Path = "user://solo.cfg", Total = "total", Best = "best", Rival = "rival";
 
     private static string Key(string place, int seconds, BotLevel level) => $"{place}_{seconds}_{(int)level}";
 
@@ -18,6 +18,28 @@ public static class SoloRecords
     {
         var file = new ConfigFile();
         return file.Load(Path) == Error.Ok ? file.GetValue(Best, Key(place, seconds, level), 0).AsInt32() : 0;
+    }
+
+    /// <summary>最近一次和好友比今日場地：哪一天、哪種設定，以及那時已經贏過自己的好友。重開遊戲後還要記得，才不會重複說。</summary>
+    public static (string Place, string Key, int Luck, string[] Ahead)? Compared
+    {
+        get
+        {
+            var file = new ConfigFile();
+            if (file.Load(Path) != Error.Ok || !file.HasSection(Rival)) return null;
+            return (file.GetValue(Rival, "place", "").AsString(), file.GetValue(Rival, "key", "").AsString(), file.GetValue(Rival, "luck", 0).AsInt32(), file.GetValue(Rival, "ahead", System.Array.Empty<string>()).AsStringArray());
+        }
+        set
+        {
+            var file = new ConfigFile();
+            file.Load(Path);
+            if (value is not { } v) return;
+            file.SetValue(Rival, "place", v.Place);
+            file.SetValue(Rival, "key", v.Key);
+            file.SetValue(Rival, "luck", v.Luck);
+            file.SetValue(Rival, "ahead", v.Ahead);
+            file.Save(Path);
+        }
     }
 
     /// <summary>選場地時看得到要超過多少；沒選定場地就說總成績，從沒打過則為空字串。</summary>
