@@ -101,6 +101,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         ResumeFile? unfinished = ResumeFile.Load();
         if (unfinished != null) message ??= "剛才的對局可能還沒打完，現在由電腦代打";
         if (me.Outdated) message ??= BackendClient.WrongVersion;
+        if (message == null && me.Email == "" && account.ShouldRemind(s.Matches)) message = $"已經打了 {s.Matches} 場，帳號還只存在這台電腦。到「帳號」綁定信箱，換電腦才找得回來";
         string Summary() => Crowd() + (s.Matches == 0 ? "還沒有真人對局的戰績" : $"真人對局 {s.Matches} 場　奪運 {s.Wins} 次　最高氣運 {s.BestLuck}");
         string summary = Summary();
         Page("線上配對", message ?? summary, message != null);
