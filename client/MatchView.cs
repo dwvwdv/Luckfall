@@ -126,6 +126,10 @@ public partial class MatchView : Node2D
     }
 
     /// <summary>新手教學還沒結束，一次只教一件事；或是在觀戰，按鍵的用途不同。這時不寫機關提示。</summary>
+    /// <summary>這個人戴著的稱號；開場時寫在名字上面。</summary>
+    public Func<int, string> TitleOf { private get; init; } = _ => "";
+    /// <summary>稱號寫到什麼時候，之後收起來，混戰時才不擋畫面。</summary>
+    private float _introduced = 4;
     public Func<bool> Teaching { private get; init; } = () => false;
 
     /// <summary>觀戰時把鏡頭拉遠到看得見全場。</summary>
@@ -169,6 +173,7 @@ public partial class MatchView : Node2D
         if (next.Phase == MatchPhase.Playing && !Staged) _hint.Advance(next.Players[_localId], next.Bags, next.Fallen);
         _screens.Advance(next.Fallen, events);
         _hint.Visible = !Teaching();
+        _hint.Lift = _time < _introduced && TitleOf(_localId) != "" ? NameSize : 0;
         foreach (BombView b in next.Bombs)
             if (!_bombPrev.ContainsKey(b.Id)) _poses[b.OwnerId] = (Art.Pose.Throw, _time);
         foreach (GameEvent e in events)
@@ -590,14 +595,19 @@ public partial class MatchView : Node2D
     /// <summary>名字畫在所有角色之上。自己的先占位，擠在一起時其他人依高低往上疊，不互相蓋住。</summary>
     private void DrawNames()
     {
+        if (_now.Phase == MatchPhase.Countdown) _introduced = _time + 4;
         _names.Clear();
         foreach (PlayerView p in _now.Players.OrderByDescending(p => p.Id == _localId).ThenByDescending(p => p.Pos.Y).ThenBy(p => p.Id))
         {
             string name = p.Away ? $"{p.Name}・離線" : p.Name;
             Color ink = p.Away ? Palette.InkSoft : Palette.Players[p.Id].Darkened(.3f);
             Vector2 feet = PlayerPos(p.Id), size = _font.GetStringSize(name, HorizontalAlignment.Left, -1, NameSize);
+            string title = _time < _introduced && !Staged ? TitleOf(p.Id) : "";
+            float wide = _font.GetStringSize(title, HorizontalAlignment.Left, -1, NameSize).X, above = title == "" ? 0 : NameSize;
             // 榜首連同皇冠、自己連同箭頭一起占位
-            float crown = p.Id == _leader ? 16 : p.Id == _localId ? 9 : 0;
+            float crown = (p.Id == _leader ? 16 : p.Id == _localId ? 9 : 0) + above;
+            size.X = Mathf.Max(size.X, wide);
+            float inset = Mathf.Round((size.X - _font.GetStringSize(name, HorizontalAlignment.Left, -1, NameSize).X) / 2);
             // 鏡頭到不了場地左緣以外，貼著左牆的人名字往內移才不會被切掉
             bool foe = p.Id == _grudge && (_grudgeUntil - _time > 2 || _time % .3f < .2f);
             // 「仇」字印排在名字左邊，一起占位
@@ -611,7 +621,13 @@ public partial class MatchView : Node2D
             }
             _names.Add(box);
             _bubbles.Avoid(p.Id, box);
-            Vector2 at = new(box.Position.X + stamp, box.End.Y - 1);
+            Vector2 at = new(box.Position.X + stamp + inset, box.End.Y - 1);
+            if (title != "")
+            {
+                Vector2 over = new(box.Position.X + stamp + Mathf.Round((size.X - wide) / 2), at.Y - above);
+                DrawStringOutline(_font, over, title, HorizontalAlignment.Left, -1, NameSize, 4, Palette.Ink);
+                DrawString(_font, over, title, HorizontalAlignment.Left, -1, NameSize, Palette.Gold);
+            }
             DrawStringOutline(_font, at, name, HorizontalAlignment.Left, -1, NameSize, 4, Palette.Paper);
             DrawString(_font, at, name, HorizontalAlignment.Left, -1, NameSize, ink);
             if (foe)
@@ -621,9 +637,9 @@ public partial class MatchView : Node2D
                 DrawString(_font, new(at.X - 15, at.Y), "仇", HorizontalAlignment.Left, -1, NameSize, Palette.Paper);
             }
             // 名字用氣運榜的顏色；自己另有箭頭，當上榜首時換成皇冠
-            if (p.Id == _localId && p.Id != _leader && !Showcase) Effects.DrawMarker(this, new(feet.X, at.Y - 13), Palette.Players[p.Id]);
+            if (p.Id == _localId && p.Id != _leader && !Showcase) Effects.DrawMarker(this, new(feet.X, at.Y - 13 - above), Palette.Players[p.Id]);
             // 榜首標記：告訴所有人現在炸誰最值得
-            if (p.Id == _leader) DrawCrown(new(feet.X, at.Y - 18 + Mathf.Sin(_time * 4) * 2));
+            if (p.Id == _leader) DrawCrown(new(feet.X, at.Y - 18 - above + Mathf.Sin(_time * 4) * 2));
         }
     }
 
