@@ -40,6 +40,8 @@ const PLAYING_SECONDS = 40;
 /** 上次上線的時間最多這麼久寫一次資料庫；只用來顯示幾分鐘前、幾天前。 */
 const SEEN_SECONDS = 300;
 const INVITE_SECONDS = 180;
+/** Discord 通知最多多久一次。 */
+const CALL_SECONDS = 600;
 
 /** 每週一 00:00（台灣時間）換週，也就是 UTC 週日 16:00；兩個常數要一致。 */
 const WEEK_RESET = "0 16 * * 0";
@@ -90,6 +92,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
 
   initializer.registerMatchmakerMatched(onMatched);
   initializer.registerRtBefore("MatchmakerAdd", beforeMatchmakerAdd);
+  initializer.registerRtAfter("MatchmakerAdd", afterMatchmakerAdd);
   initializer.registerBeforeAuthenticateDevice(beforeDeviceLogin);
   initializer.registerBeforeAuthenticateEmail(beforeEmailLogin);
 
@@ -299,6 +302,25 @@ function beforeMatchmakerAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, n
   add.numericProperties = {};
   delete add.countMultiple;
   return envelope;
+}
+
+/**
+ * 有人開始配對時，到架伺服器的人指定的 Discord 頻道喊一聲。沒設定就什麼都不做。
+ * 十分鐘最多一次，送不出去也不影響配對。網址等同密鑰，紀錄裡不寫出來。
+ */
+function afterMatchmakerAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, output: nkruntime.Envelope | null, input: nkruntime.Envelope): void {
+  const url = ctx.env["DISCORD_WEBHOOK"] || "";
+  if (!ctx.userId || !/^https?:\/\//.test(url) || nk.localcacheGet("called", "") !== "") return;
+  nk.localcachePut("called", "1", CALL_SECONDS);
+  // 名字是玩家取的，不讓它變成連結、格式或點名
+  const plain = function (text: string): string { return text.replace(/[\\*_~`|<>@#\[\]()]/g, ""); };
+  const name = plain(displayNames(nk, [ctx.userId])[ctx.userId] || DEFAULT_NAME), server = plain(cleanText(ctx.env["SERVER_NAME"], MAX_SERVER_NAME));
+  const others = countOnline(nk, [ctx.userId], PRESENCE_SECONDS) - 1;
+  const content = `${name} 正在${server ? `「${server}」` : "《奪運》"}找對手${others > 0 ? `，另外還有 ${others} 人在線上` : "，快來一起打"}`;
+  try {
+    const answer = nk.httpRequest(url, "post", { "Content-Type": "application/json" }, JSON.stringify({ content: content, allowed_mentions: { parse: [] } }), 3000);
+    if (answer.code >= 300) logger.warn("Discord 通知沒有送出，回應 %d，檢查 DISCORD_WEBHOOK", answer.code);
+  } catch (e) { logger.warn("Discord 通知沒有送出，連不上"); }
 }
 
 /** 湊到人之後，每人各拿到同一個房號與自己的票證。 */

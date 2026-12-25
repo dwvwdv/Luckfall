@@ -385,7 +385,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         if (b.Records.Length > 0) _box.AddChild(columns);
         // 兩句放同一行，滿 20 名時才不會超出畫面
         List<Control> notes = [];
-        if (b.Own is { } own && !b.Records.Any(r => r.Me)) notes.Add(Ui.Text($"你是第 {own.Rank} 名，{own.Score}", 24, Palette.Jade));
+        if (b.Own is { } own && !b.Records.Any(r => r.Me)) notes.Add(Ui.Text($"你是第 {own.Rank} 名，{(board == "best_luck" ? $"氣運 {own.Score}" : $"{own.Score} 次")}", 24, Palette.Jade));
         if (b.Last is { } last)
         {
             string who = last.Names.Length <= 2 ? string.Join("、", last.Names) : $"{last.Names[0]} 等 {last.Names.Length} 人";

@@ -137,7 +137,7 @@ url="https://play.example.com"
 
 內建的 HTTPS 只在本機以 `localhost` 的自簽憑證測過，還沒有在真正的網域上跑過。
 
-### 主機上已經有別的網站
+### 名字、公告與 Discord 通知
 
 想讓玩家看到伺服器的名字和一行公告，在 `.env` 加上（舊的 `.env` 沒有這兩行，自己補），再執行 `docker compose up -d`：
 
@@ -147,6 +147,16 @@ SERVER_NOTICE='週五晚上九點固定開打'
 ```
 
 名字最多 12 字，會取代清單與主頁上的網址；公告最多 40 字，換新內容時每位玩家登入會看到一次，之後在「選擇伺服器」頁最上面。
+
+朋友平常在 Discord 聚的話，可以讓伺服器在有人開始配對時到頻道說一聲「某某 正在找對手」。在 Discord 的「編輯頻道 → 整合 → Webhook」建立一個，把網址貼到 `.env`，再執行 `docker compose up -d`：
+
+```ini
+DISCORD_WEBHOOK='https://discord.com/api/webhooks/…'
+```
+
+十分鐘最多一則，只寫玩家名字與線上人數，不會點名任何人。留空就完全不連出去。拿到網址的人都能在那個頻道發言，不要貼給別人看。
+
+### 主機上已經有別的網站
 
 80 和 443 被占用時，不要啟動內建的 HTTPS：執行 `setup.sh` 後，刪掉 `.env` 的 `COMPOSE_PROFILES` 與 `DOMAIN` 兩行，再由原本的反向代理轉送到 `127.0.0.1:7350`。`PROXY_COUNT` 填代理層數，一層就維持 1。nginx 的設定：
 
