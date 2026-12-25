@@ -99,6 +99,23 @@ public class ArenaCheckTests(ITestOutputHelper output)
         Assert.True(read > 500 && worst < 2000);
     }
 
+    [Fact]
+    public void Trial_rates_built_in_arenas_as_lively_and_finds_empty_platforms()
+    {
+        foreach (ArenaMap map in Maps.All)
+        {
+            var clock = Stopwatch.StartNew();
+            ArenaTrial trial = ArenaTrial.Run(map);
+            output.WriteLine($"{map.Name} 每人每分鐘 {trial.Hits:F2}，沒人去的平台 {string.Join(" ", trial.Empty)}，{clock.ElapsedMilliseconds} ms");
+            Assert.InRange(trial.Hits, 2.5, 5.5);
+            // 戲台正中央下層那一座確實少有人去
+            if (map == Maps.Stage) Assert.Equal([.. Enumerable.Range(16, 8).Select(x => (x, 18))], trial.Empty);
+            else Assert.Empty(trial.Empty);
+        }
+        ArenaTrial blank = ArenaTrial.Run(ArenaDraft.Blank("空").Build());
+        output.WriteLine($"空場地 {blank.Hits:F2}");
+    }
+
     private static string Pack(string text)
     {
         using var packed = new MemoryStream();

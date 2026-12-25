@@ -31,7 +31,9 @@ public partial class ArenaEditor(int slot) : Panel
     private ArenaDraft _draft = null!;
     private Stage _stage = null!;
     private LineEdit _name = null!;
-    private Button _play = null!, _back = null!, _look = null!;
+    private Button _play = null!, _back = null!, _look = null!, _trial = null!;
+    /// <summary>每改一次加一，電腦試打的結果回來時才知道是不是舊的。</summary>
+    private int _edition;
 
     /// <summary>試玩這張場地。</summary>
     public event Action<ArenaMap>? PlayRequested;
@@ -39,7 +41,7 @@ public partial class ArenaEditor(int slot) : Panel
 
     public ArenaEditor() : this(0) { }
 
-    private static string NameOf(int slot) => $"自訂場地{"一二三"[slot]}";
+    public static string NameOf(int slot) => $"自訂場地{"一二三"[slot]}";
 
     public override void _Ready()
     {
@@ -69,8 +71,9 @@ public partial class ArenaEditor(int slot) : Panel
             Ui.Small("換底稿", () => AddChild(new TemplatePicker(PickTemplate))),
             Ui.Small("複製代碼", Copy),
             Ui.Small("貼上代碼", Paste),
+            _trial = Ui.Small("電腦試打", Trial),
             _play));
-        foreach (Control b in _play.GetParent().GetChildren().Cast<Control>()) b.CustomMinimumSize = new(190, 0);
+        foreach (Control b in _play.GetParent().GetChildren().Cast<Control>()) b.CustomMinimumSize = new(164, 0);
         Pick(0);
         Refresh();
     }
@@ -152,15 +155,33 @@ public partial class ArenaEditor(int slot) : Panel
         else Say("剪貼簿裡沒有場地代碼", true);
     }
 
+    /// <summary>在背景讓四個電腦打幾場，告訴玩家熱不熱鬧、哪裡沒人去。</summary>
+    private async void Trial()
+    {
+        int edition = _edition;
+        ArenaMap map = _draft.Build();
+        _trial.Disabled = true;
+        Say("電腦試打中……");
+        ArenaTrial result = await Task.Run(() => ArenaTrial.Run(map));
+        // 等待時可能已經離開，或又改了場地
+        if (!IsInstanceValid(this) || !IsInsideTree() || edition != _edition) return;
+        _trial.Disabled = false;
+        string rate = result.Hits < 2.2 ? "很冷清，場地可能太大或太高" : result.Hits < 3 ? "有點冷清" : result.Hits < 5 ? "很熱鬧" : "非常激烈，幾乎沒地方躲";
+        _stage.Highlight(result.Empty, Palette.Gold);
+        Say($"四人局每人每分鐘被炸 {result.Hits:F1} 次，{rate}{(result.Empty.Count > 0 ? "。標出來的平台沒什麼人去" : "")}");
+    }
+
     private void Say(string text, bool bad = false) => (_status.Text, _status.LabelSettings.FontColor) = (text, bad ? Palette.Cinnabar : Palette.Ink);
 
     private void Refresh()
     {
+        _edition++;
         List<ArenaCheck.Problem> problems = ArenaCheck.Run(_draft);
-        _stage.Show(_draft, problems.Count > 0 ? problems[0].Cells : []);
+        _stage.Show(_draft);
+        _stage.Highlight(problems.Count > 0 ? problems[0].Cells : [], Palette.Cinnabar);
         if (problems.Count == 0) Say("沒有問題，可以開打");
         else Say(problems.Count == 1 ? problems[0].Text : $"{problems[0].Text}（還有 {problems.Count - 1} 個問題）", true);
-        _play.Disabled = problems.Count > 0;
+        _play.Disabled = _trial.Disabled = problems.Count > 0;
         _back.Disabled = _undo.Count == 0;
         _look.Text = $"外觀：{Maps.All[_draft.Look].Name}";
         if (_name.Text != _draft.Name && !_name.HasFocus()) _name.Text = _draft.Name;
@@ -183,7 +204,8 @@ public partial class ArenaEditor(int slot) : Panel
         private Node2D? _world;
         private Overlay _overlay = null!;
         private ArenaDraft? _draft;
-        private IReadOnlyList<(int X, int Y)> _bad = [];
+        private IReadOnlyList<(int X, int Y)> _marked = [];
+        private Color _markColor;
         private Vector2I? _from;
         private Vector2I _at = new(-1, -1);
         private bool _erasing;
@@ -202,9 +224,16 @@ public partial class ArenaEditor(int slot) : Panel
             Resized += Place;
         }
 
-        public void Show(ArenaDraft draft, IReadOnlyList<(int X, int Y)> bad)
+        /// <summary>框出有問題或值得注意的格子。</summary>
+        public void Highlight(IReadOnlyList<(int X, int Y)> cells, Color color)
         {
-            (_draft, _bad) = (draft, bad);
+            (_marked, _markColor) = (cells, color);
+            _overlay.QueueRedraw();
+        }
+
+        public void Show(ArenaDraft draft)
+        {
+            _draft = draft;
             _world?.QueueFree();
             ArenaMap map = draft.Build();
             // 和 MatchView 同樣的疊法；整組墊高，才不會被紙底蓋住
@@ -288,7 +317,7 @@ public partial class ArenaEditor(int slot) : Panel
                         DrawRect(new Rect2(at + Vector2.One, new(S - 2, S - 2)), player ? Palette.Jade : Palette.Gold);
                         DrawString(font, at + new Vector2(2, 12), player ? "人" : "運", HorizontalAlignment.Left, -1, 12, player ? Palette.Paper : Palette.Ink);
                     }
-                foreach ((int x, int y) in stage._bad) Mark(x, y, Palette.Cinnabar);
+                foreach ((int x, int y) in stage._marked) Mark(x, y, stage._markColor);
                 if (stage._at.X < 0) return;
                 Vector2I from = stage._from ?? stage._at, to = stage._at;
                 foreach ((int x, int y) in draft.Area(from.X, from.Y, to.X, to.Y, stage.Brush))
