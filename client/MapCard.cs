@@ -100,6 +100,9 @@ public static partial class MapCard
             ClipContents = true;
         }
 
+        /// <summary>蓋在右上角的一個字的印章；沒有就不蓋。</summary>
+        public string Seal { private get; init; } = "";
+
         /// <param name="map">沒有就畫 <see cref="Mark"/>。</param>
         public void Show(ArenaMap? map)
         {
@@ -144,6 +147,11 @@ public static partial class MapCard
                         case Tile.Drum: DrawRect(cell, Palette.Cinnabar); break;
                     }
                 }
+            if (Seal == "") return;
+            var seal = new Rect2(Frame.X - 16, 2, 18, 18);
+            DrawRect(seal, Palette.Paper);
+            DrawRect(seal.Grow(-1), Palette.Cinnabar);
+            DrawString(GetThemeDefaultFont(), seal.Position + new Vector2(3, 13), Seal, HorizontalAlignment.Left, -1, 12, Palette.Paper);
         }
 
         private static bool IsDark(Texture2D backdrop)

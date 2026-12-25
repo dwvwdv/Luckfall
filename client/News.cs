@@ -43,14 +43,19 @@ public partial class NewsMenu(News news) : Panel
         box.AddChild(Ui.Centered($"{news.Version} 的新東西", 48, Palette.Cinnabar));
         HBoxContainer body = Ui.Row();
         body.AddThemeConstantOverride("separation", 32);
-        var maps = new VBoxContainer();
-        maps.AddThemeConstantOverride("separation", 8);
+        // 超過兩張就縮小排成兩欄，不然按鈕會被擠出畫面
+        bool many = news.Maps.Length > 2;
+        var maps = new GridContainer { Columns = many ? 2 : 1, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        maps.AddThemeConstantOverride("h_separation", 16);
+        maps.AddThemeConstantOverride("v_separation", 12);
         foreach (ArenaMap map in news.Maps.Select(name => Maps.All.First(m => m.Name == name)))
         {
-            var thumb = new MapCard.Thumb(4);
+            var cell = new VBoxContainer();
+            var thumb = new MapCard.Thumb(many ? 3 : 4);
             thumb.Show(map);
-            maps.AddChild(thumb);
-            maps.AddChild(Ui.Centered($"新場地：{map.Name}", 24, Palette.Ink));
+            cell.AddChild(thumb);
+            cell.AddChild(Ui.Centered($"新場地：{map.Name}", 24, Palette.Ink));
+            maps.AddChild(cell);
         }
         if (news.Maps.Length > 0) body.AddChild(maps);
         var topics = new VBoxContainer();
