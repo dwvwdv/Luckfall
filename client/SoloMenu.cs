@@ -20,6 +20,7 @@ public partial class SoloMenu(Settings settings) : Panel
     private readonly ArenaDraft?[] _own = [.. Enumerable.Range(0, ArenaStore.Slots).Select(ArenaStore.Load)];
     private Button _edit = null!, _delete = null!;
     private bool _sure;
+    private readonly Dictionary<string, BotLevel> _wins = SoloRecords.Wins();
     private readonly MapCard.Thumb[] _cells = new MapCard.Thumb[ArenaStore.Slots];
 
     public event Action? StartRequested, BackRequested;
@@ -125,7 +126,7 @@ public partial class SoloMenu(Settings settings) : Panel
 
     private Button MapButton(int index, ButtonGroup group)
     {
-        var thumb = new MapCard.Thumb(2, 26) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", ArenaStore.Daily => "今", < -1 => "+", _ => "?" } };
+        var thumb = new MapCard.Thumb(2, 26) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", ArenaStore.Daily => "今", < -1 => "+", _ => "?" }, Seal = Seal(index) };
         thumb.Show(index >= 0 ? Maps.All[index] : ArenaStore.Slot(index) is { } slot ? _own[slot]?.Build() : null);
         if (ArenaStore.Slot(index) is { } own) _cells[own] = thumb;
         if (index == ArenaStore.Daily) _todayCell = thumb;
@@ -144,6 +145,9 @@ public partial class SoloMenu(Settings settings) : Panel
         b.AddChild(thumb);
         return b;
     }
+
+    /// <summary>贏過的場地蓋上電腦難度的頭一個字，看得出哪張還沒贏、哪張可以再挑戰更難的。</summary>
+    private string Seal(int index) => index >= 0 && _wins.TryGetValue(Maps.All[index].Name, out BotLevel level) ? BotTuning.All[(int)level].Name[..1] : "";
 
     /// <summary>第一個還沒用的格子；都滿了就是 -1。</summary>
     private int Blank => Array.IndexOf(_own, null);
