@@ -436,11 +436,13 @@ public partial class Hud : CanvasLayer
             bool mineToo = won && !Watching;
             if (mineToo) _overlay!.AddChild(new Fortune());
             // 對局的曲子到這裡才收，揭曉名次時還要有緊張感
+            // 奪運次數會先說出輸贏，揭曉後才寫
+            if (!Online && _record != null) _record.Text = _recordText;
             Audio.Instance?.Home();
             Audio.Instance?.Play(mineToo ? Audio.Sound.Victory : Audio.Sound.Settled);
         };
+        if (Recorded || Online || _recordText != "") box.AddChild(_record = Ui.Centered("", 24, Palette.Jade));
         if (Instant) cheer(); else Reveal(title, table, podium, cheer);
-        if (Recorded || Online) box.AddChild(_record = Ui.Centered("", 24, Palette.Jade));
         if (Online)
         {
             Label wait = Ui.Centered("", 24, Palette.InkSoft);
