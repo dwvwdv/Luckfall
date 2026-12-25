@@ -24,7 +24,8 @@ public readonly record struct HelloInfo(byte Version, ulong Token, Profession Pr
 /// <param name="FillTo">開局時用電腦補到這個人數；真人比這個多時就不補。</param>
 /// <param name="Bots">用電腦補滿空位；關掉時只有真人，離線的人也不由電腦代打。</param>
 /// <param name="Teamed">分隊對戰，見 <see cref="Teams"/>。</param>
-public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int MatchSeconds, int FillTo = MatchSim.MaxPlayers, bool Teamed = false, bool Bots = true)
+/// <param name="Open">朋友房也讓線上配對的陌生人加入。</param>
+public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int MatchSeconds, int FillTo = MatchSim.MaxPlayers, bool Teamed = false, bool Bots = true, bool Open = false)
 {
     /// <summary>可選的對局秒數，預設見 <see cref="MatchConfig.MatchTicks"/>。</summary>
     public static readonly IReadOnlyList<int> Lengths = [3 * 60, 5 * 60, 8 * 60, 10 * 60];
@@ -48,8 +49,9 @@ public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int
 /// <param name="LocalSeat">收件者自己的座位。</param>
 /// <param name="FillLocked">房主不能改人數。</param>
 /// <param name="CanEvict">這間房的房主可以請人離開。</param>
+/// <param name="CanOpen">這間房的房主可以開放給陌生人。</param>
 public sealed record LobbyInfo(LobbySeat[] Seats, int SecondsLeft, int MapIndex, string Room,
-    RoomSettings Settings, int HostSeat, int LocalSeat, bool MapLocked, bool LengthLocked, bool FillLocked = false, bool CanEvict = false)
+    RoomSettings Settings, int HostSeat, int LocalSeat, bool MapLocked, bool LengthLocked, bool FillLocked = false, bool CanEvict = false, bool CanOpen = false)
 {
     public bool IsHost => LocalSeat == HostSeat;
 }
@@ -63,7 +65,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 32;
+    public const byte Version = 33;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -193,13 +195,14 @@ public static class Wire
         w.Write((byte)s.FillTo);
         w.Write(s.Teamed);
         w.Write(s.Bots);
+        w.Write(s.Open);
     }
 
     private static RoomSettings ReadSettings(BinaryReader r)
     {
         byte map = r.ReadByte(), level = r.ReadByte();
         if (map != RotateMaps && map >= Maps.All.Count || level >= BotTuning.All.Count) throw new InvalidDataException("房間設定不合法");
-        return new(map == RotateMaps ? null : map, (BotLevel)level, r.ReadUInt16(), r.ReadByte(), r.ReadBoolean(), r.ReadBoolean());
+        return new(map == RotateMaps ? null : map, (BotLevel)level, r.ReadUInt16(), r.ReadByte(), r.ReadBoolean(), r.ReadBoolean(), r.ReadBoolean());
     }
 
     private static int ReadTeam(BinaryReader r)
@@ -242,6 +245,7 @@ public static class Wire
         w.Write(info.LengthLocked);
         w.Write(info.FillLocked);
         w.Write(info.CanEvict);
+        w.Write(info.CanOpen);
         w.Write((byte)info.HostSeat);
         w.Write((byte)info.LocalSeat);
         w.Write((byte)info.Seats.Length);
@@ -254,12 +258,12 @@ public static class Wire
         if (map >= Maps.All.Count) throw new InvalidDataException("未知的地圖");
         string room = CleanRoom(ReadText(r));
         RoomSettings settings = ReadSettings(r);
-        bool mapLocked = r.ReadBoolean(), lengthLocked = r.ReadBoolean(), fillLocked = r.ReadBoolean(), canEvict = r.ReadBoolean();
+        bool mapLocked = r.ReadBoolean(), lengthLocked = r.ReadBoolean(), fillLocked = r.ReadBoolean(), canEvict = r.ReadBoolean(), canOpen = r.ReadBoolean();
         int host = r.ReadByte(), local = r.ReadByte();
         var seats = new LobbySeat[ReadCount(r, MatchSim.MaxPlayers)];
         for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean(), ReadTeam(r));
         if (host >= seats.Length || local >= seats.Length) throw new InvalidDataException("座位不合法");
-        return new(seats, seconds, map, room, settings, host, local, mapLocked, lengthLocked, fillLocked, canEvict);
+        return new(seats, seconds, map, room, settings, host, local, mapLocked, lengthLocked, fillLocked, canEvict, canOpen);
     }
 
     public static byte[] MatchStart(MatchStartInfo info) => Write(MessageKind.MatchStart, w =>

@@ -52,6 +52,17 @@ public class EvictTests
     }
 
     [Fact]
+    public void Stranger_removed_from_an_open_room_is_sent_elsewhere()
+    {
+        var net = new Net(3);
+        NetClient host = net.Join("房主", "10.0.0.1", room: "R1").Client;
+        host.SetRoom(host.Lobby!.Settings with { Open = true });
+        Assert.Equal("R1", net.Join("路人", "10.0.0.2").Client.Lobby!.Room);
+        host.Evict("路人");
+        Assert.NotEqual("R1", net.Join("路人", "10.0.0.2").Client.Lobby!.Room);
+    }
+
+    [Fact]
     public void Guests_cannot_remove_anyone_and_the_host_cannot_remove_himself()
     {
         var net = new Net();

@@ -117,7 +117,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     /// <summary>這一局的場地，不是房主的人也看得到。</summary>
     private readonly MapCard.Thumb _thumb = new();
     private Seat[] _seats = [];
-    private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!, _side = null!;
+    private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!, _side = null!, _open = null!;
 
     public event Action? LeaveRequested, ChatRequested;
 
@@ -163,8 +163,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             return s with { FillTo = players, Teamed = teamed };
         });
         _side = Ui.Small("", () => { if (Lobby is { } l) session.Client.PickSide(Teams.Other(l.Seats[l.LocalSeat].Team)); });
+        _side.CustomMinimumSize = new(150, 0);
         _side.Visible = false;
-        box.AddChild(Ui.Row(_map, _fill, _side, _level, _length));
+        _open = Setting("", s => s with { Open = !s.Open });
+        box.AddChild(Ui.Row(_map, _fill, _side, _level, _length, _open));
         // 電腦有好幾個區網位址時這行很長，讓它換行而不是撐寬紙牌
         _tip = Ui.Centered("", 24, Palette.InkSoft);
         (_tip.AutowrapMode, _tip.CustomMinimumSize) = (TextServer.AutowrapMode.WordSmart, new(1000, 0));
@@ -186,6 +188,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     private Button Setting(string label, Func<RoomSettings, RoomSettings> next)
     {
         Button b = Ui.Small(label, () => { if (Lobby is { } l) session.Client.SetRoom(next(l.Settings)); });
+        // 分隊時一排有六個，用預設寬度會超出畫面
+        b.CustomMinimumSize = new(150, 0);
         b.Disabled = true;
         // 不能改的人還是要看得清楚這間房怎麼打，所以是一般文字，不是灰掉的按鈕
         b.AddThemeStyleboxOverride("disabled", new StyleBoxEmpty());
@@ -204,7 +208,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         {
             _status.Text = session.Reconnecting ? $"和伺服器失去連線，重新連線中（{session.Attempt}）……"
                 : session.Waiting ? "已經進房，大家正在對局，打完就能一起玩" : "連線中……";
-            _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = true;
+            _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = _open.Disabled = true;
             return;
         }
         // 改設定會取消所有人的準備，所以以伺服器的狀態為準
@@ -213,7 +217,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _map.Text = $"場地：{(room.MapIndex is { } m ? Maps.All[m].Name : "輪替")}";
         _level.Text = room.Bots ? $"電腦：{BotTuning.All[(int)room.BotLevel].Name}" : "電腦：不加入";
         _length.Text = Ui.LengthText(room.MatchSeconds);
-        _level.Disabled = !lobby.IsHost;
+        _level.Disabled = _open.Disabled = !lobby.IsHost;
+        _open.Visible = lobby.CanOpen;
+        _open.Text = room.Open ? "路人：可加入" : "路人：不可加入";
         _map.Disabled = !lobby.IsHost || lobby.MapLocked;
         _length.Disabled = !lobby.IsHost || lobby.LengthLocked;
         _fill.Text = room.Bots ? Ui.CountText(room.FillTo, room.Teamed) : room.Teamed ? "模式：分隊" : "模式：個人戰";

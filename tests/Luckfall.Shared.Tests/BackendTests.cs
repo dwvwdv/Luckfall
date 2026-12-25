@@ -138,6 +138,37 @@ public class BackendTests
     }
 
     [Fact]
+    public void Friends_can_open_their_room_to_strangers()
+    {
+        var s = new Server(new MatchConfig().MatchTicks);
+        NetClient host = s.Join(Ticket(A, "甲", "R1")).Client, guest = s.Join(Ticket(B, "乙", "R1")).Client;
+        Assert.True(host.Lobby!.CanOpen);
+        guest.SetReady(true);
+        guest.SetRoom(guest.Lobby!.Settings with { Open = true });
+        Assert.Equal((false, 0), (host.Lobby!.Settings.Open, s.Rooms.OpenHumans)); // 只有房主能開放
+        host.SetRoom(host.Lobby.Settings with { Open = true });
+        Assert.Equal((true, 2), (host.Lobby.Seats[1].Ready, s.Rooms.OpenHumans)); // 開放加入不取消別人的準備
+        NetClient stranger = s.Join(Ticket(Guid.NewGuid(), "路人", "")).Client;
+        Assert.Equal(("R1", 3), (stranger.Lobby!.Room, stranger.Lobby.Seats.Length));
+
+        host.Evict("路人");
+        Assert.Equal(RejectReason.Evicted, stranger.Rejection);
+        host.SetRoom(host.Lobby.Settings with { Bots = false });
+        host.SetReady(true);
+        guest.SetReady(true);
+        for (int i = 0; i < 20 * MatchConfig.TickRate && host.State != NetState.Playing; i++) s.Rooms.Tick();
+        Assert.Equal(0, s.Rooms.OpenHumans); // 沒有電腦可接手，進來只能空等
+    }
+
+    [Fact]
+    public void Matched_strangers_cannot_open_the_room()
+    {
+        NetClient host = new Server().Join(Ticket(A, room: "R", matched: true)).Client;
+        host.SetRoom(host.Lobby!.Settings with { Open = true });
+        Assert.Equal((false, false), (host.Lobby.CanOpen, host.Lobby.Settings.Open));
+    }
+
+    [Fact]
     public void Four_friends_without_bots_still_count()
     {
         var s = new Server(5 * 60 * MatchConfig.TickRate);

@@ -38,6 +38,8 @@ public sealed record HostConfig
     /// <summary>房主不能改對局長度與人數，用於陌生人配對的公開房。</summary>
     public bool LengthLocked { get; init; }
     public LobbyStart Start { get; init; }
+    /// <summary>房主可以讓陌生人加入，見 <see cref="RoomSettings.Open"/>。</summary>
+    public bool CanOpen { get; init; }
 }
 
 /// <summary>
@@ -112,6 +114,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     public Action<int, ulong, string>? Evicted { private get; init; }
 
     public MatchSim? Sim { get; private set; }
+    /// <summary>房主開放了這間房，而且陌生人現在進來不必空等：還在大廳，或有電腦可以接手。</summary>
+    public bool OpenToStrangers => _settings.Open && HumanCount > 0 && CanJoin && (Sim == null || _settings.Bots);
     public int HumanCount => _seats.Count(s => s.Connection != null);
     /// <summary>在線的人的後端帳號。</summary>
     public IEnumerable<Guid> Users => _seats.Where(s => s.Connection != null).Select(s => s.UserId).OfType<Guid>();
@@ -254,12 +258,14 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void Change(RoomSettings wanted)
     {
         if (wanted == _settings || config.MapIndex != null && wanted.MapIndex != _settings.MapIndex
+            || !config.CanOpen && wanted.Open
             || _lengthLocked && wanted.MatchSeconds != _settings.MatchSeconds
             || config.LengthLocked && (wanted.FillTo != _settings.FillTo || wanted.Teamed != _settings.Teamed || wanted.Bots != _settings.Bots)) return;
+        bool sameGame = wanted == _settings with { Open = wanted.Open };
         _settings = wanted;
         _map = wanted.MapIndex ?? _map;
-        // 先前的準備是對舊設定的同意，不能沿用
-        foreach (Seat s in _seats) s.Ready = false;
+        // 先前的準備是對舊設定的同意，不能沿用；只是開放加入的話，這局怎麼打沒有變
+        if (!sameGame) foreach (Seat s in _seats) s.Ready = false;
         SendLobby();
     }
 
@@ -375,7 +381,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _lobbyBudget -= LobbyRefillTicks;
         var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready, _settings.Teamed ? s.Team : Teams.None))],
             Counting ? Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 1, 255) : 0, _map, config.RoomCode,
-            _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked, config.LengthLocked, CanEvict);
+            _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked, config.LengthLocked, CanEvict, config.CanOpen);
         for (int i = 0; i < _seats.Count; i++)
             if (_seats[i].Connection is { } c) Send(c, Wire.Lobby(info with { LocalSeat = i }), true);
     }
