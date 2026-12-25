@@ -214,11 +214,14 @@ public partial class Main : Node
         SetMenu(menu);
     }
 
-    private void ShowMatchmaking(string? notice)
+    private void ShowMatchmaking(string? notice) => ShowMatchmaking(notice, false);
+
+    /// <param name="rejoin">連上後直接進 settings.Room。</param>
+    private void ShowMatchmaking(string? notice, bool rejoin)
     {
         LeaveEverything();
         AccountFile account = _dev.Online != null ? AccountFile.Temporary(_dev.Online) : AccountFile.Load();
-        var menu = new BackendMenu(_settings, account, notice, autoStart: _dev.Online != null && notice == null);
+        var menu = new BackendMenu(_settings, account, notice, autoStart: _dev.Online != null && notice == null, rejoin);
         menu.Matched += EnterRoom;
         menu.Called += Alert;
         menu.ResumeRequested += (backend, r) =>
@@ -250,6 +253,25 @@ public partial class Main : Node
         _backend = backend;
         _hint = () => Uncounted() is { } why ? $"{why}，這樣打不列入戰績" : "";
         _leaveRoom = ShowMatchmaking;
+    }
+
+    /// <summary>手機切去聊天軟體貼邀請，遊戲會整個停住，回來時位子已經讓掉。好友房再進去一次；配對的房間多半已經開打，不追。</summary>
+    private void ComeBack(LobbyInfo room)
+    {
+        (_settings.Room, _restore) = (room.Room, room);
+        ShowMatchmaking(null, true);
+    }
+
+    /// <summary>剛回來的那間房。人都走光時房間會收掉重開，要把原本的設定放回去。</summary>
+    private LobbyInfo? _restore;
+
+    private void Restore(NetClient client)
+    {
+        if (_restore is not { } old || client.Lobby is not { } now) return;
+        _restore = null;
+        if (now.Room != old.Room || !old.IsHost || !now.IsHost || now.Seats.Length > 1) return;
+        client.SetRoom(old.Settings);
+        if (old.Arena != "") client.SetArena(old.Arena);
     }
 
     private void SetMenu(Control? menu)
@@ -606,11 +628,12 @@ public partial class Main : Node
         if (_session!.Failure is { } reason)
         {
             if ((_dev.Connect ?? _dev.Online) != null && _dev.QuitOnFinish) { GD.PrintErr($"連線失敗：{reason}"); GetTree().Quit(1); }
-            _leaveRoom(reason);
+            if (_backend != null && _session.Dropped is { CanEvict: true } room) ComeBack(room); else _leaveRoom(reason);
             return false;
         }
         if (_session.Reconnecting) _hud?.Notice($"重新連線中 {_session.Attempt}");
         NetClient client = _session.Client;
+        if (client.State == NetState.Lobby) Restore(client);
         if (client.State == NetState.Lobby && _view != null) ShowLobby();
         if (client.State == NetState.Playing && client.MatchNumber != _shownMatch)
         {
