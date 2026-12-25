@@ -415,9 +415,9 @@ function rpcFriends(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   return JSON.stringify({ code: code, friends: rows, online: countOnline(nk, [id], PRESENCE_SECONDS), playing: busy ? busy.open : 0 });
 }
 
-/** 最近幾場同場的真人，新的在前，不含自己與已經刪除的帳號。 */
-function recentPlayers(nk: nkruntime.Nakama, id: string): { id: string; name: string }[] {
-  const order = readPlayers(nk, [id])[id].history.slice(0, RECENT_MATCHES).map(function (h) { return h.matchId; });
+/** 最近幾場同場的真人，新的在前，不含自己與已經刪除的帳號。指定 only 就只看那一場。 */
+function recentPlayers(nk: nkruntime.Nakama, id: string, only?: string): { id: string; name: string }[] {
+  const order = readPlayers(nk, [id])[id].history.slice(0, RECENT_MATCHES).map(function (h) { return h.matchId; }).filter(function (m) { return !only || m === only; });
   if (order.length === 0) return [];
   const matches: { [matchId: string]: ReportedPlayer[] } = {};
   nk.storageRead(order.map(function (m) { return { collection: "matches", key: m, userId: SYSTEM_USER }; })).forEach(function (o) { matches[o.key] = o.value["players"]; });
@@ -430,7 +430,7 @@ function recentPlayers(nk: nkruntime.Nakama, id: string): { id: string; name: st
 }
 
 function rpcRecentPlayers(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
-  return JSON.stringify({ players: recentPlayers(nk, requireUser(ctx)) });
+  return JSON.stringify({ players: recentPlayers(nk, requireUser(ctx), parse(payload).matchId) });
 }
 
 /** 和每位好友同場的場數，以及我名次在前的場數。只算列入戰績、雙方都打完的對局。 */

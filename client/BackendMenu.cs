@@ -211,7 +211,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         FriendList now = await _backend!.Friends(cancel: _closed.Token);
         Acquaintance[] met = [];
         // 只是方便加好友，讀不到也不影響名單
-        try { met = await _backend.RecentPlayers(_closed.Token); }
+        try { met = await _backend.RecentPlayers(cancel: _closed.Token); }
         catch (BackendException) { }
         FriendRecord[] records = [];
         try { records = await _backend.FriendRecords(_closed.Token); }

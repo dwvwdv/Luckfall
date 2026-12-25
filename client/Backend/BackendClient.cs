@@ -154,8 +154,9 @@ public sealed class BackendClient
         Guard(async () => (await Call<Dictionary<string, string>>("friend_add", new { code }, cancel))["name"]);
 
     /// <summary>最近十場同場過的真人，新的在前；可能已經是好友。</summary>
-    public Task<Acquaintance[]> RecentPlayers(CancellationToken cancel = default) =>
-        Guard(async () => (await Call<Dictionary<string, Acquaintance[]>>("recent_players", new { }, cancel))["players"]);
+    /// <param name="matchId">只看這一場。</param>
+    public Task<Acquaintance[]> RecentPlayers(string? matchId = null, CancellationToken cancel = default) =>
+        Guard(async () => (await Call<Dictionary<string, Acquaintance[]>>("recent_players", new { matchId }, cancel))["players"]);
 
     /// <summary>和好友一起打過的戰績；沒有同場過的好友不在裡面。</summary>
     public Task<FriendRecord[]> FriendRecords(CancellationToken cancel = default) =>
