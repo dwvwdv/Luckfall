@@ -172,6 +172,19 @@ def verdicts():
     save("settled", mix(2.4, *[(at, g, pluck(note(d), 2, .35, own)) for at, g, d in ((0, .7, 9), (.24, .7, 7), (.5, .9, 5), (.52, .5, 0))], (.5, .1, bell(1.8, 784, CHIME, 3))), .4)
 
 
+def cues():
+    """操作提示：技能好了的一聲輕響，與站在快爆的爆竹旁聽到的引信聲；用自己的亂數。"""
+    own = np.random.default_rng(91)
+    env = lambda n, k: np.exp(-seconds(n) * k)
+    save("ready", mix(.5, (0, .7, bell(.45, 1175, CHIME, 11)), (.07, 1, bell(.42, 1760, CHIME, 9))), .28)
+    # 高頻的嘶聲越來越急，夾著火星的劈啪
+    length = .7
+    air = own.uniform(-1, 1, int(length * RATE))
+    hiss = (lowpass(air, 9000) - lowpass(air, 3200)) * np.linspace(.35, 1, len(air)) ** 1.5
+    sparks = [(own.uniform(0, length - .05), own.uniform(.3, .8), lowpass(own.uniform(-1, 1, int(.02 * RATE)), 7000) * env(.02, 260)) for _ in range(16)]
+    save("fuse", mix(length, (0, 1, hiss), *sparks) * np.minimum(1, (length - seconds(length)) / .04), .3)
+
+
 def music():
     """16 小節循環：古箏旋律、低音與木魚。尾音繞回開頭，接點才不會斷。"""
     beat, bars = 60 / 104, 16
@@ -404,3 +417,4 @@ if __name__ == "__main__":
     footsteps()
     topple()
     verdicts()
+    cues()
