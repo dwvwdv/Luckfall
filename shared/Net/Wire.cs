@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Luckfall.Shared;
 
-public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Side, Arena, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
+public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Side, Arena, Watch, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
 
 public enum RejectReason : byte 
 {
@@ -74,7 +74,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 44;
+    public const byte Version = 45;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -223,6 +223,9 @@ public static class Wire
     }
 
     /// <summary>分隊對戰時換隊。</summary>
+    public static byte[] Watch(int player) => Write(MessageKind.Watch, w => w.Write((byte)player));
+    public static int ReadWatch(BinaryReader r, int players) => r.ReadByte() is var id && id < players ? id : throw new InvalidDataException($"沒有第 {id} 位玩家");
+
     public static byte[] Side(int team) => Write(MessageKind.Side, w => w.Write((byte)team));
     public static int ReadSide(BinaryReader r) => ReadTeam(r) is not Teams.None and var team ? team : throw new InvalidDataException("沒有選隊伍");
 

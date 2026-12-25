@@ -197,6 +197,41 @@ public class NoBotsTests
     }
 
     [Fact]
+    public void Watcher_switches_who_to_follow()
+    {
+        NetClient[] all = Start(3);
+        Tick(60);
+        NetClient late = Join();
+        Tick(5);
+        void Press(Buttons key) { _host.Tick(); foreach (NetClient c in _clients.Values) c.Step(c == late ? key : Buttons.None); }
+        List<int> seen = [];
+        foreach (Buttons key in (Buttons[])[Buttons.Right, Buttons.Right, Buttons.Right, Buttons.Left])
+        {
+            // 按住不放只換一次
+            for (int i = 0; i < 20; i++) Press(key);
+            Assert.True(late.Watching);
+            seen.Add(late.LocalId);
+            Tick(1);
+        }
+        Assert.Equal([1, 2, 0, 2], seen);
+        Tick(5);
+        Assert.Equal(_host.Sim!.Players[2].Motion.Pos, late.Current!.Players[2].Pos);
+
+        // 連按時伺服器不會每次都重送
+        int before = late.MatchNumber;
+        for (int i = 0; i < 20; i++) Press(i % 2 == 0 ? Buttons.Right : Buttons.None);
+        Assert.InRange(late.MatchNumber - before, 1, 3);
+
+        // 有下場的人不能用，指定不存在的人算壞封包
+        int bad = _host.BadPackets, started = all[0].MatchNumber;
+        _host.Receive(1, Wire.Watch(1));
+        Tick(1);
+        Assert.Equal((0, started, bad), (all[0].LocalId, all[0].MatchNumber, _host.BadPackets));
+        _host.Receive(4, Wire.Watch(3));
+        Assert.Equal(bad + 1, _host.BadPackets);
+    }
+
+    [Fact]
     public void Watcher_moves_on_when_the_followed_player_leaves()
     {
         Start(3);

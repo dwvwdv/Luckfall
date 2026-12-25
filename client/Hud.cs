@@ -171,7 +171,7 @@ public partial class Hud : CanvasLayer
         _root.AddChild(board);
 
         // 和教學提示同一個位置，代打時教學先收起
-        _covered = Ui.Plate(Ui.Centered(Watching ? $"觀戰中：{first.Players[localId].Name}　打完就能一起玩" : "電腦代打中，按任一操作鍵接手", 24, Palette.Paper), "plate_dark", 16);
+        _covered = Ui.Plate(Ui.Centered(Watching ? $"觀戰中：{first.Players[localId].Name}　左右換人看，打完就能一起玩" : "電腦代打中，按任一操作鍵接手", 24, Palette.Paper), "plate_dark", 16);
         _covered.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, PlateTop);
         _covered.GrowHorizontal = Control.GrowDirection.Both;
         _covered.Visible = false;

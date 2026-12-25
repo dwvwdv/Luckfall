@@ -71,6 +71,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         public int Team;
         /// <summary>沒有下場時跟著誰觀戰。</summary>
         public int Watches = -1;
+        /// <summary>這個 tick 之後才能再換人看。</summary>
+        public int WatchAt;
         /// <summary>在這間房贏過幾局；離開就不留。</summary>
         public int Wins;
         public int PlayerId = -1;
@@ -104,6 +106,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private static readonly Lock OneCheck = new();
     /// <summary>同一間房兩次送場地至少隔這麼久。</summary>
     private const int ArenaGapTicks = 2 * MatchConfig.TickRate;
+    private const int WatchGapTicks = MatchConfig.TickRate / 3;
     private ArenaMap Place => _arena?.Map ?? Maps.All[_map];
     private BotBrain[] _bots = [];
     // 種子錯開，不動用 _rng，開局的亂數順序才不變
@@ -242,6 +245,12 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 string code = Wire.ReadArena(r);
                 if (Sim != null && code == "") break;
                 if (CanEvict && config.MapIndex == null && seat == _seats[HostSeat]) Propose(code, seat);
+                break;
+            case MessageKind.Watch when seat is { PlayerId: < 0 } && Sim is { Phase: not MatchPhase.Finished }:
+                int followed = Wire.ReadWatch(r, _cards.Length);
+                if (followed == seat.Watches || _ticks < seat.WatchAt) break;
+                seat.WatchAt = _ticks + WatchGapTicks;
+                Follow(seat, followed);
                 break;
             case MessageKind.Say when seat is { PlayerId: >= 0 } && Sim is { Phase: not MatchPhase.Finished }:
                 int line = Wire.ReadSay(r);
@@ -523,7 +532,13 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (s.PlayerId >= 0) { Send(c, Wire.MatchStart(new(s.PlayerId, _map, _cards, Arena: _arena?.Code ?? "")), true); return; }
         // 晚到的人跟著在場最久的人觀戰；已經在結算就等回大廳
         if (Sim!.Phase == MatchPhase.Finished) return;
-        s.Watches = _seats.Find(p => p is { PlayerId: >= 0, Connection: not null })?.PlayerId ?? 0;
+        Follow(s, _seats.Find(p => p is { PlayerId: >= 0, Connection: not null })?.PlayerId ?? 0);
+    }
+
+    private void Follow(Seat s, int player)
+    {
+        if (s.Connection is not { } c) return;
+        s.Watches = player;
         Send(c, Wire.MatchStart(new(s.Watches, _map, _cards, Watching: true, Arena: _arena?.Code ?? "")), true);
     }
 
