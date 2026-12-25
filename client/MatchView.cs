@@ -426,7 +426,7 @@ public partial class MatchView : Node2D
         _leader = leader;
     }
 
-    /// <summary>畫面外的榜首、自然氣運與福袋，在畫面邊緣指出方向。只用快照裡本來就有的資訊。</summary>
+    /// <summary>畫面外的榜首、對手、自然氣運與福袋，在畫面邊緣指出方向。只用快照裡本來就有的資訊。</summary>
     private void DrawPointers()
     {
         if (_now.Phase != MatchPhase.Playing) return;
@@ -434,6 +434,14 @@ public partial class MatchView : Node2D
         var view = new Rect2(_camera.GetScreenCenterPosition() - size / 2, size);
         if (_leader >= 0 && _leader != _localId) Point(view, PlayerPos(_leader) + new Vector2(0, -12), at => Effects.DrawCrown(this, at));
         Vector2 me = PlayerPos(_localId);
+        // 人少時對手常常全在畫面外，指出最近的一個；榜首已經有皇冠指著
+        PlayerView self = _now.Players[_localId];
+        PlayerView[] foes = [.. _now.Players.Where(p => p.Id != _localId && (self.Team == Teams.None || p.Team != self.Team))];
+        if (foes.Length > 0 && !foes.Any(p => view.HasPoint(PlayerPos(p.Id))))
+        {
+            PlayerView foe = foes.MinBy(p => PlayerPos(p.Id).DistanceSquaredTo(me));
+            if (foe.Id != _leader) Point(view, PlayerPos(foe.Id) + new Vector2(0, -12), at => Art.DrawHead(this, foe.Profession, foe.Id, at));
+        }
         Vector2[] natural = _now.PendingNatural is { } soon ? [V(soon)] : [.. _now.Orbs.Where(o => o.Natural).Select(o => V(o.Pos))];
         if (natural.Length > 0 && !natural.Any(view.HasPoint))
             Point(view, natural.MinBy(at => at.DistanceSquaredTo(me)), at => Art.DrawItem(this, Art.Item.Ingot, at));

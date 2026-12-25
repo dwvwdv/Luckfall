@@ -30,6 +30,10 @@ public sealed record HostConfig
     public int HelloTimeoutTicks { get; init; } = 5 * MatchConfig.TickRate;
     /// <summary>連著線但按鍵這麼久都沒有變化，就由電腦代打。</summary>
     public int IdleTicks { get; init; } = 20 * MatchConfig.TickRate;
+    /// <summary>沒有電腦的對局，對手全都離線這麼久就提前收尾；要夠長，讓短暫斷線的人回得來。</summary>
+    public int AloneTicks { get; init; } = 20 * MatchConfig.TickRate;
+    /// <summary>提前收尾時還留給最後一人的時間。</summary>
+    public int CutShortTicks { get; init; } = 10 * MatchConfig.TickRate;
     public MatchConfig Match { get; init; } = new();
     /// <summary>房主不能改對局長度與人數，用於陌生人配對的公開房。</summary>
     public bool LengthLocked { get; init; }
@@ -85,6 +89,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private int _map = config.MapIndex ?? 0;
     private BotBrain[] _bots = [];
     // 種子錯開，不動用 _rng，開局的亂數順序才不變
+    /// <summary>沒有電腦的對局只剩一方在場多久了，以及這場是不是因此提前結束。</summary>
+    private int _aloneTicks;
+    private bool _cutShort;
     private readonly BotShouts _botShouts = new(seed ^ 0x5348_4F55_5453);
     /// <summary>每個角色最早可以再喊話的時間。跟著角色而不是連線，重連不會重新計算。</summary>
     private readonly int[] _shoutReadyAt = new int[MatchSim.MaxPlayers];
@@ -149,7 +156,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private int HostSeat => _seats.FindIndex(s => s.Connection != null);
 
     /// <summary>沒有電腦時要有對手才能開局：至少兩個人，分隊時兩隊都要有人。</summary>
-    private bool EnoughPeople => _settings.Bots || (_settings.Teamed ? _seats.Select(s => s.Team) : Enumerable.Range(0, _seats.Count)).Distinct().Count() >= 2;
+    private bool EnoughPeople => _settings.Bots || Sides(_seats) >= 2;
+
+    /// <summary>這些人分成幾方：個人戰一人一方。</summary>
+    private int Sides(IEnumerable<Seat> seats) => _settings.Teamed ? seats.Select(s => s.Team).Distinct().Count() : seats.Count();
 
     private bool Counting => EnoughPeople && config.Start switch
     {
@@ -384,6 +394,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             cards.Add(new(bot, Enum.GetValues<Profession>().MinBy(p => (cards.Count(c => c.Profession == p && c.Team == team), cards.Count(c => c.Profession == p))), team));
         }
         _cards = [.. cards];
+        (_aloneTicks, _cutShort) = (0, false);
         if (!_navs.TryGetValue(_map, out NavGraph? nav)) _navs[_map] = nav = new(Maps.All[_map]);
         MatchConfig match = _lengthLocked ? config.Match : config.Match with { MatchTicks = _settings.MatchSeconds * MatchConfig.TickRate };
         Sim = new(Maps.All[_map], [.. _cards.Select(c => c.Name)], _rng.NextULong(), match, [.. _cards.Select(c => c.Profession)], [.. _cards.Select(c => c.Team)]);
@@ -416,13 +427,19 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             int second = Sim!.Tick / MatchConfig.TickRate;
             if (seat.Last != before && second != seat.BusyAt) (seat.BusySeconds, seat.BusyAt) = (seat.BusySeconds + 1, second);
         }
+        // 只剩一方在場就沒得打了，不讓他對著不會動的角色耗到時間結束
+        if (!_settings.Bots && Sim!.Phase == MatchPhase.Playing)
+        {
+            _aloneTicks = Sides(_seats.Where(s => s is { PlayerId: >= 0, Connection: not null })) < 2 ? _aloneTicks + 1 : 0;
+            if (_aloneTicks == config.AloneTicks && Sim.TicksLeft > config.CutShortTicks) { Sim.CutShort(config.CutShortTicks); _cutShort = true; }
+        }
         Sim!.Step(inputs);
 
         SendSnapshots(reliable: false);
         if (Sim.Events.Count > 0)
             foreach (GameEvent[] chunk in Sim.Events.Chunk(200)) Broadcast(Wire.Events(Sim.Tick, chunk));
         // 斷線的人由電腦代打，但不替他說話
-        if (_botShouts.React(Sim.Events, id => !_seats.Exists(s => s.PlayerId == id)) is { } shout) SendShout(shout);
+        if (_settings.Bots && _botShouts.React(Sim.Events, id => !_seats.Exists(s => s.PlayerId == id)) is { } shout) SendShout(shout);
         if (Sim.Phase != MatchPhase.Finished) return;
 
         _timer = config.ResultTicks;
@@ -430,7 +447,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         SendSnapshots(reliable: true);
         _againStale = true;
         Log?.Invoke("終局：" + string.Join("、", Sim.Ranking().Select(r => $"{r.Rank}.{r.Name} {r.Luck}")));
-        MatchEnded?.Invoke(new(Guid.NewGuid(), _map, Sim.Config.MatchTicks / MatchConfig.TickRate, Sim.Config.MatchTicks != config.Match.MatchTicks || _settings.Teamed || _cards.Length < MatchSim.MinPlayers, [.. Sim.Ranking().Select(Report)]));
+        MatchEnded?.Invoke(new(Guid.NewGuid(), _map, Sim.Config.MatchTicks / MatchConfig.TickRate, Sim.Config.MatchTicks != config.Match.MatchTicks || _cutShort || _settings.Teamed || _cards.Length < MatchSim.MinPlayers, [.. Sim.Ranking().Select(Report)]));
     }
 
     private ReportedPlayer Report(RankEntry r)

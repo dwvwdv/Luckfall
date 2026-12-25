@@ -84,6 +84,9 @@ public sealed class MatchSim
         }
     }
 
+    /// <summary>提前收尾：剩下的時間最多只留這麼多。</summary>
+    public void CutShort(int ticks) => TicksLeft = Math.Min(TicksLeft, ticks);
+
     /// <param name="inputs">索引即玩家 Id；不足的視為沒有按鍵。</param>
     public void Step(ReadOnlySpan<Buttons> inputs)
     {

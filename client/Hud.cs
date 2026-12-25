@@ -173,6 +173,7 @@ public partial class Hud : CanvasLayer
     /// <summary>時鐘與左上角的狀態牌下方；站在最上層時改用畫面下方。</summary>
     public const int PlateTop = 180;
     private const int PlateLow = 590;
+    private int _ticksLeft;
     /// <summary>剩這麼多秒開始最後衝刺：喊一聲，並加入戰鼓。</summary>
     public const int RushSeconds = 30;
 
@@ -212,6 +213,10 @@ public partial class Hud : CanvasLayer
         _skill.Text = s.SkillCooldown == 0 ? $"{job.Skill}　可用" : $"{job.Skill}　{(s.SkillCooldown - 1) / MatchConfig.TickRate + 1} 秒";
         _skill.LabelSettings.FontColor = s.SkillCooldown == 0 ? Palette.Jade : Palette.InkSoft;
         _skillIcon.Modulate = s.SkillCooldown == 0 ? Colors.White : new(.5f, .48f, .5f);
+
+        // 時間不會自己跳，少了一大截就是伺服器提前收尾
+        if (s.Phase == MatchPhase.Playing && _ticksLeft - s.TicksLeft > 5 * MatchConfig.TickRate) Praise("對手都離開了");
+        _ticksLeft = s.TicksLeft;
 
         int sinceStart = _fullTicks - s.TicksLeft;
         string big = s.Phase switch
