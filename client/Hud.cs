@@ -15,6 +15,7 @@ public partial class Hud : CanvasLayer
     private Label[] _sides = [];
     private TugBar? _tug;
     private Panel? _overlay;
+    private Keepsake? _keepsake;
     private PanelContainer _strip = null!, _covered = null!;
     private const int PraiseTicks = MatchConfig.TickRate;
     private int _praiseTicks;
@@ -476,11 +477,12 @@ public partial class Hud : CanvasLayer
                 pressed = true;
                 // 焦點留在這裡，再按也沒有作用；移到旁邊的話，連按跳躍會誤觸離開
                 row.GetChild<Button>(0).Text = "已準備";
-            }), ("離開房間", () => MenuRequested?.Invoke()));
+            }), ("離開房間", () => MenuRequested?.Invoke()), ("存成圖片", () => _keepsake!.Save()));
+            _keepsake = new(box, row);
             _choices = row;
             if (_offer is { } offer) OfferFriends(offer.People, offer.Add);
         }
-        else AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()));
+        else _keepsake = new(box, AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()), ("存成圖片", () => _keepsake!.Save())));
     }
 
     /// <summary>後端算好之後，告訴玩家這場有沒有列入戰績。</summary>

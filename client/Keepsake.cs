@@ -1,0 +1,57 @@
+using Godot;
+
+namespace Luckfall.Client;
+
+/// <summary>把結算的紙牌存成圖片，方便傳給朋友看。</summary>
+/// <param name="card">紙牌的內容。</param>
+/// <param name="buttons">底下的按鈕列，最後一個是「存成圖片」；拍的時候換成遊戲名稱與日期。</param>
+public sealed class Keepsake(Control card, HBoxContainer buttons)
+{
+    private readonly Button _press = buttons.GetChild<Button>(-1);
+    private string? _saved;
+    private bool _busy;
+
+    /// <summary>第一次按下存圖，之後再按就打開存放的資料夾。</summary>
+    public async void Save()
+    {
+        if (_saved != null) { OS.ShellShowInFileManager(_saved); return; }
+        if (_busy) return;
+        _busy = true;
+        Control paper = card;
+        while (paper is not PanelContainer) paper = paper.GetParent<Control>();
+        Label mark = Ui.Centered($"奪運 Luckfall　{DateTime.Now:yyyy/M/d}", 36, Palette.InkSoft);
+        mark.VerticalAlignment = VerticalAlignment.Center;
+        // 紙牌的上一層會自動排版，加在再上一層才能自己擺位置
+        paper.GetParent().GetParent().AddChild(mark);
+        (mark.GlobalPosition, mark.Size) = (buttons.GlobalPosition, buttons.Size);
+        buttons.Modulate = Colors.Transparent;
+        Viewport view = paper.GetViewport();
+        await view.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        // 等畫面的時候可能已經離開結算
+        if (!GodotObject.IsInstanceValid(paper) || !paper.IsInsideTree()) return;
+        Image shot = view.GetTexture().GetImage();
+        mark.QueueFree();
+        buttons.Modulate = Colors.White;
+        // 視窗大小不一定是 1280x720，換算成實際的像素
+        Rect2 area = view.GetFinalTransform() * paper.GetGlobalRect();
+        var all = new Rect2I(Vector2I.Zero, shot.GetSize());
+        shot = shot.GetRegion(new Rect2I((Vector2I)area.Position.Round(), (Vector2I)area.Size.Round()).Intersection(all));
+        _saved = Write(shot);
+        _press.Text = _saved != null ? "開啟資料夾" : "存不進去";
+        _busy = false;
+    }
+
+    /// <returns>存好的完整路徑；圖片資料夾寫不進去就改存遊戲自己的資料夾，都不行則為 null。</returns>
+    private static string? Write(Image shot)
+    {
+        foreach (string home in (string[])[OS.GetSystemDir(OS.SystemDir.Pictures), OS.GetUserDataDir()])
+        {
+            if (home == "") continue;
+            string folder = home.PathJoin("奪運");
+            if (DirAccess.MakeDirRecursiveAbsolute(folder) != Error.Ok) continue;
+            string path = folder.PathJoin($"奪運_{DateTime.Now:yyyy-MM-dd_HHmmss}.png");
+            if (shot.SavePng(path) == Error.Ok) return path;
+        }
+        return null;
+    }
+}
