@@ -220,6 +220,16 @@ public partial class MatchView : Node2D
         QueueRedraw();
     }
 
+    /// <summary>自己（從頭上的名字到腳）在畫面上占的範圍，讓介面避開。</summary>
+    public Rect2 LocalOnScreen
+    {
+        get
+        {
+            Vector2 feet = (PlayerPos(_localId) - _camera.GetScreenCenterPosition()) * Zoom + GetViewportRect().Size / 2;
+            return new(feet - new Vector2(40, 100), new(80, 110));
+        }
+    }
+
     private Vector2 PlayerPos(int id) => Between(V(_prev.Players[id].Pos), V(_now.Players[id].Pos));
 
     private Vector2 Between(Vector2 from, Vector2 to) => from.DistanceTo(to) > ArenaMap.Teleport ? to : from.Lerp(to, _alpha);

@@ -35,7 +35,7 @@ public partial class Coach(Settings settings, Profession profession, int localId
         row.CustomMinimumSize = new(0, 48);
         AddChild(row);
         // 放在時鐘和左上角面板下方（連線時面板多一行延遲），長句才不會壓到面板；角色多半在畫面中下，放底部會擋住自己
-        SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop, LayoutPresetMode.Minsize, 180);
+        SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop, LayoutPresetMode.Minsize, Hud.PlateTop);
         GrowHorizontal = GrowDirection.Both;
         Visible = false;
         Show(0);
