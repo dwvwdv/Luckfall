@@ -52,7 +52,12 @@ public partial class InvitePanel(BackendClient backend, string room, string host
     private async void Poll()
     {
         _polling = true;
-        await Try(async () => Fill((await backend.Friends(inRoom: true, _closed.Token)).Friends));
+        await Try(async () =>
+        {
+            Friend[] friends = (await backend.Friends(inRoom: true, _closed.Token)).Friends;
+            // 關掉面板的同時剛好收到回覆，取消就來不及了
+            if (!_closed.IsCancellationRequested) Fill(friends);
+        });
         _polling = false;
     }
 
@@ -86,7 +91,7 @@ public partial class InvitePanel(BackendClient backend, string room, string host
             catch (BackendException) { continue; }
             sent++;
             _invited.Add(f.Id);
-            if (_rows.FindChild("invite" + f.Id, true, false) is Button b) b.Text = "再邀一次";
+            if (!_closed.IsCancellationRequested && _rows.FindChild("invite" + f.Id, true, false) is Button b) b.Text = "再邀一次";
         }
         if (sent > 0) Say($"已邀請 {sent} 位好友，三分鐘內有效"); else Say("邀請沒有送出，請稍後再試", true);
     });
@@ -122,11 +127,12 @@ public partial class InvitePanel(BackendClient backend, string room, string host
     {
         try { await action(); }
         catch (OperationCanceledException) { }
-        catch (BackendException e) { if (!_closed.IsCancellationRequested) Say(e.Message, true); }
+        catch (BackendException e) { Say(e.Message, true); }
     }
 
     private void Say(string text, bool warn = false)
     {
+        if (_closed.IsCancellationRequested) return;
         _status.Text = text;
         _status.LabelSettings.FontColor = warn ? Palette.Cinnabar : Palette.InkSoft;
     }
