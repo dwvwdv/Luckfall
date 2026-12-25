@@ -15,7 +15,14 @@ public sealed record PastPlayer(string Name, int Profession, int Luck, int Rank,
 public sealed record JobStats(int Profession, int Matches, int Wins);
 /// <param name="Jobs">只有打過的職業；後端還沒更新時沒有這一欄。</param>
 /// <param name="Outdated">線上的遊戲伺服器都是別的版本，進不了場。</param>
-public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History, JobStats[]? Jobs = null, bool Outdated = false);
+/// <param name="Server">架設的人取的名字與公告；後端還沒更新時沒有。</param>
+public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History, JobStats[]? Jobs = null, bool Outdated = false, ServerCard? Server = null);
+/// <summary>架設的人寫給玩家看的，沒寫就是空白。</summary>
+public sealed record ServerCard(string Name, string Notice)
+{
+    /// <summary>伺服器可能是任何人架的，內容不能照單全收。</summary>
+    public ServerCard Clean() => new(Wire.CleanText(Name, 12), Wire.CleanText(Notice, 40));
+}
 public sealed record BoardRow(int Rank, string Name, int Score, bool Me);
 /// <param name="Last">上週榜首，只有本週奪運榜才有。</param>
 public sealed record Board(BoardRow[] Records, BoardRow? Own, Champions? Last = null);
@@ -55,6 +62,7 @@ public sealed class BackendClient
     private ISession? _session;
 
     public Profile? Profile { get; private set; }
+    public ServerCard Server => (Profile?.Server ?? new("", "")).Clean();
     public string Url { get; }
 
     public BackendClient(string url)

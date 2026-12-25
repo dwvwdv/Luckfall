@@ -91,19 +91,21 @@ public static class Wire
     }
 
     /// <summary>去掉控制字元、換行與頭尾空白，並限制長度。</summary>
-    public static string CleanName(string? name)
+    public static string CleanName(string? name) => CleanText(name, MaxNameLength) is { Length: > 0 } clean ? clean : "無名氏";
+
+    /// <summary>別人寫的一行字：去掉控制字元、換行與頭尾空白，並限制長度。</summary>
+    public static string CleanText(string? text, int max)
     {
         var clean = new StringBuilder();
         int count = 0;
-        foreach (Rune rune in (name ?? "").Trim().EnumerateRunes())
+        foreach (Rune rune in (text ?? "").Trim().EnumerateRunes())
         {
             if (Rune.IsControl(rune) || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator) continue;
             clean.Append(rune);
-            if (++count == MaxNameLength) break;
+            if (++count == max) break;
         }
         // 去掉看不見的字元後，頭尾可能又露出空白
-        string result = clean.ToString().Trim();
-        return result == "" ? "無名氏" : result;
+        return clean.ToString().Trim();
     }
 
     /// <summary>房號只留文字與數字，不分大小寫。</summary>

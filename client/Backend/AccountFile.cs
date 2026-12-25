@@ -17,6 +17,8 @@ public sealed class AccountFile
     private bool _temporary;
     /// <summary>登入過的伺服器與那裡的裝置編號。連不上的網址不會留在這裡。</summary>
     private Godot.Collections.Dictionary<string, string> _known = [];
+    /// <summary>各台伺服器的名字，以及看過的公告。</summary>
+    private Godot.Collections.Dictionary<string, string> _names = [], _notices = [];
     /// <summary>執行檔旁的 server.cfg 指定的伺服器，沒有就是 null。</summary>
     private static readonly string? Bundled = ReadBundled();
     /// <summary>上次提醒綁定信箱時打了幾場。</summary>
@@ -55,12 +57,25 @@ public sealed class AccountFile
         if (first) Save();
     }
 
-    /// <summary>登入成功，記住這台與這組編號。</summary>
-    public void Confirm()
+    /// <summary>這台取的名字，沒有就是空白。</summary>
+    public string NameOf(string url) => _names.TryGetValue(url, out string? name) ? name : "";
+
+    /// <summary>登入成功，記住這台、這組編號與它的名字。</summary>
+    /// <returns>還沒看過的公告；沒有就是 null。</returns>
+    public string? Confirm(ServerCard card)
     {
-        if (_known.TryGetValue(Url, out string? id) && id == DeviceId && _saved == Url) return;
+        bool news = card.Notice != (_notices.TryGetValue(Url, out string? seen) ? seen : "");
+        if (_known.TryGetValue(Url, out string? id) && id == DeviceId && _saved == Url && !news && card.Name == NameOf(Url)) return null;
         _known[Url] = DeviceId;
+        Note(_names, card.Name);
+        Note(_notices, card.Notice);
         Save();
+        return news && card.Notice != "" ? card.Notice : null;
+    }
+
+    private void Note(Godot.Collections.Dictionary<string, string> notes, string text)
+    {
+        if (text == "") notes.Remove(Url); else notes[Url] = text;
     }
 
     /// <summary>這台改用另一個帳號。</summary>
@@ -80,6 +95,8 @@ public sealed class AccountFile
     public void Forget(string url)
     {
         _known.Remove(url);
+        _names.Remove(url);
+        _notices.Remove(url);
         // 還沒登入成功的伺服器不能因此變成預設
         if (_temporary) return;
         var file = new ConfigFile();
@@ -108,6 +125,8 @@ public sealed class AccountFile
         foreach (var (url, saved) in file.GetValue("backend", "others", a._known).AsGodotDictionary<string, string>())
             if (Clean(url) is { } known && Guid.TryParse(saved, out _)) a._known[known] = saved;
         a.Url = a._saved = Clean(file.GetValue("backend", "url", LocalUrl).AsString()) ?? LocalUrl;
+        a._names = file.GetValue("backend", "names", a._names).AsGodotDictionary<string, string>();
+        a._notices = file.GetValue("backend", "notices", a._notices).AsGodotDictionary<string, string>();
         a._reminded = file.GetValue("backend", "reminded", 0).AsInt32();
         string id = file.GetValue("backend", "device", "").AsString();
         bool usable = Guid.TryParse(id, out _);
@@ -140,6 +159,8 @@ public sealed class AccountFile
         file.SetValue("backend", "device", DeviceId);
         if (_reminded > 0) file.SetValue("backend", "reminded", _reminded);
         if (_known.Count > 0) file.SetValue("backend", "others", _known);
+        if (_names.Count > 0) file.SetValue("backend", "names", _names);
+        if (_notices.Count > 0) file.SetValue("backend", "notices", _notices);
         file.Save(Path);
     }
 }

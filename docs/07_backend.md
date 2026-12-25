@@ -128,6 +128,15 @@ url="https://play.example.com"
 
 ### 主機上已經有別的網站
 
+想讓玩家看到伺服器的名字和一行公告，在 `.env` 加上（舊的 `.env` 沒有這兩行，自己補），再執行 `docker compose up -d`：
+
+```ini
+SERVER_NAME='阿福的小廟'
+SERVER_NOTICE='週五晚上九點固定開打'
+```
+
+名字最多 12 字，會取代清單與主頁上的網址；公告最多 40 字，換新內容時每位玩家登入會看到一次，之後在「選擇伺服器」頁最上面。
+
 80 和 443 被占用時，不要啟動內建的 HTTPS：執行 `setup.sh` 後，刪掉 `.env` 的 `COMPOSE_PROFILES` 與 `DOMAIN` 兩行，再由原本的反向代理轉送到 `127.0.0.1:7350`。`PROXY_COUNT` 填代理層數，一層就維持 1。nginx 的設定：
 
 ```nginx

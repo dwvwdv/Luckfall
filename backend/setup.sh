@@ -32,6 +32,9 @@ key() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
   else
     echo "PROXY_COUNT=0"
   fi
+  echo "# 玩家在伺服器清單看到的名字（12 字內）與公告（40 字內），可以留空；改完執行 docker compose up -d"
+  echo "SERVER_NAME="
+  echo "SERVER_NOTICE="
   echo "# 內建在客戶端的公開識別，不是密鑰"
   echo "NAKAMA_SERVER_KEY=luckfall"
   for name in POSTGRES_PASSWORD NAKAMA_SESSION_KEY NAKAMA_REFRESH_KEY NAKAMA_CONSOLE_PASSWORD NAKAMA_CONSOLE_KEY NAKAMA_HTTP_KEY TICKET_SECRET; do
