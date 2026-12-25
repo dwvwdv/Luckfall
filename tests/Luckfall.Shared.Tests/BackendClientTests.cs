@@ -126,6 +126,8 @@ public class BackendClientTests : IAsyncLifetime
         using var stop = new CancellationTokenSource(500);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => a.FindMatch(TimeSpan.FromSeconds(30), stop.Token));
         Assert.Equal("", (await a.FindMatch(TimeSpan.FromMilliseconds(300))).Room);
+        using var hurry = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+        Assert.Equal("", (await a.FindMatch(TimeSpan.FromSeconds(60), hurry: hurry.Token).WaitAsync(TimeSpan.FromSeconds(10))).Room);
     }
 
     [BackendFact]

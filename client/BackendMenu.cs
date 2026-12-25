@@ -422,24 +422,29 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Page("線上配對");
         _box.AddChild(new Runners());
         Button cancel = Ui.Button("取消", search.Cancel);
+        var hurry = new CancellationTokenSource();
+        Button now = null!;
+        now = Ui.Button("不等了，直接進場", () => { hurry.Cancel(); now.Disabled = true; cancel.GrabFocus(); });
         Friend? host = null;
         bool accepted = false;
         Button join = Ui.Dress(Ui.Button("", () => { accepted = true; search.Cancel(); }), Ui.Look.Main);
-        join.Visible = false;
-        Add(join, cancel);
+        Control invited = Ui.Row(join);
+        invited.Visible = false;
+        _box.AddChild(invited);
+        Add(now, cancel);
         cancel.GrabFocus();
         // 等待時也繼續報到，好友看得到你在線上；這時收到的邀請可以直接改去朋友那裡
         Watch(list =>
         {
             if (accepted) return;
             host = list.Friends.FirstOrDefault(f => f.Room != "");
-            join.Visible = host != null;
+            invited.Visible = host != null;
             if (host != null) join.Text = $"加入 {host.Name} 的房間";
             else if (GetViewport().GuiGetFocusOwner() == null) cancel.GrabFocus();
         });
         string? problem = null;
         Handoff? found = null;
-        try { found = await _backend!.FindMatch(Patience, search.Token); }
+        try { found = await _backend!.FindMatch(Patience, search.Token, hurry.Token); }
         catch (OperationCanceledException) { }
         catch (BackendException e) { problem = e.Message; }
         _search = null;

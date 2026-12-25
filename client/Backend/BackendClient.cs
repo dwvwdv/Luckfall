@@ -180,7 +180,8 @@ public sealed class BackendClient
     private Task<Handoff> PlayIn(string room, CancellationToken cancel) => Call<Handoff>("play", new { room, version = Wire.Version }, cancel);
 
     /// <summary>找其他玩家；等到 <paramref name="patience"/> 仍沒人就進公開房，由電腦補位。</summary>
-    public Task<Handoff> FindMatch(TimeSpan patience, CancellationToken cancel = default) => Guard(async () =>
+    /// <param name="hurry">觸發時不再等，馬上進公開房。</param>
+    public Task<Handoff> FindMatch(TimeSpan patience, CancellationToken cancel = default, CancellationToken hurry = default) => Guard(async () =>
     {
         // 停在選單時伺服器可能已經更新，先確認才不會白等
         await Load(cancel);
@@ -199,7 +200,7 @@ public sealed class BackendClient
         {
             await socket.ConnectAsync(_session!).WaitAsync(cancel);
             IMatchmakerTicket ticket = await socket.AddMatchmakerAsync("*", 2, 8, new() { ["version"] = $"{Wire.Version}" }).WaitAsync(cancel);
-            if (await Within(matched.Task, patience, cancel) is { } found) return found;
+            if (await Within(matched.Task, patience, cancel, hurry) is { } found) return found;
             // 退出的同時可能剛好湊成一局，那時退出會失敗，通知隨後就到
             try { await socket.RemoveMatchmakerAsync(ticket).WaitAsync(cancel); }
             catch (Exception e) when (e is not OperationCanceledException)
@@ -212,10 +213,12 @@ public sealed class BackendClient
         finally { try { await socket.CloseAsync(); } catch (Exception) { /* 已經斷線 */ } }
     });
 
-    private static async Task<Handoff?> Within(Task<Handoff> task, TimeSpan limit, CancellationToken cancel)
+    private static async Task<Handoff?> Within(Task<Handoff> task, TimeSpan limit, CancellationToken cancel, CancellationToken hurry = default)
     {
-        try { return await task.WaitAsync(limit, cancel); }
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(cancel, hurry);
+        try { return await task.WaitAsync(limit, either.Token); }
         catch (TimeoutException) { return null; }
+        catch (OperationCanceledException) when (hurry.IsCancellationRequested && !cancel.IsCancellationRequested) { return null; }
     }
 
     private async Task<T> Call<T>(string rpc, object payload, CancellationToken cancel)
