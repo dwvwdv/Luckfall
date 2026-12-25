@@ -130,6 +130,9 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         if (_text == "") return;
         Font font = TextFont;
         Vector2 at = Baseline();
+        // 畫在角色前面並墊一層底，別人站在後面時字也讀得到
+        float width = font.GetStringSize(_text, HorizontalAlignment.Left, -1, FontSize).X;
+        DrawRect(new(at + new Vector2(-5, -FontSize), width + 10, FontSize + 5), new(Palette.Ink, .72f));
         DrawStringOutline(font, at, _text, HorizontalAlignment.Left, -1, FontSize, 4, Palette.Ink);
         DrawString(font, at, _text, HorizontalAlignment.Left, -1, FontSize, Palette.Paper);
     }
