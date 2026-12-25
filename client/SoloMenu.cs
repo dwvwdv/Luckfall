@@ -13,7 +13,9 @@ public partial class SoloMenu(Settings settings) : Panel
     private readonly Label _record = Ui.Text("", 24, Palette.Jade);
     private int _shown;
     private readonly ArenaDraft?[] _own = [.. Enumerable.Range(0, ArenaStore.Slots).Select(ArenaStore.Load)];
-    private Button _edit = null!;
+    private Button _edit = null!, _delete = null!;
+    private bool _sure;
+    private readonly MapCard.Thumb[] _cells = new MapCard.Thumb[ArenaStore.Slots];
 
     public event Action? StartRequested, BackRequested;
     /// <summary>打開第幾格自訂場地的編輯器。</summary>
@@ -75,7 +77,8 @@ public partial class SoloMenu(Settings settings) : Panel
         // 放在標題列右端，只有選到自己做的場地才看得到；位置一直留著，版面不會跳動
         heading.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         heading.AddChild(_edit = Ui.Small("編輯", () => Go(() => EditRequested?.Invoke(ArenaStore.Slot(settings.Map)!.Value))));
-        _edit.CustomMinimumSize = new(96, 0);
+        heading.AddChild(_delete = Ui.Small("刪除", Delete));
+        _edit.CustomMinimumSize = _delete.CustomMinimumSize = new(96, 0);
         Describe(settings.Map);
         ShowEdit();
 
@@ -102,6 +105,7 @@ public partial class SoloMenu(Settings settings) : Panel
     {
         var thumb = new MapCard.Thumb(2) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", < -1 => "+", _ => "?" } };
         thumb.Show(index >= 0 ? Maps.All[index] : ArenaStore.Slot(index) is { } slot ? _own[slot]?.Build() : null);
+        if (ArenaStore.Slot(index) is { } own) _cells[own] = thumb;
         Button b = Ui.Button("", () => { settings.Map = index; Describe(index); ShowEdit(); });
         // 還沒選，移上去就先看得到名字與說明
         b.FocusEntered += () => Describe(index);
@@ -118,7 +122,26 @@ public partial class SoloMenu(Settings settings) : Panel
         return b;
     }
 
-    private void ShowEdit() => (_edit.Modulate, _edit.Disabled) = ArenaStore.Slot(settings.Map) != null ? (Colors.White, false) : (Colors.Transparent, true);
+    private void ShowEdit()
+    {
+        int? slot = ArenaStore.Slot(settings.Map);
+        (_edit.Modulate, _edit.Disabled) = slot != null ? (Colors.White, false) : (Colors.Transparent, true);
+        (_delete.Modulate, _delete.Disabled) = slot is { } s && _own[s] != null ? (Colors.White, false) : (Colors.Transparent, true);
+        (_sure, _delete.Text) = (false, "刪除");
+    }
+
+    /// <summary>刪了救不回來，要按兩次。</summary>
+    private void Delete()
+    {
+        if (!_sure) { (_sure, _delete.Text) = (true, "確定？"); return; }
+        int slot = ArenaStore.Slot(settings.Map)!.Value;
+        ArenaStore.Delete(slot);
+        _own[slot] = null;
+        _cells[slot].Show(null);
+        ShowEdit();
+        Describe(settings.Map);
+        _edit.GrabFocus();
+    }
 
     private void Describe(int map)
     {
@@ -127,7 +150,7 @@ public partial class SoloMenu(Settings settings) : Panel
         if (ArenaStore.Slot(map) is { } slot)
         {
             _place.Text = _own[slot] is { Name: not "" } draft ? draft.Name : ArenaEditor.NameOf(slot);
-            _blurb.Text = _own[slot] == null ? "自己畫一張場地，按「開始」動工" : "自己做的場地，按「編輯」繼續改";
+            _blurb.Text = _own[slot] == null ? "自己畫一張場地，按「開始」動工" : "留在這裡的場地，按「編輯」就能改";
             return;
         }
         if (map == ArenaStore.Fresh)

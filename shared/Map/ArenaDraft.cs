@@ -30,6 +30,9 @@ public sealed class ArenaDraft
     /// <summary>從一張內建場地改起。</summary>
     public static ArenaDraft From(int map, string name) => new(name, map, Maps.All[map].Rows);
 
+    /// <summary>把正在玩的場地原樣留下來。</summary>
+    public static ArenaDraft From(ArenaMap map) => new(map.Name, Math.Max(0, Maps.All.IndexOf(map.Look)), map.Rows);
+
     /// <summary>只有地面、出生點與氣運點的空場地，可以直接開打。</summary>
     public static ArenaDraft Blank(string name, int look = 0)
     {
