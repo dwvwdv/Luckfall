@@ -210,6 +210,7 @@ jobs:
       - if: always()
         name: 把截圖寫進紀錄
         run: |
+          sudo apt-get install -y imagemagick > /dev/null
           for f in shots/*.png; do
             [ -s "$f" ] || continue
             echo "SHOT $(basename "$f" .png) $(convert "$f" -resize 900x -quality 70 jpg:- | base64 -w0)"

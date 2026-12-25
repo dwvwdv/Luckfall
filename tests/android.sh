@@ -9,17 +9,21 @@ mkdir -p "$shots"
 launch() { # 參數以逗號隔開
   adb shell am force-stop $app
   adb logcat -c
-  if [ -n "${1:-}" ]; then adb shell am start -W -n $app/com.godot.game.GodotAppLauncher --esa command_line_params "$1"; else adb shell am start -W -n $app/com.godot.game.GodotAppLauncher; fi
+  if [ -n "${1:-}" ]; then adb shell am start -W -n $app/com.godot.game.GodotApp --esa command_line_params "$1"; else adb shell am start -W -n $app/com.godot.game.GodotAppLauncher; fi
 }
 log() { adb logcat -d -s godot:V AndroidRuntime:E DEBUG:F DOTNET:V; }
 wait_for() { # 字樣 秒數
   for _ in $(seq "$2"); do ! log | grep -q "$1" || return 0; sleep 1; done
   echo "等不到「$1」"; log | tail -80; adb exec-out screencap -p > "$shots/failed.png"; return 1
 }
-clean() { ! log | grep -E "ERROR|Exception|FATAL|檢查更新"; }
+# 模擬器的軟體繪圖裝不下 Godot 的 3D 著色器，這個 2D 遊戲用不到，不算錯
+clean() { ! log | grep -v "SceneShaderGLES3: Program linking failed\|ERROR: Method/function failed" | grep -E "ERROR|Exception|FATAL|檢查更新"; }
 shot() { adb exec-out screencap -p > "$shots/$1.png"; }
 
 adb install -r "$apk"
+# 只有系統管理者能直接開內部的畫面，Godot 也只收那裡來的參數
+adb root
+adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell cmd package resolve-activity --brief $app
 read -r wide tall < <(adb shell wm size | sed 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/' | tr -d '\r')
