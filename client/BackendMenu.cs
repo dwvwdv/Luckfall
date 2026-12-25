@@ -272,7 +272,15 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         foreach (BoardRow[] half in b.Records.Chunk(10)) columns.AddChild(List(half.Select(r => Line(r.Me,
             Cell($"{r.Rank}", 32, r.Rank <= 3 ? Palette.Cinnabar : Palette.InkSoft, true), Cell(r.Name, 226), Cell($"{r.Score}", 76, Palette.Ink, true)))));
         if (b.Records.Length > 0) _box.AddChild(columns);
-        if (b.Own is { } own && !b.Records.Any(r => r.Me)) _box.AddChild(Ui.Centered($"你是第 {own.Rank} 名，{own.Score}", 24, Palette.Jade));
+        // 兩句放同一行，滿 20 名時才不會超出畫面
+        List<Control> notes = [];
+        if (b.Own is { } own && !b.Records.Any(r => r.Me)) notes.Add(Ui.Text($"你是第 {own.Rank} 名，{own.Score}", 24, Palette.Jade));
+        if (b.Last is { } last)
+        {
+            string who = last.Names.Length <= 2 ? string.Join("、", last.Names) : $"{last.Names[0]} 等 {last.Names.Length} 人";
+            notes.Add(Ui.Text($"上週{(friends ? "好友中" : "")}奪運最多：{who}，{last.Score} 次", 24, Palette.Cinnabar));
+        }
+        if (notes.Count > 0) Add([.. notes]);
         (string Id, string Name)[] boards = [("week_wins", "本週奪運"), ("wins", "累計奪運"), ("best_luck", "最高氣運")];
         Button[] others = [.. boards.Where(o => o.Id != board).Select(o => Small(o.Name, () => ShowBoard(o.Id, friends)))];
         Add([.. others, Small(friends ? "看全部" : "只看好友", () => ShowBoard(board, !friends)), Small("返回", () => ShowHome())]);

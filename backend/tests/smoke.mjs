@@ -157,6 +157,8 @@ test("對局結果寫入戰績、歷史與排行榜，重送不會重複計算",
   assert.ok(board.records.length >= 1);
   assert.equal((await a.rpc("leaderboard", { board: "wins" })).body.own.score, 1);
   assert.equal((await a.rpc("leaderboard", { board: "week_wins" })).body.own.score, 1);
+  assert.equal((await a.rpc("leaderboard", { board: "week_wins", friends: true })).body.last, null, "這週才開始打，上週沒有人奪運");
+  assert.equal((await a.rpc("leaderboard", { board: "wins" })).body.last, null);
   assert.equal((await b.rpc("leaderboard", { board: "wins" })).body.own, null);
 });
 
@@ -275,7 +277,7 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
   const board = (await b.rpc("leaderboard", { board: "best_luck", friends: true })).body;
   assert.deepEqual(board.records.map(r => [r.rank, r.score]), [[1, 3], [1, 3]], "只有好友和自己，同分同名次");
   assert.deepEqual([board.own.name, board.records.filter(r => r.me).length], ["乙", 1]);
-  assert.deepEqual((await b.rpc("leaderboard", { board: "wins", friends: true })).body, { records: [], own: null });
+  assert.deepEqual((await b.rpc("leaderboard", { board: "wins", friends: true })).body, { records: [], own: null, last: null });
   // 遊戲伺服器說誰在房裡就算數，不必等客戶端自己講
   await a.rpc("friends");
   assert.equal((await list(b)).friends[0].place, "menu");

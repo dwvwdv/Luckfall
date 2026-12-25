@@ -17,7 +17,10 @@ public sealed record JobStats(int Profession, int Matches, int Wins);
 /// <param name="Outdated">線上的遊戲伺服器都是別的版本，進不了場。</param>
 public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History, JobStats[]? Jobs = null, bool Outdated = false);
 public sealed record BoardRow(int Rank, string Name, int Score, bool Me);
-public sealed record Board(BoardRow[] Records, BoardRow? Own);
+/// <param name="Last">上週榜首，只有本週奪運榜才有。</param>
+public sealed record Board(BoardRow[] Records, BoardRow? Own, Champions? Last = null);
+/// <summary>同分的人並列。</summary>
+public sealed record Champions(string[] Names, int Score);
 /// <param name="State">friend 互為好友、asked 我送出還沒答應、asking 對方送來的。</param>
 /// <param name="Place">menu 在選單或打單機，可以邀請、game 對局中、offline 離線；還不是好友時空白。</param>
 /// <param name="Room">對方邀請我去的房號，沒有就空白。</param>
