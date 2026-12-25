@@ -205,6 +205,28 @@ public class ArenaCheckTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Resizing_keeps_the_floor_and_walls_in_place()
+    {
+        ArenaDraft d = ArenaDraft.Blank("空");
+        d.Paint(1, 20, 5, 20, '=');
+        ArenaDraft big = d.Resize(60, 34), small = d.Resize(40, 24);
+        Assert.Equal((60, 34, 40, 24), (big.Width, big.Height, small.Width, small.Height));
+        Assert.Equal(("#=====.", "#=====."), (big.Rows[28][..7], small.Rows[18][..7]));
+        Assert.All(new[] { big, small }, r => Assert.DoesNotContain('.', r.Rows[^2]));
+        Assert.Empty(ArenaCheck.Run(big));
+        Assert.Equal(d.Rows, big.Resize(d.Width, d.Height).Rows);
+
+        // 內建場地怎麼縮放都讀得進代碼；屏風不會剩半面
+        foreach (int i in Enumerable.Range(0, Maps.All.Count))
+            foreach ((int w, int h) in new[] { (40, 24), (52, 26), (60, 34), (0, 0), (999, 999) })
+            {
+                ArenaDraft r = ArenaDraft.From(i, "甲").Resize(w, h);
+                Assert.Equal(r.Rows, ArenaDraft.FromCode(r.ToCode())!.Rows);
+                Assert.DoesNotContain(ArenaCheck.Run(r), p => p.Text.Contains("三格高"));
+            }
+    }
+
+    [Fact]
     public void Traps_and_unreachable_luck_are_pointed_out()
     {
         // 高台上的氣運沒有路上去

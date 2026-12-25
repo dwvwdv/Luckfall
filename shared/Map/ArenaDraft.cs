@@ -42,6 +42,25 @@ public sealed class ArenaDraft
         return draft;
     }
 
+    /// <summary>換成另一種大小：貼著地面與兩側的牆保留，變大時多出來的空在中間與上方，變小時裁掉那裡。</summary>
+    public ArenaDraft Resize(int width, int height)
+    {
+        width = Math.Clamp(width / 2 * 2, MinWidth, MaxWidth);
+        height = Math.Clamp(height, MinHeight, MaxHeight);
+        // 地面可能不只一格厚，地面這幾列往中間延伸，不留破洞
+        var draft = new ArenaDraft(Name, Look, [.. Enumerable.Range(0, height).Select(_ => new string('.', width))]);
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width / 2; x++)
+            {
+                int from = y - height + Height;
+                draft.Put(x, y, from < 1 ? '.' : x < Width / 2 ? _cells[x, from] : from >= Height - 2 && _cells[Width / 2 - 1, from] == '#' ? '#' : '.');
+            }
+        // 頂端被切掉一截的屏風整面拿掉
+        for (int x = 1; x < width / 2; x++)
+            if (draft[x, 1] == '|' && draft[x, ArenaMap.ScreenRows] != '|') draft.Put(x, 1, '.');
+        return draft;
+    }
+
     public char this[int x, int y] => _cells[x, y];
 
     public IReadOnlyList<string> Rows => [.. Enumerable.Range(0, Height).Select(y => new string([.. Enumerable.Range(0, Width).Select(x => _cells[x, y])]))];
