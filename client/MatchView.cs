@@ -400,7 +400,7 @@ public partial class MatchView : Node2D
         if (_now.PendingNatural is { } soon) Effects.DrawOmen(this, V(soon), _time);
         // 爆炸與碎屑畫在氣運、爆竹、角色底下，混戰時才看得到人
         _fx.DrawBelow(this);
-        foreach (BombView b in _now.Bombs) Effects.DrawReach(this, BombPos(b), b, _time);
+        foreach (BombView b in _now.Bombs) Effects.DrawReach(this, BombPos(b), b, _time, Art.ThemeOf(_map).Dim);
         foreach (OrbView o in _now.Orbs)
         {
             if (o.Life < 90 && o.Life % 8 < 3) continue;

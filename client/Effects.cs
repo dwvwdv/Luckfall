@@ -374,8 +374,11 @@ public sealed class Effects
         Sprite(c, Star, 2, (int)(time * 8) % 2, at);
     }
 
+    /// <summary>昏暗場地上朱砂色會沉進背景，改用亮橘紅。</summary>
+    private static readonly Color DimReach = new("ff7a58");
+
     /// <summary>爆炸範圍：引信長時是淡虛線，快爆時變成閃爍的粗線。</summary>
-    public static void DrawReach(CanvasItem c, Vector2 at, BombView b, float time)
+    public static void DrawReach(CanvasItem c, Vector2 at, BombView b, float time, bool dim)
     {
         // 沖天炮一直在飛，畫圈反而誤導
         if (b.Trick == Trick.Rocket) return;
@@ -383,7 +386,8 @@ public sealed class Effects
         float urgency = 1 - Mathf.Clamp(fuse / 48f, 0, 1);
         bool soon = fuse < 15;
         bool thick = soon && fuse % 4 < 2;
-        Sprite(c, b.Trick == Trick.Big ? BigReach : Reach, 3, thick ? 2 : (int)(time * 6) % 2, at, new Color(Palette.Cinnabar, thick ? .9f : .3f + urgency * .4f));
+        Sprite(c, b.Trick == Trick.Big ? BigReach : Reach, 3, thick ? 2 : (int)(time * 6) % 2, at,
+            new Color(dim ? DimReach : Palette.Cinnabar, thick ? .9f : (dim ? .65f : .3f) + urgency * (dim ? .25f : .4f)));
     }
 
     /// <param name="heading">沖天炮飛行的方向。</param>
