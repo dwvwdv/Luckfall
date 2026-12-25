@@ -71,7 +71,7 @@ public partial class MatchView : Node2D
         AddChild(new WaterView(map, .34f) { ZIndex = -8 });
         // 人的前面再蓋一層薄的，看起來才像泡在水裡
         AddChild(new WaterView(map, .2f) { ZIndex = 1 });
-        AddChild(_hint = new GimmickHint(map) { ZIndex = -1 });
+        AddChild(_hint = new GimmickHint(map) { ZIndex = 2 });
         _camera = new Camera2D
         {
             Zoom = Vector2.One * Zoom, LimitLeft = 0, LimitTop = -(int)(TopBar / Zoom),
