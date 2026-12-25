@@ -14,6 +14,8 @@ public partial class Main : Node
     private ServerNode? _server;
     private MatchView? _view;
     private Hud? _hud;
+    private Highlight? _highlight;
+    private Replay? _replay;
     private ChatPanel? _chat;
     private Settings _settings = null!;
     private Audio? _audio;
@@ -250,7 +252,7 @@ public partial class Main : Node
         _view = new();
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
-        _hud = new() { Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id) };
+        _hud = new() { Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Highlight = _highlight = new(), Replay = PlayBest };
         AddChild(_hud);
         _hud.Setup(_match!.Map, first, _match.LocalId);
         _curtain.Sweep();
@@ -282,8 +284,23 @@ public partial class Main : Node
         catch (BackendException) { }
     }
 
+    private void PlayBest(Highlight best, Action done)
+    {
+        _view!.Visible = false;
+        AddChild(_replay = new(_match!.Map, best, _audio, () =>
+        {
+            _replay?.QueueFree();
+            _replay = null;
+            _view!.Visible = true;
+            _view.Focus();
+            done();
+        }));
+    }
+
     private void CloseMatchView()
     {
+        _replay?.QueueFree();
+        _replay = null;
         _view?.QueueFree();
         _hud?.QueueFree();
         (_view, _hud) = (null, null);
@@ -344,6 +361,7 @@ public partial class Main : Node
             if (_match.Current is not { } now) continue;
             if (_view == null) OpenMatchView(now);
             _view!.Advance(now, _match.Events);
+            _highlight!.Advance(now, _match.Events);
             _view.Say(_match.Said);
             if (_view.Praise is { } praise) _hud!.Praise(praise);
             _hud!.Refresh(now);
