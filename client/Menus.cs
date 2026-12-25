@@ -187,14 +187,28 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             (_agreed, _undone) = (_agreed && ready, false);
             session.Client.SetReady(ready);
         }), Ui.Look.Main);
-        HBoxContainer actions = Ui.Row(_ready, Ui.Button("聊天（Enter）", () => ChatRequested?.Invoke()), Ui.Button("離開", () => LeaveRequested?.Invoke()));
+        _practice = Ui.Button("先練習", () => AddChild(_playing = new(_arena.Map ?? Maps.All[Lobby!.MapIndex], settings, News)));
+        HBoxContainer actions = Ui.Row(_ready, _practice, Ui.Button("聊天（Enter）", () => ChatRequested?.Invoke()), Ui.Button("離開", () => LeaveRequested?.Invoke()));
         if (invite != null)
         {
             actions.AddChild(Ui.Button("邀請好友", () => { if (Lobby is { } l) AddChild(invite(l.Room)); }));
-            actions.MoveChild(actions.GetChild(-1), 1);
+            actions.MoveChild(actions.GetChild(-1), 2);
         }
         box.AddChild(actions);
         _ready.GrabFocus();
+    }
+
+    private Button _practice = null!;
+    private Practice? _playing;
+
+    /// <summary>練習時看不到大廳，底下那行寫著朋友來了沒。</summary>
+    private string News()
+    {
+        string back = PlayerInput.UsingPad ? "Start 回大廳" : "Esc 回大廳";
+        if (Lobby is not { } l) return $"練習中　連線中……　{back}";
+        int others = l.Seats.Length - 1, ready = l.Seats.Where((s, i) => i != l.LocalSeat && s.Ready).Count();
+        string state = others == 0 ? "還沒有人來" : ready == others ? "大家都準備好了，就等你" : $"大廳有 {l.Seats.Length} 人，{ready} 人準備好了";
+        return $"練習中　{state}　{back}";
     }
 
     /// <summary>伺服器記著我準備好了；以及不是我按的卻被取消，要再按一次。</summary>
@@ -257,9 +271,13 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _tip.Visible = _tip.Text != "";
         LobbyInfo? lobby = Lobby;
         int people = lobby?.Seats.Length ?? int.MaxValue;
-        if (people > _people && lobby != null) SomeoneCame?.Invoke();
+        if (people > _people && lobby != null)
+        {
+            SomeoneCame?.Invoke();
+            if (IsInstanceValid(_playing)) _playing!.Shout($"{lobby.Seats[^1].Name} 來了");
+        }
         _people = people;
-        _ready.Disabled = lobby == null;
+        _ready.Disabled = _practice.Disabled = lobby == null;
         if (lobby == null)
         {
             _status.Text = session.Reconnecting ? $"和伺服器失去連線，重新連線中（{session.Attempt}）……"
@@ -297,7 +315,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         int team = lobby.Seats[lobby.LocalSeat].Team;
         _side.Visible = team != Teams.None;
         if (_side.Visible) _side.Text = $"換到{Teams.Names[Teams.Other(team)]}";
-        Palette.Assign([.. lobby.Seats.Select(s => s.Team)]);
+        // 練習中的顏色由那一局決定
+        if (!IsInstanceValid(_playing)) Palette.Assign([.. lobby.Seats.Select(s => s.Team)]);
         // 兩隊人數不同時，電腦會補到一樣多
         int total = !room.Bots ? 0 : Math.Max(room.Teamed ? Teams.Total([.. lobby.Seats.Select(s => s.Team)], room.FillTo) : room.FillTo, lobby.Seats.Length);
         _fill.Disabled = !lobby.IsHost || lobby.FillLocked;
@@ -320,6 +339,12 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             if (row < order.Length && order[row] is var i) _seats[row].Show(lobby.Seats[i], i, i == lobby.HostSeat, i == lobby.LocalSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
         }
         _vacant.Visible = lobby.Seats.Length == 1;
+        // 不能改的設定只是文字，手把不該停在上面
+        foreach (Button b in (Button[])[_map, _fill, _level, _length, _open])
+        {
+            if (b.Disabled && b.HasFocus()) _ready.GrabFocus();
+            b.FocusMode = b.Disabled ? FocusModeEnum.None : FocusModeEnum.All;
+        }
         // 焦點所在的請離按鈕跟著座位消失時，手把不能沒有落點
         if (focus is { } f && IsAncestorOf(f) && !f.IsVisibleInTree()) _ready.GrabFocus();
     }

@@ -53,6 +53,8 @@ public partial class Hud : CanvasLayer
     public Func<int, bool?> WantsAgain { get; init; } = _ => null;
     /// <summary>沒有下場，畫面跟著別人。</summary>
     public bool Watching { private get; init; }
+    /// <summary>底下那一行整局改寫這個，在大廳邊等邊練習時用。</summary>
+    public Func<string>? News { private get; init; }
     public bool Teaching => IsInstanceValid(_coach);
     /// <summary>連線結算時這個人在這間房贏過幾局。</summary>
     public Func<int, int> Wins { get; init; } = _ => 0;
@@ -232,14 +234,14 @@ public partial class Hud : CanvasLayer
 
     private string _watched = "";
     /// <summary>底下那一行。觀戰的人沒有別的提示，所以整局都留著。</summary>
-    private string Help() => Watching ? $"觀戰中：{_watched}　{PlayerInput.WatchText()}　打完就能一起玩" : PlayerInput.HelpText(Online);
+    private string Help() => News != null ? News() : Watching ? $"觀戰中：{_watched}　{PlayerInput.WatchText()}　打完就能一起玩" : PlayerInput.HelpText(Online);
 
     public void Refresh(MatchSnapshot s)
     {
         string help = Help();
         // 改用手把後字變短，墨條要跟著縮回來才會置中
         if (_help.Text != help) { _help.Text = help; _strip.ResetSize(); }
-        _strip.Visible = _overlay != null || Watching || ++_refreshes < HelpTicks;
+        _strip.Visible = _overlay != null || Watching || News != null || ++_refreshes < HelpTicks;
         int seconds = (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
         // 最後十秒直接在時鐘牌上放大倒數，不擋住場上的人
         bool closing = s.Phase == MatchPhase.Playing && seconds <= 10;
