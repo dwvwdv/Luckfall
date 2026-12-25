@@ -46,6 +46,46 @@ public class ProfessionTests(ITestOutputHelper output)
         Assert.True(sim.Players[0].Motion.SkillCooldown > 0);
     }
 
+    /// <summary>冷卻快結束時早按一點也算，而且只發動一次。</summary>
+    [Theory]
+    [InlineData(Profession.FormationMaster, 4, 1)]
+    [InlineData(Profession.FormationMaster, 5, 0)]
+    [InlineData(Profession.FortuneTeller, 4, 1)]
+    [InlineData(Profession.Commoner, 4, 1)]
+    [InlineData(Profession.Commoner, 5, 0)]
+    public void Skill_pressed_a_little_early_still_counts(Profession mine, int early, int casts)
+    {
+        MatchSim sim = Duel(mine);
+        sim.Players[0].Motion.SkillCooldown = (ushort)(early + 1);
+        int used = 0;
+        sim.Step([Buttons.Skill]);
+        for (int i = 0; i < 20; i++) { used += sim.Events.Count(e => e.Kind == EventKind.SkillUsed); sim.Step([]); }
+        Assert.Equal(casts, used);
+        Assert.Equal(casts > 0, sim.Players[0].Motion.SkillCooldown > 0);
+    }
+
+    /// <summary>僵直快結束時就按跳躍或技能，恢復的那一刻就動作，不必再按一次。</summary>
+    [Theory]
+    [InlineData(3, true)]
+    [InlineData(6, false)]
+    public void Keys_pressed_just_before_a_stun_ends_still_count(int left, bool counts)
+    {
+        MatchSim sim = Duel(Profession.Commoner);
+        for (int i = 0; i < 5; i++) sim.Step([]);
+        sim.Players[0].Motion.Stun = (byte)left;
+        float ground = sim.Players[0].Motion.Pos.Y, top = ground;
+        bool rolled = false;
+        for (int i = 0; i < 15; i++)
+        {
+            sim.Step([i < 2 ? Buttons.Jump | Buttons.Skill : Buttons.None]);
+            top = Math.Min(top, sim.Players[0].Motion.Pos.Y);
+            rolled |= sim.Players[0].Motion.Roll > 0;
+            if (i < left - 1) Assert.False(rolled || top < ground, $"第 {i} 格還在僵直");
+        }
+        Assert.Equal(counts, rolled);
+        Assert.Equal(counts, top < ground - 5);
+    }
+
     [Fact]
     public void Formation_gathers_luck_and_slows_only_others()
     {
