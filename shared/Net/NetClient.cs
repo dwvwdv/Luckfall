@@ -104,6 +104,12 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     /// <summary>只有房主的會被接受。</summary>
     public void SetRoom(RoomSettings settings) => Send(Wire.Room(settings), true);
 
+    /// <summary>
+    /// 房間改用自己做的場地，空字串表示不用了。只有能請人離開的房主會被接受；
+    /// 伺服器檢查過才會出現在 <see cref="LobbyInfo.Arena"/>，不合格就維持原樣，所以送之前先用 <see cref="ArenaCheck"/> 看過。
+    /// </summary>
+    public void SetArena(string code) => Send(Wire.Arena(code), true);
+
     /// <summary>喊一句。太快的不會送出；自己的下一步就看得到。</summary>
     public void Say(int line)
     {
@@ -151,7 +157,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
 
     private void Begin(MatchStartInfo info)
     {
-        (LocalId, Map, _cards, Watching) = (info.LocalId, Maps.All[info.MapIndex], info.Cards, info.Watching);
+        (LocalId, Map, _cards, Watching) = (info.LocalId, info.BuildMap(), info.Cards, info.Watching);
         _unacked.Clear();
         _buffer.Clear();
         _eventQueue.Clear();

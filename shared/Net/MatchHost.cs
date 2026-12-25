@@ -93,6 +93,16 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     // 伺服器指定了特殊長度（--match-seconds）時也不讓房主改
     private readonly bool _lengthLocked = config.LengthLocked || !RoomSettings.Lengths.Contains(config.Match.MatchTicks / MatchConfig.TickRate);
     private int _map = config.MapIndex ?? 0;
+    /// <summary>房主自己做的場地，取代 _map；要等檢查過才會換上。</summary>
+    private sealed record Arena(string Code, ArenaMap Map, NavGraph Nav);
+    private Arena? _arena;
+    private Task<Arena?>? _checking;
+    private int _arenaAllowedAt;
+    /// <summary>整台伺服器一次只檢查一張，免得有人用很多房間占滿處理器。</summary>
+    private static readonly Lock OneCheck = new();
+    /// <summary>同一間房兩次送場地至少隔這麼久。</summary>
+    private const int ArenaGapTicks = 2 * MatchConfig.TickRate;
+    private ArenaMap Place => _arena?.Map ?? Maps.All[_map];
     private BotBrain[] _bots = [];
     // 種子錯開，不動用 _rng，開局的亂數順序才不變
     /// <summary>沒有電腦的對局只剩一方在場多久了，以及這場是不是因此提前結束。</summary>
@@ -220,6 +230,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 if (wanted.FillTo != _settings.FillTo && wanted.FillTo is < MatchSim.MinPlayers or > MatchSim.MaxPlayers) throw new InvalidDataException("不能選的人數");
                 if (seat == _seats[HostSeat]) Change(wanted);
                 break;
+            case MessageKind.Arena when seat != null && Sim == null:
+                string code = Wire.ReadArena(r);
+                if (CanEvict && config.MapIndex == null && seat == _seats[HostSeat]) Propose(code);
+                break;
             case MessageKind.Say when seat is { PlayerId: >= 0 } && Sim is { Phase: not MatchPhase.Finished }:
                 int line = Wire.ReadSay(r);
                 if (_ticks < _shoutReadyAt[seat.PlayerId]) break;
@@ -262,12 +276,44 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         SendLobby();
     }
 
+    /// <summary>內容是陌生人給的，而且最壞要算 0.1 秒，所以放到背景檢查，別間房才不會跟著頓。</summary>
+    private void Propose(string code)
+    {
+        if (code == "")
+        {
+            _checking = null;
+            if (_arena != null) UseArena(null);
+            return;
+        }
+        if (code == _arena?.Code || _checking != null || _ticks < _arenaAllowedAt) return;
+        _arenaAllowedAt = _ticks + ArenaGapTicks;
+        // 用自己的執行緒，執行緒池忙的時候才不會排不到
+        _checking = Task.Factory.StartNew(() =>
+        {
+            lock (OneCheck)
+            {
+                if (ArenaDraft.FromCode(code) is not { } draft || ArenaCheck.Run(draft).Count > 0) return null;
+                ArenaMap map = draft.Build();
+                return new Arena(code, map, new(map));
+            }
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+    }
+
+    private void UseArena(Arena? arena)
+    {
+        _arena = arena;
+        // 換場地和改設定一樣，先前的準備不能沿用
+        foreach (Seat s in _seats) s.Ready = false;
+        SendLobby();
+    }
+
     private void Change(RoomSettings wanted)
     {
         if (wanted == _settings || config.MapIndex != null && wanted.MapIndex != _settings.MapIndex
             || !config.CanOpen && wanted.Open
             || _lengthLocked && wanted.MatchSeconds != _settings.MatchSeconds
             || config.LengthLocked && (wanted.FillTo != _settings.FillTo || wanted.Teamed != _settings.Teamed || wanted.Bots != _settings.Bots)) return;
+        if (wanted.MapIndex != _settings.MapIndex) (_arena, _checking) = (null, null);
         bool sameGame = wanted == _settings with { Open = wanted.Open };
         _settings = wanted;
         _map = wanted.MapIndex ?? _map;
@@ -380,10 +426,16 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
 
     private void TickLobby()
     {
+        if (_checking is { IsCompleted: true } done)
+        {
+            _checking = null;
+            if (done is { IsCompletedSuccessfully: true, Result: { } arena }) UseArena(arena);
+        }
         if (_seats.Count == 0) return;
         // 沒在倒數時繞一圈重來，名單仍每秒送一次
         if (--_timer <= 0 && !Counting) _timer = config.LobbyTicks;
-        if (EnoughPeople && (_timer <= 0 || _seats.TrueForAll(s => s.Ready))) StartMatch();
+        // 等場地檢查完再開局，但最多等到可以再送一次為止
+        if (EnoughPeople && (_checking == null || _ticks >= _arenaAllowedAt) && (_timer <= 0 || _seats.TrueForAll(s => s.Ready))) StartMatch();
         else if (_timer % MatchConfig.TickRate == 0 || _lobbyStale) SendLobby();
     }
 
@@ -400,7 +452,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _lobbyBudget -= LobbyRefillTicks;
         var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready, _settings.Teamed ? s.Team : Teams.None, s.Wins))],
             Counting ? Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 1, 255) : 0, _map, config.RoomCode,
-            _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked, config.LengthLocked, CanEvict, config.CanOpen);
+            _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked, config.LengthLocked, CanEvict, config.CanOpen, _arena?.Code ?? "");
         for (int i = 0; i < _seats.Count; i++)
             if (_seats[i].Connection is { } c) Send(c, Wire.Lobby(info with { LocalSeat = i }), true);
     }
@@ -433,9 +485,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         }
         _cards = [.. cards];
         (_aloneTicks, _cutShort) = (0, false);
-        if (!_navs.TryGetValue(_map, out NavGraph? nav)) _navs[_map] = nav = new(Maps.All[_map]);
+        NavGraph? nav = _arena?.Nav;
+        if (nav == null && !_navs.TryGetValue(_map, out nav)) _navs[_map] = nav = new(Maps.All[_map]);
         MatchConfig match = _lengthLocked ? config.Match : config.Match with { MatchTicks = _settings.MatchSeconds * MatchConfig.TickRate };
-        Sim = new(Maps.All[_map], [.. _cards.Select(c => c.Name)], _rng.NextULong(), match, [.. _cards.Select(c => c.Profession)], [.. _cards.Select(c => c.Team)]);
+        Sim = new(Place, [.. _cards.Select(c => c.Name)], _rng.NextULong(), match, [.. _cards.Select(c => c.Profession)], [.. _cards.Select(c => c.Team)]);
         _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, nav, _rng.NextULong(), _settings.BotLevel, i < _seats.Count ? null : BotTrait.Of(_cards[i].Name)))];
         for (int i = 0; i < _seats.Count; i++)
         {
@@ -445,17 +498,17 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             s.Inputs.Clear();
             SendStart(s);
         }
-        Log?.Invoke($"開局：{_seats.Count} 名玩家、{total - _seats.Count} 名電腦，地圖 {Maps.All[_map].Name}");
+        Log?.Invoke($"開局：{_seats.Count} 名玩家、{total - _seats.Count} 名電腦，地圖 {Place.Name}");
     }
 
     private void SendStart(Seat s)
     {
         if (s.Connection is not { } c) return;
-        if (s.PlayerId >= 0) { Send(c, Wire.MatchStart(new(s.PlayerId, _map, _cards)), true); return; }
+        if (s.PlayerId >= 0) { Send(c, Wire.MatchStart(new(s.PlayerId, _map, _cards, Arena: _arena?.Code ?? "")), true); return; }
         // 晚到的人跟著在場最久的人觀戰；已經在結算就等回大廳
         if (Sim!.Phase == MatchPhase.Finished) return;
         s.Watches = _seats.Find(p => p is { PlayerId: >= 0, Connection: not null })?.PlayerId ?? 0;
-        Send(c, Wire.MatchStart(new(s.Watches, _map, _cards, Watching: true)), true);
+        Send(c, Wire.MatchStart(new(s.Watches, _map, _cards, Watching: true, Arena: _arena?.Code ?? "")), true);
     }
 
     private void TickMatch()
@@ -492,7 +545,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         SendSnapshots(reliable: true);
         _againStale = true;
         Log?.Invoke("終局：" + string.Join("、", Sim.Ranking().Select(r => $"{r.Rank}.{r.Name} {r.Luck}")));
-        MatchEnded?.Invoke(new(Guid.NewGuid(), _map, Sim.Config.MatchTicks / MatchConfig.TickRate, Sim.Config.MatchTicks != config.Match.MatchTicks || _cutShort || _settings.Teamed || _cards.Length < MatchSim.MinPlayers, [.. Sim.Ranking().Select(Report)]));
+        MatchEnded?.Invoke(new(Guid.NewGuid(), _arena != null ? MatchReport.OwnArena : _map, Sim.Config.MatchTicks / MatchConfig.TickRate, Sim.Config.MatchTicks != config.Match.MatchTicks || _cutShort || _arena != null || _settings.Teamed || _cards.Length < MatchSim.MinPlayers, [.. Sim.Ranking().Select(Report)]));
     }
 
     private ReportedPlayer Report(RankEntry r)

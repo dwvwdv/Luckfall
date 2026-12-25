@@ -10,8 +10,13 @@ namespace Luckfall.Shared;
 public sealed record ReportedPlayer(Guid? UserId, string Name, int Profession, int Luck, int Rank, int Hits, int Taken, bool Left, bool Idle);
 
 /// <summary>一場對局的最終結果，欄位名稱與後端的 report_match 對應。</summary>
-/// <param name="Casual">房主改過對局長度或改成分隊，不能和其他場比較，所以不列入戰績。</param>
-public sealed record MatchReport(Guid MatchId, int Map, int Seconds, bool Casual, ReportedPlayer[] Players);
+/// <param name="Map">內建場地的編號，或 <see cref="OwnArena"/>。</param>
+/// <param name="Casual">房主改過對局長度、改成分隊或用自己做的場地，不能和其他場比較，所以不列入戰績。</param>
+public sealed record MatchReport(Guid MatchId, int Map, int Seconds, bool Casual, ReportedPlayer[] Players)
+{
+    /// <summary>玩家自己做的場地。</summary>
+    public const int OwnArena = 255;
+}
 
 /// <param name="Room">好友可以直接加入的房號；沒有空位時空白。</param>
 public sealed record OnlinePlayer(Guid Id, string Room, bool Waiting = false, bool Open = false);

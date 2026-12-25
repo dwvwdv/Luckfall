@@ -16,8 +16,8 @@ public sealed record GuardConfig
     public int PacketBurst { get; init; } = 120;
     /// <summary>累計丟棄這麼多封包就斷線。</summary>
     public int KickAfterDropped { get; init; } = 300;
-    /// <summary>客戶端最大的合法封包（Hello）遠小於此。</summary>
-    public int MaxPacketBytes { get; init; } = 256;
+    /// <summary>客戶端最大的合法封包是自己做的場地，其他都在 256 以內。</summary>
+    public int MaxPacketBytes { get; init; } = Wire.MaxArenaCode + 8;
 }
 
 /// <summary>在封包進入房間邏輯之前，擋下單一位址大量連線與單一連線灌封包。</summary>
@@ -58,7 +58,9 @@ public sealed class ConnectionGuard(GuardConfig config)
     {
         kick = false;
         if (!_links.TryGetValue(connection, out Link? link)) return false;
-        if (link.Budget > 0 && bytes <= config.MaxPacketBytes) { link.Budget--; return true; }
+        // 大封包照大小多扣，灌滿額度的流量才不會變大
+        int cost = 1 + bytes / 256;
+        if (link.Budget >= cost && bytes <= config.MaxPacketBytes) { link.Budget -= cost; return true; }
         Dropped++;
         kick = ++link.Dropped == config.KickAfterDropped;
         return false;

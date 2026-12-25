@@ -557,7 +557,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     });
 
     private static string When(PastMatch m) => DateTimeOffset.FromUnixTimeSeconds(m.Time).LocalDateTime.ToString("MM/dd HH:mm");
-    private static string MapName(PastMatch m) => m.Map < Maps.All.Count ? Maps.All[m.Map].Name : "？";
+    private static string MapName(PastMatch m) => m.Map < Maps.All.Count ? Maps.All[m.Map].Name : m.Map == MatchReport.OwnArena ? "自訂" : "？";
     private static TextureRect Head(int profession) => Ui.Picture(Art.Head(profession < Professions.All.Count ? (Profession)profession : Profession.Commoner), 2);
 
     /// <summary>直播或截圖時不露出整個信箱，自己仍認得出是哪一個。</summary>
