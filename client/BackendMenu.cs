@@ -66,15 +66,32 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private void ShowOffline(string reason)
     {
         Page(account.Unconfigured ? "線上配對目前沒有開放" : "線上配對", account.Unconfigured ? "想和朋友一起玩，可以在「連線對戰」開房間，或加入朋友的房間" : reason, !account.Unconfigured);
-        Button retry = Ui.Button("重試", () => { account.Save(); Connect(); });
         Button direct = Ui.Button("連線對戰", () => DirectRequested?.Invoke());
+        Button retry = ServerRow("重試");
         Button main = Ui.Dress(account.Unconfigured ? direct : retry, Ui.Look.Main);
         Add(main, main == direct ? retry : direct, Ui.Button("返回", Back));
-        LineEdit url = Ui.Field(account.Unconfigured ? "" : account.Url, 100, t => { if (t.Trim() != "") account.Url = t.Trim(); });
-        url.PlaceholderText = "https://";
-        url.CustomMinimumSize = new(480, 0);
-        Add(Ui.Text("自架伺服器的網址", 24, Palette.InkSoft), url);
         main.GrabFocus();
+    }
+
+    private void ShowServer()
+    {
+        Page("換伺服器", "每台伺服器的帳號、好友與戰績分開。換回來時原本的帳號還在");
+        Button go = Ui.Dress(ServerRow("連線"), Ui.Look.Main);
+        Add(go, Ui.Button("返回", () => ShowAccount()));
+        go.GrabFocus();
+    }
+
+    /// <summary>放上網址欄位，回傳連過去的按鈕；在欄位裡按 Enter 也一樣。</summary>
+    private Button ServerRow(string label)
+    {
+        string typed = account.Unconfigured ? "" : account.Url;
+        void Go() { account.MoveTo(typed); account.Save(); Connect(); }
+        LineEdit url = Ui.Field(typed, 100, t => typed = t);
+        url.PlaceholderText = "play.example.com";
+        url.CustomMinimumSize = new(480, 0);
+        url.TextSubmitted += _ => Go();
+        Add(Ui.Text("自架伺服器的網址", 24, Palette.InkSoft), url);
+        return Ui.Button(label, Go);
     }
 
     private void ShowHome(string? message = null)
@@ -381,7 +398,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             // 刪完離開這一頁；留著會馬上又建立新帳號
             Run("刪除中……", async () => { await _backend.DeleteAccount(_closed.Token); Back(); });
         }), back = Small("返回", () => ShowHome());
-        Add(delete, back);
+        Add(Small("換伺服器", ShowServer), delete, back);
         // 上一排的按鈕離得更近，方向鍵會跳過「返回」，所以直接指定
         delete.FocusNeighborRight = delete.GetPathTo(back);
         mail.GrabFocus();

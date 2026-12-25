@@ -9,16 +9,32 @@ public sealed class AccountFile
 {
     private const string Path = "user://account.cfg";
     private const string LocalUrl = "http://127.0.0.1:7350";
-    public string Url { get; set; } = LocalUrl;
+    public string Url { get; private set; } = LocalUrl;
     /// <summary>沒有人指定過後端在哪裡。</summary>
     public bool Unconfigured => Url == LocalUrl;
     public string DeviceId { get; set; } = NewDeviceId();
     private bool _temporary;
+    /// <summary>用過的其他伺服器各自的裝置編號，換回去時帳號還在。</summary>
+    private Godot.Collections.Dictionary<string, string> _others = [];
 
     public static string NewDeviceId() => Guid.NewGuid().ToString();
 
     /// <summary>不讀也不存檔的一次性帳號，供自動測試在同一台電腦開多個客戶端。</summary>
     public static AccountFile Temporary(string url) => new() { Url = url, _temporary = true };
+
+    /// <summary>改連另一台伺服器。每台各用自己的裝置編號，否則別台的主人能拿它登入你原本的帳號。</summary>
+    /// <param name="typed">可以只填網域，會補上 https://。</param>
+    public void MoveTo(string typed)
+    {
+        string url = typed.Trim().TrimEnd('/');
+        if (url == "") return;
+        if (!url.Contains("://")) url = "https://" + url;
+        if (url == Url) return;
+        _others[Url] = DeviceId;
+        DeviceId = _others.TryGetValue(url, out string? known) ? known : NewDeviceId();
+        _others.Remove(url);
+        Url = url;
+    }
 
     public static AccountFile Load()
     {
@@ -27,6 +43,7 @@ public sealed class AccountFile
         if (file.Load(Path) != Error.Ok) { a.Url = Bundled(); a.Save(); return a; }
         a.Url = file.GetValue("backend", "url", a.Url).AsString();
         if (a.Unconfigured) a.Url = Bundled();
+        a._others = file.GetValue("backend", "others", a._others).AsGodotDictionary<string, string>();
         string id = file.GetValue("backend", "device", "").AsString();
         if (Guid.TryParse(id, out _)) a.DeviceId = id; else a.Save();
         return a;
@@ -45,6 +62,7 @@ public sealed class AccountFile
         var file = new ConfigFile();
         file.SetValue("backend", "url", Url);
         file.SetValue("backend", "device", DeviceId);
+        if (_others.Count > 0) file.SetValue("backend", "others", _others);
         file.Save(Path);
     }
 }
