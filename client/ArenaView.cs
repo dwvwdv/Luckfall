@@ -400,7 +400,8 @@ public partial class WaterView(ArenaMap map, float alpha) : Node2D
         foreach (Rect2 pool in _pools)
         {
             // 水面在場地之外，只要整片的水色；場地外的牆也要染到，邊界才沒有接縫
-            if (map.Sunken) DrawRect(pool.Grow(1000), new Color(Water, alpha));
+            // 人前面那層淡到看不出來，卻要重畫整個畫面，只留橫紋
+            if (map.Sunken) { if (alpha > .1f) DrawRect(pool.Grow(1000), new Color(Water, alpha)); }
             else for (float x = pool.Position.X; x < pool.End.X; x += Step)
             {
                 int column = ArenaMap.ToTile(x), row = ArenaMap.ToTile(pool.Position.Y);
