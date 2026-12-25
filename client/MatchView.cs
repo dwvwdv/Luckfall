@@ -7,7 +7,9 @@ namespace Luckfall.Client;
 public partial class MatchView : Node2D
 {
     /// <summary>重播時拉近，看得清楚是誰炸到誰。</summary>
-    private float CloseUp => Watch == null ? 2 : 3;
+    private float CloseUp => Watch == null ? 2 : Closest;
+    /// <summary>重播時一個像素放大幾倍。</summary>
+    public int Closest { private get; init; } = 3;
     /// <summary>現在的倍率；開局先縮小看全場，再拉近自己。</summary>
     private float Zoom { get; set; }
     // 右側多留一段，走到場地右緣時才不會被排行榜蓋住
