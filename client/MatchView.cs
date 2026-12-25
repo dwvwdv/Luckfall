@@ -22,6 +22,10 @@ public partial class MatchView : Node2D
     /// <summary>每個人上次被炸到的時間。</summary>
     private readonly Dictionary<int, float> _struck = [];
     private readonly Dictionary<int, (float At, float Amount)> _squash = [];
+    /// <summary>自己跑多遠踏一步（像素）。</summary>
+    private const float StepLength = 34;
+    private float _stride;
+    private bool _leftFoot;
     private const float SquashSeconds = .22f;
     private const int NameSize = 12;
     private readonly List<Rect2> _names = [];
@@ -71,7 +75,7 @@ public partial class MatchView : Node2D
         AddChild(new WaterView(map, .34f) { ZIndex = -8 });
         // 人的前面再蓋一層薄的，看起來才像泡在水裡
         AddChild(new WaterView(map, .2f) { ZIndex = 1 });
-        AddChild(_hint = new GimmickHint(map) { ZIndex = -1 });
+        AddChild(_hint = new GimmickHint(map) { ZIndex = 2 });
         _camera = new Camera2D
         {
             Zoom = Vector2.One * Zoom, LimitLeft = 0, LimitTop = -(int)(TopBar / Zoom),
@@ -233,6 +237,15 @@ public partial class MatchView : Node2D
         }
         PlayerView was = _prev.Players[_localId], me = _now.Players[_localId];
         if (was.OnGround && !me.OnGround && me.Vel.Y < -150 && !me.Stunned && !Bounced(_localId)) audio.Play(Audio.Sound.Jump);
+        if (!was.OnGround && me.OnGround && was.Vel.Y >= 150) audio.Play(Audio.Sound.Land, default, 1.25f - Mathf.Min(was.Vel.Y / 1600, .4f));
+        // 每跑一步的距離響一次；離地就從頭算，落地聲之後才不會馬上又一步
+        _stride = me.OnGround && !me.Stunned && Mathf.Abs(me.Vel.X) > 20 ? _stride + Mathf.Abs(me.Vel.X) / MatchConfig.TickRate : 0;
+        if (_stride >= StepLength)
+        {
+            _stride -= StepLength;
+            _leftFoot = !_leftFoot;
+            audio.Play(Audio.Sound.Step, default, _leftFoot ? 1 : 1.12f);
+        }
         if (_now.Phase == MatchPhase.Countdown ? Second(_now.CountdownLeft) != Second(_prev.CountdownLeft)
             : _now.Phase == MatchPhase.Playing && Second(_now.TicksLeft) <= 10 && Second(_now.TicksLeft) != Second(_prev.TicksLeft))
             audio.Play(Audio.Sound.Tick);
@@ -395,7 +408,9 @@ public partial class MatchView : Node2D
         _names.Clear();
         foreach (PlayerView p in _now.Players.OrderByDescending(p => p.Id == _localId).ThenByDescending(p => p.Pos.Y).ThenBy(p => p.Id))
         {
-            Vector2 feet = PlayerPos(p.Id), size = _font.GetStringSize(p.Name, HorizontalAlignment.Left, -1, NameSize);
+            string name = p.Away ? $"{p.Name}・離線" : p.Name;
+            Color ink = p.Away ? Palette.InkSoft : Palette.Players[p.Id].Darkened(.3f);
+            Vector2 feet = PlayerPos(p.Id), size = _font.GetStringSize(name, HorizontalAlignment.Left, -1, NameSize);
             // 榜首連同皇冠、自己連同箭頭一起占位
             float crown = p.Id == _leader ? 16 : p.Id == _localId ? 9 : 0;
             var box = new Rect2(Mathf.Round(feet.X - size.X / 2), Mathf.Round(feet.Y - 45) - crown, size.X, NameSize + crown);
@@ -408,8 +423,8 @@ public partial class MatchView : Node2D
             _names.Add(box);
             _bubbles.Avoid(p.Id, box);
             Vector2 at = new(box.Position.X, box.End.Y - 1);
-            DrawStringOutline(_font, at, p.Name, HorizontalAlignment.Left, -1, NameSize, 4, Palette.Paper);
-            DrawString(_font, at, p.Name, HorizontalAlignment.Left, -1, NameSize, Palette.Players[p.Id].Darkened(.3f));
+            DrawStringOutline(_font, at, name, HorizontalAlignment.Left, -1, NameSize, 4, Palette.Paper);
+            DrawString(_font, at, name, HorizontalAlignment.Left, -1, NameSize, ink);
             // 名字用氣運榜的顏色；自己另有箭頭，當上榜首時換成皇冠
             if (p.Id == _localId && p.Id != _leader) Effects.DrawMarker(this, new(feet.X, at.Y - 13), Palette.Players[p.Id]);
             // 榜首標記：告訴所有人現在炸誰最值得

@@ -3,7 +3,7 @@ namespace Luckfall.Shared;
 public readonly record struct PlayerView(
     int Id, string Name, Vec2 Pos, Vec2 Vel, sbyte Facing, bool OnGround, bool Stunned, bool Protected,
     bool Warded, bool Rolling, Profession Profession,
-    int Luck, int HitsLanded, int HitsTaken, int Collected, Trick Trick, int Team = Teams.None);
+    int Luck, int HitsLanded, int HitsTaken, int Collected, Trick Trick, int Team = Teams.None, bool Away = false);
 public readonly record struct ZoneView(int Id, int OwnerId, Vec2 Pos, int TicksLeft);
 public readonly record struct BombView(int Id, int OwnerId, Vec2 Pos, int Fuse, Trick Trick);
 public readonly record struct BagView(int Id, Vec2 Pos, int Life);
@@ -49,7 +49,7 @@ public sealed class MatchSnapshot
 
     /// <summary>分隊對戰。</summary>
     public bool Teamed => Players[0].Team != Teams.None;
-    public int TeamLuck(int team) => Players.Where(p => p.Team == team).Sum(p => p.Luck);
+    public int TeamLuck(int team) => Teams.Luck(Players.Select(p => (p.Team, p.Luck)), team);
 }
 
 public static class Rankings

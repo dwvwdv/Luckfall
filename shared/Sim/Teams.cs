@@ -1,7 +1,7 @@
 namespace Luckfall.Shared;
 
 /// <summary>
-/// 分隊對戰：紅藍兩隊，比全隊氣運總和。隊友的爆竹不會炸到自己人，陣法也不會拖慢隊友；
+/// 分隊對戰：紅藍兩隊，比全隊氣運總和（人數不同時比平均）。隊友的爆竹不會炸到自己人，陣法也不會拖慢隊友；
 /// 自己的爆竹照樣炸得到自己。個人戰的隊伍編號一律是 0。
 /// </summary>
 public static class Teams
@@ -22,13 +22,21 @@ public static class Teams
         return all.Count(t => t == Blue) < all.Count(t => t == Red) ? Blue : Red;
     }
 
+    /// <summary>一隊的成績：全隊總和；沒有電腦時兩隊人數可能不同，那就比平均每人，否則人少的一開場就輸了。</summary>
+    public static int Luck(IEnumerable<(int Team, int Luck)> players, int team)
+    {
+        var all = players.ToArray();
+        int mine = all.Count(p => p.Team == team), sum = all.Where(p => p.Team == team).Sum(p => p.Luck);
+        return mine == 0 || mine == all.Count(p => p.Team == Other(team)) ? sum : (int)MathF.Round((float)sum / mine);
+    }
+
     /// <summary>氣運最多的那一方是哪些人；並列時沒有贏家。</summary>
     public static int[] Winners(IReadOnlyList<PlayerState> players)
     {
-        // 個人戰一人一方，用負的編號和隊伍分開
-        var sides = players.GroupBy(p => p.Team == None ? -1 - p.Id : p.Team, (_, side) => side.ToArray()).ToArray();
-        int best = sides.Max(side => side.Sum(p => p.Luck));
-        return sides.Where(side => side.Sum(p => p.Luck) == best).ToArray() is [var only] ? [.. only.Select(p => p.Id)] : [];
+        int Score(PlayerState p) => p.Team == None ? p.Luck : Luck(players.Select(q => (q.Team, q.Luck)), p.Team);
+        int best = players.Max(Score);
+        PlayerState[] top = [.. players.Where(p => Score(p) == best)];
+        return top.All(p => p == top[0] || Allied(p, top[0])) ? [.. top.Select(p => p.Id)] : [];
     }
 
     /// <summary>補到至少 <paramref name="wanted"/> 人而且兩隊同樣多，總共要幾人；其中一隊超過上限的一半時只能補滿。</summary>
