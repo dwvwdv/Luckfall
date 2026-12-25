@@ -24,6 +24,7 @@ public static partial class MapCard
         "竹台高低錯落，踩竹床上樓，林梢有橫風",
         "街門相通，爆竹往牌樓下滾，兩、三人對打最熱鬧",
         "整張在水底，跳得高、落得慢，順著氣泡上樓",
+        "間歇泉每隔幾秒一起噴，把人和爆竹沖上屋頂",
     ];
 
     public static string Blurb(int index) => Blurbs[index];
@@ -34,7 +35,7 @@ public static partial class MapCard
         string all = string.Concat(map.Rows);
         string[] found = [.. new (string Chars, string Name)[]
         {
-            ("O", "大鼓"), ("^", map.Sunken ? "氣泡柱" : "上升氣流"), ("><", "滾貨道"), ("@", "密道"), ("~", "冰面"), ("w", map.Sunken ? "整張在水底" : "水"), ("{}", "橫風"), ("|", "屏風"),
+            ("O", "大鼓"), ("^", map.Sunken ? "氣泡柱" : "上升氣流"), ("><", "滾貨道"), ("@", "密道"), ("~", "冰面"), ("w", map.Sunken ? "整張在水底" : "水"), ("!", "間歇泉"), ("{}", "橫風"), ("|", "屏風"),
         }.Where(g => all.AsSpan().ContainsAny(g.Chars)).Select(g => g.Name)];
         return found.Length == 0 ? "沒有機關，純比身手" : $"這張有：{string.Join("、", found)}";
     }
@@ -136,6 +137,7 @@ public static partial class MapCard
                 {
                     var cell = new Rect2(2 + (x + left) * Cell, 2 + (y - hidden + pad) * Cell, Cell, Cell);
                     if (_map.WindAt(x, y)) DrawRect(cell, new Color(1, 1, 1, _map.Sunken ? .3f : .55f));
+                    if (_map.GeyserAt(x, y) && (x + y) % 2 == 0) DrawRect(cell, new Color(WaterView.Foam, .85f));
                     if (_map.GustAt(x, y) != 0 && (x + y) % 4 != 0) DrawRect(cell with { Size = new(Cell, 1) }, new Color(1, 1, 1, .7f));
                     if (_map.WaterAt(x, y)) DrawRect(cell, new Color(WaterView.Water, _map.Sunken ? .3f : .75f));
                     if (_map.Screens.Any(s => ArenaMap.ToTile(s.X) == x && Math.Abs(s.Y - (y + .5f) * ArenaMap.TileSize) < ArenaMap.ScreenRows * ArenaMap.TileSize / 2f))

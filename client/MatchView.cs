@@ -106,6 +106,7 @@ public partial class MatchView : Node2D
         AddChild(new WindView(map) { ZIndex = -9 });
         AddChild(new BeltView(map) { ZIndex = -9 });
         AddChild(new GustView(map) { ZIndex = -8 });
+        AddChild(_geysers = new GeyserView(map) { ZIndex = -8 });
         // 整張泡在水裡時，水色幾乎都放在人後面：總濃度不變，人物、名字與氣運才不會跟著發藍而認不出來
         // 平台與擺飾也在水色前面，站得上去的地方才一眼看得出來
         AddChild(new WaterView(map, map.Sunken ? .45f : .34f) { ZIndex = map.Sunken ? -11 : -8 });
@@ -131,6 +132,10 @@ public partial class MatchView : Node2D
     /// <summary>稱號寫到什麼時候，之後收起來，混戰時才不擋畫面。</summary>
     private float _introduced = 4;
     public Func<bool> Teaching { private get; init; } = () => false;
+    private GeyserView _geysers = null!;
+    /// <summary>自己的角色比快照早幾個 tick，見 <see cref="NetClient.Lead"/>。</summary>
+    public Func<double> Lead { private get; init; } = () => 0;
+    private double _lead;
 
     /// <summary>觀戰時把鏡頭拉遠到看得見全場。</summary>
     public bool Whole { get; set; }
@@ -347,6 +352,12 @@ public partial class MatchView : Node2D
         if (!Staged) Warn(audio);
         foreach (Vector2 at in _screens.JustFell) audio.Play(Audio.Sound.Topple, at - ear);
         foreach (Vector2 at in _splashes) audio.Play(Audio.Sound.Splash, at - ear);
+        // 三口一起噴，只從最近的那口出聲
+        if (_now.Phase == MatchPhase.Playing && _geysers.Nearest(ear) is { } vent)
+        {
+            if (Geyser.Until(_now.Tick) == Geyser.WarnTicks) audio.Play(Audio.Sound.Simmer, vent - ear);
+            if (Geyser.Erupting(_now.Tick) && !Geyser.Erupting(_prev.Tick)) audio.Play(Audio.Sound.Geyser, vent - ear);
+        }
         for (int i = 0; i < _now.Players.Length; i++)
         {
             PlayerView from = _prev.Players[i], to = _now.Players[i];
@@ -457,6 +468,9 @@ public partial class MatchView : Node2D
         _time += delta;
         _hurt = Mathf.Max(0, _hurt - delta * 2.2f);
         _fx.Update(delta);
+        // 估計值會隨線路抖動，慢慢跟上，水柱才不會忽前忽後
+        _lead = Mathf.Lerp(_lead, Lead(), Math.Min(1, delta * 2));
+        _geysers.Tick = _prev.Tick + (_now.Tick - _prev.Tick) * _alpha + _lead;
         Vector2 target = Whole ? Crowd() : Aim(PlayerPos(_localId));
         // 穿過密道時鏡頭直接切過去，不要橫掃整張圖
         _camera.Position = _camera.Position.DistanceTo(target) > ArenaMap.Teleport ? target : _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));

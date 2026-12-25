@@ -81,7 +81,7 @@ internal sealed class BombPrediction
     }
 
     /// <summary>伺服器每 tick 套用一格輸入，由此推算這一格會在哪個 tick 生效。</summary>
-    private static int Expected(SnapshotPacket newest, uint seq) => newest.State.Tick + (int)(seq - newest.AckSeq);
+    public static int Expected(SnapshotPacket newest, uint seq) => newest.State.Tick + (int)(seq - newest.AckSeq);
 
     /// <summary>每送出一格輸入呼叫一次。條件與 MatchSim 相同，只是以生效那個 tick 的狀況估計。</summary>
     /// <param name="stunned">套用這一格之前是否僵直。</param>
@@ -105,7 +105,7 @@ internal sealed class BombPrediction
             Body body = start;
             var path = new Vec2[fuse + 1];
             path[0] = body.Pos;
-            for (int i = 1; i < path.Length; i++) { Tricks.Step(trick, ref body, _map); path[i] = body.Pos; }
+            for (int i = 1; i < path.Length; i++) { Tricks.Step(trick, ref body, _map, at + i - 1); path[i] = body.Pos; }
             _entries.Add(new() { Id = _nextId--, Seq = seq, Path = path, Trick = trick, Placed = at, Offset = slide });
             Shown++;
         }

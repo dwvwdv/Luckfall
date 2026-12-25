@@ -67,6 +67,8 @@ public static class Art
         Kumquat, LionDance, FeastTable, GiftBoxes, RiceWine, PlumVase, NewYearLantern, FortuneKnot,
         // 龍宮：前六個立在地上，後兩個掛在平台下
         FanCoral, PearlClam, CoralLantern, StoneTurtle, SunkenChest, Kelp, JellyfishLantern, PearlStrings,
+        // 溫泉：前六個立在地上，後兩個掛在平台下
+        MapleBonsai, BathBucket, SpringSpout, BathTubs, Capybara, SpringEggs, Towels, MapleBranch,
     }
 
     /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右；擺飾分放在地上與掛在平台下的。Ambience 是環境聲的檔名。</summary>
@@ -126,6 +128,9 @@ public static class Art
         new(Load("tiles/dragon_palace"), Load("backgrounds/dragon_palace"), new("467574"),
             [Prop.FanCoral, Prop.PearlClam, Prop.Kelp, Prop.CoralLantern, Prop.StoneTurtle, Prop.SunkenChest], [Prop.JellyfishLantern, Prop.PearlStrings],
             new([new("d8f4ec"), new("a8dcd8")], new(3, -16), new(2, 2), 5, Twinkle: true), "deep"),
+        new(Load("tiles/hot_spring"), Load("backgrounds/hot_spring"), new("dbb3be"),
+            [Prop.Capybara, Prop.MapleBonsai, Prop.SpringSpout, Prop.BathTubs, Prop.SpringEggs, Prop.BathBucket], [Prop.Towels, Prop.MapleBranch],
+            new([new("d8583c"), new("e8964c")], new(-10, 18), new(3, 2), 14), "brook"),
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map.Look)) % Themes.Length];

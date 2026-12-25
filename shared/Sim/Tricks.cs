@@ -53,10 +53,10 @@ public static class Tricks
     }
 
     /// <summary>一個 tick 的移動。</summary>
-    public static void Step(Trick trick, ref Body body, ArenaMap map)
+    public static void Step(Trick trick, ref Body body, ArenaMap map, int tick = -1)
     {
         if (trick == Trick.Rocket) Fly(ref body, map);
-        else body.Step(map, BombState.Radius, BombState.Bounce, true);
+        else body.Step(map, BombState.Radius, BombState.Bounce, true, tick);
     }
 
     /// <returns>前方是牆就停在原地並傳回 false。</returns>

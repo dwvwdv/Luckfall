@@ -8,7 +8,7 @@ public sealed class ArenaDraft
 {
     public const int MinWidth = 40, MaxWidth = 60, MinHeight = 23, MaxHeight = 38, MaxName = 8;
     /// <summary>能用的圖塊，寫法見 <see cref="ArenaMap"/>。</summary>
-    public const string Tiles = ".#=O^><@~w}{|PL";
+    public const string Tiles = ".#=O^><@~w}{|PL!";
     private const string Header = "LF1-";
     private readonly char[,] _cells;
     private string _name = "";
@@ -83,14 +83,14 @@ public sealed class ArenaDraft
         (int X, int Y)[] area = [.. Area(x0, y0, x1, y1, tile)];
         bool flooded = Sunken && !(tile == '.' && area.All(c => _cells[c.X, c.Y] is 'w' or '#' or '@'));
         if (Fills.Contains(tile) && area.Length > 1) area = [.. area.Where(c => _cells[c.X, c.Y] is '.' || Fills.Contains(_cells[c.X, c.Y])
-            || tile == '^' && _cells[c.X, c.Y] is ('P' or 'L'))];
+            || tile is '^' or '!' && _cells[c.X, c.Y] is ('P' or 'L'))];
         foreach ((int x, int y) in area) Put(x, y, tile);
         if (flooded && tile is not ('}' or '{')) Flood();
         return !before.SequenceEqual(Rows);
     }
 
     /// <summary>填滿空間而不是擺在某一格的圖塊。</summary>
-    private const string Fills = "w^}{";
+    private const string Fills = "w^!}{";
 
     /// <summary>整張在水底，沒有露空的格子。</summary>
     private bool Sunken => _cells.Cast<char>().Contains('w') && !_cells.Cast<char>().Any(c => c is '.' or '}' or '{');

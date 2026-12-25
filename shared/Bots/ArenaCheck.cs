@@ -47,6 +47,13 @@ public static class ArenaCheck
         // 氣流穿過一層平台會斷開一格，仍算同一道
         Report($"上升氣流至少 {MinDraft} 格高才搭得上樓", Of('^').Where(c => Run(c.X, c.Y, 0, 1, (x, y) =>
             map.WindAt(x, y) || map.At(x, y) != Shared.Tile.Solid && map.WindAt(x, y - 1) && map.WindAt(x, y + 1)) < MinDraft));
+        bool Spout(int x, int y) => map.GeyserAt(x, y) || map.At(x, y) != Shared.Tile.Solid && map.GeyserAt(x, y - 1) && map.GeyserAt(x, y + 1);
+        Report($"間歇泉要從地面或池底噴起，至少 {MinDraft} 格高", Of('!').Where(c =>
+        {
+            int foot = c.Y;
+            while (Spout(c.X, foot + 1)) foot++;
+            return Run(c.X, c.Y, 0, 1, Spout) < MinDraft || map.At(c.X, foot + 1) == Shared.Tile.Empty;
+        }));
         Report("密道口要開在兩側的牆上，至少兩格高，下面要有地面", Of('@').Where(c =>
         {
             int inner = c.X == 0 ? 1 : map.Width - 2, foot = c.Y;

@@ -16,14 +16,15 @@ public partial class ArenaEditor(int slot) : Panel
         ('L', "氣運", "氣運會掉在這裡，至少四個"),
         ('O', "大鼓", "踩上去彈得很高，兩格一面"),
         ('^', "上升氣流", "按住跳躍往上飛，至少七格高"),
+        ('!', "間歇泉", "每八秒噴一次，把人和爆竹往上沖，至少七格高"),
         ('|', "屏風", "擋爆炸不擋人，左右共八面"),
+        ('@', "密道", "畫在最左或最右的牆上，通到對面"),
         ('>', "往右滾", "會動的地面，人和爆竹都被帶著走"),
         ('<', "往左滾", "會動的地面，人和爆竹都被帶著走"),
         ('}', "往右吹", "橫風，推著人和爆竹走"),
         ('{', "往左吹", "橫風，推著人和爆竹走"),
         ('~', "冰面", "站在上面煞不住"),
         ('w', "水", "走得慢，但跳得更高；拉出一片會避開平台"),
-        ('@', "密道", "畫在最左或最右的牆上，通到對面"),
     ];
 
     private static readonly (int Width, int Height, string Name)[] Sizes = [(40, 24, "小"), (52, 26, "中"), (60, 34, "大")];
@@ -123,12 +124,16 @@ public partial class ArenaEditor(int slot) : Panel
             _draft = _draft.Resize(width, height);
             return true;
         }));
-        _size.CustomMinimumSize = new((SideWidth - 6) / 2, 0);
+        const int small = 100;
+        _size.CustomMinimumSize = new(small, 0);
         foreach (string state in (string[])["normal", "hover", "pressed"]) _size.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 10, 8));
-        grid.AddChild(_size);
         side.AddChild(grid);
         _look = Ui.Small("", () => Change(() => { _draft.Look = (_draft.Look + 1) % Maps.All.Count; return true; }));
-        side.AddChild(_look);
+        _look.CustomMinimumSize = new(SideWidth - small - 6, 0);
+        foreach (string state in (string[])["normal", "hover", "pressed"]) _look.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 10, 8));
+        HBoxContainer whole = Ui.Row(_look, _size);
+        whole.AddThemeConstantOverride("separation", 6);
+        side.AddChild(whole);
         // 說明長短不同，留好兩行
         (_help.AutowrapMode, _help.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(SideWidth, 60));
         side.AddChild(_help);
@@ -222,7 +227,7 @@ public partial class ArenaEditor(int slot) : Panel
         else Say(problems.Count == 1 ? problems[0].Text : $"{problems[0].Text}（還有 {problems.Count - 1} 個問題）", true);
         _play.Disabled = _trial.Disabled = problems.Count > 0;
         _back.Disabled = _undo.Count == 0;
-        _size.Text = $"大小：{Sizes.Last(s => s.Width <= Math.Max(_draft.Width, Sizes[0].Width)).Name}";
+        _size.Text = $"{Sizes.Last(s => s.Width <= Math.Max(_draft.Width, Sizes[0].Width)).Name}型";
         _look.Text = $"外觀：{Maps.All[_draft.Look].Name}";
         if (_name.Text != _draft.Name && !_name.HasFocus()) _name.Text = _draft.Name;
     }
@@ -334,6 +339,7 @@ public partial class ArenaEditor(int slot) : Panel
             _world.AddChild(new WindView(map) { ZIndex = -9 });
             _world.AddChild(new BeltView(map) { ZIndex = -9 });
             _world.AddChild(new GustView(map) { ZIndex = -8 });
+            _world.AddChild(new GeyserView(map) { ZIndex = -8 });
             _world.AddChild(new WaterView(map, .5f) { ZIndex = map.Sunken ? -11 : -8 });
             _world.AddChild(new ScreenView(map) { ZIndex = -7 });
             _frame.AddChild(_world);
