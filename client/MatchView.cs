@@ -264,6 +264,7 @@ public partial class MatchView : Node2D
             if (!_bombPrev.ContainsKey(b.Id)) audio.Play(b.Trick == Trick.Rocket ? Audio.Sound.Rocket : Audio.Sound.Place, V(b.Pos) - ear);
         for (int i = 0; i < _now.Players.Length; i++)
             if (Bounced(i)) audio.Play(Audio.Sound.Drum, V(_now.Players[i].Pos) - ear);
+        if (!Staged) Warn(audio);
         foreach (Vector2 at in _screens.JustFell) audio.Play(Audio.Sound.Topple, at - ear);
         foreach (Vector2 at in _splashes) audio.Play(Audio.Sound.Splash, at - ear);
         for (int i = 0; i < _now.Players.Length; i++)
@@ -289,6 +290,29 @@ public partial class MatchView : Node2D
         if (_now.Phase == MatchPhase.Countdown ? Second(_now.CountdownLeft) != Second(_prev.CountdownLeft)
             : _now.Phase == MatchPhase.Playing && Second(_now.TicksLeft) <= 10 && Second(_now.TicksLeft) != Second(_prev.TicksLeft))
             audio.Play(Audio.Sound.Tick);
+    }
+
+    private static readonly MatchConfig Rules = new();
+    /// <summary>引信剩這麼多時還站在炸得到的地方，就聽得到嘶嘶聲。</summary>
+    private const int WarnTicks = 24;
+    private readonly HashSet<int> _warned = [];
+
+    /// <summary>技能好了響一聲；腳邊有快爆的爆竹時響引信聲，每顆只響一次。</summary>
+    private void Warn(Audio audio)
+    {
+        if (_now.Phase != MatchPhase.Playing) return;
+        if (_prev.SkillCooldown > 0 && _now.SkillCooldown == 0) audio.Play(Audio.Sound.Ready);
+        _warned.RemoveWhere(id => _now.Bombs.All(b => b.Id != id));
+        PlayerView me = _now.Players[_localId];
+        foreach (BombView b in _now.Bombs)
+        {
+            // 沖天炮不是站著等爆的；被屏風或牆擋住的、隊友的都炸不到自己
+            if (b.Fuse > WarnTicks || b.Trick == Trick.Rocket || _warned.Contains(b.Id)) continue;
+            if (b.OwnerId != _localId && me.Team != Teams.None && _now.Players[b.OwnerId].Team == me.Team) continue;
+            if (!MatchSim.BlastReaches(_map, b.Pos, me.Pos, Rules.Blast(b.Trick), _now.Fallen)) continue;
+            _warned.Add(b.Id);
+            audio.Play(Audio.Sound.Fuse, V(b.Pos) - V(me.Pos));
+        }
     }
 
     /// <summary>正被上升氣流托著。氣流的速度固定，一般跳躍不會剛好落在這個值。</summary>
