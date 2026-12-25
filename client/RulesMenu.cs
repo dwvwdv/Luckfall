@@ -1,0 +1,80 @@
+using Godot;
+using Luckfall.Shared;
+
+namespace Luckfall.Client;
+
+/// <summary>玩法說明：規則、福袋、職業與機關都在一頁。蓋在設定或暫停畫面上，關閉後焦點回到原本的按鈕。</summary>
+public partial class RulesMenu : Panel
+{
+    private Action _close = null!;
+
+    public override void _Ready()
+    {
+        _close = Ui.Cover(this);
+        VBoxContainer box = Ui.Screen(this);
+        box.AddThemeConstantOverride("separation", 12);
+        box.AddChild(Ui.Centered("玩法說明", 48, Palette.Cinnabar));
+
+        VBoxContainer rules = Column("規則",
+            Item(Art.Icon(Art.Item.Coin), "每人 100 氣運開局，結束時最多的人贏"),
+            Item(Art.Icon(Art.Item.Firecracker), "被炸到會掉出三成氣運，誰撿到就是誰的", "也會炸到自己，還會引爆旁邊的爆竹"),
+            Item(Art.Icon(Art.Item.Ingot), "每隔一陣子降下元寶，位置會先標出來"));
+        VBoxContainer bags = Column("福袋",
+            Item(Art.Icon(Trick.None), "撿起福袋，下一顆爆竹會不一樣"),
+            Item(Art.Icon(Trick.Big), "大爆竹：炸得特別遠"),
+            Item(Art.Icon(Trick.Rocket), "沖天炮：放下往前射，拋出往上射"),
+            Item(Art.Icon(Trick.Scatter), "連珠炮：一次撒出三顆"));
+        VBoxContainer jobs = Column("職業", [.. Enum.GetValues<Profession>().Select(p =>
+        {
+            ProfessionInfo job = p.Info();
+            // 說明在「；」換行，和選職業的地方一樣
+            string[] parts = job.Summary.Split('；');
+            return Item(Ui.SkillTexture(p), $"{job.Name}・{job.Skill}：{parts[0]}", [.. parts.Skip(1)]);
+        })]);
+        VBoxContainer places = Column("機關",
+            Words("大鼓、布棚、染缸會把人彈高，按住跳躍可乘著氣流上樓"),
+            Words("滾動的地面與橫風會帶著人和爆竹走，冰面煞不住"),
+            Words("水裡走得慢但跳得高，洞口通往對面，屏風擋得住爆炸"));
+        var left = new VBoxContainer();
+        var right = new VBoxContainer();
+        foreach (VBoxContainer side in (VBoxContainer[])[left, right]) side.AddThemeConstantOverride("separation", 20);
+        left.AddChild(rules);
+        left.AddChild(bags);
+        right.AddChild(jobs);
+        right.AddChild(places);
+        HBoxContainer body = Ui.Row(left, right);
+        body.AddThemeConstantOverride("separation", 32);
+        box.AddChild(body);
+        Button done = Ui.Button("完成", () => _close());
+        box.AddChild(Ui.Row(done));
+        done.GrabFocus();
+    }
+
+    private static VBoxContainer Column(string title, params Control[] items)
+    {
+        var column = new VBoxContainer();
+        column.AddThemeConstantOverride("separation", 6);
+        column.AddChild(Ui.Text(title, 36, Palette.Cinnabar));
+        foreach (Control item in items) column.AddChild(item);
+        return column;
+    }
+
+    private static Label Words(string text) => Ui.Text(text, 24, Palette.Ink);
+
+    /// <summary>左邊圖示，右邊一行到兩行字。</summary>
+    private static HBoxContainer Item(Texture2D icon, string text, params string[] more)
+    {
+        TextureRect picture = Ui.Picture(icon, icon.GetWidth() < 24 ? 2 : 1);
+        HBoxContainer row = Ui.Row(picture, Words(string.Join('\n', [text, .. more])));
+        row.Alignment = BoxContainer.AlignmentMode.Begin;
+        row.AddThemeConstantOverride("separation", 12);
+        return row;
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (!PlayerInput.IsBack(e)) return;
+        GetViewport().SetInputAsHandled();
+        _close();
+    }
+}
