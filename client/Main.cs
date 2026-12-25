@@ -88,6 +88,8 @@ public partial class Main : Node
     /// </summary>
     public override void _ExitTree()
     {
+        // 手機的執行環境不同，沒有這個問題，也不支援下面的做法
+        if (Handheld.Is) return;
         GC.Collect();
         GC.WaitForPendingFinalizers();
         // 只是避免偶發的閃退，做不到就照常關閉

@@ -64,7 +64,7 @@ public static class PlayerInput
     }
 
     /// <summary>手機上的返回鍵與螢幕鍵盤也會送出按鍵，那不是接了實體鍵盤。</summary>
-    private static bool FromScreen(InputEventKey key) => Handheld.Is && (key.PhysicalKeycode is Key.None or Key.Escape || DisplayServer.VirtualKeyboardGetHeight() > 0);
+    private static bool FromScreen(InputEventKey key) => Handheld.Is && (key.PhysicalKeycode is Key.None or Key.Escape or Key.Back || DisplayServer.VirtualKeyboardGetHeight() > 0);
 
     /// <summary>螢幕上那顆按鈕寫的字。</summary>
     public static string TouchName(Buttons button) => button switch
@@ -86,8 +86,8 @@ public static class PlayerInput
 
     public static string KeyName(Key key)
     {
-        // 對應到玩家實際鍵盤配置上印的字
-        Key shown = DisplayServer.GetName() == "headless" ? key : DisplayServer.KeyboardGetLabelFromPhysical(key);
+        // 對應到玩家實際鍵盤配置上印的字，安卓查不到
+        Key shown = DisplayServer.GetName() is "headless" or "Android" ? key : DisplayServer.KeyboardGetLabelFromPhysical(key);
         if (shown == Key.None) shown = key;
         return shown switch
         {

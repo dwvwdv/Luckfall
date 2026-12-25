@@ -60,7 +60,7 @@ sleep 15
 shot 1-menu
 adb shell input tap $(at 236 385); sleep 4
 shot 2-solo
-adb shell input tap $(at $((view / 2 + 150)) 665); sleep 9
+adb shell input tap $(at $((view / 2 + 150)) 665); sleep 25 # 模擬器很慢，等倒數完
 shot 3-start
 adb shell input swipe $(at 170 560) $(at 250 560) 3000 & sleep 2
 shot 4-walk
@@ -72,8 +72,13 @@ adb shell input keyevent BACK; sleep 2
 shot 6-back
 # 切出去再回來，還要停在暫停
 adb shell input keyevent HOME; sleep 3
-adb shell am start -n $app/com.godot.game.GodotAppLauncher; sleep 4
+adb shell am start -n $app/com.godot.game.GodotAppLauncher; sleep 5
 shot 7-resumed
+sleep 15
+shot 8-resumed-later
+adb shell input tap $(at $((view / 2 - 146)) 445); sleep 5
+shot 9-continue
+adb logcat -d -v time | grep -iE "godot|EGL|GLSurface" | tail -30
 adb shell pidof $app
 clean
 }
