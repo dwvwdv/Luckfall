@@ -146,8 +146,10 @@ public class BackendTests
         guest.SetReady(true);
         guest.SetRoom(guest.Lobby!.Settings with { Open = true });
         Assert.Equal((false, 0), (host.Lobby!.Settings.Open, s.Rooms.OpenHumans)); // 只有房主能開放
+        Assert.All(s.Rooms.Users, u => Assert.False(u.Open));
         host.SetRoom(host.Lobby.Settings with { Open = true });
         Assert.Equal((true, 2), (host.Lobby.Seats[1].Ready, s.Rooms.OpenHumans)); // 開放加入不取消別人的準備
+        Assert.All(s.Rooms.Users, u => Assert.True(u.Open));
         NetClient stranger = s.Join(Ticket(Guid.NewGuid(), "路人", "")).Client;
         Assert.Equal(("R1", 3), (stranger.Lobby!.Room, stranger.Lobby.Seats.Length));
 

@@ -265,7 +265,7 @@ function rpcServerHeartbeat(ctx: nkruntime.Context, logger: nkruntime.Logger, nk
   const s = parse(payload);
   if (typeof s.id !== "string" || !UUID.test(s.id) || typeof s.host !== "string" || !/^[0-9A-Za-z.:-]{1,253}$/.test(s.host) ||
       !isInt(s.port, 1, 65535) || !isInt(s.rooms, 0, 10000) || !isInt(s.maxRooms, 0, 10000) || typeof s.cert !== "string" || s.cert.length > 4096 || s.version !== undefined && !isInt(s.version, 1, 255) || s.open !== undefined && !isInt(s.open, 0, MAX_PLAYERS) ||
-      !Array.isArray(s.players || []) || (s.players || []).length > 1000 || !(s.players || []).every(function (p: any) { return p && typeof p.id === "string" && UUID.test(p.id) && typeof p.room === "string" && (p.waiting === undefined || typeof p.waiting === "boolean"); }))
+      !Array.isArray(s.players || []) || (s.players || []).length > 1000 || !(s.players || []).every(function (p: any) { return p && typeof p.id === "string" && UUID.test(p.id) && typeof p.room === "string" && (p.waiting === undefined || typeof p.waiting === "boolean") && (p.open === undefined || typeof p.open === "boolean"); }))
     throw fail(nkruntime.Codes.INVALID_ARGUMENT, "伺服器資料格式不合");
   countOnline(nk, (s.players || []).map(function (p: { id: string }) { return p.id; }), PLAYING_SECONDS);
   (s.players || []).forEach(function (p: { id: string; room: string; waiting?: boolean }) {
@@ -277,6 +277,7 @@ function rpcServerHeartbeat(ctx: nkruntime.Context, logger: nkruntime.Logger, nk
   const now = Math.floor(Date.now() / 1000);
   const key = { collection: "servers", key: s.id, userId: SYSTEM_USER };
   if (s.maxRooms === 0) { nk.storageDelete([key]); return "{}"; }
+  announceRoom(ctx, logger, nk, s.players || []);
   const value: GameServer = { id: s.id, host: s.host, port: s.port, rooms: s.rooms, maxRooms: s.maxRooms, cert: s.cert, version: s.version || 0, open: s.open || 0, time: now };
   const isNew = nk.storageRead([key]).length === 0;
   nk.storageWrite([{ collection: key.collection, key: key.key, userId: key.userId, value: value, permissionRead: 0, permissionWrite: 0 }]);
@@ -305,22 +306,42 @@ function beforeMatchmakerAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, n
 }
 
 /**
- * 有人開始配對時，到架伺服器的人指定的 Discord 頻道喊一聲。沒設定就什麼都不做。
- * 十分鐘最多一次，送不出去也不影響配對。網址等同密鑰，紀錄裡不寫出來。
+ * 到架伺服器的人指定的 Discord 頻道喊一聲。沒設定就什麼都不做。
+ * 同一種通知十分鐘最多一次，送不出去也不影響遊戲。網址等同密鑰，紀錄裡不寫出來。
+ * @param say 收到玩家與伺服器的名字，回傳要說的話。
  */
-function afterMatchmakerAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, output: nkruntime.Envelope | null, input: nkruntime.Envelope): void {
+function callOut(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, kind: string, userId: string, say: (name: string, server: string) => string): void {
   const url = ctx.env["DISCORD_WEBHOOK"] || "";
-  if (!ctx.userId || !/^https?:\/\//.test(url) || nk.localcacheGet("called", "") !== "") return;
-  nk.localcachePut("called", "1", CALL_SECONDS);
+  if (!/^https?:\/\//.test(url) || nk.localcacheGet("called:" + kind, "") !== "") return;
+  nk.localcachePut("called:" + kind, "1", CALL_SECONDS);
   // 名字是玩家取的，不讓它變成連結、格式或點名
   const plain = function (text: string): string { return text.replace(/[\\*_~`|<>@#\[\]()]/g, ""); };
-  const name = plain(displayNames(nk, [ctx.userId])[ctx.userId] || DEFAULT_NAME), server = plain(cleanText(ctx.env["SERVER_NAME"], MAX_SERVER_NAME));
-  const others = countOnline(nk, [ctx.userId], PRESENCE_SECONDS) - 1;
-  const content = `${name} 正在${server ? `「${server}」` : "《奪運》"}找對手${others > 0 ? `，另外還有 ${others} 人在線上` : "，快來一起打"}`;
+  const server = plain(cleanText(ctx.env["SERVER_NAME"], MAX_SERVER_NAME));
+  const content = say(plain(displayNames(nk, [userId])[userId] || DEFAULT_NAME), server ? `「${server}」` : "《奪運》");
   try {
     const answer = nk.httpRequest(url, "post", { "Content-Type": "application/json" }, JSON.stringify({ content: content, allowed_mentions: { parse: [] } }), 3000);
     if (answer.code >= 300) logger.warn("Discord 通知沒有送出，回應 %d，檢查 DISCORD_WEBHOOK", answer.code);
   } catch (e) { logger.warn("Discord 通知沒有送出，連不上"); }
+}
+
+function afterMatchmakerAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, output: nkruntime.Envelope | null, input: nkruntime.Envelope): void {
+  const me = ctx.userId;
+  if (!me) return;
+  callOut(ctx, logger, nk, "search", me, function (name, server) {
+    const others = countOnline(nk, [me], PRESENCE_SECONDS) - 1;
+    return `${name} 正在${server}找對手${others > 0 ? `，另外還有 ${others} 人在線上` : "，快來一起打"}`;
+  });
+}
+
+/** 房主開放路人加入、還在大廳等人的房間。沒開放的房號不會說出去。 */
+function announceRoom(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, players: { id: string; room: string; waiting?: boolean; open?: boolean }[]): void {
+  const host = players.filter(function (p) { return p.open === true && p.waiting === true && cleanRoom(p.room) !== ""; })[0];
+  if (!host) return;
+  callOut(ctx, logger, nk, "room", host.id, function (name, server) {
+    const room = cleanRoom(host.room), domain = ctx.env["DOMAIN"] || "";
+    // 和客戶端「複製邀請」的格式相同，見 client/Backend/RoomInvite.cs
+    return `${name} 在${server}開了房，誰都可以加入。把 \`${domain ? `${room}@${domain}` : room}\` 貼到「線上配對」的房號欄就能進房`;
+  });
 }
 
 /** 湊到人之後，每人各拿到同一個房號與自己的票證。 */
