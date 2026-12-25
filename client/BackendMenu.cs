@@ -635,7 +635,10 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             Found();
             (_searching, _rooms) = (list.Searching, list.Rooms);
             _others = list.Online > 0 ? list.Online - 1 : null;
-            if (_watch == page && !_busy && !_closed.IsCancellationRequested) page(list);
+            if (_watch != page || _busy || _closed.IsCancellationRequested) return;
+            // 先說這件事，名單裡有邀請時再換成邀請
+            if (_search == null && FriendWatch.Accepted(list.Friends) is { } accepted) Say(accepted);
+            page(list);
         }
         catch (BackendException) { Lost(page); }
         catch (OperationCanceledException) { }
