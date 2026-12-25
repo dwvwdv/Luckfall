@@ -16,6 +16,10 @@ public partial class NetSession(string host, int port, Settings settings, string
     private double _timer;
     private int _retries;
     private bool _remembered;
+    /// <summary>連續幾次還沒連上就被對方拒絕，不是沒有回應。</summary>
+    private int _refused;
+    /// <summary>伺服器每次啟動都換新憑證，一直馬上被拒絕多半是它重開過或還沒開好；封包被擋則是等到逾時。自己的網路整個斷掉也會這樣，所以話不說死，也不刪座位。</summary>
+    private bool Restarted => cert != "" && _refused > 1;
 
     public NetSession() : this("127.0.0.1", 7777, new(), null, "") { }
 
@@ -87,12 +91,13 @@ public partial class NetSession(string host, int port, Settings settings, string
     public override void _Process(double delta)
     {
         if (Failure != null) return;
-        _peer.Poll();
+        // 等著重試時連線已經關了，再輪詢只會一直寫錯誤紀錄
+        if (_peer.GetConnectionStatus() != MultiplayerPeer.ConnectionStatus.Disconnected) _peer.Poll();
         _timer += delta;
         switch (_peer.GetConnectionStatus())
         {
             case MultiplayerPeer.ConnectionStatus.Connected:
-                if (!_connected) { _connected = true; _client.Connected(); }
+                if (!_connected) { _connected = true; _refused = 0; _client.Connected(); }
                 while (_peer.GetAvailablePacketCount() > 0)
                 {
                     try { _client.Receive(_peer.GetPacket()); }
@@ -114,7 +119,13 @@ public partial class NetSession(string host, int port, Settings settings, string
                     };
                 break;
             case MultiplayerPeer.ConnectionStatus.Connecting when _timer > (cert != "" ? SecureConnectTimeout : ConnectTimeout):
+                _refused = 0;
+                Lost();
+                break;
             case MultiplayerPeer.ConnectionStatus.Disconnected when !_connected && _timer > RetryDelay:
+                _refused++;
+                Lost();
+                break;
             case MultiplayerPeer.ConnectionStatus.Disconnected when _connected:
                 Lost();
                 break;
@@ -140,6 +151,11 @@ public partial class NetSession(string host, int port, Settings settings, string
         bool canResume = _client.Token != 0;
         // 線上配對的加密交握在掉包的網路上不一定一次就成；票證還沒用掉，換一條連線再試一次
         if (!canResume && !_connected && cert != "" && !_triedAgain) { _triedAgain = true; Open(0); return; }
+        if (Restarted && (!canResume || _retries >= MaxRetries))
+        {
+            Failure = canResume ? "接不回那場對局。遊戲伺服器可能重新啟動過，或是你的網路斷了" : "遊戲伺服器可能正在重新啟動，等一下再試";
+            return;
+        }
         if (!canResume || ++_retries > MaxRetries) { Failure = canResume ? (cert != "" ? "和伺服器失去連線，重連沒有成功。請檢查網路，稍後再試" : "和房主失去連線，重連沒有成功。房主可能已經關掉遊戲") : (cert != "" ? "連不上遊戲伺服器。可能是你的網路擋了 UDP，換個網路再試" : $"連不上這間房。請確認位址正確、房主已開房，且防火牆允許 UDP {port}"); return; }
         Open(_client.Token);
     }

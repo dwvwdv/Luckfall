@@ -54,6 +54,7 @@ public partial class Main : Node
         {
             AddChild(_audio = new Audio(_settings));
             if (_settings.Fullscreen) Ui.ApplyFullscreen(_settings);
+            Input.SetCustomMouseCursor(Ui.Image("cursor"), Input.CursorShape.Arrow, new(2, 2));
             MatchView.ShakeOn = _settings.Shake;
         }
         // 自動測試不連後端
@@ -442,6 +443,7 @@ public partial class Main : Node
     {
         if (_dev.Server || _dev.ApplyUpdate != null) return;
         PlayerInput.Observe(e);
+        Ui.MindPointer(e);
         if (e.IsActionPressed(PlayerInput.Fullscreen)) Ui.ToggleFullscreen(_settings);
     }
 

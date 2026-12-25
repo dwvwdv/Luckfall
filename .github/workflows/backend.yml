@@ -54,10 +54,10 @@ jobs:
       - name: 備份後能還原
         run: |
           docker compose up -d backup
-          sleep 2 # 服務一啟動就會自己備份一次，檔名只到秒，錯開才不會撞名
+          # 服務一啟動也會自己備份一次，兩份同時寫不能互相弄壞
           docker compose exec -T backup sh /backup.sh now
           docker compose stop nakama game
-          docker compose exec -T backup sh /backup.sh restore "$(sudo ls backups | tail -1)"
+          docker compose exec -T backup sh /backup.sh restore "$(sudo ls backups | grep 'dump$' | tail -1)"
       - if: failure()
         run: |
           sudo ss -ltnp

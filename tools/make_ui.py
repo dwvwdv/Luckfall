@@ -1,4 +1,4 @@
-"""產生 assets/ui 的介面圖：紙牌、按鈕、焦點框、技能圖示、金冠與標題。需要 Pillow。
+"""產生 assets/ui 的介面圖：紙牌、按鈕、焦點框、技能圖示、金冠、滑鼠指標與標題。需要 Pillow。
 
 用法：python3 tools/make_ui.py [Yuji Boku 字型.ttf]
 標題字用 Yuji Boku（SIL OFL 1.1，https://github.com/Kinutafontfactory/Yuji）轉成點陣；省略字型時只重做其他圖。
@@ -190,6 +190,19 @@ def title(font_path):
     save(im, "title")
 
 
+def cursor():
+    """滑鼠指標：朱砂箭頭鑲紙白邊，亮暗場景都看得見。尖端在 (0, 0)。"""
+    im = Image.new("RGBA", (13, 18), CLEAR)
+    shape = [1, 2, 3, 4, 5, 6, 7, 8, 9, 6, 6]
+    body = {(x + 1, y + 1) for y, wide in enumerate(shape) for x in range(wide)}
+    body -= {(1, 11), (2, 11), (3, 11), (3, 10), (1, 10 + 1)}
+    body |= {(4, 11), (5, 11), (5, 12), (6, 12), (5, 13), (6, 13), (6, 14), (7, 14)}
+    for x, y in body:
+        edge = any((x + a, y + b) not in body for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+        im.putpixel((x, y), rgba(PAPER if edge else RED))
+    save(outlined(im), "cursor")
+
+
 OUT.mkdir(exist_ok=True)
 frame("plate", PAPER, INK, "#f3ecd9", SHADE, SHADE)
 frame("plate_dark", INK, INK, SOFT, "#121016", SOFT)
@@ -208,6 +221,7 @@ frame("card", "#dccfb0", INK, "#efe5cb", "#b3a583", "#b3a583")
 frame("card_on", JADE, INK, JADE_LIGHT, "#1f5b50", GOLD)
 focus()
 crown()
+cursor()
 skills()
 if len(sys.argv) > 1:
     title(sys.argv[1])

@@ -246,6 +246,17 @@ docker compose exec backup sh /backup.sh restore 備份檔名   # 會先替現�
 docker compose start nakama game
 ```
 
+### 搬到另一台主機
+
+帳號、好友與戰績都在備份裡。遊戲版本要和舊主機相同，或比較新。
+
+1. 舊主機：`docker compose stop game`，等它結束後立刻備份，把 `backend/backups/` 最新那個檔案和 `.env` 複製走。兩個都不要公開。
+2. 新主機：照「公開架設」取得程式碼，把舊的 `.env` 放進 `backend/` 就不必執行 `./setup.sh`。網域改指到新主機；`GAME_HOST` 填的是 IP 時改成新的。
+3. 新主機：`docker compose up -d --no-build`，把備份檔放進 `backend/backups/`，照上面還原，最後 `./check.sh`。
+4. 確認玩家能進場後再關掉舊主機，之後才有的戰績不會自己搬過去。
+
+網域不變的話，玩家什麼都不用做，帳號照樣登得進去。沿用 `.env` 只是保留設定；弄丟了也能用 `./setup.sh` 重新產生，玩家的遊戲會自動重新登入。
+
 ## 已知的限制
 
 - 登入已限流：同一位址每分鐘 60 次裝置登入、20 次信箱登入，同一信箱 10 分鐘 10 次。擋不住用很多位址的攻擊。

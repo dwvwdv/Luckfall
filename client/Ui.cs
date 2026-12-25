@@ -231,6 +231,13 @@ public static class Ui
         if (opacity >= 1) panel.AddChild(new InkBackdrop());
     }
 
+    /// <summary>改用鍵盤或手把時收起滑鼠指標，不要停在場上擋視線；一動滑鼠就回來。</summary>
+    public static void MindPointer(InputEvent e)
+    {
+        if (e is InputEventMouseMotion or InputEventMouseButton) Input.MouseMode = Input.MouseModeEnum.Visible;
+        else if (e is InputEventKey { Pressed: true } or InputEventJoypadButton { Pressed: true } or InputEventJoypadMotion { AxisValue: > .5f or < -.5f }) Input.MouseMode = Input.MouseModeEnum.Hidden;
+    }
+
     public static HBoxContainer Row(params Control[] items)
     {
         var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };

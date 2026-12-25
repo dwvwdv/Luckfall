@@ -9,12 +9,13 @@ keep=14
 
 backup() {
   name="luckfall-$(date -u +%Y%m%d-%H%M%S).dump"
-  # 寫完才改名，中途失敗不會留下看似完整的檔案
-  if pg_dump -Fc -f "/backups/$name.part" && pg_restore -l "/backups/$name.part" > /dev/null; then
-    mv "/backups/$name.part" "/backups/$name"
+  # 寫完才改名，中途失敗不會留下看似完整的檔案。每天的備份和手動的可能剛好同一秒，暫存檔不能共用
+  part="/backups/$name.$$.part"
+  if pg_dump -Fc -f "$part" && pg_restore -l "$part" > /dev/null; then
+    mv "$part" "/backups/$name"
     echo "已備份 $name"
   else
-    rm -f "/backups/$name.part"
+    rm -f "$part"
     echo "備份失敗" >&2
     return 1
   fi
