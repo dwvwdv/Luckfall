@@ -107,7 +107,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
                 : map.WaterAt(spot.X, spot.Y) ? (Topic.Water, "水裡走得慢，但跳得更高")
                 : map.GustAt(spot.X, spot.Y) != 0 ? (Topic.Gust, "風會推著人走，順風拋得更遠")
                 : map.PassageAt(spot.X, spot.Y) ? (Topic.Passage, "走進洞口，從對面出來")
-                : (Topic.Drum, map.Look == Maps.Market ? "踩上布棚會彈起" : map.Look == Maps.Dyeworks ? "踩上染缸會彈起" : "踩上大鼓會彈起");
+                : (Topic.Drum, map.Look == Maps.Market ? "踩上布棚會彈起" : map.Look == Maps.Dyeworks ? "踩上染缸會彈起" : map.Look == Maps.BambooGrove ? "踩上竹床會彈起" : "踩上大鼓會彈起");
             // 高度要讓過頭上的名字與箭頭
             at = new Vector2((spot.X + .5f) * S, me.Pos.Y - 60);
         }

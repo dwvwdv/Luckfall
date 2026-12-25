@@ -381,8 +381,39 @@ public static class Maps
         "###########OO#############",
         "##########################");
 
+    /// <summary>竹林：沒有整排的樓層，窄竹台高高低低錯開，每走一步都是上或下。林梢有橫風往中央吹，兩道短氣流從地面送上第三層。</summary>
+    public static readonly ArenaMap BambooGrove = ArenaMap.Mirrored("竹林",
+        "########################",
+        "#.......................",
+        "#.......................",
+        "#.......................",
+        "#.......................",
+        "#}}}}}}}}}}}}}}}}}}}}}}}",
+        "#}}}}}}}}}}}}}}}}}}}}}}}",
+        "#}}}}}}}}}}}}}}}}}}}}}L}",
+        "#....L...............===",
+        "#...............P.......",
+        "#..=====......=====.....",
+        "#.........L.............",
+        "#.......=====...........",
+        "#..P..............L.....",
+        "#=====..........=====...",
+        "#..............L..^^....",
+        "#............=====^^....",
+        "#.................^^..L.",
+        "#....=====........^^.===",
+        "#............L....^^....",
+        "#..........=====..^^....",
+        "#....L............^^....",
+        "#..=====..........^=====",
+        "#.................^^....",
+        "#.........L.......^^....",
+        "#...P.............^^P...",
+        "########OO##############",
+        "########################");
+
     /// <summary>順序即網路上的編號，也是伺服器輪替的順序；只能往後加。</summary>
-    public static readonly List<ArenaMap> All = [Courtyard, Market, Cliff, Grotto, Ferry, Teahouse, Stage, Lanterns, FrozenRiver, Beacon, Leitai, Dyeworks];
+    public static readonly List<ArenaMap> All = [Courtyard, Market, Cliff, Grotto, Ferry, Teahouse, Stage, Lanterns, FrozenRiver, Beacon, Leitai, Dyeworks, BambooGrove];
 
     /// <summary>兩、三人局還算熱鬧的場地，每人每分鐘命中都在 2.2 以上；其餘的人少時太空。</summary>
     private static readonly ArenaMap[] ForFew = [Market, Grotto, Teahouse, Lanterns, FrozenRiver, Beacon, Leitai];
