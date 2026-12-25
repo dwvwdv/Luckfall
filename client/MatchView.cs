@@ -86,6 +86,9 @@ public partial class MatchView : Node2D
         _camera.MakeCurrent();
     }
 
+    /// <summary>新手教學還沒結束。這時不寫機關提示，一次只教一件事。</summary>
+    public Func<bool> Teaching { private get; init; } = () => false;
+
     /// <summary>重播時鏡頭要同時照顧到的地方。</summary>
     public Vector2? Watch { private get; init; }
     /// <summary>重播時上下黑邊的高度（畫面像素）。鏡頭多留這些空間，貼著場地邊緣的人才不會被遮住。</summary>
@@ -111,6 +114,7 @@ public partial class MatchView : Node2D
         _prev = _now;
         _now = next;
         if (next.Phase == MatchPhase.Playing && !Staged) _hint.Advance(next.Players[_localId], next.Bags);
+        _hint.Visible = !Teaching();
         foreach (BombView b in next.Bombs)
             if (!_bombPrev.ContainsKey(b.Id)) _poses[b.OwnerId] = (Art.Pose.Throw, _time);
         foreach (GameEvent e in events)
@@ -413,7 +417,8 @@ public partial class MatchView : Node2D
             Vector2 feet = PlayerPos(p.Id), size = _font.GetStringSize(name, HorizontalAlignment.Left, -1, NameSize);
             // 榜首連同皇冠、自己連同箭頭一起占位
             float crown = p.Id == _leader ? 16 : p.Id == _localId ? 9 : 0;
-            var box = new Rect2(Mathf.Round(feet.X - size.X / 2), Mathf.Round(feet.Y - 45) - crown, size.X, NameSize + crown);
+            // 鏡頭到不了場地左緣以外，貼著左牆的人名字往內移才不會被切掉
+            var box = new Rect2(Mathf.Max(2, Mathf.Round(feet.X - size.X / 2)), Mathf.Round(feet.Y - 45) - crown, size.X, NameSize + crown);
             for (int i = 0; i < _names.Count; i++)
             {
                 if (!box.Intersects(_names[i])) continue;

@@ -256,7 +256,7 @@ public partial class Main : Node
         CloseMatchView();
         SetMenu(null);
         Palette.Assign([.. first.Players.Select(p => p.Team)]);
-        _view = new();
+        _view = new() { Teaching = () => _hud?.Teaching == true };
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
         _audio?.Battle(Art.ThemeOf(_match.Map));
