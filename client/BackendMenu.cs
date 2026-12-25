@@ -605,17 +605,26 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
     // ---- 元件 ----
 
-    /// <summary>有事要處理的排前面，再來是在線上的。</summary>
+    /// <summary>有事要處理的排前面，再來是在線上的，離線的以最近上線的在前。</summary>
     internal static IEnumerable<Friend> Sorted(Friend[] friends) => friends.OrderBy(f => (f.Room != "", f.State, f.Place) switch
     {
         (true, _, _) => 0, (_, "asking", _) => 1, (_, _, "menu") => 2, (_, _, "game") => 3, (_, "friend", _) => 4, _ => 5,
-    }).ThenBy(f => f.Name, StringComparer.Ordinal);
+    }).ThenByDescending(f => f.Seen).ThenBy(f => f.Name, StringComparer.Ordinal);
 
     internal static (string Text, Color Color) Whereabouts(Friend f) => f.Place switch
     {
         "menu" => ("在線上", Palette.Jade),
         "game" => ("對局中", Palette.Ink),
-        _ => ("離線", Palette.InkSoft),
+        _ => (f.Seen == 0 ? "離線" : $"離線　{Ago(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - f.Seen)}", Palette.InkSoft),
+    };
+
+    private static string Ago(long seconds) => seconds switch
+    {
+        < 600 => "剛剛還在",
+        < 3600 => $"{seconds / 60} 分鐘前",
+        < 86400 => $"{seconds / 3600} 小時前",
+        < 30 * 86400 => $"{seconds / 86400} 天前",
+        _ => "很久以前",
     };
 
     internal static Button Small(string text, Action pressed)

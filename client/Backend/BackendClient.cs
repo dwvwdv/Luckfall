@@ -32,7 +32,8 @@ public sealed record Champions(string[] Names, int Score);
 /// <param name="Place">menu 在選單或打單機，可以邀請、game 對局中、offline 離線；還不是好友時空白。</param>
 /// <param name="Room">對方邀請我去的房號，沒有就空白。</param>
 /// <param name="Open">對方在房間裡而且還有空位，可以直接加入。</param>
-public sealed record Friend(string Id, string Name, string State, string Place, string Room, bool Open);
+/// <param name="Seen">離線的好友最後一次在選單或大廳的時間（Unix 秒，誤差約五分鐘）；0 表示不知道。</param>
+public sealed record Friend(string Id, string Name, string State, string Place, string Room, bool Open, long Seen = 0);
 /// <summary>和一位好友同場的場數，以及我名次在前的場數。</summary>
 public sealed record FriendRecord(string Id, int Matches, int Ahead);
 
