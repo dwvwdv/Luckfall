@@ -6,13 +6,14 @@ namespace Luckfall.Client;
 /// <summary>靠近地圖機關或福袋、拿到特殊爆竹時，在旁邊寫出用法；這一局用過一次就不再出現。單機與連線都有。</summary>
 public partial class GimmickHint(ArenaMap map) : Node2D
 {
-    private const int S = ArenaMap.TileSize, Reach = 4, FontSize = 12;
+    private const int S = ArenaMap.TileSize, Reach = 4, FontSize = 12, PadX = 7;
     /// <summary>連續被氣流托住這麼多 tick 才算學會，路過跳一下不算。</summary>
     private const int LearnTicks = 8;
     /// <summary>離福袋多近才提示，像素。</summary>
     private const float BagReach = 90;
     /// <summary>在滾貨道、冰面、水裡或橫風中待滿這麼久就看得懂了，不必一直提醒。</summary>
     private const int BeltLearnTicks = 90;
+    private static readonly Color Edge = new("6b5a3c");
     private bool _drumKnown, _windKnown, _beltKnown, _passageKnown, _iceKnown, _waterKnown, _gustKnown;
     /// <summary>這一局用過的特殊爆竹；<see cref="Trick.None"/> 代表撿過福袋。</summary>
     private readonly HashSet<Trick> _tricksKnown = [];
@@ -60,7 +61,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
             (text, at) = (usage, new(Mathf.Clamp(me.Pos.X, 110, map.PixelWidth - 110), me.Pos.Y - 60));
         else if (Nearest(me.Pos) is { } spot)
         {
-            text = map.WindAt(spot.X, spot.Y) ? $"按住 {PlayerInput.NameOf(Buttons.Jump)} 乘風而上"
+            text = map.WindAt(spot.X, spot.Y) ? $"按住 {Key(Buttons.Jump)} 乘風而上"
                 : map.BeltAt(spot.X, spot.Y) != 0 ? "地面會滾，帶著人和爆竹走"
                 : map.IceAt(spot.X, spot.Y) ? "冰上煞不住，爆竹也會滑走"
                 : map.WaterAt(spot.X, spot.Y) ? "水裡走得慢，但跳得更高"
@@ -76,9 +77,17 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         QueueRedraw();
     }
 
+    /// <summary>按鍵名稱用 ` 包起來，畫的時候換成金色。</summary>
+    private static string Key(Buttons button) => $"`{PlayerInput.NameOf(button)}`";
+
+    private static float Width(string text) => TextFont.GetStringSize(text.Replace("`", ""), HorizontalAlignment.Left, -1, FontSize).X;
+
+    /// <summary>底牌的範圍。</summary>
+    private Rect2 Plate() => new(Baseline() - new Vector2(PadX, FontSize + 2), new(Width(_text) + PadX * 2, FontSize + 9));
+
     private string? Usage(PlayerView me, IReadOnlyList<BagView> bags)
     {
-        string put = PlayerInput.NameOf(Buttons.Bomb), toss = PlayerInput.NameOf(PlayerInput.Throw);
+        string put = Key(Buttons.Bomb), toss = Key(PlayerInput.Throw);
         if (me.Trick != Trick.None) return _tricksKnown.Contains(me.Trick) ? null : me.Trick switch
         {
             Trick.Big => $"大爆竹：按 {put} 放下，炸得特別遠",
@@ -92,7 +101,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     public void Avoid(IEnumerable<Rect2> plates)
     {
         if (_text == "" || _below) return;
-        var box = new Rect2(Baseline() - new Vector2(0, FontSize), TextFont.GetStringSize(_text, HorizontalAlignment.Left, -1, FontSize));
+        Rect2 box = Plate();
         if (!plates.Any(p => p.Intersects(box))) return;
         _below = true;
         QueueRedraw();
@@ -102,7 +111,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
 
     /// <summary>字原本在腳上方 60，改到腳下時要讓過平台與底下的吊飾。</summary>
     private Vector2 Baseline() =>
-        (_at + new Vector2(-TextFont.GetStringSize(_text, HorizontalAlignment.Left, -1, FontSize).X / 2, _below ? 60 + 24 : 0)).Round();
+        (_at + new Vector2(-Width(_text) / 2, _below ? 60 + 24 : 0)).Round();
 
     /// <summary>同一層上最近、而且還沒學會的機關。</summary>
     private Vector2I? Nearest(Vec2 feet)
@@ -128,12 +137,17 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     public override void _Draw()
     {
         if (_text == "") return;
-        Font font = TextFont;
+        Rect2 box = Plate();
+        // 缺角的深色底牌，和開局的場地介紹同一種
+        DrawRect(box.GrowIndividual(-1, 0, -1, 0), Edge);
+        DrawRect(box.GrowIndividual(0, -1, 0, -1), Edge);
+        DrawRect(box.Grow(-1), Palette.Ink);
         Vector2 at = Baseline();
-        // 畫在角色前面並墊一層底，別人站在後面時字也讀得到
-        float width = font.GetStringSize(_text, HorizontalAlignment.Left, -1, FontSize).X;
-        DrawRect(new(at + new Vector2(-5, -FontSize), width + 10, FontSize + 5), new(Palette.Ink, .72f));
-        DrawStringOutline(font, at, _text, HorizontalAlignment.Left, -1, FontSize, 4, Palette.Ink);
-        DrawString(font, at, _text, HorizontalAlignment.Left, -1, FontSize, Palette.Paper);
+        string[] parts = _text.Split('`');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            DrawString(TextFont, at, parts[i], HorizontalAlignment.Left, -1, FontSize, i % 2 == 1 ? Palette.Gold : Palette.Paper);
+            at.X += Width(parts[i]);
+        }
     }
 }
