@@ -404,8 +404,24 @@ public partial class Backdrop(ArenaMap map) : Node2D
     private static readonly Color Dusk = new(.92f, .78f, .78f);
     private Vector2 _size;
     private bool _zooming;
+    /// <summary>背景左右交替鏡射鋪了三張，每張各有一片天空。</summary>
+    private readonly Node2D _sky = new();
+    private readonly List<FireworkView> _fireworks = [];
 
     public Backdrop() : this(Maps.Courtyard) { }
+
+    public override void _Ready()
+    {
+        if (!_theme.Fireworks.HasArea()) return;
+        AddChild(_sky);
+        float wide = _theme.Backdrop.GetSize().X;
+        for (int i = 0; i < 3; i++)
+        {
+            var view = new FireworkView(_theme.Fireworks) { Position = new(i % 2 == 1 ? (i + 1) * wide : i * wide, 0), Scale = new(i % 2 == 1 ? -1 : 1, 1) };
+            _fireworks.Add(view);
+            _sky.AddChild(view);
+        }
+    }
 
     /// <param name="zooming">鏡頭正在拉近拉遠；背景跟著連續縮放，不湊整數倍。</param>
     public void Follow(Vector2 center, Vector2 view, bool zooming = false)
@@ -423,6 +439,7 @@ public partial class Backdrop(ArenaMap map) : Node2D
     /// <returns>天色多暗，0 為白天，1 為黃昏。</returns>
     public float Fade(int ticksLeft)
     {
+        foreach (FireworkView f in _fireworks) f.Left = (float)ticksLeft / MatchConfig.TickRate;
         if (_theme.Dim) return 0;
         float dusk = Mathf.Clamp(1 - ticksLeft / (DuskSeconds * MatchConfig.TickRate), 0, 1);
         Modulate = Colors.White.Lerp(Dusk, dusk);
@@ -434,6 +451,7 @@ public partial class Backdrop(ArenaMap map) : Node2D
         Vector2 art = _theme.Backdrop.GetSize();
         float scale = Mathf.Max(1, _zooming ? _size.Y / art.Y : Mathf.Ceil(_size.Y / art.Y));
         art *= scale;
+        _sky.Scale = new(scale, scale);
         DrawRect(new Rect2(-20, -400, art.X * 3, 400 + art.Y + 20), _theme.Sky);
         // 左右交替鏡射，接縫處自然連續
         for (int i = 0; i < 3; i++)
