@@ -646,6 +646,8 @@ function rpcProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   const saved = readPlayers(nk, [id])[id], s = saved.stats;
   return JSON.stringify({ name: account.user.displayName || "", email: account.email || "", stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, history: saved.history,
     jobs: jobList(s),
+    // 只讀不記：玩家可能在別台，只是來看這台有沒有人
+    others: Math.max(0, countOnline(nk, [], 0) - (nk.localcacheGet("place:" + id, "") !== "" ? 1 : 0)),
     outdated: isOutdated(liveServers(nk), clientVersion(parse(payload).version)),
     server: { name: cleanText(ctx.env["SERVER_NAME"], MAX_SERVER_NAME), notice: cleanText(ctx.env["SERVER_NOTICE"], MAX_NOTICE) } });
 }

@@ -168,16 +168,19 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private async void Probe(string url, Label state)
     {
         string text;
+        int others = 0;
         try
         {
             if (account.DeviceAt(url) is not { } device) return;
             var other = new BackendClient(url);
             if (!await other.Resume(device, _closed.Token)) return;
             text = other.Profile!.Outdated ? "版本不同" : "";
+            others = other.Profile.Others;
         }
         catch (BackendException) { text = "連不上"; }
         catch (OperationCanceledException) { return; }
         if (text != "" && IsInstanceValid(state)) (state.Text, state.LabelSettings.FontColor) = (text, Palette.Cinnabar);
+        else if (IsInstanceValid(state) && state.Text == "" && others > 0) (state.Text, state.LabelSettings.FontColor) = ($"{others} 人在線", Palette.Jade);
         else if (IsInstanceValid(state) && state.Text == "") (state.Text, state.LabelSettings.FontColor) = ("可以連線", Palette.InkSoft);
     }
 
