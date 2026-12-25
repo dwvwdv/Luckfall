@@ -16,7 +16,8 @@ public sealed record JobStats(int Profession, int Matches, int Wins);
 /// <param name="Jobs">只有打過的職業；後端還沒更新時沒有這一欄。</param>
 /// <param name="Outdated">線上的遊戲伺服器都是別的版本，進不了場。</param>
 /// <param name="Server">架設的人取的名字與公告；後端還沒更新時沒有。</param>
-public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History, JobStats[]? Jobs = null, bool Outdated = false, ServerCard? Server = null);
+/// <param name="Others">那台現在有幾個別人在線上。</param>
+public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History, JobStats[]? Jobs = null, bool Outdated = false, ServerCard? Server = null, int Others = 0);
 /// <summary>架設的人寫給玩家看的，沒寫就是空白。</summary>
 public sealed record ServerCard(string Name, string Notice)
 {

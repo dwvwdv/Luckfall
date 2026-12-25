@@ -397,8 +397,11 @@ test("看得到有幾人正在找對手", async () => {
 test("線上人數含選單與對局中的人，同一人只算一次", async () => {
   const [a, b] = await Promise.all(["甲", "乙"].map(login));
   const online = async u => (await u.rpc("friends")).body.online;
-  const before = await online(a);
+  const before = await online(a), others = async u => (await u.rpc("profile")).body.others;
   assert.ok(before >= 1);
+  assert.equal(await others(a), before - 1);
+  assert.equal(await others(b), before, "只看人數不會被算成在線上");
+  assert.equal(await others(b), before);
   assert.equal(await online(a), before, "自己重讀不會變多");
   assert.equal(await online(b), before + 1);
   await beat({ players: [{ id: b.id, room: "" }, { id: randomUUID(), room: "" }] });
