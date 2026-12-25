@@ -39,7 +39,7 @@ public static class Maps
         "##############################",
         "##############################");
 
-    /// <summary>橫向街市：場地較矮，實心屋簷多，爆炸常被擋下，適合繞後；攤位的布棚踩上去會彈上兩層。</summary>
+    /// <summary>橫向街市：場地較矮，實心屋簷多，爆炸常被擋下，適合繞後；攤位的布棚踩上去會彈上兩層；地面與中段的一塊屋簷是滾貨道。</summary>
     public static readonly ArenaMap Market = ArenaMap.Mirrored("市集",
         "##############################",
         "#.............................",
@@ -61,7 +61,7 @@ public static class Maps
         "#.............................",
         "#............L................",
         "#.P...........................",
-        "#####....#########......======",
+        "#####....>>>>>>>>>......======",
         "#.............................",
         "#...........................L.",
         "#.............................",
@@ -385,7 +385,7 @@ public static class Maps
     public static readonly List<ArenaMap> All = [Courtyard, Market, Cliff, Grotto, Ferry, Teahouse, Stage, Lanterns, FrozenRiver, Beacon, Leitai, Dyeworks];
 
     /// <summary>兩、三人局還算熱鬧的場地，每人每分鐘命中都在 2.2 以上；其餘的人少時太空。</summary>
-    private static readonly ArenaMap[] ForFew = [Grotto, Teahouse, Lanterns, FrozenRiver, Beacon, Leitai];
+    private static readonly ArenaMap[] ForFew = [Market, Grotto, Teahouse, Lanterns, FrozenRiver, Beacon, Leitai];
 
     /// <summary>這個人數適不適合這張場地。只影響輪替與隨機，自己指定時不限制。</summary>
     public static bool Suits(ArenaMap map, int players) => players <= 3 ? ForFew.Contains(map) : players < 7 || map != Leitai;
