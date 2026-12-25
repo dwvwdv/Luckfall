@@ -92,7 +92,7 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 - 防火牆開放 TCP 80、TCP 443 與 UDP 7777。這份文件沒有附連線限速的指令，因為還沒有實測過任何一條。
 - 一個 A 記錄指到主機的網域。用 Cloudflare 時要設成「僅 DNS」，它的代理與 Tunnel 不能轉送遊戲用的 UDP。
 
-映像放在 GHCR，標籤就是遊戲版本，只有 x86_64。目前是公開的，不用登入。之後改成私有的話，主機要先登入一次：到 GitHub 的 Settings → Developer settings → Personal access tokens → Tokens (classic) 建立只有 `read:packages` 權限的權杖，執行下一行，密碼貼上權杖。
+映像放在 GHCR，標籤就是遊戲版本，x86_64 與 ARM64 主機都能用（ARM64 從 1.0.10 起）。目前是公開的，不用登入。之後改成私有的話，主機要先登入一次：到 GitHub 的 Settings → Developer settings → Personal access tokens → Tokens (classic) 建立只有 `read:packages` 權限的權杖，執行下一行，密碼貼上權杖。
 
 ```bash
 docker login ghcr.io -u 你的GitHub帳號
