@@ -1,0 +1,77 @@
+using Godot;
+using Luckfall.Shared;
+
+namespace Luckfall.Client;
+
+/// <summary>一個版本值得告訴玩家的新東西。出版時在 <see cref="All"/> 最前面加一筆；只有修正的版本不必加。</summary>
+/// <param name="Maps">新場地的名稱，會畫出縮圖。</param>
+public sealed record News(string Version, string[] Maps, (string Title, string[] Lines)[] Topics)
+{
+    private static readonly News[] All =
+    [
+        new("1.0.10", ["竹林", "除夕"],
+        [
+            ("場地", ["「全新」場地每局現排，喜歡的可以留下來", "「今日」場地每天換一張，和好友比誰拿得多", "打完一局，大家投票選下一張"]),
+            ("和朋友玩", ["坐滿了也能先觀戰，下一局一起玩", "可以用自己畫的場地開房", "和好友約幾點來，主選單會提醒"]),
+            ("留念", ["「存成圖片」會附上最精彩一炸的動圖", "結算看得到氣運走勢，稱號簿記著生涯成績"]),
+        ]),
+    ];
+
+    /// <summary>目前版本裡最新的一筆；還沒出版的不算，都沒有就是空的。</summary>
+    public static News? Latest { get; } = All.FirstOrDefault(n => !Newer(n.Version, Updater.Version));
+
+    /// <summary>上次開遊戲之後才有的。</summary>
+    /// <param name="seen">上次開遊戲時的版本；空字串是還沒開始記錄的舊版。</param>
+    public bool Since(string seen) => seen == "" || Newer(Version, seen);
+
+    private static bool Newer(string a, string b) =>
+        System.Version.TryParse(a, out var x) && System.Version.TryParse(b, out var y) && x > y;
+}
+
+/// <summary>更新後第一次開到主頁時顯示這一版的新東西，之後按版本號可以再看。</summary>
+public partial class NewsMenu(News news) : Panel
+{
+    private Action _close = null!;
+
+    public NewsMenu() : this(News.Latest!) { }
+
+    public override void _Ready()
+    {
+        _close = Ui.Cover(this);
+        VBoxContainer box = Ui.Screen(this, .6f);
+        box.AddThemeConstantOverride("separation", 10);
+        box.AddChild(Ui.Centered($"{news.Version} 的新東西", 48, Palette.Cinnabar));
+        HBoxContainer body = Ui.Row();
+        body.AddThemeConstantOverride("separation", 32);
+        var maps = new VBoxContainer();
+        maps.AddThemeConstantOverride("separation", 8);
+        foreach (ArenaMap map in news.Maps.Select(name => Maps.All.First(m => m.Name == name)))
+        {
+            var thumb = new MapCard.Thumb(4);
+            thumb.Show(map);
+            maps.AddChild(thumb);
+            maps.AddChild(Ui.Centered($"新場地：{map.Name}", 24, Palette.Ink));
+        }
+        if (news.Maps.Length > 0) body.AddChild(maps);
+        var topics = new VBoxContainer();
+        topics.AddThemeConstantOverride("separation", 6);
+        foreach (var (title, lines) in news.Topics)
+        {
+            if (topics.GetChildCount() > 0) topics.AddChild(new Control());
+            topics.AddChild(Ui.Text(title, 36, Palette.Cinnabar));
+            foreach (string line in lines) topics.AddChild(Ui.Text(line, 24, Palette.Ink));
+        }
+        body.AddChild(topics);
+        box.AddChild(body);
+        Button done = Ui.Button("知道了", () => _close());
+        box.AddChild(Ui.Row(done));
+        done.GrabFocus();
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (!PlayerInput.IsBack(e)) return;
+        GetViewport().SetInputAsHandled();
+        _close();
+    }
+}

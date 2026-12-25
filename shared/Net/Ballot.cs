@@ -5,10 +5,9 @@ public static class Ballot
 {
     public const int Choices = 3;
 
-    /// <summary>三張候選：第一張是照順序輪到的，另外兩張隨機，都適合這個人數，也不會是剛打完的。</summary>
-    public static int[] Draw(int current, int players, DetRandom rng)
+    /// <summary>三張候選：第一張是照順序輪到的（next），另外兩張隨機，都適合這個人數，也不會是剛打完的。</summary>
+    public static int[] Draw(int current, int next, int players, DetRandom rng)
     {
-        int next = Maps.Next(current, players);
         List<int> others = [.. Enumerable.Range(0, Maps.All.Count).Where(i => i != current && i != next && Maps.Suits(Maps.All[i], players))];
         List<int> drawn = [next];
         while (drawn.Count < Choices && others.Count > 0)

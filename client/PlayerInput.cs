@@ -105,7 +105,7 @@ public static class PlayerInput
         _ => false,
     };
 
-    /// <summary>選單裡的返回：選單鍵或手把的 B。對局中的面板不用這個，B 在那裡是動作鍵。</summary>
+    /// <summary>選單裡的返回：選單鍵或手把的 B。對局中 B 是動作鍵，要先確定選單開著。</summary>
     public static bool IsBack(InputEvent e) => e.IsActionPressed(Menu) || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B };
 
     /// <param name="chat">這一局能打字聊天。</param>
@@ -116,6 +116,11 @@ public static class PlayerInput
             ? $"左類比 移動　{jump} 跳　下+{jump} 下平台　{bomb} 放爆竹　{toss} 拋出　{skill} 技能　右類比 喊話　Start 選單"
             : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 移動　{jump} 跳　{NameOf(Buttons.Down)}+{jump} 下平台　{bomb} 放爆竹　{toss} 拋出　{skill} 技能　{ShoutKeyNames()} 喊話　{(chat ? "Enter 聊天　" : "")}Esc 選單";
     }
+
+    /// <summary>觀戰時能按的鍵。</summary>
+    public static string WatchText() => UsingPad
+        ? $"左類比 換人看　{NameOf(Buttons.Jump)} 遠近　Start 選單"
+        : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 換人看　{NameOf(Buttons.Jump)} 遠近　Enter 聊天　Esc 選單";
 
     public static void Register(Settings settings)
     {

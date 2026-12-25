@@ -117,6 +117,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     /// <summary>這一局的場地，不是房主的人也看得到。</summary>
     private readonly MapCard.Thumb _thumb = new();
     private Seat[] _seats = [];
+    private Label _vacant = null!;
     private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!, _side = null!, _open = null!;
 
     public event Action? LeaveRequested, ChatRequested;
@@ -142,6 +143,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         seats.AddThemeConstantOverride("separation", 0);
         _seats = [.. Enumerable.Range(0, MatchSim.MaxPlayers).Select(_ => new Seat(name => { session.Client.Evict(name); _ready.GrabFocus(); }) { Visible = false })];
         foreach (Seat seat in _seats) seats.AddChild(seat);
+        // 只有自己一個人時，讓人知道這塊空白是等朋友的
+        _vacant = Ui.Centered("朋友加入後會出現在這裡", 24, Palette.InkSoft);
+        (_vacant.VerticalAlignment, _vacant.SizeFlagsVertical) = (VerticalAlignment.Center, SizeFlags.ExpandFill);
+        seats.AddChild(_vacant);
         _picker = new(settings);
         _picker.Picked += p => { if (session.Client.State == NetState.Lobby) session.Client.Pick(p); };
         HBoxContainer middle = Ui.Row(_table = Ui.Plate(seats, "inset", 12), _picker);
@@ -314,6 +319,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             _seats[row].Visible = row < order.Length;
             if (row < order.Length && order[row] is var i) _seats[row].Show(lobby.Seats[i], i, i == lobby.HostSeat, i == lobby.LocalSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
         }
+        _vacant.Visible = lobby.Seats.Length == 1;
         // 焦點所在的請離按鈕跟著座位消失時，手把不能沒有落點
         if (focus is { } f && IsAncestorOf(f) && !f.IsVisibleInTree()) _ready.GrabFocus();
     }

@@ -183,13 +183,14 @@ public partial class Hud : CanvasLayer
         _root.AddChild(board);
 
         // 和教學提示同一個位置，代打時教學先收起
-        _covered = Ui.Plate(Ui.Centered(Watching ? $"觀戰中：{first.Players[localId].Name}　左右換人看，打完就能一起玩" : "電腦代打中，按任一操作鍵接手", 24, Palette.Paper), "plate_dark", 16);
+        _covered = Ui.Plate(Ui.Centered("電腦代打中，按任一操作鍵接手", 24, Palette.Paper), "plate_dark", 16);
         _covered.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, PlateTop);
         _covered.GrowHorizontal = Control.GrowDirection.Both;
         _covered.Visible = false;
         _root.AddChild(_covered);
 
-        _help = Ui.Text(PlayerInput.HelpText(Online), 24, Palette.PaperShade);
+        _watched = first.Players[localId].Name;
+        _help = Ui.Text(Help(), 24, Palette.PaperShade);
         PanelContainer strip = _strip = Ui.Plate(_help);
         // 半透明墨條壓在地面圖塊上，只留一行字的高度
         StyleBoxFlat ink = Ui.Box(new Color(Palette.Ink, .82f), 0);
@@ -227,10 +228,16 @@ public partial class Hud : CanvasLayer
     /// <summary>自己一次炸到好幾個人，在中央喝采一下。</summary>
     public void Praise(string text) => (_praise, _praiseTicks) = (text, PraiseTicks);
 
+    private string _watched = "";
+    /// <summary>底下那一行。觀戰的人沒有別的提示，所以整局都留著。</summary>
+    private string Help() => Watching ? $"觀戰中：{_watched}　{PlayerInput.WatchText()}　打完就能一起玩" : PlayerInput.HelpText(Online);
+
     public void Refresh(MatchSnapshot s)
     {
-        _help.Text = PlayerInput.HelpText(Online);
-        _strip.Visible = _overlay != null || ++_refreshes < HelpTicks;
+        string help = Help();
+        // 改用手把後字變短，墨條要跟著縮回來才會置中
+        if (_help.Text != help) { _help.Text = help; _strip.ResetSize(); }
+        _strip.Visible = _overlay != null || Watching || ++_refreshes < HelpTicks;
         int seconds = (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
         // 最後十秒直接在時鐘牌上放大倒數，不擋住場上的人
         bool closing = s.Phase == MatchPhase.Playing && seconds <= 10;
@@ -361,7 +368,7 @@ public partial class Hud : CanvasLayer
     /// <summary>太久沒操作而由電腦代打時的提示。</summary>
     public void ShowCovered(bool covered)
     {
-        _covered.Visible = covered;
+        _covered.Visible = covered && !Watching;
         if (covered && IsInstanceValid(_coach)) _coach!.Visible = false;
     }
 
@@ -551,8 +558,13 @@ public partial class Hud : CanvasLayer
                         Ui.Dress(votes[voted = choice], Ui.Look.Main);
                         VoteRequested?.Invoke(choice);
                     });
-                    // 場地名最長三個字，再留票數的位置，數字變了按鈕才不會動
-                    vote.CustomMinimumSize = new(140, 0);
+                    // 左邊放場地的小圖；場地名最長三個字，再留票數的位置，數字變了按鈕才不會動
+                    var thumb = new MapCard.Thumb(1);
+                    vote.AddChild(thumb);
+                    thumb.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterLeft, Control.LayoutPresetMode.Minsize, 12);
+                    thumb.Show(Maps.All[maps[i].Map]);
+                    vote.Alignment = HorizontalAlignment.Right;
+                    vote.CustomMinimumSize = new(200, 0);
                     MapCard.PeekFrom(vote, maps[i].Map);
                     votes.Add(vote);
                     line.AddChild(vote);
@@ -578,9 +590,9 @@ public partial class Hud : CanvasLayer
                 _record!.Text = string.Join("　", ((string[])[tally, _recordText]).Where(t => t != ""));
                 string[] Names(bool wants) => [.. again.Where(a => (Watching || a.Player.Id != _localId) && WantsAgain(a.Player.Id) == wants).Select(a => a.Player.Name)];
                 string[] others = Names(!pressed);
-                // 名字太多會把紙牌撐寬，超過兩個就只說人數
-                string who = others.Length > 2 ? $"{others.Length} 人" : string.Join("、", others);
                 IReadOnlyList<(int, int)> maps = NextMaps();
+                // 名字太多會把紙牌撐寬，超過兩個就只說人數；旁邊有投票時更窄，只寫得下一個
+                string who = others.Length > (maps.Count > 0 ? 1 : 2) ? $"{others.Length} 人" : string.Join("、", others);
                 OfferMaps(maps);
                 wait.Text = (pressed, who, maps.Count > 0) switch
                 {
@@ -589,6 +601,7 @@ public partial class Hud : CanvasLayer
                     (true, _, _) => $"還在等 {who} 按「再來一局」",
                     (_, "", true) => "都按「再來一局」就開始",
                     (_, "", _) => "大家都按「再來一局」就馬上開始，否則稍後回到大廳",
+                    (_, _, true) => $"{who} 想再戰",
                     _ => $"{who} 想再來一局",
                 };
             };

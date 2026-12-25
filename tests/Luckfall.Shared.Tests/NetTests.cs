@@ -254,7 +254,8 @@ public class NetTests(ITestOutputHelper output)
     public void Rotation_visits_every_arena_that_suits_the_head_count(int players)
     {
         var seen = new List<int>();
-        for (int map = Maps.Next(0, players); !seen.Contains(map); map = Maps.Next(map, players)) seen.Add(map);
+        var order = new MapOrder();
+        for (int map = order.Next(0, players); !seen.Contains(map); map = order.Next(map, players)) seen.Add(map);
         Assert.Equal(Maps.All.Where(m => Maps.Suits(m, players)), seen.Select(i => Maps.All[i]).OrderBy(Maps.All.IndexOf));
         Assert.True(seen.Count >= 5);
         Assert.All(new[] { Maps.Leitai, Maps.NewYearEve }, m => Assert.Equal(players < 7, seen.Contains(Maps.All.IndexOf(m))));

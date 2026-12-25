@@ -11,6 +11,8 @@ public partial class MainMenu(Settings settings) : Panel
     private const int ButtonWidth = 340;
     private Label _slogan = null!, _about = null!;
     private Button? _update;
+    /// <summary>上次從這裡進了哪一頁，返回時選取框停在原處。</summary>
+    private static string _last = "";
 
     public event Action? SoloRequested, OnlineRequested, MatchmakingRequested;
 
@@ -42,8 +44,12 @@ public partial class MainMenu(Settings settings) : Panel
         _about.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         Button solo = Entry(Ui.Dress(Ui.Button("單機對戰", () => Go(SoloRequested)), Ui.Look.Main), "選好職業與場地，和電腦打一場");
         left.AddChild(solo);
-        left.AddChild(Entry(Ui.Button("線上配對", () => Go(MatchmakingRequested)), "自動找對手，或用房號約朋友"));
-        left.AddChild(Entry(Ui.Button("連線對戰", () => Go(OnlineRequested)), "自己開房，或加入朋友的房間"));
+        Button match = Entry(Ui.Button("線上配對", () => Go(MatchmakingRequested)), "自動找對手，或用房號約朋友");
+        Button online = Entry(Ui.Button("連線對戰", () => Go(OnlineRequested)), "自己開房，或加入朋友的房間");
+        left.AddChild(match);
+        left.AddChild(online);
+        Button[] pages = [solo, match, online];
+        foreach (Button page in pages) page.Pressed += () => _last = page.Text;
         HBoxContainer more = Ui.Row(
             Entry(Ui.Small("設定", () => AddChild(new OptionsMenu(settings))), "音量、自訂按鍵與玩法說明"),
             Entry(Ui.Small("稱號簿", () => AddChild(new TitleBook())), "生涯成績，與得過哪些稱號"),
@@ -52,10 +58,31 @@ public partial class MainMenu(Settings settings) : Panel
         left.AddChild(more);
 
         // 版本不同不能連線，要讓朋友對得起來
-        Label version = Ui.Text($"版本 {Updater.Version}", 24, Palette.InkSoft, Palette.Paper);
-        version.Position = new(16, 8);
+        Control version = News.Latest is { } news
+            ? Link($"版本 {Updater.Version}　看新東西", () => AddChild(new NewsMenu(news)))
+            : Ui.Text($"版本 {Updater.Version}", 24, Palette.InkSoft, Palette.Paper);
+        version.Position = new(News.Latest == null ? 16 : 10, 8);
         AddChild(version);
-        solo.GrabFocus();
+        (pages.FirstOrDefault(b => b.Text == _last) ?? solo).GrabFocus();
+        if (settings.Seen == Updater.Version) return;
+        if (News.Latest is { } latest && latest.Since(settings.Seen)) AddChild(new NewsMenu(latest));
+        settings.Seen = Updater.Version;
+        settings.Save();
+    }
+
+    /// <summary>角落的文字按鈕。沒有底板，才不會壓到標題的筆畫。</summary>
+    private static Button Link(string text, Action pressed)
+    {
+        Button b = Ui.Small(text, pressed);
+        b.CustomMinimumSize = default;
+        foreach (string state in (string[])["normal", "hover", "pressed"])
+        {
+            b.AddThemeStyleboxOverride(state, Ui.RowBox(state != "normal", 6, 0));
+            b.AddThemeColorOverride(state == "normal" ? "font_color" : $"font_{state}_color", Palette.Cinnabar);
+        }
+        b.AddThemeColorOverride("font_outline_color", Palette.Paper);
+        b.AddThemeConstantOverride("outline_size", 8);
+        return b;
     }
 
     /// <summary>選到或指到時才在標題下說明，不必多占一行。</summary>
