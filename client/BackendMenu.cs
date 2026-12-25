@@ -19,6 +19,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private Label _status = null!;
     /// <summary>目前頁面要的好友名單更新；換頁就清掉。</summary>
     private Action<FriendList>? _watch;
+    /// <summary>選單鍵要去的地方：上一頁，沒有上一頁就離開。</summary>
+    private Action _up = () => { };
     private double _untilPoll;
     /// <summary>除了自己以外還有幾人在線上；還不知道時為 null。</summary>
     private int? _others;
@@ -57,7 +59,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     {
         // 等回覆時玩家可能已經離開；由 Run 接住，不再動已經拿掉的畫面
         _closed.Token.ThrowIfCancellationRequested();
-        _watch = null;
+        (_watch, _up) = (null, Back);
         foreach (Node child in _box.GetChildren()) { _box.RemoveChild(child); child.QueueFree(); }
         _box.AddChild(Ui.Centered(title, 48, Palette.Cinnabar));
         _box.AddChild(_status = Ui.Centered("", 24, Palette.InkSoft));
@@ -68,6 +70,13 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private void Enter(BackendClient backend, Handoff found)
     {
         if (!_closed.IsCancellationRequested) Matched?.Invoke(backend, found);
+    }
+
+    /// <summary>「返回」按鈕；選單鍵也會回到同一頁，而不是整個離開線上配對。</summary>
+    private Button Return(Action to, Func<string, Action, Button>? make = null)
+    {
+        _up = to;
+        return (make ?? Small)("返回", to);
     }
 
     private void Say(string text, bool warn = false)
@@ -96,7 +105,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     {
         string[] servers = [.. account.Servers];
         Page("選擇伺服器", _offline == null && _backend!.Server.Notice is { Length: > 0 } notice ? $"公告：{notice}" : "每台伺服器的帳號、好友與戰績分開，換回來時原本的帳號還在");
-        Button back = Ui.Button("返回", () => { if (_offline is { } reason) ShowOffline(reason); else ShowHome(); });
+        Button back = Return(() => { if (_offline is { } reason) ShowOffline(reason); else ShowHome(); }, Ui.Button);
         Control first = back;
         if (servers.Length > 0)
         {
@@ -321,7 +330,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         var scroll = new ScrollContainer { CustomMinimumSize = new(960, FriendRow * 5 - 2), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
         scroll.AddChild(rows);
         var (room, enter) = RoomEntry();
-        Button back = Small("返回", () => ShowHome());
+        Button back = Return(() => ShowHome());
         Friend[] shown = [];
 
         string code = "";
@@ -441,7 +450,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         if (notes.Count > 0) Add([.. notes]);
         (string Id, string Name)[] boards = [("week_wins", "本週奪運"), ("wins", "累計奪運"), ("best_luck", "最高氣運")];
         Button[] others = [.. boards.Where(o => o.Id != board).Select(o => Small(o.Name, () => ShowBoard(o.Id, friends)))];
-        Add([.. others, Small(friends ? "看全部" : "只看好友", () => ShowBoard(board, !friends)), Small("返回", () => ShowHome())]);
+        Add([.. others, Small(friends ? "看全部" : "只看好友", () => ShowBoard(board, !friends)), Return(() => ShowHome())]);
         others[0].GrabFocus();
     });
 
@@ -472,7 +481,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         }
         else Add(Ui.Text("現在讀不到對方的戰績", 24, Palette.InkSoft));
         bool sure = false;
-        Button back = Small("返回", ShowFriends);
+        Button back = Return(ShowFriends);
         Add(Small("移除好友", () =>
         {
             if (!sure) { sure = true; Say($"要移除 {f.Name} 的話再按一次", true); return; }
@@ -507,7 +516,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         })));
         foreach (Control column in columns) column.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         if (columns.Count > 0) Add([.. columns]);
-        Button back = Small("返回", () => ShowHome());
+        Button back = Return(() => ShowHome());
         Add(back);
         (target ?? back).GrabFocus();
     }
@@ -524,7 +533,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             Cell(p.Name == "" ? "已刪除的玩家" : p.Name, 226, p.Name == "" ? Palette.InkSoft : Palette.Ink),
             Cell($"{p.Luck}", 76, Palette.Ink, true), Cell($"{p.Hits}", 76, Palette.Ink, true), Cell($"{p.Taken}", 76, Palette.Ink, true),
             Cell(p.Me ? "你" : p.Bot ? "電腦" : p.Left ? "中途離開" : "", 110, p.Me ? Palette.Cinnabar : Palette.InkSoft, true)))])));
-        Button back = Small("返回", () => ShowHistory(m));
+        Button back = Return(() => ShowHistory(m));
         Add(back);
         back.GrabFocus();
     });
@@ -573,7 +582,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             if (!sure) { sure = true; Say("帳號、戰績與排行榜紀錄會永久刪除，無法復原。確定的話再按一次", true); return; }
             // 刪完離開這一頁；留著會馬上又建立新帳號
             Run("刪除中……", async () => { await _backend.DeleteAccount(_closed.Token); Back(); });
-        }), back = Small("返回", () => ShowHome());
+        }), back = Return(() => ShowHome());
         Add(delete, back);
         // 上一排的按鈕離得更近，方向鍵會跳過「返回」，所以直接指定
         delete.FocusNeighborRight = delete.GetPathTo(back);
@@ -700,11 +709,17 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Say($"{Crowd()}尋找對手中…… {(int)_searchTime} 秒。{Patience.TotalSeconds:0} 秒內沒有人，就由電腦補位");
     }
 
+    // 有些頁一打開就停在空的輸入欄，那裡會先吃掉返回鍵；還沒打字就直接返回，打了字則先結束輸入
+    public override void _Input(InputEvent e)
+    {
+        if (GetViewport().GuiGetFocusOwner() is LineEdit { Text: "" }) _UnhandledInput(e);
+    }
+
     public override void _UnhandledInput(InputEvent e)
     {
-        if (!e.IsActionPressed(PlayerInput.Menu)) return;
+        if (!PlayerInput.IsBack(e)) return;
         GetViewport().SetInputAsHandled();
-        if (_search != null) _search.Cancel(); else Back();
+        if (_search != null) _search.Cancel(); else _up();
     }
 
     // ---- 元件 ----
