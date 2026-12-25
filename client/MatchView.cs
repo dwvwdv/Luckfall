@@ -74,8 +74,16 @@ public partial class MatchView : Node2D
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
         if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0) _ready = _time;
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) _hurt = 1;
-        if (_audio != null) PlaySounds(events, _audio);
+        if (_audio != null)
+        {
+            PlaySounds(events, _audio);
+            // 炸到越多人鼓聲越高
+            if (_fx.ChainGrew > 0) _audio.Play(Audio.Sound.Drum, default, .9f + _fx.ChainGrew * .15f);
+        }
     }
+
+    /// <summary>自己剛炸到好幾個人時的喝采，沒有就是 null。</summary>
+    public string? Praise => _fx.ChainGrew > 0 ? Effects.Praise(_fx.ChainGrew) : null;
 
     public void Say(IReadOnlyList<Shout> shouts)
     {
