@@ -130,6 +130,18 @@ def splash():
         (.05, .5, sweep(.12, 280, 620, 9) * env(.12, 18)), (.15, .35, sweep(.1, 420, 880, 9) * env(.1, 22))), .4)
 
 
+def drafts():
+    """搭上氣流或走進橫風的風聲，以及穿過密道的聲音。同樣用自己的亂數。"""
+    air = np.random.default_rng(33).uniform(-1, 1, int(.7 * RATE))
+    swell = lambda n, peak: np.interp(np.linspace(0, 1, int(n * RATE)), [0, peak, 1], [0, 1, 0]) ** 1.5
+    # 低頻的風聲先起，高頻的嘶聲晚一點才跟上，聽起來是往上捲
+    save("whoosh", mix(.6, (0, 1, (lowpass(air, 900) - lowpass(air, 200))[:int(.6 * RATE)] * swell(.6, .3) * 2.5),
+        (.08, .5, (lowpass(air, 4200) - lowpass(air, 1800))[:int(.5 * RATE)] * swell(.5, .55))), .35)
+    # 先吸進去、再從另一邊吐出來，尾巴一聲磬
+    save("passage", mix(.6, (0, .8, sweep(.16, 700, 160, 10) * swell(.16, .7)), (.14, .9, sweep(.2, 160, 760, 6) * swell(.2, .2)),
+        (.18, .35, bell(.42, 988, CHIME, 9))), .4)
+
+
 def music():
     """16 小節循環：古箏旋律、低音與木魚。尾音繞回開頭，接點才不會斷。"""
     beat, bars = 60 / 104, 16
@@ -198,4 +210,5 @@ if __name__ == "__main__":
     music()
     shouts()
     splash()
+    drafts()
     rush()
