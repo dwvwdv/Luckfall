@@ -412,14 +412,43 @@ public static class Maps
         "########OO##############",
         "########################");
 
+    /// <summary>除夕夜的街口：給兩、三人對打的小場地。兩側街門相通，中央的滾貨道把東西送到牌樓下，大鼓與兩道短氣流帶人上樓。</summary>
+    public static readonly ArenaMap NewYearEve = ArenaMap.Mirrored("除夕",
+        "####################",
+        "#...................",
+        "#...................",
+        "#...................",
+        "#...................",
+        "#...................",
+        "#...................",
+        "#...................",
+        "#...................",
+        "#...................",
+        "#...................",
+        "#..P.......L........",
+        "#=====....====......",
+        "#...................",
+        "#...................",
+        "#......L..........P.",
+        "#....=====......====",
+        "#..............^....",
+        "#..............^....",
+        "#...L.......L..^...L",
+        "#.=====...====.^....",
+        "@..............^....",
+        "@........L.....^....",
+        "@..P...........^P...",
+        "########OO####>>>>>>",
+        "####################");
+
     /// <summary>順序即網路上的編號，也是伺服器輪替的順序；只能往後加。</summary>
-    public static readonly List<ArenaMap> All = [Courtyard, Market, Cliff, Grotto, Ferry, Teahouse, Stage, Lanterns, FrozenRiver, Beacon, Leitai, Dyeworks, BambooGrove];
+    public static readonly List<ArenaMap> All = [Courtyard, Market, Cliff, Grotto, Ferry, Teahouse, Stage, Lanterns, FrozenRiver, Beacon, Leitai, Dyeworks, BambooGrove, NewYearEve];
 
     /// <summary>兩、三人局還算熱鬧的場地，每人每分鐘命中都在 2.2 以上；其餘的人少時太空。</summary>
-    private static readonly ArenaMap[] ForFew = [Market, Grotto, Teahouse, Lanterns, FrozenRiver, Beacon, Leitai];
+    private static readonly ArenaMap[] ForFew = [Market, Grotto, Teahouse, Lanterns, FrozenRiver, Beacon, Leitai, NewYearEve];
 
     /// <summary>這個人數適不適合這張場地。只影響輪替與隨機，自己指定時不限制。</summary>
-    public static bool Suits(ArenaMap map, int players) => players <= 3 ? ForFew.Contains(map) : players < 7 || map != Leitai;
+    public static bool Suits(ArenaMap map, int players) => players <= 3 ? ForFew.Contains(map) : players < 7 || map != Leitai && map != NewYearEve;
 
     /// <summary>輪替時 <paramref name="current"/> 之後的下一張，跳過不適合這個人數的。</summary>
     public static int Next(int current, int players)

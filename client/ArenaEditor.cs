@@ -476,7 +476,7 @@ public partial class ArenaEditor(int slot) : Panel
             _close = Ui.Cover(this);
             VBoxContainer box = Ui.Screen(this);
             box.AddChild(Ui.Centered("從哪一張開始改", 48, Palette.Cinnabar));
-            var grid = new GridContainer { Columns = 5 };
+            var grid = new GridContainer { Columns = 6 };
             grid.AddThemeConstantOverride("h_separation", 12);
             grid.AddThemeConstantOverride("v_separation", 12);
             for (int i = Random; i < Maps.All.Count; i++) grid.AddChild(Card(i));

@@ -63,6 +63,8 @@ public static class Art
         DyeVat, ClothBolts, YarnRack, IndigoBasket, PigmentJars, SpinningWheel, ClothLine, DyedStrips,
         // 竹林：前六個立在地上，後兩個掛在平台下
         Panda, BambooFountain, BambooShoots, BambooPoles, MossLantern, Guqin, WindChime, BambooLeaves,
+        // 除夕：前六個立在地上，後兩個掛在平台下
+        Kumquat, LionDance, FeastTable, GiftBoxes, RiceWine, PlumVase, NewYearLantern, FortuneKnot,
     }
 
     /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右；擺飾分放在地上與掛在平台下的。Ambience 是環境聲的檔名。</summary>
@@ -114,6 +116,9 @@ public static class Art
         new(Load("tiles/bamboo"), Load("backgrounds/bamboo_grove"), new("cfd9c2"),
             [Prop.BambooFountain, Prop.BambooShoots, Prop.Panda, Prop.MossLantern, Prop.BambooPoles, Prop.Guqin], [Prop.BambooLeaves, Prop.WindChime],
             new([new("6f9444"), new("a9b25c")], new(16, 20), new(4, 2), 14), "birds"),
+        new(Load("tiles/new_year"), Load("backgrounds/new_year_street"), new("4c3f58"),
+            [Prop.Kumquat, Prop.LionDance, Prop.FeastTable, Prop.GiftBoxes, Prop.RiceWine, Prop.PlumVase], [Prop.NewYearLantern, Prop.FortuneKnot],
+            new([new("ffffff"), new("c8cfe4")], new(-8, 26), new(2, 2), 12), "crickets"),
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map.Look)) % Themes.Length];

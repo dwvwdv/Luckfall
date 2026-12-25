@@ -178,9 +178,9 @@ public class NetTests(ITestOutputHelper output)
         }
 
         string[] all = [.. Maps.All.Select(m => m.Name)];
-        // 沒指定人數時會補到八人，所以跳過給少數人的擂台
-        string[] many = [.. all.Where(n => n != Maps.Leitai.Name)];
-        Assert.Equal([.. many, many[0], many[1]], Played(null));
+        // 沒指定人數時會補到八人，所以跳過給少數人的擂台與除夕
+        string[] many = [.. all.Where(n => n != Maps.Leitai.Name && n != Maps.NewYearEve.Name)];
+        Assert.Equal([.. many, .. many[..3]], Played(null));
         Assert.All(Played(1), n => Assert.Equal(all[1], n));
     }
 
@@ -190,7 +190,7 @@ public class NetTests(ITestOutputHelper output)
         var net = new FakeNetwork(new() { LobbyTicks = 5, ResultTicks = 5, Bots = false, Match = new() { CountdownTicks = 2, MatchTicks = 30 } });
         NetClient[] clients = [net.Join("甲").Client, net.Join("乙").Client];
         var played = new List<ArenaMap>();
-        for (int i = 0, seen = 0; i < 2000 && played.Count < 7; i++)
+        for (int i = 0, seen = 0; i < 2000 && played.Count < 8; i++)
         {
             net.Tick();
             foreach (NetClient c in clients) c.Step(Buttons.None);
@@ -199,7 +199,7 @@ public class NetTests(ITestOutputHelper output)
             played.Add(clients[0].Map);
             Assert.Equal(2, net.Host.Sim!.Players.Count);
         }
-        Assert.Equal([Maps.Market, Maps.Grotto, Maps.Teahouse, Maps.Lanterns, Maps.FrozenRiver, Maps.Beacon, Maps.Leitai], played);
+        Assert.Equal([Maps.Market, Maps.Grotto, Maps.Teahouse, Maps.Lanterns, Maps.FrozenRiver, Maps.Beacon, Maps.Leitai, Maps.NewYearEve], played);
     }
 
     [Fact]
@@ -257,7 +257,7 @@ public class NetTests(ITestOutputHelper output)
         for (int map = Maps.Next(0, players); !seen.Contains(map); map = Maps.Next(map, players)) seen.Add(map);
         Assert.Equal(Maps.All.Where(m => Maps.Suits(m, players)), seen.Select(i => Maps.All[i]).OrderBy(Maps.All.IndexOf));
         Assert.True(seen.Count >= 5);
-        Assert.Equal(players < 7, seen.Contains(Maps.All.IndexOf(Maps.Leitai)));
+        Assert.All(new[] { Maps.Leitai, Maps.NewYearEve }, m => Assert.Equal(players < 7, seen.Contains(Maps.All.IndexOf(m))));
     }
 
     [Fact]
