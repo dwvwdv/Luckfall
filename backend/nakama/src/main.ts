@@ -819,22 +819,30 @@ function readPlayers(nk: nkruntime.Nakama, ids: string[]): { [id: string]: Saved
 
 // ---- 排行榜 ----
 
+/** 同分同名次；Nakama 自己的名次在同分時依先後分高下。 */
+function tieRanks(records: nkruntime.LeaderboardRecord[]): void {
+  records.forEach(function (r, i) { r.rank = i > 0 && Number(records[i - 1].score) === Number(r.score) ? records[i - 1].rank : i + 1; });
+}
+
 function rpcLeaderboard(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
   const p = parse(payload), board = p.board;
   if (board !== "week_wins" && board !== "wins" && board !== "best_luck") throw fail(nkruntime.Codes.INVALID_ARGUMENT, "沒有這個排行榜");
   let records: nkruntime.LeaderboardRecord[], own: nkruntime.LeaderboardRecord[], ids: string[] | null = null;
   if (p.friends === true) {
-    // 只和好友比，名次重新算；同分同名次
+    // 只和好友比
     ids = friendsOf(nk, id).filter(function (f) { return !f.state && f.user !== undefined; }).map(function (f) { return f.user!.userId; }).concat(id);
     records = (nk.leaderboardRecordsList(board, ids, 1).ownerRecords || []).sort(function (a, b) { return Number(b.score) - Number(a.score); });
-    records.forEach(function (r, i) { r.rank = i > 0 && Number(records[i - 1].score) === Number(r.score) ? records[i - 1].rank : i + 1; });
+    tieRanks(records);
     own = records.filter(function (r) { return r.ownerId === id; });
     records = records.slice(0, BOARD_SIZE);
   } else {
     const list = nk.leaderboardRecordsList(board, [id], BOARD_SIZE);
     records = list.records || [];
     own = list.ownerRecords || [];
+    tieRanks(records);
+    // 自己在榜外但和榜上的人同分時，也是同一個名次
+    own.forEach(function (o) { records.forEach(function (r) { if (Number(r.score) === Number(o.score)) o.rank = r.rank; }); });
   }
   const names = displayNames(nk, records.concat(own).map(function (r) { return r.ownerId; }));
   const row = function (r: nkruntime.LeaderboardRecord) {

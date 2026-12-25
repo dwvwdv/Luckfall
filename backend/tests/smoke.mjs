@@ -156,6 +156,9 @@ test("對局結果寫入戰績、歷史與排行榜，重送不會重複計算",
   const board = (await a.rpc("leaderboard", { board: "best_luck" })).body;
   assert.deepEqual([board.own.name, board.own.score, board.own.me], ["甲", 900000, true]);
   assert.ok(board.records.length >= 1);
+  // 同分同名次，下一個不同分的人跳過並列的人數；自己排在榜外也一樣
+  board.records.forEach((r, i) => assert.equal(r.rank, board.records.findIndex(o => o.score === r.score) + 1, `第 ${i + 1} 列`));
+  assert.equal(board.own.rank, board.records.find(r => r.score === 900000).rank);
   assert.equal((await a.rpc("leaderboard", { board: "wins" })).body.own.score, 1);
   assert.equal((await a.rpc("leaderboard", { board: "week_wins" })).body.own.score, 1);
   assert.equal((await a.rpc("leaderboard", { board: "week_wins", friends: true })).body.last, null, "這週才開始打，上週沒有人奪運");
