@@ -23,6 +23,8 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 10.0.x }
+      - name: 自動換版的判斷
+        run: tests/autoupdate.sh
       - run: ./setup.sh
       - run: docker compose up -d --build --wait nakama
       - run: node --test tests/smoke.mjs
