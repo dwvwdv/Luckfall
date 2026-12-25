@@ -445,11 +445,18 @@ public partial class Hud : CanvasLayer
         var rivals = new VBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkEnd };
         rivals.AddThemeConstantOverride("separation", 2);
         rivals.AddChild(podium);
+        string own = titles[_localId];
+        bool debut = own != "" && !Watching && !Drafting && !Instant && TitleBook.Keep(own);
+        Label fresh = Ui.Centered("", 24, Palette.Cinnabar);
         if (!Watching && Rivals?.Invoke() is var (by, on))
         {
             if (by is { } foe) rivals.AddChild(Ui.Centered($"{s.Players[foe.Id].Name} 炸你 {foe.Times} 次", 24, Palette.Players[foe.Id]));
-            if (on is { } prey) rivals.AddChild(Ui.Centered($"你炸 {s.Players[prey.Id].Name} {prey.Times} 次", 24, Palette.Players[prey.Id]));
+            // 底下最多兩行，再多紙牌會超出畫面；有新稱號就讓給它
+            if (on is { } prey && !debut) rivals.AddChild(Ui.Centered($"你炸 {s.Players[prey.Id].Name} {prey.Times} 次", 24, Palette.Players[prey.Id]));
         }
+        // 揭曉後才寫，免得先說出輸贏
+        rivals.AddChild(fresh);
+        fresh.Visible = debut;
         Button? keep = KeepButton();
         if (keep != null) rivals.AddChild(keep);
         HBoxContainer board = Ui.Row(rivals, table);
@@ -465,6 +472,7 @@ public partial class Hud : CanvasLayer
             // 對局的曲子到這裡才收，揭曉名次時還要有緊張感
             // 奪運次數會先說出輸贏，揭曉後才寫
             if (!Online && _record != null) _record.Text = _recordText;
+            if (debut) fresh.Text = $"新稱號：{own}";
             Audio.Instance?.Home();
             Audio.Instance?.Play(mineToo ? Audio.Sound.Victory : Audio.Sound.Settled);
         };
