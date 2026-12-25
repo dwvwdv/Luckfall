@@ -399,11 +399,13 @@ public partial class Backdrop(ArenaMap map) : Node2D
     }
 
     /// <summary>白天的場地最後兩分鐘漸漸轉成黃昏，不看時鐘也感覺得到快結束了。只看剩餘時間，中途加入與重播都一致。</summary>
-    public void Fade(int ticksLeft)
+    /// <returns>天色多暗，0 為白天，1 為黃昏。</returns>
+    public float Fade(int ticksLeft)
     {
-        if (_theme.Dim) return;
+        if (_theme.Dim) return 0;
         float dusk = Mathf.Clamp(1 - ticksLeft / (DuskSeconds * MatchConfig.TickRate), 0, 1);
         Modulate = Colors.White.Lerp(Dusk, dusk);
+        return dusk;
     }
 
     public override void _Draw()
