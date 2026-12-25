@@ -200,12 +200,14 @@ public static class Ui
     {
         Control? before = page.GetViewport().GuiGetFocusOwner();
         var below = page.GetParentOrNull<Control>();
+        // 底下那頁自己也可能疊在別頁上，關閉後要回到原本的狀態
+        var was = below?.FocusBehaviorRecursive ?? default;
         if (below != null) below.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Disabled;
         page.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Enabled;
         return () =>
         {
             page.QueueFree();
-            if (below != null) below.FocusBehaviorRecursive = Control.FocusBehaviorRecursiveEnum.Inherited;
+            if (below != null) below.FocusBehaviorRecursive = was;
             if (GodotObject.IsInstanceValid(before)) before!.GrabFocus();
         };
     }

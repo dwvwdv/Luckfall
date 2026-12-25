@@ -34,6 +34,16 @@ public static class PlayerInput
 
     /// <summary>最近一次操作來自手把。提示文字據此切換。</summary>
     public static bool UsingPad { get; private set; }
+    private static int _device;
+    /// <summary>玩家開了手把震動。</summary>
+    public static bool RumbleOn { get; set; }
+
+    /// <summary>震動最近在用的手把；改用鍵盤時不震。</summary>
+    /// <param name="strength">0–1。</param>
+    public static void Rumble(float strength, float seconds)
+    {
+        if (UsingPad && RumbleOn) Input.StartJoyVibration(_device, strength, strength * strength, seconds);
+    }
 
     private static int[][] ToInts<T>(params T[][] keys) where T : struct, Enum => [.. keys.Select(k => k.Select(x => Convert.ToInt32(x)).ToArray())];
 
@@ -43,7 +53,7 @@ public static class PlayerInput
 
     public static void Observe(InputEvent e)
     {
-        if (e is InputEventJoypadButton or InputEventJoypadMotion { AxisValue: > .5f or < -.5f }) UsingPad = true;
+        if (e is InputEventJoypadButton or InputEventJoypadMotion { AxisValue: > .5f or < -.5f }) (UsingPad, _device) = (true, e.Device);
         else if (e is InputEventKey or InputEventMouseButton) UsingPad = false;
     }
 
@@ -106,6 +116,7 @@ public static class PlayerInput
 
     public static void Register(Settings settings)
     {
+        RumbleOn = settings.Rumble;
         if (settings.OldKeys)
         {
             int toss = Array.FindIndex(Actions, a => a.Button == Throw);
