@@ -33,14 +33,23 @@ public sealed class UpdateTests : IDisposable
             Assert.Throws<UpdateException>(() => UpdateManifest.Parse(bad));
     }
 
+    /// <summary>HttpListener 不能要系統挑埠，隨機挑的可能正被同時在跑的測試占用，就換一個。</summary>
+    private static HttpListener Listen(out string url)
+    {
+        for (int tries = 0; ; tries++)
+        {
+            var web = new HttpListener();
+            web.Prefixes.Add(url = $"http://127.0.0.1:{Random.Shared.Next(20000, 50000)}/");
+            try { web.Start(); return web; }
+            catch (HttpListenerException) when (tries < 20) { web.Close(); }
+        }
+    }
+
     [Fact]
     public async Task Download_must_match_size_and_hash()
     {
         byte[] body = Encoding.UTF8.GetBytes("hello");
-        using var web = new HttpListener();
-        string url = $"http://127.0.0.1:{Random.Shared.Next(20000, 50000)}/";
-        web.Prefixes.Add(url);
-        web.Start();
+        using HttpListener web = Listen(out string url);
         _ = Task.Run(async () => { while (web.IsListening) { var c = await web.GetContextAsync(); c.Response.OutputStream.Write(body); c.Response.Close(); } });
         using var source = new UpdateSource(url);
         string hash = Convert.ToHexStringLower(SHA256.HashData(body)), path = Path.Combine(_root, "package");
