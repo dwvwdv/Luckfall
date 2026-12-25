@@ -67,6 +67,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         public bool Ready;
         /// <summary>選的隊伍；個人戰時也記著，但不使用。</summary>
         public int Team;
+        /// <summary>在這間房贏過幾局；離開就不留。</summary>
+        public int Wins;
         public int PlayerId = -1;
         public uint AckSeq;
         public Buttons Last;
@@ -352,7 +354,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void SendAgain()
     {
         _againStale = false;
-        Broadcast(Wire.Again([.. Sim!.Players.Select(p => _seats.Find(s => s.PlayerId == p.Id && s.Connection != null)?.Ready)]));
+        Broadcast(Wire.Again([.. Sim!.Players.Select(p => _seats.Find(s => s.PlayerId == p.Id && s.Connection != null)).Select(s => (s?.Ready, s?.Wins ?? 0))]));
     }
 
     private void TickLobby()
@@ -373,7 +375,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _lobbyStale = _lobbyBudget < LobbyRefillTicks;
         if (_lobbyStale) return;
         _lobbyBudget -= LobbyRefillTicks;
-        var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready, _settings.Teamed ? s.Team : Teams.None))],
+        var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready, _settings.Teamed ? s.Team : Teams.None, s.Wins))],
             Counting ? Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 1, 255) : 0, _map, config.RoomCode,
             _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked, config.LengthLocked, CanEvict);
         for (int i = 0; i < _seats.Count; i++)
@@ -449,6 +451,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (Sim.Phase != MatchPhase.Finished) return;
 
         _timer = config.ResultTicks;
+        // 對手跑光才贏的不算
+        if (!_cutShort) foreach (int id in Teams.Winners(Sim.Players)) if (_seats.Find(s => s.PlayerId == id) is { Wins: < byte.MaxValue } s) s.Wins++;
         // 結束畫面不能依賴會掉的封包
         SendSnapshots(reliable: true);
         _againStale = true;
