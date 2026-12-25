@@ -24,6 +24,8 @@ public partial class Main : Node
     private Updater? _updater;
     private double _accumulator;
     private Buttons _latched, _walk, _sent;
+    /// <summary>觀戰時看全場，還是拉近看一個人。</summary>
+    private bool _whole = true;
     private bool _bombAgain;
     private bool _menuOpen, _finished;
     /// <summary>目前的房間是從後端進來的才有。</summary>
@@ -341,7 +343,7 @@ public partial class Main : Node
         SetMenu(null);
         if (_session != null) Alert();
         Palette.Assign([.. first.Players.Select(p => p.Team)]);
-        _view = new() { Teaching = () => _hud?.Teaching == true, Playing = !_dev.Demo && _session?.Client.Watching != true };
+        _view = new() { Whole = _session?.Client.Watching == true && _whole, Teaching = () => _hud?.Teaching == true || _session?.Client.Watching == true, Playing = !_dev.Demo && _session?.Client.Watching != true };
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
         _audio?.Battle(Art.ThemeOf(_match.Map));
@@ -520,6 +522,8 @@ public partial class Main : Node
         _latched |= _menuOpen ? Buttons.None : held | PlayerInput.Tapped();
         _bombAgain |= !_menuOpen && PlayerInput.BombTapped();
         _accumulator += Math.Min(delta, .25) * _dev.Speed;
+        // 觀戰時跳躍鍵沒有別的用途
+        if (_view != null && !_menuOpen && !_finished && _session?.Client.Watching == true && PlayerInput.Tapped().HasFlag(Buttons.Jump)) _view.Whole = _whole = !_whole;
         while (_accumulator >= MatchConfig.Dt && !_finished)
         {
             _accumulator -= MatchConfig.Dt;
