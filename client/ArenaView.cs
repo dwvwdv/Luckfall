@@ -384,7 +384,8 @@ public partial class WaterView(ArenaMap map, float alpha) : Node2D
             {
                 if (!map.WaterAt(x, y)) continue;
                 any = true;
-                if (map.At(x, y - 1) == Tile.Empty && !map.WaterAt(x, y - 1) && !map.WindAt(x, y - 1)) return false;
+                // 緊鄰氣流的出生點與氣運點不會自動算水，再往上還是水的話不是水面
+                if (map.At(x, y - 1) == Tile.Empty && !map.WaterAt(x, y - 1) && !map.WindAt(x, y - 1) && !map.WaterAt(x, y - 2)) return false;
             }
         return any;
     }
