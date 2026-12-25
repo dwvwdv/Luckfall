@@ -8,8 +8,14 @@ no() { echo "✗ $1"; bad=1; }
 env() { sed -n "s/^$1=//p" .env | tail -1; }
 
 [ -e .env ] || { no "沒有 .env，先執行 ./setup.sh"; exit 1; }
-domain=$(env DOMAIN) host=$(env GAME_HOST) port=$(env GAME_PORT) bind=$(env BIND_ADDRESS)
-echo "版本 $(env LUCKFALL_VERSION)，遊戲位址 $host:${port:-7777}"
+version=$(env LUCKFALL_VERSION) domain=$(env DOMAIN) host=$(env GAME_HOST) port=$(env GAME_PORT) bind=$(env BIND_ADDRESS)
+echo "版本 $version，遊戲位址 $host:${port:-7777}"
+# 玩家的遊戲會等伺服器換版才更新，所以舊版不算問題，只提醒；連不到 GitHub 時不說
+latest=$(curl -fsSL -m 10 https://github.com/dwvwdv/Luckfall/releases/latest/download/update.json 2>/dev/null | sed -n 's/^{"version":"\([0-9][0-9.]*\)".*/\1/p')
+case $version in ""|*[!0-9.]*) latest=;; esac
+if [ -n "$latest" ] && [ "$latest" != "$version" ] && [ "$(printf '%s\n%s\n' "$version" "$latest" | sort -V | tail -1)" = "$latest" ]; then
+  echo "- 有新版 $latest，方便時執行 git pull 再 ./update.sh"
+fi
 
 running=$(docker compose ps --status running --services) || { no "docker compose 無法執行"; exit 1; }
 for s in $(docker compose config --services); do
