@@ -11,13 +11,16 @@ public sealed class Trail
 {
     /// <param name="Level">電腦多強。</param>
     /// <param name="Need">前幾名才過關。</param>
-    public readonly record struct Stage(BotLevel Level, int Need);
+    /// <param name="Twist">這一關的特別玩法。</param>
+    public readonly record struct Stage(BotLevel Level, int Need, Twist Twist = Twist.None);
+    [Flags]
+    public enum Twist { None, Bags, Bombs }
 
     public static readonly Stage[] Stages =
     [
-        new(BotLevel.Easy, 4), new(BotLevel.Easy, 3), new(BotLevel.Easy, 2),
-        new(BotLevel.Normal, 5), new(BotLevel.Normal, 4), new(BotLevel.Normal, 3),
-        new(BotLevel.Hard, 4), new(BotLevel.Hard, 3), new(BotLevel.Hard, 1),
+        new(BotLevel.Easy, 4), new(BotLevel.Easy, 3), new(BotLevel.Easy, 2, Twist.Bags),
+        new(BotLevel.Normal, 5), new(BotLevel.Normal, 4), new(BotLevel.Normal, 3, Twist.Bombs),
+        new(BotLevel.Hard, 4), new(BotLevel.Hard, 3), new(BotLevel.Hard, 1, Twist.Bags | Twist.Bombs),
     ];
     public const int Players = MatchSim.MaxPlayers, Seconds = 120, Sticks = 3;
     private const string Path = "user://trail.cfg", Run = "run", Total = "total";
@@ -91,6 +94,22 @@ public sealed class Trail
     public static string Goal(int need) => need == 1 ? "第 1 名" : $"前 {need} 名";
     public static string Tell(int stage) => $"{BotTuning.All[(int)Stages[stage].Level].Name}電腦，{Goal(Stages[stage].Need)}";
 
+    /// <summary>特別玩法的名稱與說明，一般的關是空字串。設計文件定案的數值都不動。</summary>
+    public static (string Name, string How) Describe(Twist twist) => twist switch
+    {
+        Twist.None => ("", ""),
+        Twist.Bags => ("福袋滿天", "福袋一個接一個掉"),
+        Twist.Bombs => ("爆竹滿手", "場上能多放兩顆，放得也更快"),
+        _ => ("天翻地覆", "福袋滿天，爆竹也滿手"),
+    };
+
+    public static MatchConfig Apply(Twist twist, MatchConfig rules)
+    {
+        if (twist.HasFlag(Twist.Bags)) rules = rules with { BagTicksPerPlayer = 24 * MatchConfig.TickRate, BagFirstDelayTicks = 3 * MatchConfig.TickRate, MaxBags = 8 };
+        if (twist.HasFlag(Twist.Bombs)) rules = rules with { MaxActiveBombs = 4, BombCooldownTicks = 6 };
+        return rules;
+    }
+
     private void Save()
     {
         var file = new ConfigFile();
@@ -133,7 +152,8 @@ public partial class TrailMenu(Settings settings, Trail trail) : Panel
         thumb.Show(trail.Map);
         right.AddChild(thumb);
         right.AddChild(Ui.Text($"{Trail.Tell(trail.Passed)}過關　{Trail.Players} 人、{Trail.Seconds / 60} 分鐘", 24, Palette.Ink));
-        Label blurb = Ui.Text(MapCard.Blurb(Maps.All.IndexOf(trail.Map)), 24, Palette.InkSoft);
+        var (twist, how) = Trail.Describe(trail.Now.Twist);
+        Label blurb = Ui.Text(twist == "" ? MapCard.Blurb(Maps.All.IndexOf(trail.Map)) : $"特別關：{twist}\n{how}", 24, twist == "" ? Palette.InkSoft : Palette.Cinnabar);
         // 說明最長的比縮圖寬，折行才不會把紙牌撐大；留好兩行，換關時版面不變
         (blurb.AutowrapMode, blurb.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(0, 60));
         right.AddChild(blurb);
@@ -169,7 +189,12 @@ public partial class TrailMenu(Settings settings, Trail trail) : Panel
         bool done = i < trail.Passed, next = i == trail.Passed;
         var words = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         words.AddThemeConstantOverride("separation", 0);
-        words.AddChild(Ui.Centered(done ? "過" : $"{i + 1}", 36, done || next ? Palette.Cinnabar : Palette.InkSoft));
+        HBoxContainer top = Ui.Row(Ui.Text(done ? "過" : $"{i + 1}", 36, done || next ? Palette.Cinnabar : Palette.InkSoft));
+        top.AddThemeConstantOverride("separation", 4);
+        // 特別關畫出多了什麼，還沒走到就知道前面有好玩的
+        if (Trail.Stages[i].Twist.HasFlag(Trail.Twist.Bags)) top.AddChild(Ui.Picture(Art.Icon(Trick.None)));
+        if (Trail.Stages[i].Twist.HasFlag(Trail.Twist.Bombs)) top.AddChild(Ui.Picture(Art.Icon(Art.Item.Firecracker)));
+        words.AddChild(top);
         words.AddChild(Ui.Centered(BotTuning.All[(int)Trail.Stages[i].Level].Name, 24, next ? Palette.Ink : Palette.InkSoft));
         words.AddChild(Ui.Centered(Trail.Goal(Trail.Stages[i].Need), 24, next ? Palette.Ink : Palette.InkSoft));
         PanelContainer stop = Ui.Plate(words, next ? "card" : "inset", 8);
