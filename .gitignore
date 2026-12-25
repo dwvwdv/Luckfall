@@ -10,4 +10,7 @@ node_modules/
 backend/.env
 backend/.env.new
 backend/backups/
+backend/.autoupdate
+backend/.autoupdate.lock
+backend/autoupdate.log
 __pycache__/
