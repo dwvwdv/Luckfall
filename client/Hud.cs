@@ -307,11 +307,12 @@ public partial class Hud : CanvasLayer
         var table = new VBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
         table.AddThemeConstantOverride("separation", 2);
         var again = new List<(PlayerView Player, Label Cell)>();
-        table.AddChild(Line([.. (string[])["", "玩家", "職業", "氣運", "炸中", "被炸", "撿取"], .. Online ? ["續局"] : (string[])[]], Palette.InkSoft, false));
+        table.AddChild(Line([.. (string[])["", "玩家", "職業", "氣運", "炸中", "被炸", "撿取", " 稱號"], .. Online ? ["續局"] : (string[])[]], Palette.InkSoft, false));
+        string[] titles = Titles.Award(s.Players);
         foreach (RankEntry r in ranking)
         {
             PlayerView p = s.Players[r.PlayerId];
-            PanelContainer line = Line([$"{r.Rank}", p.Name, p.Profession.Info().Name, $"{r.Luck}", $"{p.HitsLanded}", $"{p.HitsTaken}", $"{p.Collected}", .. Online ? [""] : (string[])[]],
+            PanelContainer line = Line([$"{r.Rank}", p.Name, p.Profession.Info().Name, $"{r.Luck}", $"{p.HitsLanded}", $"{p.HitsTaken}", $"{p.Collected}", $" {titles[p.Id]}", .. Online ? [""] : (string[])[]],
                 Palette.Players[p.Id], p.Id == _localId);
             table.AddChild(line);
             if (Online) again.Add((p, line.GetChild(0).GetChild<Label>(-1)));
@@ -427,7 +428,7 @@ public partial class Hud : CanvasLayer
         }
     }
 
-    private static readonly int[] ColumnWidths = [30, 130, 80, 60, 60, 60, 64, 60];
+    private static readonly int[] ColumnWidths = [30, 130, 80, 60, 60, 60, 64, 112, 60];
 
     /// <summary>成績表的一列；自己那列襯底色。</summary>
     private static PanelContainer Line(string[] cells, Color color, bool mine)
@@ -438,8 +439,8 @@ public partial class Hud : CanvasLayer
         {
             Label cell = Ui.Text(cells[i], 24, color);
             cell.CustomMinimumSize = new(ColumnWidths[i], 0);
-            // 名字與職業靠左，數字靠右對齊
-            if (i is not (1 or 2)) cell.HorizontalAlignment = HorizontalAlignment.Right;
+            // 名字、職業與稱號靠左，數字靠右對齊
+            if (i is not (1 or 2 or 7)) cell.HorizontalAlignment = HorizontalAlignment.Right;
             if (i == 1) (cell.ClipText, cell.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
             row.AddChild(cell);
         }
@@ -489,7 +490,7 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>結算時聊天放在頒獎台上方的空白。</summary>
-    public Rect2 ChatArea => new((_root.Size - new Vector2(1050, 720)) / 2, new(400, 236));
+    public Rect2 ChatArea => new((_root.Size - new Vector2(1160, 720)) / 2, new(400, 236));
 
     public void CloseOverlay() { _overlay?.QueueFree(); (_overlay, _refreshAgain) = (null, null); }
 
