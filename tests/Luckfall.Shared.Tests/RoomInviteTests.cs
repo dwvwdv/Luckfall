@@ -14,6 +14,9 @@ public class RoomInviteTests
         Assert.True(text.Length <= RoomInvite.MaxLength);
         Assert.Equal((room, server), RoomInvite.Parse(text));
         Assert.Equal((room, server), RoomInvite.Parse($"{text}  快來。"));
+        text = RoomInvite.Text(room, server, "https://play.example.com");
+        Assert.True(text.Length <= RoomInvite.MaxLength);
+        Assert.Equal((room, server), RoomInvite.Parse(text));
     }
 
     [Fact]
