@@ -54,8 +54,8 @@ public partial class Updater(string? folder, string? failed, Action<bool>? check
             bool possible = UpdateInstaller.Platform is { } platform && latest.Files.ContainsKey(platform) && _exe.GetFile() == UpdateInstaller.ExeName;
             bool early = possible && await TooEarly(latest.Protocol);
             await _settled;
-            // 正在改按鍵時不要蓋上去
-            while (_menu is { } m && IsInstanceValid(m) && m.GetChildren().OfType<ControlsMenu>().Any()) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            // 正在改設定或按鍵時不要蓋上去
+            while (_menu is { } m && IsInstanceValid(m) && m.GetChildren().OfType<OptionsMenu>().Any()) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             // 查詢途中已經開始玩了，回到主選單再說
             if (_menu is not { } menu || !IsInstanceValid(menu) || menu.IsQueuedForDeletion()) return;
             string now = $"{name}，現在更新";

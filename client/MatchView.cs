@@ -49,6 +49,9 @@ public partial class MatchView : Node2D
     private Font _font = null!;
     private Audio? _audio;
 
+    /// <summary>主頁上給人看的對局：沒有介面要讓位，也不提示玩法。要在 <see cref="Setup"/> 之前設定。</summary>
+    public bool Showcase { get; init; }
+
     public void Setup(ArenaMap map, MatchSnapshot first, int localId, Audio? audio)
     {
         _audio = audio;
@@ -70,7 +73,7 @@ public partial class MatchView : Node2D
         _camera = new Camera2D
         {
             Zoom = Vector2.One * Zoom, LimitLeft = 0, LimitTop = 0,
-            LimitRight = (int)map.PixelWidth + BoardMargin, LimitBottom = (int)map.PixelHeight,
+            LimitRight = (int)map.PixelWidth + (Showcase ? 0 : BoardMargin), LimitBottom = (int)map.PixelHeight,
         };
         AddChild(_camera);
         _camera.Position = V(first.Players[localId].Pos);
@@ -87,7 +90,7 @@ public partial class MatchView : Node2D
         foreach (BagView b in _now.Bags) _bagPrev[b.Id] = V(b.Pos);
         _prev = _now;
         _now = next;
-        if (next.Phase == MatchPhase.Playing) _hint.Advance(next.Players[_localId], next.Bags);
+        if (next.Phase == MatchPhase.Playing && !Showcase) _hint.Advance(next.Players[_localId], next.Bags);
         foreach (BombView b in next.Bombs)
             if (!_bombPrev.ContainsKey(b.Id)) _poses[b.OwnerId] = (Art.Pose.Throw, _time);
         foreach (GameEvent e in events)
@@ -100,7 +103,7 @@ public partial class MatchView : Node2D
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
         foreach (BombView b in next.Bombs) if (b.Trick == Trick.Rocket && _bombPrev.ContainsKey(b.Id)) _fx.Smoke(V(b.Pos), Heading(b));
         FindSplashes();
-        Rumble(events);
+        if (!Showcase) Rumble(events);
         if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0) _ready = _time;
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) _hurt = 1;
         if (_audio != null)
@@ -306,6 +309,7 @@ public partial class MatchView : Node2D
         Vector2 view = GetViewportRect().Size / Zoom;
         var frame = new Rect2(_camera.GetScreenCenterPosition() - view / 2, view);
         _bubbles.Draw(this, _font, frame, _time);
+        if (Showcase) return;
         DrawPointers();
         if (_hurt <= 0) return;
         // 自己被炸時畫面邊緣閃紅

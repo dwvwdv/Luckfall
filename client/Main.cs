@@ -118,11 +118,20 @@ public partial class Main : Node
     {
         LeaveEverything();
         var menu = new MainMenu(_settings, notice);
-        menu.SoloRequested += StartSolo;
+        menu.SoloRequested += ShowSolo;
         menu.OnlineRequested += () => ShowOnline(null);
         menu.MatchmakingRequested += () => ShowMatchmaking(null);
         SetMenu(menu);
         _updater?.AtMenu(menu);
+    }
+
+    private void ShowSolo()
+    {
+        LeaveEverything();
+        var menu = new SoloMenu(_settings);
+        menu.StartRequested += StartSolo;
+        menu.BackRequested += ShowMenu;
+        SetMenu(menu);
     }
 
     private void ShowOnline(string? notice)
