@@ -27,6 +27,8 @@ public partial class NetSession(string host, int port, Settings settings, string
     public string Home { private get; init; } = "";
 
     public NetClient Client => _client;
+    /// <summary>房主最近替房間排的新場地。房裡用的還是這張時，打完回到大廳就再換一張新的。</summary>
+    public string FreshArena { get; set; } = "";
     public ArenaMap Map => _client.Map;
     public int LocalId => _client.LocalId;
     public MatchSnapshot? Current => _client.Current;

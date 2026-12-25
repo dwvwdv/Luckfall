@@ -148,7 +148,7 @@ public partial class Main : Node
     {
         LeaveEverything();
         var menu = new SoloMenu(_settings);
-        _ = PrepareFresh();
+        FreshArena.Prepare();
         menu.StartRequested += StartSolo;
         menu.EditRequested += ShowEditor;
         menu.BackRequested += ShowMenu;
@@ -240,30 +240,20 @@ public partial class Main : Node
         (_setup, _again, _drafting) = (ShowSolo, StartSolo, false);
     }
 
-    private Task<ArenaMap>? _fresh;
     private bool _awaitingFresh;
     private Control? _freshFrom;
-
-    /// <summary>先在背景排好下一張新場地，按開始時多半不必等。</summary>
-    private Task<ArenaMap> PrepareFresh() => _fresh ??= Task.Run(() =>
-    {
-        ulong seed = (ulong)Random.Shared.NextInt64();
-        return ArenaMaker.Make(ArenaMaker.NameFor(seed), seed).Build();
-    });
 
     private async void StartFresh()
     {
         _freshFrom = _menu;
         if (_awaitingFresh) return;
         _awaitingFresh = true;
-        ArenaMap map = await PrepareFresh();
+        while (IsInstanceValid(this) && !FreshArena.Prepare().IsCompletedSuccessfully) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         _awaitingFresh = false;
         // 等的時候已經離開這一頁，就留給下一次用
         if (!IsInstanceValid(this) || _menu != _freshFrom) return;
-        _fresh = null;
-        StartSolo(map);
+        StartSolo(FreshArena.TryTake()!.Build());
         (_setup, _again, _drafting) = (ShowSolo, StartSolo, false);
-        _ = PrepareFresh();
     }
 
     private void StartSolo(ArenaMap map)
