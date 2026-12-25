@@ -132,8 +132,10 @@ public partial class SoloMenu(Settings settings) : Panel
         if (index == ArenaStore.Daily) _todayCell = thumb;
         Button b = Ui.Button("", () => { settings.Map = index; Describe(index); ShowEdit(); });
         // 還沒選，移上去就先看得到名字與說明
-        b.FocusEntered += () => Describe(index);
-        b.MouseEntered += () => Describe(index);
+        // 手指可能只是按著捲動清單，不算在看這一張
+        void Peek() { if (!PlayerInput.UsingTouch) Describe(index); }
+        b.FocusEntered += Peek;
+        b.MouseEntered += Peek;
         b.FocusExited += () => Describe(settings.Map);
         b.MouseExited += () => Describe(settings.Map);
         b.CustomMinimumSize = thumb.CustomMinimumSize + new Vector2(8, 8);

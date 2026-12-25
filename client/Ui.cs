@@ -96,7 +96,8 @@ public static class Ui
 
     public static Button Button(string text, Action pressed)
     {
-        var b = new Button { Text = text, CustomMinimumSize = new(220, 0) };
+        // 觸控要傳得到外面的捲動清單，手指按在按鈕上也滑得動；滑動時引擎會取消這次按下
+        var b = new Button { Text = text, CustomMinimumSize = new(220, 0), MouseFilter = Control.MouseFilterEnum.Pass };
         b.AddThemeFontSizeOverride("font_size", 36);
         b.AddThemeStyleboxOverride("focus", FocusFrame());
         b.AddThemeStyleboxOverride("disabled", Skin("button_disabled", 16, 12));
