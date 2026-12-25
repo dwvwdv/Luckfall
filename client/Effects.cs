@@ -155,6 +155,19 @@ public sealed class Effects
             });
     }
 
+    /// <summary>福袋爆竹出手的那一下，金光一閃。</summary>
+    public void Fling(Vector2 at)
+    {
+        _clips.Add(new() { Sheet = Pulse, First = 0, Count = PulseFrames, Frames = PulseFrames, Pos = at, Life = .3f });
+        for (int i = 0; i < 8; i++) Scatter(BitKind.Spark, at, 150, .4f, Palette.Gold);
+    }
+
+    /// <summary>連珠炮飛在空中時拖著火星，三道弧線看得出落在哪裡。</summary>
+    public void Trail(Vector2 at)
+    {
+        for (int i = 0; i < 2; i++) Scatter(BitKind.Spark, at + new Vector2(0, -3), 26, .5f, i == 0 ? Palette.Gold : Palette.Cinnabar);
+    }
+
     /// <summary>落水或出水時，水面濺起一圈水花。</summary>
     public void Splash(Vector2 surface, int drops)
     {
@@ -381,8 +394,8 @@ public sealed class Effects
     /// <summary>昏暗場地上朱砂色會沉進背景，改用亮橘紅。</summary>
     private static readonly Color DimReach = new("ff7a58"), HarmlessDim = new("7fd8c0");
 
-    /// <param name="harmless">隊友放的，炸不到自己。</param>
     /// <summary>爆炸範圍：引信長時是淡虛線，快爆時變成閃爍的粗線。</summary>
+    /// <param name="harmless">隊友放的，炸不到自己。</param>
     public static void DrawReach(CanvasItem c, Vector2 at, BombView b, float time, bool dim, bool harmless)
     {
         // 沖天炮一直在飛，畫圈反而誤導

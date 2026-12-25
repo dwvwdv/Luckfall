@@ -141,7 +141,13 @@ public partial class MatchView : Node2D
         if (!Staged) KeepGrudge(events);
         _fx.Advance(_prev, next, events, _localId);
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
-        foreach (BombView b in next.Bombs) if (b.Trick == Trick.Rocket && _bombPrev.ContainsKey(b.Id)) _fx.Smoke(V(b.Pos), Heading(b));
+        foreach (BombView b in next.Bombs)
+        {
+            if (b.Trick == Trick.None) continue;
+            if (!_bombPrev.TryGetValue(b.Id, out Vector2 from)) _fx.Fling(V(b.Pos));
+            else if (b.Trick == Trick.Rocket) _fx.Smoke(V(b.Pos), Heading(b));
+            else if (b.Trick == Trick.Scatter && from.DistanceTo(V(b.Pos)) > 2) _fx.Trail(V(b.Pos));
+        }
         FindSplashes();
         foreach (Vector2 at in _screens.JustFell) _fx.Drum(at);
         if (!Staged) Rumble(events);
