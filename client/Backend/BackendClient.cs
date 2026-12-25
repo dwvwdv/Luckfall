@@ -45,8 +45,11 @@ public sealed record Champions(string[] Names, int Score);
 /// <param name="Left">對局大約還有幾秒打完；0 表示不知道或沒有在打。</param>
 /// <param name="Plan">他說幾點會來（Unix 秒），沒約是 0。</param>
 public sealed record Friend(string Id, string Name, string State, string Place, string Room, bool Open, long Seen = 0, string Reply = "", bool Waiting = false, int Left = 0, long Plan = 0);
+/// <summary>和好友同場的一局，兩人各是第幾名。</summary>
+public sealed record Versus(long Time, int Map, int Mine, int His);
 /// <summary>好友的總戰績與各職業戰績。</summary>
-public sealed record FriendProfile(PlayerStats Stats, JobStats[] Jobs);
+/// <param name="Recent">最近幾次同場，新的在前；舊版後端沒有這項。</param>
+public sealed record FriendProfile(PlayerStats Stats, JobStats[] Jobs, Versus[]? Recent = null);
 /// <summary>和一位好友同場的場數，以及我名次在前的場數。</summary>
 public sealed record FriendRecord(string Id, int Matches, int Ahead);
 
