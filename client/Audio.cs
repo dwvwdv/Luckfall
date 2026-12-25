@@ -6,11 +6,11 @@ namespace Luckfall.Client;
 public partial class Audio(Settings settings) : Node
 {
     // SkillTalisman 起的四項順序必須與 Profession 相同，ShoutFortune 起的四項與 Shouts.Lines 相同
-    public enum Sound { Jump, Place, Explode, Hit, Coin, Natural, SkillTalisman, SkillFormation, SkillFortune, SkillRoll, Ward, Tick, Start, Finish, Click, Drum, Bag, Rocket, Splash, Whoosh, Passage, Topple, ShoutFortune, ShoutGiveBack, ShoutClose, ShoutThanks, Step, Land, Victory, Settled, Ready, Fuse }
+    public enum Sound { Jump, Place, Explode, Hit, Coin, Natural, SkillTalisman, SkillFormation, SkillFortune, SkillRoll, Ward, Tick, Start, Finish, Click, Drum, Bag, Rocket, Splash, Whoosh, Passage, Topple, ShoutFortune, ShoutGiveBack, ShoutClose, ShoutThanks, Step, Land, Victory, Settled, Ready, Fuse, Move }
 
     private static readonly string[] Files =
         ["jump", "place", "explode", "hit", "coin", "natural", "skill_talisman", "skill_formation", "skill_fortune", "skill_roll", "ward", "tick", "start", "finish", "click", "drum", "bag", "rocket", "splash", "whoosh", "passage", "topple",
-         "shout_fortune", "shout_giveback", "shout_close", "shout_thanks", "step", "land", "victory", "settled", "ready", "fuse"];
+         "shout_fortune", "shout_giveback", "shout_close", "shout_thanks", "step", "land", "victory", "settled", "ready", "fuse", "move"];
     private const int Voices = 16;
     /// <summary>超過這個距離（像素）就聽不見。</summary>
     private const float Range = 620;
@@ -40,6 +40,7 @@ public partial class Audio(Settings settings) : Node
     public override void _Ready()
     {
         Instance = this;
+        GetViewport().GuiFocusChanged += Moved;
         // 多個爆炸同時響也不會破音
         AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = -1 });
         for (int i = 0; i < Voices; i++) AddChild(_voices[i] = new());
@@ -60,7 +61,19 @@ public partial class Audio(Settings settings) : Node
         return track;
     }
 
-    public override void _ExitTree() => Instance = null;
+    public override void _ExitTree()
+    {
+        GetViewport().GuiFocusChanged -= Moved;
+        Instance = null;
+    }
+
+    private static readonly StringName[] Steps = ["ui_up", "ui_down", "ui_left", "ui_right", "ui_focus_next", "ui_focus_prev"];
+
+    /// <summary>用鍵盤或手把移動選取時輕輕響一聲；滑鼠點選與換頁自動選取的不響。</summary>
+    private void Moved(Control to)
+    {
+        if (Steps.Any(a => Input.IsActionPressed(a))) Play(Sound.Move);
+    }
 
     /// <summary>最後衝刺：戰鼓加入，配樂稍微加快。</summary>
     public bool Rush { get; set; }
