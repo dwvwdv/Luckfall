@@ -14,7 +14,8 @@ public enum RejectReason : byte
     Barred,
 }
 
-public readonly record struct PlayerCard(string Name, Profession Profession, int Team = Teams.None);
+/// <param name="Away">離線了而且沒有電腦代打，角色會站在原地。</param>
+public readonly record struct PlayerCard(string Name, Profession Profession, int Team = Teams.None, bool Away = false);
 /// <param name="Wins">在這間房贏過幾局。</param>
 public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready, int Team = Teams.None, int Wins = 0);
 /// <param name="Room">房號；空字串為快速配對。</param>
@@ -56,8 +57,9 @@ public sealed record LobbyInfo(LobbySeat[] Seats, int SecondsLeft, int MapIndex,
 {
     public bool IsHost => LocalSeat == HostSeat;
 }
-public sealed record MatchStartInfo(int LocalId, int MapIndex, PlayerCard[] Cards);
-/// <summary>伺服器快照。Own 是收件者自己的完整移動狀態，供預測回溯；AckSeq 是伺服器已套用到的輸入序號；Covered 表示這一格由電腦代打。</summary>
+/// <param name="Watching">收件者沒有下場，是跟著 LocalId 這個人觀戰。</param>
+public sealed record MatchStartInfo(int LocalId, int MapIndex, PlayerCard[] Cards, bool Watching = false);
+/// <summary>伺服器快照。Own 是收件者自己的完整移動狀態，供預測回溯；AckSeq 是伺服器已套用到的輸入序號；Covered 表示這一格不是由收件者操作：電腦代打，或他在觀戰。</summary>
 public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionState Own, bool Covered = false);
 
 /// <summary>
@@ -66,7 +68,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 33;
+    public const byte Version = 36;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -273,15 +275,17 @@ public static class Wire
     {
         w.Write((byte)info.LocalId);
         w.Write((byte)info.MapIndex);
+        w.Write(info.Watching);
         WriteCards(w, info.Cards);
     });
 
     public static MatchStartInfo ReadMatchStart(BinaryReader r)
     {
         int id = r.ReadByte(), map = r.ReadByte();
+        bool watching = r.ReadBoolean();
         PlayerCard[] cards = ReadRoster(r);
         if (id >= cards.Length || map >= Maps.All.Count) throw new InvalidDataException("對局資訊不合法");
-        return new(id, map, cards);
+        return new(id, map, cards, watching);
     }
 
     /// <summary>對局中有人接手電腦座位，名單改變。</summary>
@@ -307,13 +311,13 @@ public static class Wire
     private static void WriteCards(BinaryWriter w, PlayerCard[] cards)
     {
         w.Write((byte)cards.Length);
-        foreach (PlayerCard c in cards) { WriteText(w, c.Name); w.Write((byte)c.Profession); w.Write((byte)c.Team); }
+        foreach (PlayerCard c in cards) { WriteText(w, c.Name); w.Write((byte)c.Profession); w.Write((byte)c.Team); w.Write(c.Away); }
     }
 
     public static PlayerCard[] ReadRoster(BinaryReader r)
     {
         var cards = new PlayerCard[ReadCount(r, MatchSim.MaxPlayers)];
-        for (int i = 0; i < cards.Length; i++) cards[i] = new(ReadText(r), ReadProfession(r), ReadTeam(r));
+        for (int i = 0; i < cards.Length; i++) cards[i] = new(ReadText(r), ReadProfession(r), ReadTeam(r), r.ReadBoolean());
         return cards;
     }
 
@@ -389,7 +393,7 @@ public static class Wire
             Vec2 pos = ReadPos(r), vel = ReadVel(r);
             byte f = r.ReadByte();
             players[i] = new(i, cards[i].Name, pos, vel, (sbyte)((f & 1) != 0 ? 1 : -1), (f & 2) != 0, (f & 4) != 0, (f & 8) != 0, (f & 16) != 0, (f & 32) != 0, cards[i].Profession,
-                r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16(), (Trick)(f >> 6), cards[i].Team);
+                r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16(), (Trick)(f >> 6), cards[i].Team, cards[i].Away);
         }
         var bombs = new BombView[r.ReadByte()];
         for (int i = 0; i < bombs.Length; i++)

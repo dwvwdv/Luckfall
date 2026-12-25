@@ -208,7 +208,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         if (lobby == null)
         {
             _status.Text = session.Reconnecting ? $"和伺服器失去連線，重新連線中（{session.Attempt}）……"
-                : session.Waiting ? "已經進房，大家正在對局，打完就能一起玩" : "連線中……";
+                : session.Waiting ? "已經進房，大家正在看結算，馬上就能一起玩" : "連線中……";
             _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = _open.Disabled = true;
             return;
         }
@@ -236,7 +236,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             : lobby.SecondsLeft > 0 ? $"全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局"
             : lobby.LengthLocked ? "有人準備後開始倒數"
             : lobby.IsHost ? "人到齊後按「準備」開始" : "等房主準備後開始";
-        _status.Text = $"房號 {lobby.Room}，{start}{(lobby.Seats.Length < total ? $"，電腦補 {total - lobby.Seats.Length} 人" : "，沒有電腦")}";
+        bool uneven = !room.Bots && room.Teamed && !alone && lobby.Seats.Count(s => s.Team == Teams.Red) * 2 != lobby.Seats.Length;
+        _status.Text = $"房號 {lobby.Room}，{start}{(lobby.Seats.Length < total ? $"，電腦補 {total - lobby.Seats.Length} 人" : uneven ? "，兩隊人數不同就比平均氣運" : "，沒有電腦")}";
         ArenaMap map = Maps.All[lobby.MapIndex];
         _place.Text = $"場地「{map.Name}」：{MapCard.Blurb(lobby.MapIndex)}";
         _thumb.Show(map);

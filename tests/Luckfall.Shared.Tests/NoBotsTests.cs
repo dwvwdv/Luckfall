@@ -101,12 +101,15 @@ public class NoBotsTests
         _clients.Remove(2);
         Tick(away * MatchConfig.TickRate);
         Assert.Equal(early, _host.Sim!.TicksLeft < 10 * MatchConfig.TickRate);
+        Assert.Equal([false, true], all[0].Current!.Players.Select(p => p.Away));
         if (!early)
         {
             var back = new NetClient("客2", all[1].Token, Profession.Commoner) { Send = (p, _) => _host.Receive(2, p) };
             _clients[2] = back;
             _host.Connected(2);
             back.Connected();
+            Tick(10);
+            Assert.DoesNotContain(all[0].Current!.Players, p => p.Away);
         }
         Tick(18 * MatchConfig.TickRate);
         Assert.Equal(early ? 1 : 0, _reports.Count);
@@ -141,10 +144,18 @@ public class NoBotsTests
         Assert.Empty(Teams.Winners(team.Players));
         team.Players[1].Luck++;
         Assert.Equal([1, 2], Teams.Winners(team.Players));
+
+        // 兩個人各 100 對一個人 100：總和差一倍，平均一樣
+        MatchSim uneven = Sim(1, 1, 2);
+        Assert.Empty(Teams.Winners(uneven.Players));
+        uneven.Players[2].Luck += 2;
+        Assert.Equal([2], Teams.Winners(uneven.Players));
+        MatchSnapshot seen = MatchSnapshot.Capture(uneven, 0);
+        Assert.Equal((100, 102), (seen.TeamLuck(Teams.Red), seen.TeamLuck(Teams.Blue)));
     }
 
     [Fact]
-    public void Latecomer_waits_inside_and_plays_the_next_match()
+    public void Latecomer_watches_and_plays_the_next_match()
     {
         NetClient[] all = Start(2);
         Tick(60);
@@ -152,11 +163,33 @@ public class NoBotsTests
         Tick(30);
         Assert.NotEqual(0ul, late.Token);
         Assert.Equal(2, all[0].Current!.Players.Length);
-        Assert.False(late.State is NetState.Playing or NetState.Rejected);
+        Assert.Equal((NetState.Playing, true, true, 0), (late.State, late.Watching, late.Covered, late.LocalId));
+        // 觀戰的人按什麼都不影響場上，畫面跟得上
+        for (int i = 0; i < 30; i++) { _host.Tick(); foreach (NetClient c in _clients.Values) c.Step(c == late ? Buttons.Right | Buttons.Bomb : Buttons.None); }
+        Assert.Empty(_host.Sim!.Bombs);
+        Assert.Equal(_host.Sim.Players[0].Motion.Pos, late.Current!.Players[0].Pos);
         Tick(41 * MatchConfig.TickRate);
         foreach (NetClient c in (NetClient[])[.. all, late]) c.SetReady(true);
         Tick(10);
         Assert.All((NetClient[])[.. all, late], c => Assert.Equal((NetState.Playing, 3), (c.State, c.Current!.Players.Length)));
+    }
+
+    [Fact]
+    public void Watcher_moves_on_when_the_followed_player_leaves()
+    {
+        Start(3);
+        Tick(60);
+        NetClient late = Join();
+        Tick(5);
+        _host.Disconnected(1);
+        _clients.Remove(1);
+        Tick(5);
+        Assert.Equal((true, 1), (late.Watching, late.LocalId));
+        // 觀戰的人不算在場，也不會讓對局撐下去
+        _host.Disconnected(2);
+        _clients.Remove(2);
+        Tick(21 * MatchConfig.TickRate);
+        Assert.True(_host.Sim!.TicksLeft < 10 * MatchConfig.TickRate);
     }
 
     [Fact]
