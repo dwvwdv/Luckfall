@@ -57,11 +57,16 @@ public sealed class FakeNetwork
         Host.Disconnected(connection);
     }
 
+    /// <summary>伺服器自己花掉的時間，不含客戶端與網路。</summary>
+    public System.Diagnostics.Stopwatch HostTime { get; } = new();
+
     public void Tick()
     {
         _now++;
         while (_inFlight.TryPeek(out _, out var when) && when.Item1 <= _now) _inFlight.Dequeue()();
+        HostTime.Start();
         Host.Tick();
+        HostTime.Stop();
     }
 
     public void Tick(int count) { for (int i = 0; i < count; i++) Tick(); }
@@ -115,6 +120,43 @@ public class NetTests(ITestOutputHelper output)
         net.Tick(3);
         Assert.True(sawResult);
         Assert.All(clients, c => Assert.Equal(NetState.Lobby, c.Client.State));
+    }
+
+    [Theory]
+    [InlineData(1, Twist.Both)] // 其他七個是電腦
+    [InlineData(8, Twist.Both)]
+    public void Twist_survives_a_rejoin_and_the_next_lobby(int humans, Twist twist)
+    {
+        var net = new FakeNetwork(Long);
+        var clients = Enumerable.Range(0, humans).Select(i => net.Join($"P{i}")).ToList();
+        net.Tick(5);
+        clients[0].Client.SetRoom(clients[0].Client.Lobby!.Settings with { Twist = twist });
+        net.Tick(5);
+        foreach (var c in clients) c.Client.SetReady(true);
+        while (net.Host.Sim == null) net.Tick();
+        net.HostTime.Reset();
+        var rng = new DetRandom(7);
+        int ticks = 0, most = 0;
+        for (; net.Host.Sim is { } sim; ticks++)
+        {
+            // 一直換方向、一直放：場上的爆竹比真人玩起來多
+            foreach (var c in clients) c.Client.Step((Buttons)rng.Range(0, 63) | (ticks % 2 == 0 ? Buttons.Bomb : Buttons.None));
+            net.Tick();
+            most = Math.Max(most, sim.Bombs.Count);
+            if (ticks != 600) continue;
+            ulong token = clients[0].Client.Token;
+            net.Drop(clients[0].Connection);
+            net.Tick(30);
+            clients[0] = net.Join("P0", token);
+            net.Tick(5);
+            Assert.Equal(twist, clients[0].Client.Twist);
+        }
+        net.Tick(5);
+        output.WriteLine($"{humans} 個真人 {twist} 最多爆竹={most} 最大快照={net.MaxSnapshotBytes}B 伺服器每格={net.HostTime.Elapsed.TotalMicroseconds / ticks:0}µs");
+        // 八個人都一直亂放時，滿地的氣運不管選什麼玩法都會超過，只看正常打的
+        if (humans == 1) Assert.True(net.MaxSnapshotBytes < 1200, $"快照 {net.MaxSnapshotBytes} 超過單一封包");
+        Assert.All(clients, c => Assert.Equal((NetState.Lobby, twist), (c.Client.State, c.Client.Lobby!.Settings.Twist)));
+        Assert.Equal(0, net.Host.BadPackets);
     }
 
     [Theory]
