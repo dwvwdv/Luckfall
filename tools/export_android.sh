@@ -31,6 +31,11 @@ fi
 # 安卓以 version/code 判斷新舊，由版本號換算：1.2.3 是 10203
 IFS=. read -r major minor patch < <(sed -n 's#^config/version="\(.*\)"#\1#p' project.godot)
 sed -i "s#^version/code=.*#version/code=$((major * 10000 + minor * 100 + patch))#; s#^architectures/\(.*\)=.*#architectures/\1=false#; s#^architectures/$cpu=.*#architectures/$cpu=true#" export_presets.cfg
+# 換過 configChanges 的範本，見 steady_android_template.py
+if [ -z "${PLAIN:-}" ]; then
+python3 tools/steady_android_template.py "${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/$(godot --version | sed 's/\.official.*//')/android_release.apk" "$temp/template.apk"
+sed -i "s#^gradle_build/use_gradle_build=.*#&\ncustom_template/release=\"$temp/template.apk\"#" export_presets.cfg
+fi
 mkdir -p "$(dirname "$out")"
 rm -f "$out"
 godot --headless --export-release Android "$out" 2>&1 | grep -v "^ADDING\|first_scan"

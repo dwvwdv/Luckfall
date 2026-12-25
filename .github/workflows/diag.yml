@@ -1,0 +1,58 @@
+name: diag
+on:
+  push:
+    branches: ["claude/android-steady-*"]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PLAIN: ${{ matrix.plain }}
+      GODOT: 4.8-stable
+      KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    strategy:
+      fail-fast: false
+      matrix: { plain: ["1", ""], n: [1, 2] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: 安裝 Godot、匯出範本與 Android SDK
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT}"
+          name=Godot_v${GODOT}_mono_linux
+          curl -sSfL --retry 5 --retry-all-errors -o godot.zip "$base/${name}_x86_64.zip"
+          curl -sSfL --retry 5 --retry-all-errors -o templates.zip "$base/Godot_v${GODOT}_mono_export_templates.tpz"
+          unzip -q godot.zip -d "$RUNNER_TEMP/godot"
+          ln -s "$RUNNER_TEMP/godot/${name}_x86_64/${name}.x86_64" "$RUNNER_TEMP/godot/godot"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          dest="$HOME/.local/share/godot/export_templates/${GODOT/-/.}.mono"
+          mkdir -p "$dest"
+          unzip -qjo templates.zip templates/version.txt templates/android_release.apk -d "$dest"
+          rm godot.zip templates.zip
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "build-tools;36.1.0" "platforms;android-36" > /dev/null
+      - run: dotnet build Luckfall.csproj
+      - run: godot --headless --import
+      - name: 匯出手機版與模擬器版
+        env:
+          LUCKFALL_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          tools/export_android.sh build/test/Luckfall-x86_64.apk x86_64
+      - name: 開放模擬器使用硬體加速
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: 在模擬器上玩一次
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash tests/diag.sh build/test/Luckfall-x86_64.apk shots
