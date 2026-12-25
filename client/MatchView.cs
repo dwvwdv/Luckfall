@@ -16,6 +16,7 @@ public partial class MatchView : Node2D
     private readonly ShoutBubbles _bubbles = new();
     private readonly Dictionary<int, Vector2> _bombPrev = [], _orbPrev = [], _bagPrev = [];
     private readonly List<Vector2> _splashes = [];
+    private readonly Dictionary<int, float> _gusted = [];
     /// <summary>每人最近一次出手的動作與開始時間。</summary>
     private readonly Dictionary<int, (Art.Pose Pose, float Since)> _poses = [];
     /// <summary>每個人上次被炸到的時間。</summary>
@@ -221,11 +222,33 @@ public partial class MatchView : Node2D
         for (int i = 0; i < _now.Players.Length; i++)
             if (Bounced(i)) audio.Play(Audio.Sound.Drum, V(_now.Players[i].Pos) - ear);
         foreach (Vector2 at in _splashes) audio.Play(Audio.Sound.Splash, at - ear);
+        for (int i = 0; i < _now.Players.Length; i++)
+        {
+            PlayerView from = _prev.Players[i], to = _now.Players[i];
+            // 進場與換局不會讓高度剛好不變，只有密道會
+            if (MathF.Abs(to.Pos.X - from.Pos.X) > ArenaMap.Teleport && MathF.Abs(to.Pos.Y - from.Pos.Y) < ArenaMap.TileSize) audio.Play(Audio.Sound.Passage, V(to.Pos) - ear);
+            else if (Riding(to) && !Riding(from)) Gust(i, V(to.Pos) - ear, 1);
+            // 橫風大家都在裡面走來走去，只有自己走進去才出聲，音高低一些
+            else if (i == _localId && Windy(to) && !Windy(from)) Gust(i, default, .7f);
+        }
         PlayerView was = _prev.Players[_localId], me = _now.Players[_localId];
         if (was.OnGround && !me.OnGround && me.Vel.Y < -150 && !me.Stunned && !Bounced(_localId)) audio.Play(Audio.Sound.Jump);
         if (_now.Phase == MatchPhase.Countdown ? Second(_now.CountdownLeft) != Second(_prev.CountdownLeft)
             : _now.Phase == MatchPhase.Playing && Second(_now.TicksLeft) <= 10 && Second(_now.TicksLeft) != Second(_prev.TicksLeft))
             audio.Play(Audio.Sound.Tick);
+    }
+
+    /// <summary>正被上升氣流托著。氣流的速度固定，一般跳躍不會剛好落在這個值。</summary>
+    private bool Riding(PlayerView p) => MathF.Abs(p.Vel.Y + PlayerMotion.WindSpeed) < 2 && _map.WindAt(ArenaMap.ToTile(p.Pos.X), ArenaMap.ToTile(p.Pos.Y - PlayerMotion.Height / 2));
+
+    private bool Windy(PlayerView p) => _map.GustAt(ArenaMap.ToTile(p.Pos.X), ArenaMap.ToTile(p.Pos.Y - PlayerMotion.Height / 2)) != 0;
+
+    /// <summary>同一個人在風的邊緣進進出出時不重複出聲。</summary>
+    private void Gust(int id, Vector2 offset, float pitch)
+    {
+        if (_time - _gusted.GetValueOrDefault(id, -10) < 1.2f) return;
+        _gusted[id] = _time;
+        _audio?.Play(Audio.Sound.Whoosh, offset, pitch);
     }
 
     /// <summary>踩到大鼓的那一刻：只有鼓能讓上升速度遠超過跳躍。</summary>
