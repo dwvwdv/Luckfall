@@ -145,9 +145,23 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         middle.AddThemeConstantOverride("separation", 28);
         box.AddChild(middle);
         _map = Setting("場地", s => s with { MapIndex = s.MapIndex is not { } m ? 0 : m + 1 < Maps.All.Count ? m + 1 : null });
-        _level = Setting("電腦", s => s with { BotLevel = (BotLevel)(((int)s.BotLevel + 1) % BotTuning.All.Count) });
+        _level = Setting("電腦", s =>
+        {
+            RoomSettings next = s.NextBots();
+            // 公開房一定有電腦，跳過「不加入」
+            if (!next.Bots && Lobby is { FillLocked: true }) return next.NextBots();
+            settings.RoomBots = next.Bots;
+            settings.Save();
+            return next;
+        });
         _length = Setting("時間", s => s with { MatchSeconds = RoomSettings.NextLength(s.MatchSeconds) });
-        _fill = Setting("人數", s => { var (players, teamed) = RoomSettings.NextFill(s.FillTo, s.Teamed); return s with { FillTo = players, Teamed = teamed }; });
+        _fill = Setting("人數", s =>
+        {
+            // 沒有電腦時有幾人就打幾人，只剩分不分隊可選
+            if (!s.Bots) return s with { Teamed = !s.Teamed, FillTo = s.FillTo + s.FillTo % 2 };
+            var (players, teamed) = RoomSettings.NextFill(s.FillTo, s.Teamed);
+            return s with { FillTo = players, Teamed = teamed };
+        });
         _side = Ui.Small("", () => { if (Lobby is { } l) session.Client.PickSide(Teams.Other(l.Seats[l.LocalSeat].Team)); });
         _side.Visible = false;
         box.AddChild(Ui.Row(_map, _fill, _side, _level, _length));
@@ -188,7 +202,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _ready.Disabled = lobby == null;
         if (lobby == null)
         {
-            _status.Text = session.Reconnecting ? $"和伺服器失去連線，重新連線中（{session.Attempt}）……" : "連線中……";
+            _status.Text = session.Reconnecting ? $"和伺服器失去連線，重新連線中（{session.Attempt}）……"
+                : session.Waiting ? "已經進房，大家正在對局，打完就能一起玩" : "連線中……";
             _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = true;
             return;
         }
@@ -196,20 +211,22 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _ready.Text = lobby.Seats[lobby.LocalSeat].Ready ? "取消準備" : "準備";
         RoomSettings room = lobby.Settings;
         _map.Text = $"場地：{(room.MapIndex is { } m ? Maps.All[m].Name : "輪替")}";
-        _level.Text = $"電腦：{BotTuning.All[(int)room.BotLevel].Name}";
+        _level.Text = room.Bots ? $"電腦：{BotTuning.All[(int)room.BotLevel].Name}" : "電腦：不加入";
         _length.Text = Ui.LengthText(room.MatchSeconds);
         _level.Disabled = !lobby.IsHost;
         _map.Disabled = !lobby.IsHost || lobby.MapLocked;
         _length.Disabled = !lobby.IsHost || lobby.LengthLocked;
-        _fill.Text = Ui.CountText(room.FillTo, room.Teamed);
+        _fill.Text = room.Bots ? Ui.CountText(room.FillTo, room.Teamed) : room.Teamed ? "模式：分隊" : "模式：個人戰";
         int team = lobby.Seats[lobby.LocalSeat].Team;
         _side.Visible = team != Teams.None;
         if (_side.Visible) _side.Text = $"換到{Teams.Names[Teams.Other(team)]}";
         Palette.Assign([.. lobby.Seats.Select(s => s.Team)]);
         // 兩隊人數不同時，電腦會補到一樣多
-        int total = Math.Max(room.Teamed ? Teams.Total([.. lobby.Seats.Select(s => s.Team)], room.FillTo) : room.FillTo, lobby.Seats.Length);
+        int total = !room.Bots ? 0 : Math.Max(room.Teamed ? Teams.Total([.. lobby.Seats.Select(s => s.Team)], room.FillTo) : room.FillTo, lobby.Seats.Length);
         _fill.Disabled = !lobby.IsHost || lobby.FillLocked;
-        string start = lobby.SecondsLeft > 0 ? $"全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局"
+        bool alone = !room.Bots && (room.Teamed ? lobby.Seats.Select(s => s.Team).Distinct().Count() : lobby.Seats.Length) < 2;
+        string start = alone ? room.Teamed && lobby.Seats.Length > 1 ? "兩隊都要有人才能開始" : "等朋友加入，至少要兩個人"
+            : lobby.SecondsLeft > 0 ? $"全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局"
             : lobby.LengthLocked ? "有人準備後開始倒數"
             : lobby.IsHost ? "人到齊後按「準備」開始" : "等房主準備後開始";
         _status.Text = $"房號 {lobby.Room}，{start}{(lobby.Seats.Length < total ? $"，電腦補 {total - lobby.Seats.Length} 人" : "，沒有電腦")}";

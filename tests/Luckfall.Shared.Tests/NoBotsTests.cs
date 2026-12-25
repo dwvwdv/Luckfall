@@ -1,0 +1,125 @@
+using Luckfall.Shared;
+
+namespace Luckfall.Tests;
+
+public class NoBotsTests
+{
+    private readonly Dictionary<int, NetClient> _clients = [];
+    private readonly List<MatchReport> _reports = [];
+    private readonly MatchHost _host;
+
+    public NoBotsTests() => _host = Create(new() { MapIndex = 0, Match = new() { CountdownTicks = 5, MatchTicks = 40 * MatchConfig.TickRate }, IdleTicks = 30, ResultTicks = 60, Start = LobbyStart.HostReady });
+
+    private MatchHost Create(HostConfig config) => new(config, 5)
+    {
+        Send = (c, packet, _) => _clients.GetValueOrDefault(c)?.Receive(packet), Kick = _ => { }, MatchEnded = _reports.Add,
+    };
+
+    private NetClient Join(MatchHost? host = null)
+    {
+        int c = _clients.Count + 1;
+        var client = new NetClient($"客{c}", 0, Profession.Commoner) { Send = (p, _) => (host ?? _host).Receive(c, p) };
+        _clients[c] = client;
+        (host ?? _host).Connected(c);
+        client.Connected();
+        return client;
+    }
+
+    private void Tick(int n) { for (int i = 0; i < n; i++) { _host.Tick(); foreach (NetClient c in _clients.Values) c.Step(Buttons.None); } }
+
+    private NetClient[] Start(int people)
+    {
+        NetClient[] all = [.. Enumerable.Range(0, people).Select(_ => Join())];
+        all[0].SetRoom(all[0].Lobby!.Settings with { Bots = false });
+        foreach (NetClient c in all) c.SetReady(true);
+        Tick(10);
+        return all;
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(5)]
+    public void Only_the_people_in_the_room_play(int people)
+    {
+        NetClient[] all = Start(people);
+        Assert.All(all, c => Assert.Equal((NetState.Playing, people), (c.State, c.Current!.Players.Length)));
+    }
+
+    [Fact]
+    public void Host_alone_waits_for_a_friend_even_when_ready()
+    {
+        NetClient host = Start(1)[0];
+        Tick(40 * MatchConfig.TickRate);
+        Assert.Equal((NetState.Lobby, 0), (host.State, host.Lobby!.SecondsLeft));
+        NetClient friend = Join();
+        friend.SetReady(true);
+        Tick(5);
+        Assert.Equal(2, friend.Current!.Players.Length);
+    }
+
+    [Fact]
+    public void Teams_need_someone_on_both_sides()
+    {
+        NetClient a = Join(), b = Join();
+        a.SetRoom(a.Lobby!.Settings with { Bots = false, Teamed = true });
+        b.PickSide(Teams.Red);
+        a.SetReady(true); b.SetReady(true);
+        Tick(40 * MatchConfig.TickRate);
+        Assert.Equal(NetState.Lobby, a.State);
+        b.PickSide(Teams.Blue);
+        b.SetReady(true);
+        Tick(5);
+        Assert.Equal([Teams.Red, Teams.Blue], a.Current!.Players.Select(p => p.Team));
+    }
+
+    [Fact]
+    public void Leaving_or_idling_never_brings_in_a_bot()
+    {
+        NetClient[] all = Start(3);
+        Tick(60);
+        var before = _host.Sim!.Players.Select(p => p.Motion.Pos).ToArray();
+        _host.Disconnected(3);
+        _clients.Remove(3);
+        Tick(10 * MatchConfig.TickRate);
+        Assert.Equal(3, _host.Sim.Players.Count);
+        // 沒有人按鍵，誰都不會自己動起來
+        Assert.Equal(before, _host.Sim.Players.Select(p => p.Motion.Pos));
+        Assert.False(all[0].Covered);
+        Tick(30 * MatchConfig.TickRate);
+        Assert.True(Assert.Single(_reports).Casual); // 不到 4 人不列入戰績
+    }
+
+    [Fact]
+    public void Latecomer_waits_inside_and_plays_the_next_match()
+    {
+        NetClient[] all = Start(2);
+        Tick(60);
+        NetClient late = Join();
+        Tick(30);
+        Assert.NotEqual(0ul, late.Token);
+        Assert.Equal(2, all[0].Current!.Players.Length);
+        Assert.False(late.State is NetState.Playing or NetState.Rejected);
+        Tick(41 * MatchConfig.TickRate);
+        foreach (NetClient c in (NetClient[])[.. all, late]) c.SetReady(true);
+        Tick(10);
+        Assert.All((NetClient[])[.. all, late], c => Assert.Equal((NetState.Playing, 3), (c.State, c.Current!.Players.Length)));
+    }
+
+    [Fact]
+    public void Public_rooms_always_have_bots()
+    {
+        MatchHost room = Create(new() { LengthLocked = true });
+        NetClient a = Join(room);
+        a.SetRoom(a.Lobby!.Settings with { Bots = false });
+        Assert.True(a.Lobby.Settings.Bots);
+    }
+
+    [Fact]
+    public void Bot_button_goes_through_every_choice()
+    {
+        var s = new RoomSettings(null, BotLevel.Easy, 300);
+        Assert.Equal([(BotLevel.Normal, true), (BotLevel.Hard, true), (BotLevel.Hard, false), (BotLevel.Easy, true)],
+            Enumerable.Range(0, 4).Select(_ => { s = s.NextBots(); return (s.BotLevel, s.Bots); }));
+    }
+}
