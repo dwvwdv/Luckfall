@@ -25,6 +25,8 @@ const RANKED_MIN = 2;
 const TICKET_SECONDS = 90;
 
 const MAX_FRIENDS = 50;
+/** 被拒絕的好友申請，隔這麼久才能再送一次。 */
+const REFUSED_SECONDS = 7 * 86400;
 /** 好友代碼就是 Nakama 的 username；去掉 0、1、I、O 免得唸錯。 */
 const CODE_LETTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE = /^[2-9A-HJ-NP-Z]{6}$/;
@@ -458,6 +460,9 @@ function rpcFriendAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkru
   if (!mine.some(function (f) { return f.user !== undefined && f.user.userId === target.userId; }) &&
       (mine.length >= MAX_FRIENDS || friendsOf(nk, target.userId).length >= MAX_FRIENDS))
     throw fail(nkruntime.Codes.FAILED_PRECONDITION, "好友已滿");
+  if (refusals(nk, target.userId)[id] !== undefined) throw fail(nkruntime.Codes.PERMISSION_DENIED, "對方最近拒絕過，過幾天再試");
+  // 自己主動加對方，就不再擋他
+  setRefused(nk, id, target.userId, false);
   nk.friendsAdd(id, friendCode(nk, id), [target.userId], [], {});
   return JSON.stringify({ name: target.displayName || DEFAULT_NAME });
 }
@@ -481,8 +486,24 @@ function rpcFriendAccept(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: n
 }
 
 /** 移除好友、收回或拒絕邀請，兩邊的名單都會消失。 */
+/** 我拒絕過、還在期限內的人，值是拒絕的時間。 */
+function refusals(nk: nkruntime.Nakama, id: string): { [id: string]: number } {
+  const found = nk.storageRead([{ collection: "player", key: "refused", userId: id }])[0];
+  const all: { [id: string]: number } = found ? found.value : {}, since = Math.floor(Date.now() / 1000) - REFUSED_SECONDS;
+  Object.keys(all).forEach(function (who) { if (all[who] < since) delete all[who]; });
+  return all;
+}
+
+function setRefused(nk: nkruntime.Nakama, id: string, target: string, refused: boolean): void {
+  const all = refusals(nk, id);
+  if (!refused && all[target] === undefined) return;
+  if (refused) all[target] = Math.floor(Date.now() / 1000); else delete all[target];
+  nk.storageWrite([{ collection: "player", key: "refused", userId: id, permissionRead: 0, permissionWrite: 0, value: all }]);
+}
+
 function rpcFriendRemove(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx), target = friendId(payload);
+  if (hasFriend(nk, id, target, 2)) setRefused(nk, id, target, true);
   nk.friendsDelete(id, friendCode(nk, id), [target], []);
   nk.localcacheDelete(inviteKey(id, target));
   nk.localcacheDelete(inviteKey(target, id));

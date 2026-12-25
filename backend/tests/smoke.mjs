@@ -316,6 +316,23 @@ test("可以直接加最近同場過的人，沒同場過的不行", async () =>
   assert.deepEqual(await recent(a), [], "只看最近十場");
 });
 
+test("拒絕過的人暫時不能再送好友申請，自己反悔可以加回來", async () => {
+  const [a, b] = await Promise.all(["甲", "乙"].map(login));
+  const code = async u => (await u.rpc("friends")).body.code;
+  const [ca, cb] = [await code(a), await code(b)];
+  assert.equal((await a.rpc("friend_add", { code: cb })).status, 200);
+  assert.equal((await a.rpc("friend_remove", { id: b.id })).status, 200, "收回自己的申請不算拒絕");
+  assert.equal((await a.rpc("friend_add", { code: cb })).status, 200);
+  assert.equal((await b.rpc("friend_remove", { id: a.id })).status, 200);
+  assert.equal((await a.rpc("friend_add", { code: cb })).status, 403);
+  assert.deepEqual((await b.rpc("friends")).body.friends, []);
+  assert.equal((await b.rpc("friend_add", { code: ca })).status, 200);
+  assert.equal((await a.rpc("friend_add", { code: cb })).status, 200, "對方反過來邀請就能答應");
+  assert.equal((await a.rpc("friends")).body.friends[0].state, "friend");
+  await b.rpc("friend_remove", { id: a.id });
+  assert.equal((await a.rpc("friend_add", { code: cb })).status, 200, "移除好友不算拒絕申請");
+});
+
 test("和好友的同場紀錄只算列入戰績、雙方都打完的對局", async () => {
   const [a, b, c] = await Promise.all(["甲", "乙", "丙"].map(login));
   const records = async u => (await u.rpc("friend_records")).body.records;
