@@ -478,7 +478,8 @@ function rpcProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   const account = nk.accountGetId(id);
   const saved = readPlayers(nk, [id])[id], s = saved.stats;
   return JSON.stringify({ name: account.user.displayName || "", email: account.email || "", stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, history: saved.history,
-    jobs: Object.keys(s.jobs || {}).map(function (k) { const j = s.jobs![k]; return { profession: Number(k), matches: j.matches, wins: j.wins }; }),
+    // 讀回來的鍵沒有固定順序，照職業編號排
+    jobs: Object.keys(s.jobs || {}).sort().map(function (k) { const j = s.jobs![k]; return { profession: Number(k), matches: j.matches, wins: j.wins }; }),
     outdated: isOutdated(liveServers(nk), clientVersion(parse(payload).version)) });
 }
 
