@@ -319,19 +319,26 @@ public partial class Hud : CanvasLayer
             var who = Ui.Text(s.Players[best.PlayerId].Name, 36, Palette.Players[best.PlayerId].Lightened(.35f));
             HBoxContainer line = Ui.Row(Ui.Text("本局最佳一炸", 36, Palette.Gold), who, Ui.Text($"一次炸到 {best.Victims} 人，打散 {best.Luck} 氣運", 24, Palette.Paper));
             line.AddThemeConstantOverride("separation", 18);
-            PanelContainer banner = Ui.Plate(line, "plate_dark", 16);
-            banner.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 24);
-            banner.GrowHorizontal = Control.GrowDirection.Both;
-            AddChild(banner);
-            Label skip = Ui.Text("按任意鍵略過", 24, Palette.Paper, Palette.Ink);
-            skip.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterBottom, Control.LayoutPresetMode.Minsize, 16);
-            skip.GrowHorizontal = Control.GrowDirection.Both;
-            skip.GrowVertical = Control.GrowDirection.Begin;
-            AddChild(skip);
+            line.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+            Label skip = Ui.Text("按任意鍵略過", 24, Palette.InkSoft.Lightened(.4f));
+            skip.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterRight, Control.LayoutPresetMode.Minsize, 24);
+            skip.GrowHorizontal = Control.GrowDirection.Begin;
+            // 上下黑邊從畫面外滑進來
+            var top = new ColorRect { Color = Palette.Ink };
+            var bottom = new ColorRect { Color = Palette.Ink };
+            bottom.AddChild(line);
+            bottom.AddChild(skip);
+            top.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);
+            bottom.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomWide);
+            AddChild(top);
+            AddChild(bottom);
+            Tween slide = CreateTween().SetParallel().SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+            slide.TweenProperty(top, "offset_bottom", Luckfall.Client.Replay.TopBar, .35f);
+            slide.TweenProperty(bottom, "offset_top", -Luckfall.Client.Replay.BottomBar, .35f);
             Replay(best, () =>
             {
-                banner.QueueFree();
-                skip.QueueFree();
+                top.QueueFree();
+                bottom.QueueFree();
                 _root.Visible = true;
                 OpenResult(s);
             });

@@ -6,7 +6,8 @@ namespace Luckfall.Client;
 /// <summary>把相鄰兩份快照內插成畫面。只負責畫，不含任何規則。</summary>
 public partial class MatchView : Node2D
 {
-    private const float Zoom = 2f;
+    /// <summary>重播時拉近，看得清楚是誰炸到誰。</summary>
+    private float Zoom => Watch == null ? 2 : 3;
     // 右側多留一段，走到場地右緣時才不會被排行榜蓋住
     private const int BoardMargin = 125;
     /// <summary>滿 8 人時氣運榜在世界座標占的高度，含指標半徑。</summary>
@@ -72,16 +73,24 @@ public partial class MatchView : Node2D
         AddChild(_hint = new GimmickHint(map) { ZIndex = -1 });
         _camera = new Camera2D
         {
-            Zoom = Vector2.One * Zoom, LimitLeft = 0, LimitTop = 0,
-            LimitRight = (int)map.PixelWidth + (Showcase ? 0 : BoardMargin), LimitBottom = (int)map.PixelHeight,
+            Zoom = Vector2.One * Zoom, LimitLeft = 0, LimitTop = -(int)(TopBar / Zoom),
+            LimitRight = (int)map.PixelWidth + (Staged ? 0 : BoardMargin), LimitBottom = (int)(map.PixelHeight + BottomBar / Zoom),
         };
         AddChild(_camera);
-        _camera.Position = V(first.Players[localId].Pos);
+        _camera.Position = Aim(V(first.Players[localId].Pos));
         _camera.MakeCurrent();
     }
 
     /// <summary>重播時鏡頭要同時照顧到的地方。</summary>
     public Vector2? Watch { private get; init; }
+    /// <summary>重播時上下黑邊的高度（畫面像素）。鏡頭多留這些空間，貼著場地邊緣的人才不會被遮住。</summary>
+    public int TopBar { private get; init; }
+    public int BottomBar { private get; init; }
+
+    /// <summary>只是給人看的：主頁上的對局與賽後重播。</summary>
+    private bool Staged => Showcase || Watch != null;
+
+    private Vector2 Aim(Vector2 feet) => Watch is { } spot ? (feet + new Vector2(0, -30)).Lerp(spot, .7f) : feet + new Vector2(0, -30);
 
     /// <summary>重播結束後把鏡頭拿回來。</summary>
     public void Focus() => _camera.MakeCurrent();
@@ -96,7 +105,7 @@ public partial class MatchView : Node2D
         foreach (BagView b in _now.Bags) _bagPrev[b.Id] = V(b.Pos);
         _prev = _now;
         _now = next;
-        if (next.Phase == MatchPhase.Playing && !Showcase) _hint.Advance(next.Players[_localId], next.Bags);
+        if (next.Phase == MatchPhase.Playing && !Staged) _hint.Advance(next.Players[_localId], next.Bags);
         foreach (BombView b in next.Bombs)
             if (!_bombPrev.ContainsKey(b.Id)) _poses[b.OwnerId] = (Art.Pose.Throw, _time);
         foreach (GameEvent e in events)
@@ -109,7 +118,7 @@ public partial class MatchView : Node2D
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
         foreach (BombView b in next.Bombs) if (b.Trick == Trick.Rocket && _bombPrev.ContainsKey(b.Id)) _fx.Smoke(V(b.Pos), Heading(b));
         FindSplashes();
-        if (!Showcase) Rumble(events);
+        if (!Staged) Rumble(events);
         if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0) _ready = _time;
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) _hurt = 1;
         if (_audio != null)
@@ -257,8 +266,7 @@ public partial class MatchView : Node2D
         _time += delta;
         _hurt = Mathf.Max(0, _hurt - delta * 2.2f);
         _fx.Update(delta);
-        Vector2 target = PlayerPos(_localId) + new Vector2(0, -30);
-        if (Watch is { } spot) target = target.Lerp(spot, .7f);
+        Vector2 target = Aim(PlayerPos(_localId));
         // 穿過密道時鏡頭直接切過去，不要橫掃整張圖
         _camera.Position = _camera.Position.DistanceTo(target) > ArenaMap.Teleport ? target : _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
         _camera.Offset = new Vector2(GD.Randf() - .5f, GD.Randf() - .5f) * _fx.Shake;
@@ -316,7 +324,7 @@ public partial class MatchView : Node2D
         Vector2 view = GetViewportRect().Size / Zoom;
         var frame = new Rect2(_camera.GetScreenCenterPosition() - view / 2, view);
         _bubbles.Draw(this, _font, frame, _time);
-        if (Showcase) return;
+        if (Staged) return;
         DrawPointers();
         if (_hurt <= 0) return;
         // 自己被炸時畫面邊緣閃紅
