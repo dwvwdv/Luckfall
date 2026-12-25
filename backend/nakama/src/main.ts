@@ -27,6 +27,8 @@ const BOARD_SIZE = 20;
 const DAILY_MAX = 9999, DAILY_KEYS = 40;
 /** 至少這麼多名有帳號、而且沒有掛機的玩家才列入戰績與排行榜，避免獨自打電腦或掛著第二個帳號刷分。 */
 const RANKED_MIN = 2;
+/** 一台裝置的成績最多幾項，以及一個帳號最多記幾台裝置。 */
+const PROGRESS_VALUES = 600, PROGRESS_DEVICES = 10;
 /** 票證只用來進場，之後靠遊戲伺服器的重連憑證。 */
 const TICKET_SECONDS = 90;
 
@@ -87,6 +89,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerRpc("recent_players", rpcRecentPlayers);
   initializer.registerRpc("friend_records", rpcFriendRecords);
   initializer.registerRpc("daily", rpcDaily);
+  initializer.registerRpc("progress", rpcProgress);
   initializer.registerRpc("friend_add", rpcFriendAdd);
   initializer.registerRpc("friend_accept", rpcFriendAccept);
   initializer.registerRpc("friend_remove", rpcFriendRemove);
@@ -542,6 +545,22 @@ function rpcPlan(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime
   if (time !== 0 && !isInt(time, now - PLAN_LATE, now + PLAN_AHEAD)) throw fail(nkruntime.Codes.INVALID_ARGUMENT, "時間不對");
   nk.storageWrite([{ collection: "player", key: "plan", userId: id, value: { time: time }, permissionRead: 0, permissionWrite: 0 }]);
   return "{}";
+}
+
+/** 稱號、單機紀錄這類只存在玩家裝置上的成績。每台裝置各存一份、只改自己的，換裝置時由客戶端合起來；玩家自己說了算，不進戰績與排行榜。 */
+function rpcProgress(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx), p = parse(payload), values = p.values;
+  limit(nk, "progress:" + id, 10, 60);
+  const bad = fail(nkruntime.Codes.INVALID_ARGUMENT, "成績格式不合");
+  if (typeof p.device !== "string" || !UUID.test(p.device) || values === null || typeof values !== "object" || Array.isArray(values)) throw bad;
+  const names = Object.keys(values);
+  if (names.length > PROGRESS_VALUES || names.some(function (n) { return n.length > 60 || !isInt(values[n], 0, 1e9); })) throw bad;
+  const others: { [device: string]: any } = {};
+  const kept = (nk.storageList(id, "progress", 100).objects || []).filter(function (o) { return o.key !== p.device; });
+  kept.forEach(function (o) { others[o.key] = o.value; });
+  // 裝置太多時不再收新的，還是看得到別台的
+  if (names.length > 0 && kept.length < PROGRESS_DEVICES) nk.storageWrite([{ collection: "progress", key: p.device, userId: id, value: values, permissionRead: 0, permissionWrite: 0 }]);
+  return JSON.stringify({ others: others });
 }
 
 /** 名單與我的代碼。客戶端定時呼叫，所以也順便表示我正在選單；已經在房裡的人會帶 inRoom。 */

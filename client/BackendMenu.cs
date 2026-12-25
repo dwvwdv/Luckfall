@@ -248,6 +248,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private void ShowHome(string? message = null)
     {
         Profile me = _backend!.Profile!;
+        Elsewhere.Sync(_backend, _closed.Token);
         PlayerStats s = me.Stats;
         // 座位屬於當時那台伺服器，換到別台就先不提
         ResumeFile? unfinished = ResumeFile.Load() is { } seat && (seat.Home == "" || seat.Home == account.Url) ? seat : null;
@@ -682,7 +683,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private void ShowAccount()
     {
         string email = _backend!.Profile!.Email;
-        Page("帳號", email != "" ? $"已綁定 {Masked(email)}" : "目前的帳號只存在這台裝置，綁定信箱後可以在別台電腦或手機登入");
+        Page("帳號", email != "" ? $"已綁定 {Masked(email)}" : "目前的帳號只存在這台裝置，綁定信箱後可以在別台電腦或手機登入，稱號與單機紀錄也會跟著");
         string address = "", password = "";
         LineEdit mail = Ui.Field("", 100, t => address = t.Trim()), secret = Ui.Field("", 64, t => password = t);
         secret.Secret = true;

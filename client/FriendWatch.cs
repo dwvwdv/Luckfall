@@ -138,6 +138,7 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         {
             if (!await SignedIn()) { _untilPoll = double.MaxValue; return; }
             Friend[] friends = (await _backend!.Friends(cancel: _closed.Token)).Friends;
+            if (!playing()) Elsewhere.Sync(_backend, _closed.Token);
             Friend[] hosts = [.. friends.Where(f => f.Room != "")];
             if (!_active || _joining) return;
             _polled = true;

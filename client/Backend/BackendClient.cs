@@ -186,6 +186,12 @@ public sealed class BackendClient
     public Task<Board> Leaderboard(string board, bool friends = false, CancellationToken cancel = default) =>
         Guard(() => Call<Board>("leaderboard", new { board, friends }, cancel));
 
+    /// <summary>存下這台裝置的成績，回傳同一個帳號在別台裝置上的，以裝置代號分開。</summary>
+    public Task<Dictionary<string, Dictionary<string, int>>> Progress(string device, IReadOnlyDictionary<string, int> values, CancellationToken cancel = default) =>
+        Guard(async () => (await Call<Devices>("progress", new { device, values }, cancel)).Others);
+
+    private sealed record Devices(Dictionary<string, Dictionary<string, int>> Others);
+
     /// <summary>好友名單與自己的代碼。定時呼叫，好友才看得到你在線上。</summary>
     /// <param name="inRoom">已經在房間裡，好友看到的是「對局中」而不是「在線上」。</param>
     /// <param name="searching">正在找對手，別人會看到有人在等。</param>
