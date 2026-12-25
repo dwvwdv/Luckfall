@@ -183,13 +183,14 @@ public partial class Hud : CanvasLayer
         _root.AddChild(board);
 
         // 和教學提示同一個位置，代打時教學先收起
-        _covered = Ui.Plate(Ui.Centered(Watching ? $"觀戰中：{first.Players[localId].Name}　左右換人看，打完就能一起玩" : "電腦代打中，按任一操作鍵接手", 24, Palette.Paper), "plate_dark", 16);
+        _covered = Ui.Plate(Ui.Centered("電腦代打中，按任一操作鍵接手", 24, Palette.Paper), "plate_dark", 16);
         _covered.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, PlateTop);
         _covered.GrowHorizontal = Control.GrowDirection.Both;
         _covered.Visible = false;
         _root.AddChild(_covered);
 
-        _help = Ui.Text(PlayerInput.HelpText(Online), 24, Palette.PaperShade);
+        _watched = first.Players[localId].Name;
+        _help = Ui.Text(Help(), 24, Palette.PaperShade);
         PanelContainer strip = _strip = Ui.Plate(_help);
         // 半透明墨條壓在地面圖塊上，只留一行字的高度
         StyleBoxFlat ink = Ui.Box(new Color(Palette.Ink, .82f), 0);
@@ -227,10 +228,14 @@ public partial class Hud : CanvasLayer
     /// <summary>自己一次炸到好幾個人，在中央喝采一下。</summary>
     public void Praise(string text) => (_praise, _praiseTicks) = (text, PraiseTicks);
 
+    private string _watched = "";
+    /// <summary>底下那一行。觀戰的人沒有別的提示，所以整局都留著。</summary>
+    private string Help() => Watching ? $"觀戰中：{_watched}　{PlayerInput.WatchText()}　打完就能一起玩" : PlayerInput.HelpText(Online);
+
     public void Refresh(MatchSnapshot s)
     {
-        _help.Text = PlayerInput.HelpText(Online);
-        _strip.Visible = _overlay != null || ++_refreshes < HelpTicks;
+        _help.Text = Help();
+        _strip.Visible = _overlay != null || Watching || ++_refreshes < HelpTicks;
         int seconds = (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
         // 最後十秒直接在時鐘牌上放大倒數，不擋住場上的人
         bool closing = s.Phase == MatchPhase.Playing && seconds <= 10;
@@ -361,7 +366,7 @@ public partial class Hud : CanvasLayer
     /// <summary>太久沒操作而由電腦代打時的提示。</summary>
     public void ShowCovered(bool covered)
     {
-        _covered.Visible = covered;
+        _covered.Visible = covered && !Watching;
         if (covered && IsInstanceValid(_coach)) _coach!.Visible = false;
     }
 

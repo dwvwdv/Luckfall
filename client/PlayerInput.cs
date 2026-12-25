@@ -117,6 +117,11 @@ public static class PlayerInput
             : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 移動　{jump} 跳　{NameOf(Buttons.Down)}+{jump} 下平台　{bomb} 放爆竹　{toss} 拋出　{skill} 技能　{ShoutKeyNames()} 喊話　{(chat ? "Enter 聊天　" : "")}Esc 選單";
     }
 
+    /// <summary>觀戰時能按的鍵。</summary>
+    public static string WatchText() => UsingPad
+        ? $"左類比 換人看　{NameOf(Buttons.Jump)} 遠近　Start 選單"
+        : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 換人看　{NameOf(Buttons.Jump)} 遠近　Enter 聊天　Esc 選單";
+
     public static void Register(Settings settings)
     {
         RumbleOn = settings.Rumble;

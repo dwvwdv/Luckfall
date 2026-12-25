@@ -107,6 +107,8 @@ public partial class MatchView : Node2D
         // 人的前面再蓋一層薄的，看起來才像泡在水裡
         AddChild(new WaterView(map, .2f) { ZIndex = 1 });
         AddChild(_hint = new GimmickHint(map) { ZIndex = 2, Remember = Playing });
+        // 觀戰換人看時會重開畫面，維持原本的遠近，不要每次重新拉遠
+        _away = Whole ? 1 : 0;
         Zoom = CloseUp;
         _camera = new Camera2D
         {
@@ -114,12 +116,17 @@ public partial class MatchView : Node2D
             LimitRight = (int)map.PixelWidth + (Staged ? 0 : BoardMargin), LimitBottom = (int)(map.PixelHeight + BottomBar / Zoom),
         };
         AddChild(_camera);
-        _camera.Position = Aim(V(first.Players[localId].Pos));
+        _camera.Position = Whole ? Crowd() : Aim(V(first.Players[localId].Pos));
         _camera.MakeCurrent();
     }
 
-    /// <summary>新手教學還沒結束。這時不寫機關提示，一次只教一件事。</summary>
+    /// <summary>新手教學還沒結束，一次只教一件事；或是在觀戰，按鍵的用途不同。這時不寫機關提示。</summary>
     public Func<bool> Teaching { private get; init; } = () => false;
+
+    /// <summary>觀戰時把鏡頭拉遠到看得見全場。</summary>
+    public bool Whole { get; set; }
+    /// <summary>目前拉遠了多少，0–1。</summary>
+    private float _away;
 
     /// <summary>重播時鏡頭要同時照顧到的地方。</summary>
     public Vector2? Watch { private get; init; }
@@ -435,9 +442,10 @@ public partial class MatchView : Node2D
         _time += delta;
         _hurt = Mathf.Max(0, _hurt - delta * 2.2f);
         _fx.Update(delta);
-        Vector2 target = Aim(PlayerPos(_localId));
+        Vector2 target = Whole ? Crowd() : Aim(PlayerPos(_localId));
         // 穿過密道時鏡頭直接切過去，不要橫掃整張圖
         _camera.Position = _camera.Position.DistanceTo(target) > ArenaMap.Teleport ? target : _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
+        _away = ShakeOn ? Mathf.MoveToward(_away, Whole ? 1 : 0, delta * 3) : Whole ? 1 : 0;
         Survey(target);
         // 鏡頭的新位置要到這一格結束才生效；先更新，背景才不會用上一格的位置去鋪，在場地邊緣露出黑邊
         _camera.ForceUpdateScroll();
@@ -452,17 +460,31 @@ public partial class MatchView : Node2D
         QueueRedraw();
     }
 
+    /// <summary>裝不下整張場地時對準大家的中間，但正在看的人一定留在畫面裡。</summary>
+    private Vector2 Crowd()
+    {
+        Vector2 me = Aim(PlayerPos(_localId));
+        var all = new Rect2(me, default);
+        foreach (PlayerView p in _now.Players) all = all.Expand(Aim(PlayerPos(p.Id)));
+        // 離畫面邊緣留一點距離，上下多讓開時鐘與底下那行字
+        Vector2 room = (GetViewportRect().Size / Zoom / 2 - new Vector2(50, 80)).Max(Vector2.Zero);
+        return all.GetCenter().Clamp(me - room, me + room);
+    }
+
     /// <summary>倒數時先看全場長什麼樣、大家站在哪，再拉近到自己身上，開打前一刻就定位。怕暈而關掉畫面震動的人直接看自己。</summary>
     private void Survey(Vector2 target)
     {
         const int From = 2 * MatchConfig.TickRate, Until = MatchConfig.TickRate / 2;
         float near = 1;
         if (_now.Phase == MatchPhase.Countdown && !Staged && ShakeOn) near = Mathf.SmoothStep(0, 1, Mathf.Clamp((From - _now.CountdownLeft + _alpha) / (From - Until), 0, 1));
+        // 全場裝不下時（很高的場地）鏡頭仍跟著人，所以拉遠時不動它的位置
+        bool follow = _away > 0;
+        if (follow) near = 1 - Mathf.SmoothStep(0, 1, _away);
         if (near == 1 && Zoom == CloseUp) return;
         Vector2 screen = GetViewportRect().Size, whole = new(_map.PixelWidth + BoardMargin, _map.PixelHeight);
         Zoom = near == 1 ? CloseUp : Mathf.Lerp(Mathf.Min(CloseUp, Mathf.Max(screen.X / whole.X, screen.Y / whole.Y)), CloseUp, near);
         _camera.Zoom = Vector2.One * Zoom;
-        _camera.Position = (whole / 2).Lerp(target, near);
+        if (!follow) _camera.Position = (whole / 2).Lerp(target, near);
     }
 
     /// <summary>自己（從頭上的名字到腳）在畫面上占的範圍，讓介面避開。</summary>
