@@ -330,7 +330,7 @@ public partial class Main : Node
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
         _audio?.Battle(Art.ThemeOf(_match.Map));
-        _hud = new() { Drafting = _drafting, Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map, Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, Highlight = _highlight = new(), Replay = PlayBest, Rivals = () => _view?.Rivals ?? default };
+        _hud = new() { Place = Where(), Drafting = _drafting, Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map, Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, Highlight = _highlight = new(), Replay = PlayBest, Rivals = () => _view?.Rivals ?? default };
         AddChild(_hud);
         _hud.Setup(_match!.Map, first, _match.LocalId);
         _curtain.Sweep();
@@ -340,6 +340,17 @@ public partial class Main : Node
         _hud.MenuRequested += ShowMenu;
         _hud.SetupRequested += _setup;
         _hud.ResumeRequested += ToggleMenu;
+    }
+
+    /// <summary>誰在哪張場地打的；單機再加上會影響氣運高低的設定。</summary>
+    private string Where()
+    {
+        string place = _daily != null ? $"今日場地「{_match!.Map.Name}」" : _match!.Map.Name;
+        if (_session?.Client.Watching == true) return place;
+        // 表格裡自己那列只寫「你」，傳給朋友看時要認得出是誰
+        place = $"{_settings.PlayerName}　{place}";
+        if (_session != null) return place;
+        return $"{place}　{Ui.LengthText(_dev.MatchSeconds ?? _settings.MatchSeconds)}　電腦：{BotTuning.All[(int)(_dev.Bots ?? _settings.BotLevel)].Name}";
     }
 
     /// <summary>記下單機的成績；展示與自己做的場地不算：場地隨時會改，名字也可能和內建的一樣。</summary>

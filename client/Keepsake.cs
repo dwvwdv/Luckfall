@@ -4,12 +4,14 @@ namespace Luckfall.Client;
 
 /// <summary>把結算的紙牌存成圖片，方便傳給朋友看。</summary>
 /// <param name="card">紙牌的內容。</param>
-/// <param name="buttons">底下的按鈕列，最後一個是「存成圖片」；拍的時候換成遊戲名稱與日期。</param>
+/// <param name="buttons">底下的按鈕列，最後一個是「存成圖片」；拍的時候換成場地、遊戲名稱與日期。</param>
 public sealed class Keepsake(Control card, HBoxContainer buttons)
 {
     private readonly Button _press = buttons.GetChild<Button>(-1);
     /// <summary>另外要從圖片裡拿掉的東西。</summary>
     public Control? Hide { private get; init; }
+    /// <summary>在哪裡、用什麼設定打的，寫在圖片底下，朋友才知道是不是同一種局。</summary>
+    public string Place { private get; init; } = "";
     private string? _saved;
     private bool _busy;
 
@@ -21,7 +23,7 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
         _busy = true;
         Control paper = card;
         while (paper is not PanelContainer) paper = paper.GetParent<Control>();
-        Label mark = Ui.Centered($"奪運 Luckfall　{DateTime.Now:yyyy/M/d}", 36, Palette.InkSoft);
+        Label mark = Ui.Centered($"{Place}\n奪運 Luckfall　{DateTime.Now:yyyy/M/d}", 24, Palette.InkSoft);
         mark.VerticalAlignment = VerticalAlignment.Center;
         // 紙牌的上一層會自動排版，加在再上一層才能自己擺位置
         paper.GetParent().GetParent().AddChild(mark);
