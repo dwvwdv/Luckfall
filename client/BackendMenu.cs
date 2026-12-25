@@ -19,6 +19,10 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private Label _status = null!;
     /// <summary>目前頁面要的好友名單更新；換頁就清掉。</summary>
     private Action<FriendList>? _watch;
+    /// <summary>剪貼簿裡的邀請已經提過，或是自己複製給別人的，不再提。</summary>
+    internal static string SeenClip = "";
+    /// <summary>這一頁怎麼處理剪貼簿裡的邀請；換頁就清掉。</summary>
+    private Action? _paste;
     /// <summary>選單鍵要去的地方：上一頁，沒有上一頁就離開。</summary>
     private Action _up = () => { };
     private const string LostText = "和伺服器斷線了，正在重試……";
@@ -34,6 +38,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     /// <summary>還沒看過的伺服器公告。</summary>
     private string? _news;
     private bool _polling;
+    /// <summary>還沒連上任何一台時，剪貼簿裡的邀請要去哪裡。</summary>
+    private (string Room, string Url)? _invited;
 
     public event Action<BackendClient, Handoff>? Matched;
     public event Action<BackendClient, ResumeFile>? ResumeRequested;
@@ -63,11 +69,26 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     {
         // 等回覆時玩家可能已經離開；由 Run 接住，不再動已經拿掉的畫面
         _closed.Token.ThrowIfCancellationRequested();
-        (_watch, _up) = (null, Back);
+        (_watch, _up, _paste) = (null, Back, null);
         foreach (Node child in _box.GetChildren()) { _box.RemoveChild(child); child.QueueFree(); }
         _box.AddChild(Ui.Centered(title, 48, Palette.Cinnabar));
         _box.AddChild(_status = Ui.Centered("", 24, Palette.InkSoft));
         Say(status, warn);
+    }
+
+    /// <summary>剪貼簿裡有沒有還沒提過的邀請。</summary>
+    private static string? NewClip()
+    {
+        if (!DisplayServer.HasFeature(DisplayServer.Feature.Clipboard)) return null;
+        string text = DisplayServer.ClipboardGet();
+        if (text == SeenClip || !RoomInvite.IsFromFriend(text)) return null;
+        return SeenClip = text;
+    }
+
+    public override void _Notification(int what)
+    {
+        // 切出去複製了邀請再切回來
+        if (what == NotificationWMWindowFocusIn && !_busy && !_closed.IsCancellationRequested) _paste?.Invoke();
     }
 
     /// <summary>進房。等回覆時已經離開這一頁的話就算了，不把人拉回去。</summary>
@@ -101,7 +122,20 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Button servers = Ui.Button(none ? "填伺服器網址" : "換伺服器", ShowServers);
         Button main = Ui.Dress(none ? direct : retry, Ui.Look.Main);
         Add(none ? [direct, servers, Ui.Button("返回", Back)] : [retry, servers, direct, Ui.Button("返回", Back)]);
+        // 剛裝好遊戲的人拿著邀請進來，按一下就到朋友的房間
+        Button come = Ui.Dress(Ui.Button("", () => { if (_invited is { } i) { settings.Room = i.Room; JoinAt(i.Url); } }), Ui.Look.Main);
+        come.Visible = false;
+        Add(come);
+        _paste = () =>
+        {
+            if (NewClip() is { } clip && RoomInvite.Parse(clip) is { } i && AccountFile.Clean(i.Server) is { } url) _invited = (i.Room, url);
+            if (_invited is not { } invited || come.Visible) return;
+            Say($"剪貼簿裡有朋友的邀請，在 {Short(invited.Url)}");
+            (come.Text, come.Visible) = ($"加入房號 {invited.Room}", true);
+            come.GrabFocus();
+        };
         main.GrabFocus();
+        _paste();
     }
 
     /// <summary>選一台用過的，或填網址連到新的。</summary>
@@ -246,6 +280,15 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         more.Insert(0, come);
         Add([.. more]);
         (resume ?? start).GrabFocus();
+        _paste = () =>
+        {
+            if (NewClip() is not { } clip) return;
+            room.Text = clip;
+            room.EmitSignal(LineEdit.SignalName.TextChanged, clip);
+            Say("剪貼簿裡有朋友的邀請，" + _status.Text);
+            enter.GrabFocus();
+        };
+        if (message == null) _paste();
         string told = "";
         HashSet<string> lonely = [];
         bool first = true;
