@@ -105,7 +105,7 @@ public static class PlayerInput
         _ => false,
     };
 
-    /// <summary>選單裡的返回：選單鍵或手把的 B。對局中的面板不用這個，B 在那裡是動作鍵。</summary>
+    /// <summary>選單裡的返回：選單鍵或手把的 B。對局中 B 是動作鍵，要先確定選單開著。</summary>
     public static bool IsBack(InputEvent e) => e.IsActionPressed(Menu) || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B };
 
     /// <param name="chat">這一局能打字聊天。</param>
