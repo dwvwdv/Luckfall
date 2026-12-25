@@ -72,6 +72,7 @@ public partial class MatchView : Node2D
         _map = map;
         _prev = _now = first;
         _localId = localId;
+        _fx.NameCulprit = !Staged;
         _font = ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
         _backdrop = new(map) { ZIndex = -20 };
         AddChild(_backdrop);
@@ -475,7 +476,7 @@ public partial class MatchView : Node2D
                 DrawString(_font, new(at.X - 15, at.Y), "仇", HorizontalAlignment.Left, -1, NameSize, Palette.Paper);
             }
             // 名字用氣運榜的顏色；自己另有箭頭，當上榜首時換成皇冠
-            if (p.Id == _localId && p.Id != _leader) Effects.DrawMarker(this, new(feet.X, at.Y - 13), Palette.Players[p.Id]);
+            if (p.Id == _localId && p.Id != _leader && !Showcase) Effects.DrawMarker(this, new(feet.X, at.Y - 13), Palette.Players[p.Id]);
             // 榜首標記：告訴所有人現在炸誰最值得
             if (p.Id == _leader) DrawCrown(new(feet.X, at.Y - 18 + Mathf.Sin(_time * 4) * 2));
         }
