@@ -28,13 +28,13 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         var scroll = new ScrollContainer { CustomMinimumSize = new(700, BackendMenu.FriendRow * 5 - 2), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
         scroll.AddChild(_rows);
         box.AddChild(Ui.Plate(scroll, "inset", 8));
-        // 不在線上、或還沒加好友的人，用聊天軟體傳房號最快
+        // 不在線上、或還沒加好友的人，用聊天軟體傳一行邀請最快
         _all = Ui.Dress(Ui.Button("全部邀請", InviteAll), Ui.Look.Main);
         _all.Visible = false;
-        box.AddChild(Ui.Row(_all, _back = Ui.Button("返回", Close), Ui.Button("複製房號", () =>
+        box.AddChild(Ui.Row(_all, _back = Ui.Button("返回", Close), Ui.Button("複製邀請", () =>
         {
-            DisplayServer.ClipboardSet(room);
-            Say($"已複製房號 {room}，朋友在「線上配對」輸入就能進來");
+            DisplayServer.ClipboardSet(RoomInvite.Text(room, AccountFile.Show(backend.Url)));
+            Say($"已複製，傳給朋友貼到「線上配對」的房號欄就能進來（房號 {room}）");
         })));
         _back.GrabFocus();
     }
@@ -64,7 +64,7 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         bool anyone = friends.Any(CanInvite);
         // 只在有沒有人可以邀請改變時換說明，才不會蓋掉剛按下的結果
         if (_shown == null || anyone != _shown.Any(CanInvite))
-            Say(anyone ? $"按「邀請」，好友按「加入」就會到房號 {room}" : $"現在沒有能邀請的好友，可以直接把房號 {room} 傳給朋友");
+            Say(anyone ? $"按「邀請」，好友按「加入」就會到房號 {room}" : $"現在沒有能邀請的好友，按「複製邀請」傳給朋友也可以");
         _shown = friends;
         bool many = friends.Count(CanInvite) > 1;
         if (!many && _all.HasFocus()) _back.GrabFocus();

@@ -100,7 +100,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         }
 
         string typed = "";
-        LineEdit field = Ui.Field("", 100, t => typed = t);
+        LineEdit field = Ui.Field("", RoomInvite.MaxLength, t => typed = t);
         field.PlaceholderText = "play.example.com";
         field.CustomMinimumSize = new(420, 0);
         field.TextSubmitted += _ => GoTyped();
@@ -110,8 +110,13 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
         void GoTyped()
         {
-            if (AccountFile.Clean(typed) is { } url) Go(url);
-            else Say("網址看不懂，填網域就可以，例如 play.example.com", true);
+            if (RoomInvite.Parse(typed) is { } invite && AccountFile.Clean(invite.Server) is { } theirs)
+            {
+                settings.Room = invite.Room;
+                JoinAt(theirs);
+            }
+            else if (AccountFile.Clean(typed) is { } url) Go(url);
+            else Say("看不懂，填網域就可以，例如 play.example.com，或貼上朋友的邀請", true);
         }
 
         void Go(string url)
@@ -238,20 +243,49 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     {
         LineEdit room = null!;
         Button enter = null!;
+        // 貼上的邀請在別台伺服器時，按「進房」才換過去
+        string? elsewhere = null;
         enter = Small("", () =>
         {
+            if (elsewhere != null) { JoinAt(elsewhere); return; }
             if (settings.Room == "") room.Text = settings.Room = NewRoom();
             Label();
-            settings.Save();
-            Run("進房中……", async () => Matched?.Invoke(_backend!, await _backend!.Play(settings.Room, _closed.Token)));
+            EnterRoom();
         });
         void Label() => enter.Text = settings.Room == "" ? "開新房" : "進房";
-        room = Ui.Field(settings.Room, Wire.MaxRoomLength, t => { settings.Room = Wire.CleanRoom(t); Label(); });
+        room = Ui.Field(settings.Room, RoomInvite.MaxLength, t =>
+        {
+            elsewhere = null;
+            if (RoomInvite.Parse(t) is { } invite)
+            {
+                t = invite.Room;
+                if (AccountFile.Clean(invite.Server) is { } url && url != account.Url) elsewhere = url;
+                Say(elsewhere == null ? $"按「進房」就到房號 {t}" : $"朋友在另一台伺服器 {Short(elsewhere)}，按「進房」就會換過去");
+            }
+            settings.Room = Wire.CleanRoom(t);
+            // 欄位要貼得下整行邀請，平常打字仍只收房號的長度
+            if (room.Text.Length > Wire.MaxRoomLength) { room.Text = settings.Room; room.CaretColumn = room.Text.Length; }
+            Label();
+        });
         room.PlaceholderText = "朋友的房號";
         room.CustomMinimumSize = new(170, 0);
         room.TextSubmitted += _ => enter.EmitSignal(BaseButton.SignalName.Pressed);
         Label();
         return (room, enter);
+    }
+
+    private void EnterRoom()
+    {
+        settings.Save();
+        Run("進房中……", async () => Matched?.Invoke(_backend!, await _backend!.Play(settings.Room, _closed.Token)));
+    }
+
+    /// <summary>換到朋友的伺服器，登入後直接進 settings.Room。</summary>
+    private void JoinAt(string url)
+    {
+        if (_busy) return;
+        account.MoveTo(url);
+        Connect(EnterRoom);
     }
 
     /// <summary>四個字的房號，不用容易唸錯的 0、1、I、O。</summary>
@@ -555,7 +589,10 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         finally { _polling = false; }
     }
 
-    private void Connect()
+    private void Connect() => Connect(null);
+
+    /// <param name="then">登入後馬上要做的事。</param>
+    private void Connect(Action? then)
     {
         Page("線上配對");
         Add(Ui.Button("返回", Back));
@@ -567,7 +604,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             _news = account.Confirm(_backend.Server);
             ShowHome(notice);
             notice = null;
-            if (autoStart) Callable.From(StartSearch).CallDeferred();
+            if (then != null) Callable.From(then).CallDeferred();
+            else if (autoStart) Callable.From(StartSearch).CallDeferred();
         }, ShowOffline);
     }
 
