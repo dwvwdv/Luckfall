@@ -42,6 +42,8 @@ public partial class Hud : CanvasLayer
     /// <summary>這場會送到後端，結算時留一行給 <see cref="ShowRecord"/>。</summary>
     public bool Recorded { private get; init; }
     private Label? _record;
+    /// <summary>那行最寬多少，紙牌才不會比排行表撐得更寬。</summary>
+    private const float RecordWidth = 1120;
     /// <summary>後端常比結算畫面還早回覆，先留著，翻出來時再放上去。</summary>
     private string _recordText = "";
     private bool _settled;
@@ -586,8 +588,13 @@ public partial class Hud : CanvasLayer
                     cell.LabelSettings.FontColor = wants == true ? Palette.Jade : Palette.InkSoft;
                 }
                 // 名次揭曉之後才顯示，不然會先說出是誰贏
-                string tally = shown ? Ui.Tally(again.Select(a => (a.Player.Name, Wins(a.Player.Id)))) : "";
-                _record!.Text = string.Join("　", ((string[])[tally, _recordText]).Where(t => t != ""));
+                (string, int)[] wins = shown ? [.. again.Select(a => (a.Player.Name, Wins(a.Player.Id)))] : [];
+                // 名字長又很多人贏過時會把紙牌撐出畫面，放不下就少列幾個，最後只留戰績
+                for (int most = 4; most >= 0; most--)
+                {
+                    _record!.Text = string.Join("　", ((string[])[Ui.Tally(wins, most), _recordText]).Where(t => t != ""));
+                    if (_record.GetThemeDefaultFont().GetStringSize(_record.Text, fontSize: 24).X <= RecordWidth) break;
+                }
                 string[] Names(bool wants) => [.. again.Where(a => (Watching || a.Player.Id != _localId) && WantsAgain(a.Player.Id) == wants).Select(a => a.Player.Name)];
                 string[] others = Names(!pressed);
                 IReadOnlyList<(int, int)> maps = NextMaps();
