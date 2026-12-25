@@ -25,8 +25,9 @@ public sealed record BotTuning(string Name, float PauseScale, float SparsePause,
 /// 電腦玩家。只讀取真人也看得到的公開狀態，並且和真人一樣只輸出按鍵，沒有任何作弊權限。
 /// 這個檔案負責去哪裡，出手與技能在 BotBrain.Combat.cs。
 /// </summary>
-public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, BotLevel level = BotLevel.Normal)
+public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, BotLevel level = BotLevel.Normal, BotTrait? trait = null)
 {
+    private readonly BotTrait _trait = trait ?? BotTrait.Plain;
     private readonly BotTuning _tuning = BotTuning.All[(int)level];
     private readonly DetRandom _rng = new(seed);
     private NavGraph.Edge? _edge;
@@ -195,7 +196,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         foreach (PlayerState p in sim.Players) average += p.Luck;
         average /= sim.Players.Count;
         // 越有錢越想待在高處
-        float climb = 4 * MathF.Min(me.Luck / MathF.Max(1, average), 2);
+        float climb = 4 * _trait.Climb * MathF.Min(me.Luck / MathF.Max(1, average), 2);
         void Consider(int node, float value)
         {
             if (node < 0) return;
@@ -208,19 +209,19 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
             if (score > bestScore) { best = node; bestScore = score; }
         }
         // 人越多越容易被波及，同樣的目標會挑人少的
-        float Crowded(Vec2 at) => 1 + .4f * Others(sim, at, 70);
+        float Crowded(Vec2 at) => 1 + .4f * _trait.Crowd * Others(sim, at, 70);
         GatherPiles(sim);
-        foreach ((Vec2 at, int value) in _piles) Consider(nav.NodeBelow(at), (6 + value * 4) / Crowded(at));
-        if (me.Trick == Trick.None) foreach (BagState b in sim.Bags) Consider(nav.NodeBelow(b.Body.Pos), 40 / Crowded(b.Body.Pos));
+        foreach ((Vec2 at, int value) in _piles) Consider(nav.NodeBelow(at), (6 + value * 4) * _trait.Greed / Crowded(at));
+        if (me.Trick == Trick.None) foreach (BagState b in sim.Bags) Consider(nav.NodeBelow(b.Body.Pos), 40 * _trait.Bags / Crowded(b.Body.Pos));
         // 算命師看得到別人還不知道的位置，值得提早去占
         if (sim.NaturalSeenBy(playerId) is { } soon) Consider(nav.NodeBelow(soon), me.Profession == Profession.FortuneTeller ? 60 : 30);
         if (_attackPause == 0 && _bored == 0 && me.ActiveBombs < sim.BombLimit(me))
         {
             // 凡人爆竹多、僵直短，最敢追人
-            float chase = sim.Config.DropPercent / 100f * (me.Profession == Profession.Commoner ? 4 : 1);
+            float chase = _trait.Chase * sim.Config.DropPercent / 100f * (me.Profession == Profession.Commoner ? 4 : 1);
             foreach (PlayerState p in sim.Players)
                 if (!Friendly(me, p) && p.CanBeHit)
-                    Consider(nav.NodeBelow(p.Motion.Pos with { Y = p.Motion.Pos.Y - 1 }), p.Luck * chase / (Crowded(p.Motion.Pos) - .4f));
+                    Consider(nav.NodeBelow(p.Motion.Pos with { Y = p.Motion.Pos.Y - 1 }), p.Luck * chase / (Crowded(p.Motion.Pos) - .4f * _trait.Crowd));
         }
 
         int pressure = Others(sim, me.Motion.Pos, 110, true);

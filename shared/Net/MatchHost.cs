@@ -47,7 +47,6 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private const int LobbyBurst = 16, LobbyRefillTicks = 3;
     /// <summary>換過按鍵的秒數不到全場的幾分之一就算掛機。正常玩幾乎每秒都在換。</summary>
     private const int IdleShare = 4;
-    private static readonly string[] BotNames = ["阿福", "錢半仙", "柳三娘", "鐵算盤", "小滿", "黑貓", "老茶", "雲遊客"];
 
     private sealed class Seat
     {
@@ -371,7 +370,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (_settings.Teamed) total = Teams.Total([.. _seats.Select(s => s.Team)], total);
         List<PlayerCard> cards = [.. _seats.Select(s => new PlayerCard(s.Name, s.Profession, _settings.Teamed ? s.Team : Teams.None))];
         // 電腦輪流補上目前最少人用的職業
-        foreach (string bot in BotNames.Where(b => !_seats.Exists(s => s.Name == b)).Take(total - cards.Count))
+        foreach (string bot in BotTrait.Cast.Select(b => b.Name).Where(b => !_seats.Exists(s => s.Name == b)).Take(total - cards.Count))
         {
             int team = _settings.Teamed ? Teams.Smaller(cards.Select(c => c.Team)) : Teams.None;
             // 分隊時先看自己這隊缺什麼職業
@@ -381,7 +380,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (!_navs.TryGetValue(_map, out NavGraph? nav)) _navs[_map] = nav = new(Maps.All[_map]);
         MatchConfig match = _lengthLocked ? config.Match : config.Match with { MatchTicks = _settings.MatchSeconds * MatchConfig.TickRate };
         Sim = new(Maps.All[_map], [.. _cards.Select(c => c.Name)], _rng.NextULong(), match, [.. _cards.Select(c => c.Profession)], [.. _cards.Select(c => c.Team)]);
-        _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, nav, _rng.NextULong(), _settings.BotLevel))];
+        _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, nav, _rng.NextULong(), _settings.BotLevel, i < _seats.Count ? null : BotTrait.Of(_cards[i].Name)))];
         for (int i = 0; i < _seats.Count; i++)
         {
             Seat s = _seats[i];
