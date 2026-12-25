@@ -256,7 +256,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     /// <summary>四個字的房號，不用容易唸錯的 0、1、I、O。</summary>
     private static string NewRoom() => new(Random.Shared.GetItems("23456789ABCDEFGHJKLMNPQRSTUVWXYZ".AsSpan(), 4));
 
-    private void ShowFriends() => Run("讀取中……", async () =>
+    private void ShowFriends() => Run("讀取中……", LoadFriends);
+
+    private async Task LoadFriends()
     {
         FriendList now = await _backend!.Friends(cancel: _closed.Token);
         Acquaintance[] met = [];
@@ -274,7 +276,6 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         var (room, enter) = RoomEntry();
         Button back = Small("返回", () => ShowHome());
         Friend[] shown = [];
-        string removing = "";
 
         string code = "";
         LineEdit add = Ui.Field("", 6, t => code = t.Trim().ToUpperInvariant());
@@ -322,12 +323,10 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             else if (f.State == "asking") cells.Add(Act("答應", "yes", () => Do("處理中……", async () => { await _backend.AcceptFriend(f.Id, _closed.Token); return $"和 {f.Name} 成為好友"; })));
             else if (f.Open) cells.Add(Act("加入", "yes", () => Run("進房中……", async () => Matched?.Invoke(_backend, await _backend.JoinFriend(f.Id, _closed.Token)))));
             else if (InvitePanel.CanInvite(f)) cells.Add(Act("邀請進房", "yes", () => Invite(f)));
-            cells.Add(Act(f.State switch { "asking" => "拒絕", "asked" => "收回", _ => "移除" }, "no", () =>
-            {
-                if (f.State == "friend" && removing != f.Id) { removing = f.Id; Say($"要移除 {f.Name} 的話再按一次", true); return; }
-                Do("處理中……", async () => { await _backend.RemoveFriend(f.Id, _closed.Token); return ""; });
-            }));
-            if (records.FirstOrDefault(r => r.Id == f.Id) is { } past) cells.Insert(2, Cell($"同場 {past.Matches}　領先 {past.Ahead}", 220, Palette.InkSoft));
+            FriendRecord? past = records.FirstOrDefault(r => r.Id == f.Id);
+            cells.Add(f.State == "friend" ? Act("戰績", "no", () => ShowFriend(f, past))
+                : Act(f.State == "asking" ? "拒絕" : "收回", "no", () => Do("處理中……", async () => { await _backend.RemoveFriend(f.Id, _closed.Token); return ""; })));
+            if (past != null) cells.Insert(2, Cell($"同場 {past.Matches}　領先 {past.Ahead}", 220, Palette.InkSoft));
             var gap = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             cells.Insert(cells.Count - (cells[^2] is Button ? 2 : 1), gap);
             return Line(f.Room != "" || f.State == "asking", [.. cells]);
@@ -336,7 +335,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             {
                 Button b = Small(label, pressed);
                 b.Name = kind + f.Id;
-                // 要做的事用深色，移除留在淺色，一眼分得出來
+                // 要做的事用深色，其他留在淺色，一眼分得出來
                 if (kind == "yes") Ui.Dress(b, Ui.Look.Dark);
                 return b;
             }
@@ -364,7 +363,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             Fill(await _backend.Friends(cancel: _closed.Token));
             Say(done);
         });
-    });
+    }
 
     private void ShowBoard(string board, bool friends = false) => Run("讀取中……", async () =>
     {
@@ -400,6 +399,44 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     });
 
     /// <param name="focus">從哪一場的詳情回來，焦點就回到那一列。</param>
+    private static Control JobTable(JobStats[] jobs) => List(Professions.All.Select((info, i) =>
+    {
+        JobStats job = jobs.FirstOrDefault(j => j.Profession == i) ?? new(i, 0, 0);
+        Color ink = job.Matches == 0 ? Palette.InkSoft : Palette.Ink;
+        return Line(false, Head(i), Cell(info.Name, 76, ink), Cell($"{job.Matches} 場", 76, ink, true), Cell($"奪運 {job.Wins}", 104, job.Wins > 0 ? Palette.Cinnabar : ink, true));
+    }));
+
+    /// <summary>和一位好友比戰績；移除好友也在這裡，免得在名單上手滑。</summary>
+    private void ShowFriend(Friend f, FriendRecord? past) => Run("讀取中……", async () =>
+    {
+        FriendProfile? his = null;
+        // 後端還沒更新時沒有這項，仍要能移除好友
+        try { his = await _backend!.FriendProfile(f.Id, _closed.Token); }
+        catch (BackendException) { }
+        Page(f.Name, past == null ? "還沒有同場過" : $"同場 {past.Matches} 次，你有 {past.Ahead} 次名次在前面");
+        if (his != null)
+        {
+            PlayerStats me = _backend!.Profile!.Stats, he = his.Stats;
+            Control versus = List([Line(false, Cell("", 130), Cell("你", 110, Palette.InkSoft, true), Cell("對方", 110, Palette.InkSoft, true)),
+                Compare("真人對局", me.Matches, he.Matches), Compare("奪運", me.Wins, he.Wins), Compare("最高氣運", me.BestLuck, he.BestLuck)]);
+            Control jobs = JobTable(his.Jobs);
+            versus.SizeFlagsVertical = jobs.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+            Add(versus, jobs);
+        }
+        else Add(Ui.Text("現在讀不到對方的戰績", 24, Palette.InkSoft));
+        bool sure = false;
+        Button back = Small("返回", ShowFriends);
+        Add(Small("移除好友", () =>
+        {
+            if (!sure) { sure = true; Say($"要移除 {f.Name} 的話再按一次", true); return; }
+            Run("處理中……", async () => { await _backend!.RemoveFriend(f.Id, _closed.Token); await LoadFriends(); });
+        }), back);
+        back.GrabFocus();
+
+        static PanelContainer Compare(string what, int mine, int his) =>
+            Line(false, Cell(what, 130), Cell($"{mine}", 110, mine > his ? Palette.Cinnabar : Palette.Ink, true), Cell($"{his}", 110, his > mine ? Palette.Cinnabar : Palette.Ink, true));
+    });
+
     private void ShowHistory(PastMatch? focus = null)
     {
         PastMatch[] all = [.. _backend!.Profile!.History.Take(10)];
@@ -407,12 +444,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Button? target = null;
         List<Control> columns = [];
         if (_backend.Profile.Jobs is { Length: > 0 } jobs)
-            columns.Add(List(Professions.All.Select((info, i) =>
-            {
-                JobStats job = jobs.FirstOrDefault(j => j.Profession == i) ?? new(i, 0, 0);
-                Color ink = job.Matches == 0 ? Palette.InkSoft : Palette.Ink;
-                return Line(false, Head(i), Cell(info.Name, 76, ink), Cell($"{job.Matches} 場", 76, ink, true), Cell($"奪運 {job.Wins}", 104, job.Wins > 0 ? Palette.Cinnabar : ink, true));
-            })));
+            columns.Add(JobTable(jobs));
         if (all.Length > 0) columns.Add(List(all.Select(m =>
         {
             PanelContainer line = Line(m.Ranked && m.Rank == 1,

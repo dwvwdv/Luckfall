@@ -3,7 +3,7 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>連線時的打字聊天：按 Enter 打字，再按一次送出，Esc 取消。大廳與對局共用同一份，換畫面時紀錄還在。</summary>
+/// <summary>連線時的打字聊天：按 Enter 打字，再按一次送出，Esc 取消。大廳與對局共用同一份，換畫面時紀錄還在。打字時可以把某個人的話關掉，離開房間前都有效。</summary>
 /// <param name="blocked">現在有別的選單在用 Enter。</param>
 /// <param name="dock">貼齊哪一塊的底邊；沒有則放在對局左上角的狀態牌下面，不蓋住地面上的人。</param>
 public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect2?> dock) : CanvasLayer
@@ -12,7 +12,13 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
     /// <summary>新訊息沒在打字時停留的秒數，最後一段淡出。</summary>
     private const float Stay = 9, Fade = 1;
     private const int PanelWidth = 400, BelowStatus = 182;
-    private readonly List<(RichTextLabel Label, float Since)> _lines = [];
+    /// <summary>最多列出最近說過話的幾個人。</summary>
+    private const int Speakers = 4;
+    private readonly List<(RichTextLabel Label, float Since, string Name)> _lines = [];
+    /// <summary>說過話的其他人，最近的在前。</summary>
+    private readonly List<string> _speakers = [];
+    private readonly HashSet<string> _muted = [];
+    private readonly HFlowContainer _people = new() { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
     private readonly ChatLimit _limit = new(ChatLimit.ClientSeconds);
     private readonly VBoxContainer _box = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
     private readonly VBoxContainer _root = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -43,6 +49,8 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
         _log.AddThemeStyleboxOverride("panel", ink);
         _log.AddChild(_box);
         _root.AddChild(_log);
+
+        _root.AddChild(_people);
 
         _field = Ui.Field("", Chat.MaxLength, _ => { });
         _field.PlaceholderText = "說點什麼，Enter 送出";
@@ -76,6 +84,7 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
         if (Typing || session.Client.State is not (NetState.Lobby or NetState.Playing)) return false;
         _before = GetViewport().GuiGetFocusOwner();
         _entry.Visible = PlayerInput.Typing = true;
+        ListPeople();
         _field.Edit();
         return true;
     }
@@ -95,7 +104,7 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
     private void Close(bool restore)
     {
         if (!Typing) return;
-        _entry.Visible = false;
+        _entry.Visible = _people.Visible = false;
         _field.Clear();
         _field.ReleaseFocus();
         PlayerInput.Typing = false;
@@ -103,9 +112,40 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
         _before = null;
     }
 
+    private void ListPeople()
+    {
+        foreach (Node child in _people.GetChildren()) { _people.RemoveChild(child); child.QueueFree(); }
+        // 關掉的人排在後面也要列出來，才能再打開
+        foreach (string name in _speakers.Take(Speakers).Union(_muted))
+        {
+            Button b = Ui.Small($"{(_muted.Contains(name) ? "再看" : "不看")} {name}", () => Mute(name));
+            b.CustomMinimumSize = Vector2.Zero;
+            // 按了還能繼續打字
+            b.FocusMode = Control.FocusModeEnum.None;
+            _people.AddChild(b);
+        }
+        _people.Visible = _people.GetChildCount() > 0;
+    }
+
+    private void Mute(string name)
+    {
+        if (_muted.Remove(name)) Notice($"會再看到 {name} 說的話");
+        else
+        {
+            _muted.Add(name);
+            foreach (var line in _lines.Where(l => l.Name == name)) line.Label.QueueFree();
+            _lines.RemoveAll(l => l.Name == name);
+            Notice($"不再顯示 {name} 說的話");
+        }
+        ListPeople();
+    }
+
+    /// <summary>觀戰時跟著的是別人，不算自己。</summary>
+    private bool Mine(int seat) => session.Client is var c && (c.State == NetState.Lobby ? c.Lobby?.LocalSeat == seat : !c.Watching && c.LocalId == seat);
+
     private void Notice(string text) => Add(text, Palette.Gold);
 
-    private RichTextLabel Add(string text, Color color)
+    private RichTextLabel Add(string text, Color color, string name = "")
     {
         var label = new RichTextLabel { FitContent = true, ScrollActive = false, BbcodeEnabled = false, MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new(PanelWidth - 24, 0) };
         label.AddThemeFontSizeOverride("normal_font_size", 24);
@@ -113,7 +153,7 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
         label.PushColor(color);
         label.AddText(text);
         label.Pop();
-        _lines.Add((label, _time));
+        _lines.Add((label, _time, name));
         _box.AddChild(label);
         if (_lines.Count > KeptLines) { _lines[0].Label.QueueFree(); _lines.RemoveAt(0); }
         return label;
@@ -125,7 +165,14 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
         _limit.Advance(delta);
         foreach (ChatLine line in session.Client.TakeChat())
         {
-            RichTextLabel label = Add($"{line.Name}：", Palette.Players[line.Seat % Palette.Players.Count].Lightened(.35f));
+            if (_muted.Contains(line.Name)) continue;
+            if (!Mine(line.Seat) && _speakers.FirstOrDefault() != line.Name)
+            {
+                _speakers.Remove(line.Name);
+                _speakers.Insert(0, line.Name);
+                if (Typing) ListPeople();
+            }
+            RichTextLabel label = Add($"{line.Name}：", Palette.Players[line.Seat % Palette.Players.Count].Lightened(.35f), line.Name);
             label.PushColor(Palette.Paper);
             label.AddText(line.Text);
             label.Pop();
@@ -134,7 +181,7 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
         bool any = false;
         for (int i = 0; i < _lines.Count; i++)
         {
-            var (label, since) = _lines[i];
+            var (label, since, _) = _lines[i];
             float left = since + Stay - _time;
             int fromEnd = _lines.Count - i;
             label.Visible = Typing ? fromEnd <= OpenLines : fromEnd <= RecentLines && left > 0;
