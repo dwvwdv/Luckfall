@@ -23,12 +23,10 @@ public partial class Main : Node
     private DevOptions _dev = null!;
     private Updater? _updater;
     private double _accumulator;
-    private Buttons _latched, _walk, _sent;
-    /// <summary>關選單時還按著的鍵。放開之前不算，免得按 B 返回時順便放了技能。</summary>
-    private Buttons _stale;
+    private readonly InputLatch _keys = new();
+    private Buttons _walk;
     /// <summary>觀戰時看全場，還是拉近看一個人。</summary>
     private bool _whole = true;
-    private bool _bombAgain;
     private bool _menuOpen, _finished;
     /// <summary>目前的房間是從後端進來的才有。</summary>
     private BackendClient? _backend;
@@ -485,7 +483,8 @@ public partial class Main : Node
         _view?.QueueFree();
         _hud?.QueueFree();
         (_view, _hud) = (null, null);
-        (_menuOpen, _finished, _accumulator, _latched) = (false, false, 0, Buttons.None);
+        (_menuOpen, _finished, _accumulator) = (false, false, 0);
+        _keys.Clear();
     }
 
     private void LeaveEverything()
@@ -503,7 +502,7 @@ public partial class Main : Node
         if (_hud == null || _finished) return;
         _menuOpen = !_menuOpen;
         if (_menuOpen) _hud.ShowPause(); else _hud.CloseOverlay();
-        _stale = PlayerInput.Held();
+        _keys.Forget();
     }
 
     public override void _Input(InputEvent e)
@@ -526,24 +525,16 @@ public partial class Main : Node
         // 只有單機能暫停；連線時開選單只是放開按鍵
         if (_menuOpen && _session == null) return;
 
-        // 記住兩個 tick 之間按過又放開的鍵，快速點按才不會漏掉
-        _stale &= PlayerInput.Held();
-        Buttons held = _menuOpen ? Buttons.None : PlayerInput.Held() & ~_stale;
+        _keys.Poll(_menuOpen);
         if (!_menuOpen && !_finished && PlayerInput.Shouted() is { } line) _match.Say(line);
-        _latched |= _menuOpen ? Buttons.None : held | PlayerInput.Tapped() & ~_stale;
-        _bombAgain |= !_menuOpen && !_stale.HasFlag(Buttons.Bomb) && PlayerInput.BombTapped();
         _accumulator += Math.Min(delta, .25) * _dev.Speed;
         // 觀戰時跳躍鍵沒有別的用途
         if (_view != null && !_menuOpen && !_finished && _session?.Client.Watching == true && PlayerInput.Tapped().HasFlag(Buttons.Jump)) _view.Whole = _whole = !_whole;
         while (_accumulator >= MatchConfig.Dt && !_finished)
         {
             _accumulator -= MatchConfig.Dt;
-            Buttons input = _session != null && _dev.Demo ? DemoWalk() : _latched;
-            // 按著放的鍵又按下拋（或反過來）：先放開一格，下一格才送出，否則規則會當成同一次按住
-            if (_bombAgain && _sent.HasFlag(Buttons.Bomb)) input &= ~PlayerInput.Throw;
-            else _latched = held;
-            _bombAgain = _bombAgain && _sent.HasFlag(Buttons.Bomb);
-            _match.Step(_sent = input);
+            Buttons input = _keys.Next(_session != null && _dev.Demo ? DemoWalk() : null);
+            _match.Step(input);
             if (_match.Current is not { } now) continue;
             if (_view == null) OpenMatchView(now);
             _view!.Advance(now, _match.Events);
@@ -579,7 +570,7 @@ public partial class Main : Node
             _shownMatch = client.MatchNumber;
             if (_view != null) CloseMatchView();
         }
-        if (client.State == NetState.Lobby && _dev.Demo && client.Lobby!.Seats.Length >= _dev.ReadyAt && client.Lobby.Seats.Any(s => !s.Ready)) client.SetReady(true);
+        if (client.State == NetState.Lobby && _dev.Demo && client.Lobby!.Seats.Length >= _dev.ReadyAt && !client.Lobby.Seats[client.Lobby.LocalSeat].Ready) client.SetReady(true);
         return client.State == NetState.Playing;
     }
 

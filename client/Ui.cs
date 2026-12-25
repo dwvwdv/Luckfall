@@ -239,11 +239,19 @@ public static class Ui
         else if (e is InputEventKey { Pressed: true } or InputEventJoypadButton { Pressed: true } or InputEventJoypadMotion { AxisValue: > .5f or < -.5f }) Input.MouseMode = Input.MouseModeEnum.Hidden;
     }
 
+    /// <summary>同一排的按鈕左右相連。只靠位置判斷的話，按右常會跳到上面那一排。</summary>
+    private static void Chain(HBoxContainer row)
+    {
+        Button[] all = [.. row.GetChildren().OfType<Button>()];
+        foreach (var (left, right) in all.Zip(all.Skip(1))) (left.FocusNeighborRight, right.FocusNeighborLeft) = (left.GetPathTo(right), right.GetPathTo(left));
+    }
+
     public static HBoxContainer Row(params Control[] items)
     {
         var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         row.AddThemeConstantOverride("separation", 16);
         foreach (Control item in items) row.AddChild(item);
+        row.Ready += () => Chain(row);
         return row;
     }
 
