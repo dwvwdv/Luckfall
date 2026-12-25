@@ -34,6 +34,8 @@ public partial class NetSession(string host, int port, Settings settings, string
     public IReadOnlyList<Shout> Said => _client.Said;
     /// <summary>無法繼續時的原因；null 表示仍在運作。</summary>
     public string? Failure { get; private set; }
+    /// <summary>已經進房，但對局正在打，要等下一局。</summary>
+    public bool Waiting => _connected && _client.Token != 0 && _client.State is not (NetState.Lobby or NetState.Playing or NetState.Rejected);
     private bool _triedAgain;
     public bool Reconnecting => _retries > 0 && !_connected;
     /// <summary>第幾次重連／最多幾次，等待時才看得出還要多久。</summary>
@@ -86,7 +88,7 @@ public partial class NetSession(string host, int port, Settings settings, string
                     Failure = _client.Rejection switch
                     {
                         RejectReason.WrongVersion => "遊戲版本和對方不同，請都更新到最新版",
-                        RejectReason.Full => "房間已滿、對局中沒有電腦可以接手，或伺服器已開滿房間",
+                        RejectReason.Full => "房間已滿，或伺服器已開滿房間",
                         RejectReason.BadToken when _client.Token != 0 => "那場對局已經結束",
                         RejectReason.BadToken => "這台伺服器只收線上配對的玩家，或入場憑證已過期",
                         RejectReason.Evicted => "房主請你離開了這間房",
