@@ -195,6 +195,18 @@ public sealed class Effects
         }
     }
 
+    /// <summary>自己驚險跑出爆炸範圍，身後拖一道風。</summary>
+    public void Dodge(Vector2 feet, Vector2 vel)
+    {
+        Say("閃過！", feet + new Vector2(0, -44), Palette.Jade);
+        for (int i = 0; i < 7; i++)
+            Add(new()
+            {
+                Kind = BitKind.Spark, Pos = feet + new Vector2(0, -3 - i * 4), Vel = -vel.LimitLength(160) * (.4f + GD.Randf() * .4f),
+                Life = .25f + GD.Randf() * .2f, Color = i % 2 == 0 ? Palette.Jade : Palette.Paper,
+            });
+    }
+
     /// <summary>皇冠落到新榜首頭上。</summary>
     public void Crowned(Vector2 at)
     {

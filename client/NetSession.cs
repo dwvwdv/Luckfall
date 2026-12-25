@@ -46,6 +46,10 @@ public partial class NetSession(string host, int port, Settings settings, string
     public IReadOnlyList<Shout> Said => _client.Said;
     /// <summary>無法繼續時的原因；null 表示仍在運作。</summary>
     public string? Failure { get; private set; }
+    /// <summary>斷線前還在大廳等人時，最後看到的房間；對局中是 null。</summary>
+    private LobbyInfo? _lobby;
+    /// <summary>還沒開打就離開太久，位子被讓掉了；是當時的房間，可以照樣再進去一次。</summary>
+    public LobbyInfo? Dropped { get; private set; }
     /// <summary>已經進房，但對局正在打，要等下一局。</summary>
     public bool Waiting => _connected && _client.Token != 0 && _client.State is not (NetState.Lobby or NetState.Playing or NetState.Rejected);
     private bool _triedAgain;
@@ -122,19 +126,24 @@ public partial class NetSession(string host, int port, Settings settings, string
                     catch (Exception e) when (e is IOException or InvalidDataException) { GD.PushWarning($"丟棄無法解讀的封包：{e.Message}"); }
                 }
                 if (_client.State is NetState.Playing or NetState.Lobby) (_retries, _trying) = (0, 0);
+                if (_client.State == NetState.Lobby) _lobby = _client.Lobby; else if (_client.State == NetState.Playing) _lobby = null;
                 Remember();
                 NextFresh();
                 if (_client.State == NetState.Rejected)
+                {
+                    if (_client.Rejection == RejectReason.BadToken && _client.Token != 0) Dropped = _lobby;
                     Failure = _client.Rejection switch
                     {
                         RejectReason.WrongVersion => "遊戲版本和對方不同，請都更新到最新版",
                         RejectReason.Full => "房間已滿，或伺服器已開滿房間",
+                        RejectReason.BadToken when Dropped != null => "離開太久，房間的位子已經讓出去了",
                         RejectReason.BadToken when _client.Token != 0 => "那場對局已經結束",
                         RejectReason.BadToken => "這台伺服器只收線上配對的玩家，或入場憑證已過期",
                         RejectReason.Evicted => "你被請離了這間房",
                         RejectReason.Barred => "你或同一個網路的人剛被請離這間房，請過一分鐘再試",
                         _ => "伺服器拒絕連線",
                     };
+                }
                 else if (_silence.Lost(Time.GetTicksMsec() / 1000.0, heard, _client.ExpectsPackets) && _client.Token != 0) Lost();
                 break;
             case MultiplayerPeer.ConnectionStatus.Connecting when _timer > (cert != "" ? SecureConnectTimeout : ConnectTimeout):
