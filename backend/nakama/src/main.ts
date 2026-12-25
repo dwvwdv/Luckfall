@@ -54,10 +54,10 @@ interface GameServer { id: string; host: string; port: number; rooms: number; ma
 interface Handoff { host: string; port: number; room: string; ticket: string; cert: string }
 interface ReportedPlayer { userId: string | null; name: string; profession: number; luck: number; rank: number; hits: number; taken: number; left: boolean; idle: boolean }
 /** state：friend 互為好友、asked 我送出的、asking 對方送來的。room 是對方邀請我去的房號，open 表示對方的房間還有空位、可以直接加入。 */
-interface FriendRow { id: string; name: string; state: string; place: string; room: string; open: boolean; seen: number; reply: string }
+interface FriendRow { id: string; name: string; state: string; place: string; room: string; open: boolean; seen: number; reply: string; waiting: boolean }
 /** 房裡發出的邀請會記下是哪一台，因為配對的房間不是用房號決定在哪台。 */
 /** skipped：對方按了「略過」，讓邀請的人知道不用等。 */
-interface Invite { room: string; server: string; skipped?: boolean }
+interface Invite { room: string; server: string; skipped?: boolean; waiting?: boolean }
 interface Report { matchId: string; map: number; seconds: number; casual: boolean; players: ReportedPlayer[] }
 
 function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, initializer: nkruntime.Initializer) {
@@ -261,12 +261,12 @@ function rpcServerHeartbeat(ctx: nkruntime.Context, logger: nkruntime.Logger, nk
   const s = parse(payload);
   if (typeof s.id !== "string" || !UUID.test(s.id) || typeof s.host !== "string" || !/^[0-9A-Za-z.:-]{1,253}$/.test(s.host) ||
       !isInt(s.port, 1, 65535) || !isInt(s.rooms, 0, 10000) || !isInt(s.maxRooms, 0, 10000) || typeof s.cert !== "string" || s.cert.length > 4096 || s.version !== undefined && !isInt(s.version, 1, 255) || s.open !== undefined && !isInt(s.open, 0, MAX_PLAYERS) ||
-      !Array.isArray(s.players || []) || (s.players || []).length > 1000 || !(s.players || []).every(function (p: any) { return p && typeof p.id === "string" && UUID.test(p.id) && typeof p.room === "string"; }))
+      !Array.isArray(s.players || []) || (s.players || []).length > 1000 || !(s.players || []).every(function (p: any) { return p && typeof p.id === "string" && UUID.test(p.id) && typeof p.room === "string" && (p.waiting === undefined || typeof p.waiting === "boolean"); }))
     throw fail(nkruntime.Codes.INVALID_ARGUMENT, "伺服器資料格式不合");
   countOnline(nk, (s.players || []).map(function (p: { id: string }) { return p.id; }), PLAYING_SECONDS);
-  (s.players || []).forEach(function (p: { id: string; room: string }) {
+  (s.players || []).forEach(function (p: { id: string; room: string; waiting?: boolean }) {
     setPlace(nk, p.id, "game");
-    const at: Invite = { room: cleanRoom(p.room), server: s.id };
+    const at: Invite = { room: cleanRoom(p.room), server: s.id, waiting: p.waiting === true };
     // 沒有空位時房號是空白
     if (at.room === "") nk.localcacheDelete("room:" + p.id); else nk.localcachePut("room:" + p.id, JSON.stringify(at), PLAYING_SECONDS);
   });
@@ -427,12 +427,12 @@ function rpcFriends(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   friendsOf(nk, id).forEach(function (f) {
     const state = states[f.state || 0], user = f.user;
     if (!state || !user) return;
-    const mutual = state === "friend", invite = mutual ? readInvite(nk, id, user.userId) : null, mine = mutual ? readInvite(nk, user.userId, id) : null;
+    const mutual = state === "friend", invite = mutual ? readInvite(nk, id, user.userId) : null, at = mutual ? openRoom(nk, user.userId) : null, mine = mutual ? readInvite(nk, user.userId, id) : null;
     rows.push({
       id: user.userId, name: user.displayName || DEFAULT_NAME, state: state,
       place: mutual ? nk.localcacheGet("place:" + user.userId, "offline") : "",
       room: invite ? invite.room : "",
-      open: mutual && openRoom(nk, user.userId) !== null, seen: 0,
+      open: at !== null, waiting: at !== null && at.waiting === true, seen: 0,
       reply: mine === null ? "" : mine.skipped ? "skipped" : "waiting",
     });
   });
