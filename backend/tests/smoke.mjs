@@ -187,6 +187,15 @@ test("掛機的帳號不算真人，不能拿來刷戰績", async () => {
   assert.equal((await report(match(player(a.id, 1, 5), player(b.id, 2, 1, { idle: true }), player(c.id, 3, 1)))).body.ranked, true);
 });
 
+test("各職業分開計算場數與奪運，不列入戰績的不算", async () => {
+  const [a, b] = await Promise.all(["甲", "乙"].map(login));
+  assert.deepEqual((await a.rpc("profile")).body.jobs, []);
+  for (const [profession, rank, casual] of [[2, 1], [2, 2], [0, 1], [3, 1, true]])
+    await report({ ...match(player(a.id, rank, 5, { profession }), player(b.id, 3 - rank, 1, { profession: 1 })), casual });
+  assert.deepEqual((await a.rpc("profile")).body.jobs, [{ profession: 0, matches: 1, wins: 1 }, { profession: 2, matches: 2, wins: 1 }]);
+  assert.deepEqual((await b.rpc("profile")).body.jobs, [{ profession: 1, matches: 3, wins: 1 }]);
+});
+
 test("同一人的多場結果同時送達也不會漏算", async () => {
   const [a, b] = await Promise.all(["甲", "乙"].map(login));
   const results = await Promise.all([1, 2, 3].map(i => report(match(player(a.id, 1, i * 100), player(b.id, 2, 1)))));

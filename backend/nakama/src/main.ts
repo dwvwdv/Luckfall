@@ -38,8 +38,10 @@ const INVITE_SECONDS = 180;
 const WEEK_RESET = "0 16 * * 0";
 const WEEK_ORIGIN = 3 * 86400 + 16 * 3600;
 
-/** weekWins 只在 week 是本週時有效；早期的資料沒有這兩欄。 */
-interface Stats { matches: number; wins: number; bestLuck: number; week?: number; weekWins?: number }
+/** 某個職業列入戰績的場數與奪運次數。 */
+interface JobStats { matches: number; wins: number }
+/** weekWins 只在 week 是本週時有效；jobs 以職業編號為鍵。早期的資料沒有這三欄。 */
+interface Stats { matches: number; wins: number; bestLuck: number; week?: number; weekWins?: number; jobs?: { [profession: string]: JobStats } }
 interface HistoryEntry { matchId: string; time: number; map: number; rank: number; players: number; luck: number; profession: number; ranked: boolean }
 interface GameServer { id: string; host: string; port: number; rooms: number; maxRooms: number; cert: string; version: number; time: number }
 interface Handoff { host: string; port: number; room: string; ticket: string; cert: string }
@@ -476,6 +478,7 @@ function rpcProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   const account = nk.accountGetId(id);
   const saved = readPlayers(nk, [id])[id], s = saved.stats;
   return JSON.stringify({ name: account.user.displayName || "", email: account.email || "", stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, history: saved.history,
+    jobs: Object.keys(s.jobs || {}).map(function (k) { const j = s.jobs![k]; return { profession: Number(k), matches: j.matches, wins: j.wins }; }),
     outdated: isOutdated(liveServers(nk), clientVersion(parse(payload).version)) });
 }
 
@@ -621,12 +624,15 @@ function saveReport(nk: nkruntime.Nakama, report: Report, members: ReportedPlaye
       if (ranked) {
         // 中途離開的人由電腦代打，不算他贏，也不計入最高氣運
         const won = p.rank === 1 && !p.left ? 1 : 0, week = weekOf(time);
+        const jobs = s.stats.jobs || {}, job = jobs[p.profession] || { matches: 0, wins: 0 };
+        jobs[p.profession] = { matches: job.matches + 1, wins: job.wins + won };
         const stats: Stats = {
           matches: s.stats.matches + 1,
           wins: s.stats.wins + won,
           week: week,
           weekWins: (s.stats.week === week ? s.stats.weekWins || 0 : 0) + won,
           bestLuck: p.left ? s.stats.bestLuck : Math.max(s.stats.bestLuck, p.luck),
+          jobs: jobs,
         };
         writes.push({ collection: "player", key: "stats", userId: id, version: s.statsVersion, permissionRead: 1, permissionWrite: 0, value: stats });
       }

@@ -11,8 +11,11 @@ public sealed record PastMatch(string MatchId, long Time, int Map, int Rank, int
 /// <param name="Name">空白表示帳號已經刪除。</param>
 /// <param name="Left">中途離開，由電腦代打到完。</param>
 public sealed record PastPlayer(string Name, int Profession, int Luck, int Rank, int Hits, int Taken, bool Bot, bool Left, bool Me);
+/// <summary>某個職業列入戰績的場數與奪運次數。</summary>
+public sealed record JobStats(int Profession, int Matches, int Wins);
+/// <param name="Jobs">只有打過的職業；後端還沒更新時沒有這一欄。</param>
 /// <param name="Outdated">線上的遊戲伺服器都是別的版本，進不了場。</param>
-public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History, bool Outdated = false);
+public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History, JobStats[]? Jobs = null, bool Outdated = false);
 public sealed record BoardRow(int Rank, string Name, int Score, bool Me);
 public sealed record Board(BoardRow[] Records, BoardRow? Own);
 /// <param name="State">friend 互為好友、asked 我送出還沒答應、asking 對方送來的。</param>
