@@ -12,6 +12,10 @@ echo "${old:-沒有寫版本} 換成 $new"
 
 # 先拉完再改 .env，拉不到時原本的版本不受影響
 LUCKFALL_VERSION=$new docker compose pull || { echo "拉不到 $new 的映像，沒有做任何更改" >&2; exit 1; }
+# 新版萬一弄壞資料，還有換版前這一刻的備份可以還原
+if docker compose ps --status running --services | grep -qx backup; then
+  docker compose exec -T backup sh /backup.sh now || { echo "備份失敗，沒有換版。看上面的原因，常見的是硬碟滿了" >&2; exit 1; }
+else echo "備份服務沒有在執行，這次換版前沒有備份"; fi
 umask 077
 { grep -v '^LUCKFALL_VERSION=' .env || true; echo "LUCKFALL_VERSION=$new"; } > .env.new
 mv .env.new .env

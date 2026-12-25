@@ -260,7 +260,9 @@ git pull
 
 ## 備份與還原
 
-`backup` 服務每天備份一次到 `backend/backups/`，保留最近 14 份。備份含玩家信箱與密碼雜湊，不要公開；要防主機損壞，請另外複製到別的地方。
+`backup` 服務每天備份一次到 `backend/backups/`，保留最近 14 份；`update.sh` 換版前也會先備份，備份失敗就不換版。備份含玩家信箱與密碼雜湊，不要公開。
+
+這些備份和資料庫在同一台主機上，主機壞掉會一起消失。請偶爾在自己的電腦執行 `scp -r 主機:Luckfall/backend/backups .` 複製一份走。
 
 ```bash
 docker compose exec backup sh /backup.sh now                # 立刻備份
