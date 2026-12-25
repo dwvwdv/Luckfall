@@ -12,7 +12,7 @@ public partial class Coach(Settings settings, Profession profession, int localId
         (() => PlayerInput.UsingPad ? "推左類比走動" : $"按 {Key(Buttons.Left)} / {Key(Buttons.Right)} 走動", (b, _) => (b & (Buttons.Left | Buttons.Right)) != 0),
         (() => $"按 {Key(Buttons.Jump)} 跳上平台，按久一點跳更高", (b, _) => b.HasFlag(Buttons.Jump)),
         (() => $"按 {Key(Buttons.Bomb)} 放下爆竹，然後跑開，別炸到自己", (b, _) => b.HasFlag(Buttons.Bomb)),
-        (() => PlayerInput.UsingPad ? $"左類比推上再按 {Key(Buttons.Bomb)}，把爆竹拋出去" : $"按住 {Key(Buttons.Up)} 再按 {Key(Buttons.Bomb)}，把爆竹拋出去", (b, _) => b.HasFlag(Buttons.Up | Buttons.Bomb)),
+        (() => $"按 {Key(PlayerInput.Throw)} 把爆竹往前拋出去", (b, _) => b.HasFlag(PlayerInput.Throw)),
         (() => $"按 {Key(Buttons.Skill)} 使用職業技能「{profession.Info().Skill}」", (b, _) => b.HasFlag(Buttons.Skill)),
         (() => "被炸的人會掉出氣運，走過去撿起來", (_, s) => s.Players[localId].Collected > 0),
     ];

@@ -246,6 +246,7 @@ function rpcServerHeartbeat(ctx: nkruntime.Context, logger: nkruntime.Logger, nk
       !isInt(s.port, 1, 65535) || !isInt(s.rooms, 0, 10000) || !isInt(s.maxRooms, 0, 10000) || typeof s.cert !== "string" || s.cert.length > 4096 || s.version !== undefined && !isInt(s.version, 1, 255) ||
       !Array.isArray(s.players || []) || (s.players || []).length > 1000 || !(s.players || []).every(function (p: any) { return p && typeof p.id === "string" && UUID.test(p.id) && typeof p.room === "string"; }))
     throw fail(nkruntime.Codes.INVALID_ARGUMENT, "伺服器資料格式不合");
+  countOnline(nk, (s.players || []).map(function (p: { id: string }) { return p.id; }), PLAYING_SECONDS);
   (s.players || []).forEach(function (p: { id: string; room: string }) {
     setPlace(nk, p.id, "game");
     const at: Invite = { room: cleanRoom(p.room), server: s.id };
@@ -337,6 +338,18 @@ function setPlace(nk: nkruntime.Nakama, id: string, place: "menu" | "game"): voi
   nk.localcachePut("place:" + id, place, place === "game" ? PLAYING_SECONDS : PRESENCE_SECONDS);
 }
 
+/**
+ * 把這些人記成在線上，回傳現在總共幾人。整份名單放在同一個快取項目，兩個請求剛好同時寫入時會漏記，
+ * 但每個人幾秒後就會再記一次；只用來顯示，不需要精確。
+ */
+function countOnline(nk: nkruntime.Nakama, ids: string[], seconds: number): number {
+  const now = Date.now(), until: { [id: string]: number } = JSON.parse(nk.localcacheGet("online", "{}"));
+  Object.keys(until).forEach(function (id) { if (until[id] <= now) delete until[id]; });
+  ids.forEach(function (id) { until[id] = now + seconds * 1000; });
+  if (ids.length > 0) nk.localcachePut("online", JSON.stringify(until), PLAYING_SECONDS);
+  return Object.keys(until).length;
+}
+
 function inviteKey(to: string, from: string): string { return "invite:" + to + ":" + from; }
 
 function readInvite(nk: nkruntime.Nakama, to: string, from: string): Invite | null {
@@ -390,7 +403,7 @@ function rpcFriends(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
       open: mutual && openRoom(nk, user.userId) !== null,
     });
   });
-  return JSON.stringify({ code: code, friends: rows });
+  return JSON.stringify({ code: code, friends: rows, online: countOnline(nk, [id], PRESENCE_SECONDS) });
 }
 
 /** 最近幾場同場的真人，新的在前，不含自己與已經刪除的帳號。 */

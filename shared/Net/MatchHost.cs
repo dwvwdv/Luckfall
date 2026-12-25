@@ -459,6 +459,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             if (b != s.Last) s.Idle = 0;
             s.Last = b;
             merged |= b & (Buttons.Jump | Buttons.Bomb | Buttons.Skill);
+            // 向上和爆竹同時按才是拋，合併時要一起留下，否則會變成放在腳邊
+            if (b.HasFlag(Buttons.Bomb)) merged |= b & Buttons.Up;
         }
         while (s.Inputs.Count > keep);
         s.Spare = s.Inputs.Count > 0 ? s.Spare + 1 : 0;

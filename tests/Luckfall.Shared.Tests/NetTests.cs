@@ -198,6 +198,17 @@ public class NetTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    public void Throwing_is_still_a_throw_when_piled_up_inputs_are_merged()
+    {
+        var (net, clients) = StartMatch(1);
+        while (net.Host.Sim is not { Phase: MatchPhase.Playing }) net.Tick();
+        PlayerState me = net.Host.Sim.Players[0];
+        net.Host.Receive(clients[0].Connection, Wire.Input(100, [Buttons.None, Buttons.Up | Buttons.Bomb, .. Enumerable.Repeat(Buttons.None, 6)]));
+        for (int i = 0; i < 5 && !me.Motion.Prev.HasFlag(Buttons.Bomb); i++) net.Tick();
+        Assert.True(me.Motion.Prev.HasFlag(Buttons.Up | Buttons.Bomb));
+    }
+
     [Theory]
     [InlineData(1, 0, 0f, 2.2, .002)]    // 網路穩定時不必多等
     [InlineData(1, 1, .02f, 4, .003)]

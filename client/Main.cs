@@ -20,7 +20,8 @@ public partial class Main : Node
     private DevOptions _dev = null!;
     private Updater? _updater;
     private double _accumulator;
-    private Buttons _latched, _walk;
+    private Buttons _latched, _walk, _sent;
+    private bool _bombAgain;
     private bool _menuOpen, _finished;
     private int _shownMatch;
     /// <summary>離開目前這間房後回到哪一頁。</summary>
@@ -289,13 +290,17 @@ public partial class Main : Node
         Buttons held = _menuOpen ? Buttons.None : PlayerInput.Held();
         if (!_menuOpen && !_finished && PlayerInput.Shouted() is { } line) _match.Say(line);
         _latched |= _menuOpen ? Buttons.None : held | PlayerInput.Tapped();
+        _bombAgain |= !_menuOpen && PlayerInput.BombTapped();
         _accumulator += Math.Min(delta, .25) * _dev.Speed;
         while (_accumulator >= MatchConfig.Dt && !_finished)
         {
             _accumulator -= MatchConfig.Dt;
             Buttons input = _session != null && _dev.Demo ? DemoWalk() : _latched;
-            _match.Step(input);
-            _latched = held;
+            // 按著放的鍵又按下拋（或反過來）：先放開一格，下一格才送出，否則規則會當成同一次按住
+            if (_bombAgain && _sent.HasFlag(Buttons.Bomb)) input &= ~PlayerInput.Throw;
+            else _latched = held;
+            _bombAgain = _bombAgain && _sent.HasFlag(Buttons.Bomb);
+            _match.Step(_sent = input);
             if (_match.Current is not { } now) continue;
             if (_view == null) OpenMatchView(now);
             _view!.Advance(now, _match.Events);
