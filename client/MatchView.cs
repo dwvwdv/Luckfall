@@ -52,6 +52,7 @@ public partial class MatchView : Node2D
     private Camera2D _camera = null!;
     private Backdrop _backdrop = null!;
     private GimmickHint _hint = null!;
+    private ScreenView _screens = null!;
     private Font _font = null!;
     private Audio? _audio;
 
@@ -69,6 +70,8 @@ public partial class MatchView : Node2D
         AddChild(_backdrop);
         AddChild(new AirView(map) { ZIndex = -15 });
         AddChild(new ArenaView(map) { ZIndex = -10 });
+        AddChild(_screens = new ScreenView(map) { ZIndex = -7 });
+        _screens.Begin(first.Fallen);
         AddChild(new WindView(map) { ZIndex = -9 });
         AddChild(new BeltView(map) { ZIndex = -9 });
         AddChild(new GustView(map) { ZIndex = -8 });
@@ -110,7 +113,8 @@ public partial class MatchView : Node2D
         foreach (BagView b in _now.Bags) _bagPrev[b.Id] = V(b.Pos);
         _prev = _now;
         _now = next;
-        if (next.Phase == MatchPhase.Playing && !Staged) _hint.Advance(next.Players[_localId], next.Bags);
+        if (next.Phase == MatchPhase.Playing && !Staged) _hint.Advance(next.Players[_localId], next.Bags, next.Fallen);
+        _screens.Advance(next.Fallen, events);
         foreach (BombView b in next.Bombs)
             if (!_bombPrev.ContainsKey(b.Id)) _poses[b.OwnerId] = (Art.Pose.Throw, _time);
         foreach (GameEvent e in events)
@@ -123,6 +127,7 @@ public partial class MatchView : Node2D
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
         foreach (BombView b in next.Bombs) if (b.Trick == Trick.Rocket && _bombPrev.ContainsKey(b.Id)) _fx.Smoke(V(b.Pos), Heading(b));
         FindSplashes();
+        foreach (Vector2 at in _screens.JustFell) _fx.Drum(at);
         if (!Staged) Rumble(events);
         if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0) _ready = _time;
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) _hurt = 1;
@@ -225,6 +230,7 @@ public partial class MatchView : Node2D
             if (!_bombPrev.ContainsKey(b.Id)) audio.Play(b.Trick == Trick.Rocket ? Audio.Sound.Rocket : Audio.Sound.Place, V(b.Pos) - ear);
         for (int i = 0; i < _now.Players.Length; i++)
             if (Bounced(i)) audio.Play(Audio.Sound.Drum, V(_now.Players[i].Pos) - ear);
+        foreach (Vector2 at in _screens.JustFell) audio.Play(Audio.Sound.Topple, at - ear);
         foreach (Vector2 at in _splashes) audio.Play(Audio.Sound.Splash, at - ear);
         for (int i = 0; i < _now.Players.Length; i++)
         {

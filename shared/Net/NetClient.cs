@@ -296,7 +296,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         return new()
         {
             Tick = near.Tick, Phase = near.Phase, CountdownLeft = near.CountdownLeft, TicksLeft = near.TicksLeft,
-            PendingNatural = near.PendingNatural, Zones = near.Zones, SkillCooldown = near.SkillCooldown,
+            PendingNatural = near.PendingNatural, Fallen = near.Fallen, Zones = near.Zones, SkillCooldown = near.SkillCooldown,
             Players = [.. near.Players.Select((p, i) => p with { Pos = Mix(a.Players[i].Pos, b.Players[i].Pos) })],
             Bombs = [.. near.Bombs.Select(x => t < 1 && bombs.TryGetValue(x.Id, out BombView y) ? x with { Pos = Mix(x.Pos, y.Pos) } : x)],
             Orbs = [.. near.Orbs.Select(x => t < 1 && orbs.TryGetValue(x.Id, out OrbView y) ? x with { Pos = Mix(x.Pos, y.Pos) } : x)],

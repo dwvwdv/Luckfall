@@ -41,5 +41,7 @@ public sealed record MatchConfig
     public int BagFirstDelayTicks { get; init; } = 15 * TickRate;
     public int BagLifeTicks { get; init; } = 25 * TickRate;
     public int MaxBags { get; init; } = 3;
+    /// <summary>屏風倒下多久後自己立回來。</summary>
+    public int ScreenDownTicks { get; init; } = 10 * TickRate;
     public float PickupRadius { get; init; } = 14f;
 }

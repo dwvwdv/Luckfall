@@ -7,12 +7,16 @@ public enum Tile : byte
     Drum,
 }
 
-/// <summary>以字元圖描述的格子地圖。# 實心、= 可穿越平台、O 大鼓、^ 上升氣流、&gt; 與 &lt; 滾貨道（實心）、@ 密道（實心）、~ 冰面（實心）、w 水、} 與 { 往右與往左的橫風、P 出生點、L 氣運生成點、. 空。</summary>
+/// <summary>以字元圖描述的格子地圖。# 實心、= 可穿越平台、O 大鼓、^ 上升氣流、&gt; 與 &lt; 滾貨道（實心）、@ 密道（實心）、~ 冰面（實心）、w 水、} 與 { 往右與往左的橫風、| 屏風、P 出生點、L 氣運生成點、. 空。</summary>
 public sealed class ArenaMap
 {
     public const int TileSize = 16;
     /// <summary>一次移動超過這個距離就一定是穿過密道，畫面不可內插。</summary>
     public const float Teleport = 320;
+    /// <summary>一面屏風高幾格。</summary>
+    public const int ScreenRows = 3;
+    /// <summary>快照用一個 byte 記哪幾面倒著。</summary>
+    public const int MaxScreens = 8;
     private readonly Tile[] _tiles;
     private readonly bool[] _wind;
     private readonly sbyte[] _belt;
@@ -31,6 +35,9 @@ public sealed class ArenaMap
     /// <summary>氣運自然生成的中心座標。</summary>
     public IReadOnlyList<Vec2> LuckSpawns { get; }
 
+    /// <summary>每面屏風的中心座標，順序即編號。</summary>
+    public IReadOnlyList<Vec2> Screens { get; }
+
     public ArenaMap(string name, IReadOnlyList<string> rows)
     {
         Name = name;
@@ -43,6 +50,7 @@ public sealed class ArenaMap
         _ice = new bool[_tiles.Length];
         _water = new bool[_tiles.Length];
         _gust = new sbyte[_tiles.Length];
+        var screens = new List<Vec2>();
         var players = new List<Vec2>();
         var luck = new List<Vec2>();
         for (int y = 0; y < Height; y++)
@@ -64,6 +72,10 @@ public sealed class ArenaMap
                     case '}': _gust[y * Width + x] = 1; break;
                     case '{': _gust[y * Width + x] = -1; break;
                     case 'w': _water[y * Width + x] = true; break;
+                    case '|':
+                        // 上下相連的算同一面
+                        if (rows[y - 1][x] != '|') screens.Add(new((x + .5f) * TileSize, (y + ScreenRows / 2f) * TileSize));
+                        break;
                     case 'P': players.Add(new((x + .5f) * TileSize, (y + 1) * TileSize)); break;
                     case 'L': luck.Add(new((x + .5f) * TileSize, (y + .5f) * TileSize)); break;
                     case '.': break;
@@ -78,6 +90,8 @@ public sealed class ArenaMap
                 _water[i] = _water[i - 1] && _water[i + 1];
                 if (_gust[i - 1] == _gust[i + 1]) _gust[i] = _gust[i - 1];
             }
+        if (screens.Count > MaxScreens) throw new ArgumentException($"{name} 有 {screens.Count} 面屏風，最多 {MaxScreens} 面");
+        Screens = screens;
         PlayerSpawns = players;
         LuckSpawns = luck;
     }
@@ -122,5 +136,19 @@ public sealed class ArenaMap
             if (SolidAt(p.X, p.Y)) return false;
         }
         return true;
+    }
+
+    /// <summary>爆炸從 a 傳不傳得到 b：實心牆與還立著的屏風都會擋。屏風算一條直線，貼著它放的爆竹只炸得到自己那一側。</summary>
+    /// <param name="fallen">倒下的屏風，每面一個位元。</param>
+    public bool BlastPasses(Vec2 a, Vec2 b, byte fallen)
+    {
+        for (int i = 0; i < Screens.Count; i++)
+        {
+            Vec2 at = Screens[i];
+            if ((fallen >> i & 1) != 0 || (a.X - at.X) * (b.X - at.X) >= 0) continue;
+            float y = a.Y + (b.Y - a.Y) * ((at.X - a.X) / (b.X - a.X));
+            if (MathF.Abs(y - at.Y) <= ScreenRows * TileSize / 2f) return false;
+        }
+        return HasLineOfSight(a, b);
     }
 }

@@ -25,6 +25,8 @@ public sealed class MatchSnapshot
     public required OrbView[] Orbs { get; init; }
     public required ZoneView[] Zones { get; init; }
     public required BagView[] Bags { get; init; }
+    /// <summary>倒下的屏風，每面一個位元。</summary>
+    public required byte Fallen { get; init; }
     /// <summary>收件者自己的技能剩餘冷卻。</summary>
     public required int SkillCooldown { get; set; }
 
@@ -35,6 +37,7 @@ public sealed class MatchSnapshot
         CountdownLeft = sim.CountdownLeft,
         TicksLeft = sim.TicksLeft,
         PendingNatural = sim.NaturalSeenBy(viewerId),
+        Fallen = sim.Fallen,
         SkillCooldown = sim.Players[viewerId].Motion.SkillCooldown,
         Players = [.. sim.Players.Select(p => new PlayerView(p.Id, p.Name, p.Motion.Pos, p.Motion.Vel, p.Motion.Facing,
             p.Motion.OnGround, p.Stunned, p.Protect > 0, p.Ward > 0, p.Motion.Roll > 0, p.Profession, p.Luck, p.HitsLanded, p.HitsTaken, p.LuckCollected, p.Trick, p.Team))],

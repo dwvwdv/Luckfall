@@ -23,6 +23,10 @@ public sealed class MatchSim
 
     public MatchConfig Config { get; }
     public ArenaMap Map { get; }
+    /// <summary>每面屏風還要幾 tick 才立回來，0 為立著。</summary>
+    private readonly int[] _screenDown;
+    /// <summary>倒下的屏風，每面一個位元。</summary>
+    public byte Fallen { get; private set; }
     public MatchPhase Phase { get; private set; } = MatchPhase.Countdown;
     public int Tick { get; private set; }
     public int CountdownLeft { get; private set; }
@@ -47,6 +51,7 @@ public sealed class MatchSim
         if (playerNames.Count is < 1 or > MaxPlayers)
             throw new ArgumentOutOfRangeException(nameof(playerNames), "玩家數必須是 1–8");
         Map = map;
+        _screenDown = new int[map.Screens.Count];
         Config = config ?? new();
         _rng = new(seed);
         // 另用一組亂數，福袋的有無不影響自然氣運與掉落
@@ -107,6 +112,7 @@ public sealed class MatchSim
             StepPlayer(p, input);
         }
         StepZones();
+        StepScreens();
         StepBombs();
         StepOrbs();
         ResolvePickups();
@@ -206,6 +212,35 @@ public sealed class MatchSim
         if (due.Count == 0) return;
         _bombs.RemoveAll(b => b.Fuse <= 0);
         foreach (BombState b in due) Explode(b);
+        // 同一 tick 的爆炸都算完才倒，結果才不會隨結算順序改變
+        foreach (BombState b in due) Topple(b.Body.Pos, Config.Blast(b.Trick));
+    }
+
+    private void Topple(Vec2 at, float radius)
+    {
+        for (int i = 0; i < _screenDown.Length; i++)
+        {
+            if (_screenDown[i] > 0 || !BlastHitsScreen(at, i, radius)) continue;
+            _screenDown[i] = Config.ScreenDownTicks;
+            Fallen |= (byte)(1 << i);
+        }
+    }
+
+    /// <summary>屏風的上、中、下任一段在半徑內，而且中間沒有牆。</summary>
+    private bool BlastHitsScreen(Vec2 at, int screen, float radius)
+    {
+        for (int row = -1; row <= 1; row++)
+        {
+            Vec2 part = Map.Screens[screen] + new Vec2(0, row * ArenaMap.TileSize);
+            if (part.DistanceTo(at) <= radius && Map.HasLineOfSight(at, part)) return true;
+        }
+        return false;
+    }
+
+    private void StepScreens()
+    {
+        for (int i = 0; i < _screenDown.Length; i++)
+            if (_screenDown[i] > 0 && --_screenDown[i] == 0) Fallen &= (byte)~(1 << i);
     }
 
     private void Explode(BombState b)
@@ -216,22 +251,24 @@ public sealed class MatchSim
         float radius = Config.Blast(b.Trick);
         _events.Add(new(EventKind.Exploded, at, b.OwnerId, -1, (int)b.Trick));
         foreach (BombState other in _bombs)
-            if (other.Body.Pos.DistanceTo(at) <= radius && Map.HasLineOfSight(at, other.Body.Pos))
+            if (other.Body.Pos.DistanceTo(at) <= radius && Map.BlastPasses(at, other.Body.Pos, Fallen))
                 other.Fuse = Math.Min(other.Fuse, Config.ChainFuseTicks);
         foreach (PlayerState p in _players)
-            if (p.CanBeHit && !Teams.Allied(owner, p) && BlastReaches(Map, at, p.Motion.Pos, radius))
+            if (p.CanBeHit && !Teams.Allied(owner, p) && BlastReaches(at, p.Motion.Pos, radius))
                 Hit(p, owner, at);
     }
 
-    /// <summary>爆炸是否碰得到站在 feet 的玩家：碰撞框在半徑內，且頭、胸、腳任一點沒被牆擋住。</summary>
-    public static bool BlastReaches(ArenaMap map, Vec2 at, Vec2 feet, float radius)
+    /// <summary>爆炸是否碰得到站在 feet 的玩家：碰撞框在半徑內，且頭、胸、腳任一點沒被牆或屏風擋住。</summary>
+    public bool BlastReaches(Vec2 at, Vec2 feet, float radius) => BlastReaches(Map, at, feet, radius, Fallen);
+
+    public static bool BlastReaches(ArenaMap map, Vec2 at, Vec2 feet, float radius, byte fallen = 0)
     {
         Vec2 nearest = new(
             Math.Clamp(at.X, feet.X - PlayerMotion.HalfWidth, feet.X + PlayerMotion.HalfWidth),
             Math.Clamp(at.Y, feet.Y - PlayerMotion.Height, feet.Y));
         if (nearest.DistanceTo(at) > radius) return false;
         for (int i = 0; i < 3; i++)
-            if (map.HasLineOfSight(at, new(feet.X, feet.Y - 3 - i * 9))) return true;
+            if (map.BlastPasses(at, new(feet.X, feet.Y - 3 - i * 9), fallen)) return true;
         return false;
     }
 
