@@ -85,6 +85,7 @@ public partial class ArenaEditor(int slot) : Panel
         Pick(0);
         Refresh();
         _tools[0].GrabFocus();
+        if (PlayerInput.UsingTouch) Say("點一下畫一格，拖曳拉出一塊；兩指張開放大，兩指一起移動看別處");
     }
 
     private VBoxContainer Side()
@@ -264,6 +265,14 @@ public partial class ArenaEditor(int slot) : Panel
         /// <summary>這一塊是用按鍵拉的，離開場地就作廢。</summary>
         private bool _keyed;
         private float _repeat;
+        private const float MaxZoom = 4;
+        private float _zoom = 1;
+        /// <summary>放大後看的地方離正中央多遠。</summary>
+        private Vector2 _shift;
+        /// <summary>按在場地上的每根手指。</summary>
+        private readonly Dictionary<int, Vector2> _fingers = [];
+        /// <summary>這次用了兩指，到手指全部離開前都不畫。</summary>
+        private bool _pinched;
 
         public static readonly (string Action, Vector2I Step)[] Directions =
             [("ui_left", new(-1, 0)), ("ui_right", new(1, 0)), ("ui_up", new(0, -1)), ("ui_down", new(0, 1))];
@@ -276,7 +285,8 @@ public partial class ArenaEditor(int slot) : Panel
         public char Tile { get; set; }
         public event Action<Vector2I, Vector2I, char>? Painted;
 
-        private Vector2 Origin => ((Size - new Vector2(_draft!.Width, _draft.Height) * S) / 2).Round();
+        private Vector2 Drawn => new Vector2(_draft!.Width, _draft.Height) * S * _zoom;
+        private Vector2 Origin => ((Size - Drawn) / 2 + _shift).Round();
         private char Brush => _erasing ? '.' : Tile;
 
         public override void _Ready()
@@ -334,8 +344,51 @@ public partial class ArenaEditor(int slot) : Panel
         private void Place()
         {
             if (_draft == null) return;
+            // 不能拖到場地外面去
+            Vector2 slack = ((Drawn - Size) / 2).Max(Vector2.Zero);
+            _shift = _shift.Clamp(-slack, slack);
             _frame.Position = _overlay.Position = Origin;
+            _frame.Scale = _overlay.Scale = new(_zoom, _zoom);
             _overlay.QueueRedraw();
+        }
+
+        /// <summary>縮放，讓原本在 <paramref name="from"/> 底下的那一點移到 <paramref name="to"/> 底下。</summary>
+        private void ZoomBy(float by, Vector2 from, Vector2 to)
+        {
+            float before = _zoom;
+            _zoom = Math.Clamp(_zoom * by, 1, MaxZoom);
+            Vector2 middle = Size / 2;
+            _shift = to - middle - (from - middle - _shift) * (_zoom / before);
+            Place();
+        }
+
+        /// <summary>手指可能在場地外面離開，所以不等輪到場地才看。模擬的滑鼠比觸控先到，放開後才清掉，下一次按下就能畫。</summary>
+        public override void _Input(InputEvent e)
+        {
+            if (e is not InputEventScreenTouch { Pressed: false } touch) return;
+            _fingers.Remove(touch.Index);
+            if (_fingers.Count == 0) _pinched = false;
+        }
+
+        /// <summary>兩指張合縮放，一起移動就捲動。單指交給模擬的滑鼠去畫。</summary>
+        private void Fingers(InputEvent e)
+        {
+            if (e is InputEventScreenTouch { Pressed: true } touch)
+            {
+                _fingers[touch.Index] = touch.Position;
+                if (_fingers.Count < 2) return;
+                // 第二根手指放下來，剛才拉的那塊就不算
+                (_pinched, _from, _at) = (true, null, new(-1, -1));
+                _overlay.QueueRedraw();
+            }
+            else if (e is InputEventScreenDrag drag && _fingers.ContainsKey(drag.Index))
+            {
+                Vector2[] was = [.. _fingers.Values.Take(2)];
+                _fingers[drag.Index] = drag.Position;
+                if (was.Length < 2) return;
+                Vector2[] now = [.. _fingers.Values.Take(2)];
+                ZoomBy(now[0].DistanceTo(now[1]) / Math.Max(1, was[0].DistanceTo(was[1])), (was[0] + was[1]) / 2, (now[0] + now[1]) / 2);
+            }
         }
 
         private static bool Clicking => Input.IsMouseButtonPressed(MouseButton.Left) || Input.IsMouseButtonPressed(MouseButton.Right);
@@ -355,7 +408,10 @@ public partial class ArenaEditor(int slot) : Panel
             }
             if (step == Vector2I.Zero) return;
             _at = (_at + step).Clamp(Vector2I.Zero, new(_draft!.Width - 1, _draft.Height - 1));
-            _overlay.QueueRedraw();
+            // 放大時游標走到哪就看到哪
+            Vector2 cell = Origin + ((Vector2)_at + new Vector2(.5f, .5f)) * S * _zoom, edge = new(S * 3, S * 3);
+            _shift += cell.Clamp(edge, Size - edge) - cell;
+            Place();
         }
 
         /// <summary>按下定住一角，放開就畫到游標所在的格子，和滑鼠拖曳一樣。</summary>
@@ -387,13 +443,20 @@ public partial class ArenaEditor(int slot) : Panel
 
         private Vector2I Cell(Vector2 at)
         {
-            Vector2 cell = ((at - Origin) / S).Floor();
+            Vector2 cell = ((at - Origin) / (S * _zoom)).Floor();
             return new(Math.Clamp((int)cell.X, 0, _draft!.Width - 1), Math.Clamp((int)cell.Y, 0, _draft.Height - 1));
         }
 
         public override void _GuiInput(InputEvent e)
         {
+            if (e is InputEventScreenTouch or InputEventScreenDrag) { Fingers(e); return; }
+            if (_pinched && e is InputEventMouse { Device: (int)InputEvent.DeviceIdEmulation }) { AcceptEvent(); return; }
             if (e is InputEventMouseMotion move) _at = Cell(move.Position);
+            else if (e is InputEventMouseButton { ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel)
+            {
+                if (wheel.Pressed) ZoomBy(wheel.ButtonIndex == MouseButton.WheelUp ? 1.25f : .8f, wheel.Position, wheel.Position);
+                _at = Cell(wheel.Position);
+            }
             else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right } click)
             {
                 _at = Cell(click.Position);
@@ -409,6 +472,8 @@ public partial class ArenaEditor(int slot) : Panel
                     Painted?.Invoke(from, _at, Brush);
                     _erasing = false;
                 }
+                // 手指離開後沒有停在哪一格
+                if (!click.Pressed && PlayerInput.UsingTouch) _at = new(-1, -1);
                 // 名字欄還有焦點的話，快速鍵會打進去
                 GetViewport().GuiReleaseFocus();
             }
