@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Luckfall.Shared;
 
-public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Side, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
+public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Side, Arena, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
 
 public enum RejectReason : byte 
 {
@@ -52,13 +52,19 @@ public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int
 /// <param name="FillLocked">房主不能改人數。</param>
 /// <param name="CanEvict">這間房的房主可以請人離開。</param>
 /// <param name="CanOpen">這間房的房主可以開放給陌生人。</param>
+/// <param name="Arena">房主自己做的場地，見 <see cref="ArenaDraft.ToCode"/>；空字串表示用 MapIndex 那張。</param>
 public sealed record LobbyInfo(LobbySeat[] Seats, int SecondsLeft, int MapIndex, string Room,
-    RoomSettings Settings, int HostSeat, int LocalSeat, bool MapLocked, bool LengthLocked, bool FillLocked = false, bool CanEvict = false, bool CanOpen = false)
+    RoomSettings Settings, int HostSeat, int LocalSeat, bool MapLocked, bool LengthLocked, bool FillLocked = false, bool CanEvict = false, bool CanOpen = false, string Arena = "")
 {
     public bool IsHost => LocalSeat == HostSeat;
 }
 /// <param name="Watching">收件者沒有下場，是跟著 LocalId 這個人觀戰。</param>
-public sealed record MatchStartInfo(int LocalId, int MapIndex, PlayerCard[] Cards, bool Watching = false);
+/// <param name="Arena">同 <see cref="LobbyInfo.Arena"/>。</param>
+public sealed record MatchStartInfo(int LocalId, int MapIndex, PlayerCard[] Cards, bool Watching = false, string Arena = "")
+{
+    /// <summary>這一局的場地。代碼讀不出來時丟例外，由收封包的地方丟棄。</summary>
+    public ArenaMap BuildMap() => Arena == "" ? Maps.All[MapIndex] : ArenaDraft.FromCode(Arena)?.Build() ?? throw new InvalidDataException("看不懂的場地代碼");
+}
 /// <summary>伺服器快照。Own 是收件者自己的完整移動狀態，供預測回溯；AckSeq 是伺服器已套用到的輸入序號；Covered 表示這一格不是由收件者操作：電腦代打，或他在觀戰。</summary>
 public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionState Own, bool Covered = false);
 
@@ -68,7 +74,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 43;
+    public const byte Version = 44;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -220,6 +226,29 @@ public static class Wire
     public static byte[] Side(int team) => Write(MessageKind.Side, w => w.Write((byte)team));
     public static int ReadSide(BinaryReader r) => ReadTeam(r) is not Teams.None and var team ? team : throw new InvalidDataException("沒有選隊伍");
 
+    /// <summary>場地代碼的長度上限；最大的場地塞滿亂數圖塊也不到九百。</summary>
+    public const int MaxArenaCode = 1200;
+    /// <summary>房主改用自己做的場地；空字串表示不用了。</summary>
+    public static byte[] Arena(string code) => Write(MessageKind.Arena, w => WriteCode(w, code));
+    public static string ReadArena(BinaryReader r) => ReadCode(r);
+
+    private static void WriteCode(BinaryWriter w, string code)
+    {
+        byte[] bytes = Encoding.ASCII.GetBytes(code);
+        if (bytes.Length > MaxArenaCode) throw new ArgumentException("場地代碼太長");
+        w.Write((ushort)bytes.Length);
+        w.Write(bytes);
+    }
+
+    private static string ReadCode(BinaryReader r)
+    {
+        int length = r.ReadUInt16();
+        if (length > MaxArenaCode) throw new InvalidDataException("場地代碼太長");
+        byte[] bytes = r.ReadBytes(length);
+        if (bytes.Length != length) throw new EndOfStreamException();
+        return Encoding.ASCII.GetString(bytes);
+    }
+
     /// <summary>用名字指定，同一間房裡不會重複；座位編號在送達前可能已經有人離開而改變。</summary>
     public static byte[] Evict(string name) => Write(MessageKind.Evict, w => WriteText(w, name));
     public static string ReadEvict(BinaryReader r) => ReadText(r);
@@ -251,6 +280,7 @@ public static class Wire
         w.Write(info.FillLocked);
         w.Write(info.CanEvict);
         w.Write(info.CanOpen);
+        WriteCode(w, info.Arena);
         w.Write((byte)info.HostSeat);
         w.Write((byte)info.LocalSeat);
         w.Write((byte)info.Seats.Length);
@@ -264,11 +294,12 @@ public static class Wire
         string room = CleanRoom(ReadText(r));
         RoomSettings settings = ReadSettings(r);
         bool mapLocked = r.ReadBoolean(), lengthLocked = r.ReadBoolean(), fillLocked = r.ReadBoolean(), canEvict = r.ReadBoolean(), canOpen = r.ReadBoolean();
+        string arena = ReadCode(r);
         int host = r.ReadByte(), local = r.ReadByte();
         var seats = new LobbySeat[ReadCount(r, MatchSim.MaxPlayers)];
         for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean(), ReadTeam(r), r.ReadByte());
         if (host >= seats.Length || local >= seats.Length) throw new InvalidDataException("座位不合法");
-        return new(seats, seconds, map, room, settings, host, local, mapLocked, lengthLocked, fillLocked, canEvict, canOpen);
+        return new(seats, seconds, map, room, settings, host, local, mapLocked, lengthLocked, fillLocked, canEvict, canOpen, arena);
     }
 
     public static byte[] MatchStart(MatchStartInfo info) => Write(MessageKind.MatchStart, w =>
@@ -276,6 +307,7 @@ public static class Wire
         w.Write((byte)info.LocalId);
         w.Write((byte)info.MapIndex);
         w.Write(info.Watching);
+        WriteCode(w, info.Arena);
         WriteCards(w, info.Cards);
     });
 
@@ -283,9 +315,10 @@ public static class Wire
     {
         int id = r.ReadByte(), map = r.ReadByte();
         bool watching = r.ReadBoolean();
+        string arena = ReadCode(r);
         PlayerCard[] cards = ReadRoster(r);
         if (id >= cards.Length || map >= Maps.All.Count) throw new InvalidDataException("對局資訊不合法");
-        return new(id, map, cards, watching);
+        return new(id, map, cards, watching, arena);
     }
 
     /// <summary>對局中有人接手電腦座位，名單改變。</summary>
