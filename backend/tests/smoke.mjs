@@ -306,6 +306,17 @@ test("可以直接加最近同場過的人，沒同場過的不行", async () =>
   assert.deepEqual(await recent(a), [], "只看最近十場");
 });
 
+test("線上人數含選單與對局中的人，同一人只算一次", async () => {
+  const [a, b] = await Promise.all(["甲", "乙"].map(login));
+  const online = async u => (await u.rpc("friends")).body.online;
+  const before = await online(a);
+  assert.ok(before >= 1);
+  assert.equal(await online(a), before, "自己重讀不會變多");
+  assert.equal(await online(b), before + 1);
+  await beat({ players: [{ id: b.id, room: "" }, { id: randomUUID(), room: "" }] });
+  assert.equal(await online(a), before + 2);
+});
+
 test("玩家不能偽造結果，也碰不到關閉的入口", async () => {
   const u = await login("壞");
   const auth = { Authorization: `Bearer ${u.token}` };

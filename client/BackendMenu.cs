@@ -20,6 +20,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     /// <summary>目前頁面要的好友名單更新；換頁就清掉。</summary>
     private Action<FriendList>? _watch;
     private double _untilPoll;
+    /// <summary>除了自己以外還有幾人在線上；還不知道時為 null。</summary>
+    private int? _others;
     private bool _polling;
 
     public event Action<BackendClient, Handoff>? Matched;
@@ -82,7 +84,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         ResumeFile? unfinished = ResumeFile.Load();
         if (unfinished != null) message ??= "剛才的對局可能還沒打完，現在由電腦代打";
         if (me.Outdated) message ??= BackendClient.WrongVersion;
-        Page("線上配對", message ?? (s.Matches == 0 ? "還沒有真人對局的戰績" : $"真人對局 {s.Matches} 場　奪運 {s.Wins} 次　單局最高氣運 {s.BestLuck}"), message != null);
+        string Summary() => Crowd() + (s.Matches == 0 ? "還沒有真人對局的戰績" : $"真人對局 {s.Matches} 場　奪運 {s.Wins} 次　最高氣運 {s.BestLuck}");
+        string summary = Summary();
+        Page("線上配對", message ?? summary, message != null);
 
         string typed = me.Name;
         LineEdit name = Ui.Field(me.Name, Wire.MaxNameLength, t => typed = t);
@@ -116,6 +120,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         bool first = true;
         Watch(list =>
         {
+            // 只在還顯示戰績時更新人數，不蓋掉別的訊息
+            if (_status.Text == summary && !_busy) Say(summary = Summary());
             int news = list.Friends.Count(f => f.Room != "" || f.State == "asking");
             friends.Text = news == 0 ? "好友" : $"好友（{news}）";
             bool waiting = first;
@@ -382,6 +388,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         {
             FriendList list = await _backend!.Friends(cancel: _closed.Token);
             // 等回覆時可能已經換頁或離開；正在做別的事時留到下一次，免得舊名單蓋掉新的
+            _others = list.Online > 0 ? list.Online - 1 : null;
             if (_watch == page && !_busy && !_closed.IsCancellationRequested) page(list);
         }
         catch (Exception e) when (e is BackendException or OperationCanceledException) { /* 下次再讀；真的斷線時其他動作會說明 */ }
@@ -413,6 +420,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Button cancel = Ui.Button("取消", search.Cancel);
         Add(cancel);
         cancel.GrabFocus();
+        // 等待時也繼續報到，好友看得到你在線上，人數也會更新
+        Watch(_ => { });
         string? problem = null;
         Handoff? found = null;
         try { found = await _backend!.FindMatch(Patience, search.Token); }
@@ -447,12 +456,14 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         BackRequested?.Invoke();
     }
 
+    private string Crowd() => _others switch { null => "", 0 => "目前沒有其他人在線上　", { } n => $"另有 {n} 人在線上　" };
+
     public override void _Process(double delta)
     {
         if (_watch != null && (_untilPoll -= delta) <= 0) { _untilPoll = 5; Poll(); }
         if (_search == null) return;
         _searchTime += delta;
-        Say($"尋找對手中…… {(int)_searchTime} 秒。{Patience.TotalSeconds:0} 秒內沒有人，就由電腦補位");
+        Say($"{Crowd()}尋找對手中…… {(int)_searchTime} 秒。{Patience.TotalSeconds:0} 秒內沒有人，就由電腦補位");
     }
 
     public override void _UnhandledInput(InputEvent e)
