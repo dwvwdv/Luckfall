@@ -11,10 +11,12 @@ public sealed class BackendLink(string url, string httpKey, string ticketSecret,
 {
     /// <summary>後端超過 40 秒沒收到就不再分配玩家過來。</summary>
     private const double HeartbeatSeconds = 15;
+    /// <summary>有人進出、開局或回到大廳時提早登記，好友名單才不會慢半拍；最快這麼久一次。</summary>
+    private const double ChangeSeconds = 2;
     private readonly Guid _id = Guid.NewGuid();
     private readonly BackendApi _api = new(url, httpKey) { Log = Print };
     private readonly (CryptoKey Key, X509Certificate Cert) _identity = NewIdentity();
-    private double _wait;
+    private double _wait, _sinceCheck;
     private ServerInfo? _last;
     private Task<string?> _sending = Task.FromResult<string?>(null);
     private bool? _registered;
@@ -51,8 +53,14 @@ public sealed class BackendLink(string url, string httpKey, string ticketSecret,
             _registered = _sending.Result == null;
             Print(_registered == true ? "已向後端登記" : $"無法向後端登記（{_sending.Result}），會繼續嘗試");
         }
-        if ((_wait -= delta) > 0 || !_sending.IsCompleted) return;
-        _wait = HeartbeatSeconds;
+        _wait -= delta;
+        if ((_sinceCheck += delta) >= ChangeSeconds)
+        {
+            _sinceCheck = 0;
+            if (_last != null && !players.SequenceEqual(_last.Players)) _wait = 0;
+        }
+        if (_wait > 0 || !_sending.IsCompleted) return;
+        (_wait, _sinceCheck) = (HeartbeatSeconds, 0);
         _last = new(_id, publicHost, publicPort ?? port, rooms, maxRooms, _identity.Cert.SaveToString(), [.. players]) { Open = open };
         _sending = _api.Heartbeat(_last);
     }
