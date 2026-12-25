@@ -349,6 +349,11 @@ test("和好友的同場紀錄只算列入戰績、雙方都打完的對局", as
   assert.deepEqual(await records(b), [{ id: a.id, matches: 3, ahead: 1 }]);
 });
 
+test("伺服器名稱與公告照 .env，太長會截斷", async () => {
+  const cut = (text, max) => [...(text || "").trim()].slice(0, max).join("").trim();
+  assert.deepEqual((await (await login("甲")).rpc("profile")).body.server, { name: cut(env.SERVER_NAME, 12), notice: cut(env.SERVER_NOTICE, 40) });
+});
+
 test("線上人數含選單與對局中的人，同一人只算一次", async () => {
   const [a, b] = await Promise.all(["甲", "乙"].map(login));
   const online = async u => (await u.rpc("friends")).body.online;

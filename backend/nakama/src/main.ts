@@ -15,6 +15,9 @@ const MAX_PLAYERS = 8;
 const MAX_NAME = 8;
 const MAX_ROOM = 6;
 const DEFAULT_NAME = "無名氏";
+/** 伺服器名稱與公告各是一行，超過就截斷。 */
+const MAX_SERVER_NAME = 12;
+const MAX_NOTICE = 40;
 const HISTORY_KEEP = 20;
 /** 最近幾場同場過的人可以直接加好友。 */
 const RECENT_MATCHES = 10;
@@ -136,11 +139,13 @@ function parse(payload: string): any {
 }
 
 /** 規則和遊戲端的 Wire.CleanName 一致：去掉控制與格式字元，最多 8 個字。 */
-function cleanName(raw: any): string {
-  if (typeof raw !== "string") return DEFAULT_NAME;
+function cleanName(raw: any): string { return cleanText(raw, MAX_NAME) || DEFAULT_NAME; }
+
+function cleanText(raw: any, max: number): string {
+  if (typeof raw !== "string") return "";
   const text = raw.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g, "").trim();
   let result = "", count = 0;
-  for (let i = 0; i < text.length && count < MAX_NAME; count++) {
+  for (let i = 0; i < text.length && count < max; count++) {
     const code = text.charCodeAt(i);
     const next = text.charCodeAt(i + 1);
     if (code >= 0xd800 && code <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) { result += text.substr(i, 2); i += 2; continue; }
@@ -148,7 +153,7 @@ function cleanName(raw: any): string {
     if (code < 0xd800 || code > 0xdfff) result += text.charAt(i);
     i++;
   }
-  return result.trim() || DEFAULT_NAME;
+  return result.trim();
 }
 
 function cleanRoom(raw: any): string {
@@ -538,7 +543,8 @@ function rpcProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   return JSON.stringify({ name: account.user.displayName || "", email: account.email || "", stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, history: saved.history,
     // 讀回來的鍵沒有固定順序，照職業編號排
     jobs: Object.keys(s.jobs || {}).sort().map(function (k) { const j = s.jobs![k]; return { profession: Number(k), matches: j.matches, wins: j.wins }; }),
-    outdated: isOutdated(liveServers(nk), clientVersion(parse(payload).version)) });
+    outdated: isOutdated(liveServers(nk), clientVersion(parse(payload).version)),
+    server: { name: cleanText(ctx.env["SERVER_NAME"], MAX_SERVER_NAME), notice: cleanText(ctx.env["SERVER_NOTICE"], MAX_NOTICE) } });
 }
 
 /** 自己打過的某一場，所有人的結果。只看得到最近對局裡有的，也不給別人的編號。 */

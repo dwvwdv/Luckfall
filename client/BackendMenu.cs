@@ -24,6 +24,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private int? _others;
     /// <summary>連不上現在這台的原因；連上時是 null。</summary>
     private string? _offline;
+    /// <summary>還沒看過的伺服器公告。</summary>
+    private string? _news;
     private bool _polling;
 
     public event Action<BackendClient, Handoff>? Matched;
@@ -81,15 +83,14 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private void ShowServers()
     {
         string[] servers = [.. account.Servers];
-        const string Hint = "每台伺服器的帳號、好友與戰績分開，換回來時原本的帳號還在";
-        Page("選擇伺服器", Hint);
+        Page("選擇伺服器", _offline == null && _backend!.Server.Notice is { Length: > 0 } notice ? $"公告：{notice}" : "每台伺服器的帳號、好友與戰績分開，換回來時原本的帳號還在");
         Button back = Ui.Button("返回", () => { if (_offline is { } reason) ShowOffline(reason); else ShowHome(); });
         Control first = back;
         if (servers.Length > 0)
         {
             var rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             rows.AddThemeConstantOverride("separation", 2);
-            var scroll = new ScrollContainer { CustomMinimumSize = new(860, FriendRow * Math.Min(servers.Length, 5) - 2), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
+            var scroll = new ScrollContainer { CustomMinimumSize = new(1000, FriendRow * Math.Min(servers.Length, 5) - 2), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
             scroll.AddChild(rows);
             foreach (string url in servers) rows.AddChild(Row(url));
             _box.AddChild(Ui.Row(Ui.Plate(scroll, "inset", 8)));
@@ -123,7 +124,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             string note = now ? _offline == null ? "使用中" : "連不上" : AccountFile.IsExposed(url) ? "沒有加密" : "";
             Label state = Cell(note, 120, now && _offline == null ? Palette.Jade : Palette.Cinnabar);
             if (!now) Probe(url, state);
-            List<Control> cells = [Cell(AccountFile.Show(url), 360), state, new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill }];
+            List<Control> cells = [Cell(account.NameOf(url) is { Length: > 0 } name ? name : "還沒取名字", 230, account.NameOf(url) == "" ? Palette.InkSoft : null), Cell(AccountFile.Show(url), 290, Palette.InkSoft), state, new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill }];
             if (account.CanForget(url))
             {
                 bool sure = false;
@@ -164,7 +165,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     }
 
     /// <summary>放得進按鈕與一行訊息的伺服器名稱。</summary>
-    private static string Short(string url) => AccountFile.Show(url) is { Length: > 24 } name ? name[..23] + "…" : AccountFile.Show(url);
+    private string Short(string url) => account.NameOf(url) is { Length: > 0 } given ? given : AccountFile.Show(url) is { Length: > 24 } name ? name[..23] + "…" : AccountFile.Show(url);
 
     private void ShowHome(string? message = null)
     {
@@ -177,7 +178,10 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         if (message == null && me.Email == "" && account.ShouldRemind(s.Matches)) message = $"已經打了 {s.Matches} 場，帳號還只存在這台電腦。到「帳號」綁定信箱，換電腦才找得回來";
         string Summary() => Crowd() + (s.Matches == 0 ? "還沒有真人對局的戰績" : $"真人對局 {s.Matches} 場　奪運 {s.Wins} 次　最高氣運 {s.BestLuck}");
         string summary = Summary();
-        Page("線上配對", message ?? summary, message != null);
+        // 只說一次，之後在「選擇伺服器」看得到
+        string? news = message == null ? _news : null;
+        if (news != null) _news = null;
+        Page("線上配對", message ?? (news == null ? summary : $"公告：{news}"), message != null);
 
         string typed = me.Name;
         LineEdit name = Ui.Field(me.Name, Wire.MaxNameLength, t => typed = t);
@@ -505,8 +509,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         {
             _backend = new(account.Url);
             await _backend.SignIn(account.DeviceId, settings.PlayerName, _closed.Token);
-            account.Confirm();
             _offline = null;
+            _news = account.Confirm(_backend.Server);
             ShowHome(notice);
             notice = null;
             if (autoStart) Callable.From(StartSearch).CallDeferred();
