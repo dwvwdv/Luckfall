@@ -62,6 +62,8 @@ public partial class MatchView : Node2D
     private int _grudge = -1;
     private float _grudgeUntil;
     private bool _avenged;
+    private DodgeWatch _dodges = null!;
+    private bool _dodged;
     private Camera2D _camera = null!;
     private Backdrop _backdrop = null!;
     private GimmickHint _hint = null!;
@@ -80,6 +82,7 @@ public partial class MatchView : Node2D
         _map = map;
         _prev = _now = first;
         _localId = localId;
+        _dodges = new(map, Rules);
         (_fx.NameCulprit, _fx.Wet) = (!Staged, InWater);
         _font = ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
         _backdrop = new(map) { ZIndex = -20 };
@@ -198,6 +201,8 @@ public partial class MatchView : Node2D
         _overtake = Overtaken();
         if (!Staged) KeepGrudge(events);
         _fx.Advance(_prev, next, events, _localId);
+        _dodged = !Staged && next.Phase == MatchPhase.Playing && _dodges.Advance(next, events, _localId);
+        if (_dodged) _fx.Dodge(V(next.Players[_localId].Pos), V(next.Players[_localId].Vel));
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
         foreach (BombView b in next.Bombs)
         {
@@ -220,6 +225,7 @@ public partial class MatchView : Node2D
             if (_fx.ChainGrew > 0) _audio.Play(Audio.Sound.Drum, default, .9f + _fx.ChainGrew * .15f);
             else if (_overtake != null) _audio.Play(Audio.Sound.Drum, default, _side > 0 ? 1.4f : .7f);
             else if (_avenged || _tookLead) _audio.Play(Audio.Sound.Drum, default, 1.4f);
+            if (_dodged) _audio.Play(Audio.Sound.Whoosh, default, 1.6f);
         }
     }
 
@@ -248,7 +254,7 @@ public partial class MatchView : Node2D
     {
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) PlayerInput.Rumble(.9f, .3f);
         else if (events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == _localId)) PlayerInput.Rumble(.5f, .15f);
-        else if (Bounced(_localId)) PlayerInput.Rumble(.4f, .12f);
+        else if (Bounced(_localId) || _dodged) PlayerInput.Rumble(.4f, .12f);
         else if (events.Any(e => e.Kind == EventKind.Exploded && V(e.Pos).DistanceTo(V(_now.Players[_localId].Pos)) < 120)) PlayerInput.Rumble(.3f, .1f);
     }
 
