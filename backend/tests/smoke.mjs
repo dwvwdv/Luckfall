@@ -332,6 +332,7 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
 
   const his = (await a.rpc("friend_profile", { id: b.id })).body;
   assert.deepEqual([his.stats.matches, his.jobs.length], [1, 1]);
+  assert.deepEqual(his.recent.map(r => [r.map, r.mine, r.his, Math.abs(r.time - Date.now() / 1000) < 60]), [[1, 3, 2, true]]);
   assert.equal((await a.rpc("friend_profile", { id: c.id })).status, 403, "不是好友看不到");
   assert.equal((await b.rpc("friend_remove", { id: a.id })).status, 200);
   assert.deepEqual([(await list(a)).friends, (await list(b)).friends], [[], []]);

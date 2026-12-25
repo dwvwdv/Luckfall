@@ -586,6 +586,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             Control jobs = JobTable(his.Jobs);
             versus.SizeFlagsVertical = jobs.SizeFlagsVertical = SizeFlags.ShrinkBegin;
             Add(versus, jobs);
+            if (his.Recent is { Length: > 0 } recent)
+                _box.AddChild(Ui.Row(List([Line(false, Cell("最近幾次同場", 330, Palette.InkSoft), Cell("你", 110, Palette.InkSoft, true), Cell("對方", 110, Palette.InkSoft, true)),
+                    .. recent.Select(v => Line(false, Cell(When(v.Time), 200, Palette.InkSoft), Cell(MapName(v.Map), 120), Place(v.Mine, v.His), Place(v.His, v.Mine)))])));
         }
         else Add(Ui.Text("現在讀不到對方的戰績", 24, Palette.InkSoft));
         bool sure = false;
@@ -596,6 +599,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             Run("處理中……", async () => { await _backend!.RemoveFriend(f.Id, _closed.Token); await LoadFriends(); });
         }), back);
         back.GrabFocus();
+
+        static Label Place(int rank, int other) => Cell($"第 {rank} 名", 110, rank < other ? Palette.Cinnabar : Palette.Ink, true);
 
         static PanelContainer Compare(string what, int mine, int his) =>
             Line(false, Cell(what, 130), Cell($"{mine}", 110, mine > his ? Palette.Cinnabar : Palette.Ink, true), Cell($"{his}", 110, his > mine ? Palette.Cinnabar : Palette.Ink, true));
@@ -613,9 +618,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         if (all.Length > 0) columns.Add(List(all.Select(m =>
         {
             PanelContainer line = Line(m.Ranked && m.Rank == 1,
-                Cell(When(m), 140, Palette.InkSoft),
+                Cell(When(m.Time), 140, Palette.InkSoft),
                 Head(m.Profession),
-                Cell(MapName(m), 84),
+                Cell(MapName(m.Map), 84),
                 Cell($"第 {m.Rank} 名／{m.Players} 人", 168, m.Rank == 1 ? Palette.Cinnabar : Palette.Ink),
                 Cell($"氣運 {m.Luck}", 130, Palette.Ink, true),
                 Cell(m.Ranked ? "列入戰績" : "不列入", 110, m.Ranked ? Palette.Jade : Palette.InkSoft, true));
@@ -636,7 +641,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         PastMatch[] ranked = [.. history.Where(m => m.Ranked && m.Players > 1)];
         if (ranked.Length < 3) return null;
         // 人數不同時名次不能直接比，換成贏過多少比例的對手
-        var best = ranked.GroupBy(MapName).Where(g => g.Count() > 1)
+        var best = ranked.GroupBy(m => MapName(m.Map)).Where(g => g.Count() > 1)
             .Select(g => (Map: g.Key, Beaten: g.Average(m => (double)(m.Players - m.Rank) / (m.Players - 1)))).OrderByDescending(g => g.Beaten).FirstOrDefault();
         return $"最近 {ranked.Length} 場奪運 {ranked.Count(m => m.Rank == 1)} 次，平均第 {ranked.Average(m => m.Rank):0.#} 名" + (best.Beaten >= .6 ? $"，最拿手的場地是「{best.Map}」" : "");
     }
@@ -644,7 +649,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private void ShowMatch(PastMatch m) => Run("讀取中……", async () =>
     {
         PastPlayer[] players = await _backend!.MatchDetail(m.MatchId, _closed.Token);
-        Page($"{MapName(m)}　第 {m.Rank} 名", $"{When(m)}　{(m.Ranked ? "列入戰績" : "不列入戰績")}");
+        Page($"{MapName(m.Map)}　第 {m.Rank} 名", $"{When(m.Time)}　{(m.Ranked ? "列入戰績" : "不列入戰績")}");
         PanelContainer header = Line(false, Cell("", 32), Cell("", 32), Cell("玩家", 226, Palette.InkSoft), Cell("氣運", 76, Palette.InkSoft, true),
             Cell("炸中", 76, Palette.InkSoft, true), Cell("被炸", 76, Palette.InkSoft, true), Cell("", 110));
         _box.AddChild(Ui.Row(List([header, .. players.Select(p => Line(p.Me,
@@ -658,8 +663,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         back.GrabFocus();
     });
 
-    private static string When(PastMatch m) => DateTimeOffset.FromUnixTimeSeconds(m.Time).LocalDateTime.ToString("MM/dd HH:mm");
-    private static string MapName(PastMatch m) => m.Map < Maps.All.Count ? Maps.All[m.Map].Name : m.Map == MatchReport.OwnArena ? "自訂" : "？";
+    private static string When(long time) => DateTimeOffset.FromUnixTimeSeconds(time).LocalDateTime.ToString("MM/dd HH:mm");
+    private static string MapName(int map) => map < Maps.All.Count ? Maps.All[map].Name : map == MatchReport.OwnArena ? "自訂" : "？";
     private static TextureRect Head(int profession) => Ui.Picture(Art.Head(profession < Professions.All.Count ? (Profession)profession : Profession.Commoner), 2);
 
     /// <summary>直播或截圖時不露出整個信箱，自己仍認得出是哪一個。</summary>
