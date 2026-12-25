@@ -117,7 +117,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         _card.Size = size;
         float wide = _card.GetViewportRect().Size.X;
         // 主頁左邊是標題，靠右才不會蓋住
-        _card.Position = side ? new(wide - size.X - 12, BelowBoard) : new(Showcase.OnScreen ? wide - size.X - 20 : (wide - size.X) / 2, 8);
+        // 觸控時右下是操作鈕，改放在狀態牌底下
+        _card.Position = side ? PlayerInput.UsingTouch ? new(16 + Handheld.SafeSides(GetViewport()).Left, 182) : new(wide - size.X - 12, BelowBoard) : new(Showcase.OnScreen ? wide - size.X - 20 : (wide - size.X) / 2, 8);
         if (!side) Bottom = _card.Position.Y + size.Y;
     }
 

@@ -71,7 +71,13 @@ public partial class LanBrowser : Node
     public IEnumerable<(LanBeacon Beacon, string Address)> Rooms => _list.Rooms;
     public bool Listening { get; private set; }
 
-    public override void _Ready() => Listen();
+    private GodotObject? _hearing;
+
+    public override void _Ready()
+    {
+        _hearing = Handheld.HearBroadcasts();
+        Listen();
+    }
 
     private void Listen() => Listening = _udp.Bind(LanBeacon.DiscoveryPort, "0.0.0.0") == Error.Ok;
 
@@ -89,5 +95,9 @@ public partial class LanBrowser : Node
         _list.Expire(_time);
     }
 
-    public override void _ExitTree() => _udp.Close();
+    public override void _ExitTree()
+    {
+        Handheld.StopHearing(_hearing);
+        _udp.Close();
+    }
 }

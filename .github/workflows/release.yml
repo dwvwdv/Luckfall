@@ -46,15 +46,19 @@ jobs:
           gh run watch "$run" --exit-status --interval 30 > /dev/null || { echo "這個 commit 沒有通過 CI"; exit 1; }
           gh run download "$run" --name Luckfall-windows --dir "dist/Luckfall-$VERSION"
           gh run download "$run" --name Luckfall-linux --dir dist
+          # 還沒有設定簽章金鑰時就沒有這個檔，照樣發布電腦版
+          if gh run download "$run" --name Luckfall-android --dir dist; then mv dist/Luckfall.apk "dist/Luckfall-$VERSION-android.apk"
+          else echo "::warning::沒有正式簽章的安卓版，這次只發布電腦版"; fi
       - name: 發布
         if: steps.v.outputs.build
         run: |
           (cd dist && zip -qr "Luckfall-$VERSION-windows.zip" "Luckfall-$VERSION")
           mv dist/Luckfall-linux.tar.gz "dist/Luckfall-$VERSION-linux.tar.gz"
           tools/make_update_json.sh "$VERSION" dist
+          shopt -s nullglob
           # 先傳完檔案才公開，玩家不會拿到缺檔的版本
           gh release create "v$VERSION" --latest --target "$COMMIT" --title "奪運 Luckfall $VERSION" --notes-file docs/試玩說明.txt \
-            "dist/Luckfall-$VERSION-windows.zip" "dist/Luckfall-$VERSION-linux.tar.gz" dist/update.json
+            "dist/Luckfall-$VERSION-windows.zip" "dist/Luckfall-$VERSION-linux.tar.gz" dist/*-android.apk dist/update.json
       - name: 不登入，照遊戲的方式下載一次
         if: steps.v.outputs.build
         run: |
@@ -64,6 +68,7 @@ jobs:
             [ "$i" != 5 ] || exit 1
             sleep 20
           done
-          for f in windows.zip linux.tar.gz; do
+          for f in windows.zip linux.tar.gz android.apk; do
+            [ -e "dist/Luckfall-$VERSION-$f" ] || continue
             curl -sSfL "$base/download/v$VERSION/Luckfall-$VERSION-$f" | cmp - "dist/Luckfall-$VERSION-$f"
           done

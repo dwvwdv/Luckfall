@@ -1,0 +1,274 @@
+using Godot;
+using Luckfall.Shared;
+
+namespace Luckfall.Client;
+
+/// <summary>
+/// 觸控時疊在對局上的操作鈕：左下圓盤走動，右下跳、放、拋、技，上方是選單、喊話與聊天。
+/// 按下時觸發的是和鍵盤同一組動作，其他地方不必知道玩家用什麼操作。
+/// </summary>
+/// <param name="watching">觀戰時只有換人看與遠近。</param>
+/// <param name="online">連線才能聊天。</param>
+public partial class TouchPad(Profession profession, bool watching, bool online) : Control
+{
+    /// <summary>圓盤與推桿的半徑，以及推超過多少才算數。</summary>
+    private const float Disc = 92, Knob = 42, Dead = 16, DropDead = 40;
+    /// <summary>手指常按偏，圓鈕外圍這個倍數內也算。</summary>
+    private const float Slack = 1.35f;
+    /// <summary>左半邊這個高度以下，手指放哪裡圓盤就出現在哪裡。</summary>
+    private const float StickTop = 340, StickSide = .45f;
+    private const float PopTop = 108, PopWide = 150, PopTall = 56, PopGap = 10;
+    private const string Left = "lf_left", Right = "lf_right", Down = "lf_down", Jump = "lf_jump";
+
+    private enum Mark { None, Menu, Shout, Chat, Prev, Next, Whole }
+
+    /// <param name="Corner">0 是左邊、.5 是中間、1 是右邊；<paramref name="Offset"/> 從那裡算起，y 為負時從底邊算起。</param>
+    private sealed record Pad(string Action, string Label, float Corner, Vector2 Offset, float Radius, Mark Mark = Mark.None);
+
+    private readonly Pad[] _pads =
+    [
+        .. watching
+            ? (Pad[])[new(Left, "", 0, new(110, -110), 62, Mark.Prev), new(Right, "", 0, new(260, -110), 62, Mark.Next), new(Jump, "", 1, new(-110, -110), 62, Mark.Whole)]
+            :
+            [
+                new(Jump, PlayerInput.TouchName(Buttons.Jump), 1, new(-112, -112), 76),
+                new("lf_bomb", PlayerInput.TouchName(Buttons.Bomb), 1, new(-282, -88), 64),
+                new("lf_throw", PlayerInput.TouchName(PlayerInput.Throw), 1, new(-262, -238), 54),
+                new("lf_skill", PlayerInput.TouchName(Buttons.Skill), 1, new(-98, -282), 58),
+            ],
+        new("", "", .5f, new(120, 46), 32, Mark.Menu),
+        .. watching ? (Pad[])[] : [new("", "", .5f, new(194, 46), 32, Mark.Shout)],
+        .. online ? (Pad[])[new("", "", .5f, new(watching ? 194 : 268, 46), 32, Mark.Chat)] : [],
+    ];
+
+    /// <summary>正按著鈕的手指。</summary>
+    private readonly Dictionary<int, Pad?> _fingers = [];
+    private readonly HashSet<string> _held = [];
+    private int? _stick;
+    private Vector2 _disc, _knob;
+    private bool _shouting;
+    private Trick _trick;
+    private float _cooling;
+    /// <summary>左半與右半各自的濃淡。</summary>
+    private readonly float[] _fade = [1, 1];
+    private Rect2 _me;
+    private readonly AtlasTexture _skill = Ui.SkillTexture(profession), _firecracker = Art.Icon(Art.Item.Firecracker), _special = Art.Icon(Trick.None);
+
+    public event Action? MenuRequested, ChatRequested;
+
+    public TouchPad() : this(Profession.Commoner, false, false) { }
+
+    private bool Active => IsVisibleInTree() && !PlayerInput.Typing;
+    private Vector2 Home => new(172, Size.Y - 160);
+
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Ignore;
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    }
+
+    public override void _ExitTree() => ReleaseAll();
+
+    /// <summary>每個 tick 呼叫：手上的特殊爆竹與技能還剩幾成冷卻。</summary>
+    public void Refresh(Trick trick, float cooling) => (_trick, _cooling) = (trick, cooling);
+
+    /// <summary>自己在畫面上的位置；被按鈕蓋住時把按鈕變淡。</summary>
+    public void MakeRoom(Rect2 me) => _me = me;
+
+    private Vector2 At(Pad p) => new(Size.X * p.Corner + p.Offset.X, p.Offset.Y < 0 ? Size.Y + p.Offset.Y : p.Offset.Y);
+
+    private Pad? Hit(Vector2 at)
+    {
+        Pad near = _pads.MinBy(p => At(p).DistanceTo(at) / p.Radius)!;
+        return At(near).DistanceTo(at) <= near.Radius * Slack ? near : null;
+    }
+
+    private Rect2 Pop(int i)
+    {
+        float wide = Shouts.Lines.Count * (PopWide + PopGap) - PopGap;
+        return new((Size.X - wide) / 2 + i * (PopWide + PopGap), PopTop, PopWide, PopTall);
+    }
+
+    public override void _Input(InputEvent e) => Feed(e);
+
+    /// <summary>對局裝在另一個畫面框裡時收不到觸控，要由外面轉交。</summary>
+    public void Feed(InputEvent e)
+    {
+        if (!Active) return;
+        switch (e)
+        {
+            case InputEventScreenTouch { Pressed: true } t: Press(t.Index, t.Position - GlobalPosition); break;
+            case InputEventScreenTouch t: Lift(t.Index); break;
+            case InputEventScreenDrag d: Slide(d.Index, d.Position - GlobalPosition); break;
+            default: return;
+        }
+        Send();
+    }
+
+    private void Press(int finger, Vector2 at)
+    {
+        if (_shouting)
+        {
+            _shouting = false;
+            int line = Enumerable.Range(0, Shouts.Lines.Count).FirstOrDefault(i => Pop(i).Grow(PopGap / 2).HasPoint(at), -1);
+            if (line >= 0)
+            {
+                // 按下與放開在同一格，下一格的 IsActionJustPressed 仍讀得到
+                Input.ActionPress(PlayerInput.ShoutAction(line));
+                Input.ActionRelease(PlayerInput.ShoutAction(line));
+                return;
+            }
+        }
+        Pad? pad = Hit(at);
+        switch (pad?.Mark)
+        {
+            case Mark.Menu: MenuRequested?.Invoke(); return;
+            case Mark.Chat: ChatRequested?.Invoke(); return;
+            case Mark.Shout: _shouting = true; return;
+        }
+        if (pad != null) _fingers[finger] = pad;
+        else if (!watching && _stick == null && at.X < Size.X * StickSide && at.Y > StickTop)
+        {
+            _stick = finger;
+            // 在原本的圓盤裡就不移動它，按左緣可以馬上往左走
+            _disc = Home.DistanceTo(at) <= Disc ? Home : at;
+            _knob = at;
+        }
+    }
+
+    private void Slide(int finger, Vector2 at)
+    {
+        if (finger == _stick)
+        {
+            _knob = at;
+            // 推過頭時圓盤跟著走，往回推一點就能立刻轉向
+            if (_disc.DistanceTo(at) > Disc) _disc = at + (_disc - at).LimitLength(Disc);
+        }
+        // 不放開就能從一顆滑到另一顆
+        else if (_fingers.ContainsKey(finger)) _fingers[finger] = Hit(at) is { Action: not "" } pad ? pad : null;
+    }
+
+    private void Lift(int finger)
+    {
+        if (finger == _stick) _stick = null;
+        _fingers.Remove(finger);
+    }
+
+    /// <summary>把手指現在的位置換成按著哪些動作，和上次不同的才送出。</summary>
+    private void Send()
+    {
+        HashSet<string> now = [.. _fingers.Values.Where(p => p != null).Select(p => p!.Action)];
+        if (_stick != null)
+        {
+            Vector2 push = _knob - _disc;
+            if (push.X < -Dead) now.Add(Left);
+            if (push.X > Dead) now.Add(Right);
+            if (push.Y > DropDead && push.Y > Mathf.Abs(push.X) * .8f) now.Add(Down);
+        }
+        foreach (string action in now.Except(_held).ToArray()) { Input.ActionPress(action); _held.Add(action); }
+        foreach (string action in _held.Except(now).ToArray()) { Input.ActionRelease(action); _held.Remove(action); }
+    }
+
+    /// <summary>開選單、切到別的程式或離開時放開全部，免得角色自己一直走。</summary>
+    private void ReleaseAll()
+    {
+        _fingers.Clear();
+        (_stick, _shouting) = (null, false);
+        Send();
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationApplicationPaused || what == NotificationApplicationFocusOut) ReleaseAll();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!Active) { if (_held.Count > 0 || _fingers.Count > 0 || _stick != null) ReleaseAll(); return; }
+        var me = new Rect2(_me.Position - GlobalPosition, _me.Size);
+        bool[] hiding = [!watching && me.Grow(Disc * .7f).HasPoint(Home), !watching && _pads.Any(p => p.Action != "" && me.Grow(p.Radius * .7f).HasPoint(At(p)))];
+        for (int i = 0; i < 2; i++) _fade[i] = Mathf.MoveToward(_fade[i], hiding[i] ? .5f : 1, (float)delta * 4);
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        if (PlayerInput.Typing) return;
+        if (!watching)
+        {
+            Vector2 disc = _stick != null ? _disc : Home, push = _stick != null ? (_knob - _disc).LimitLength(Disc - Knob / 2) : Vector2.Zero;
+            Round(disc, Disc, false, .3f, _fade[0]);
+            foreach (var (action, angle) in (ReadOnlySpan<(string, float)>)[(Left, Mathf.Pi), (Right, 0), (Down, Mathf.Pi / 2)])
+                Arrow(disc + Vector2.FromAngle(angle) * (Disc - 18), angle, 12, new Color(_held.Contains(action) ? Palette.Gold : Palette.Paper, .8f * _fade[0]));
+            Round(disc + push, Knob, _stick != null, .5f, _fade[0]);
+        }
+        foreach (Pad p in _pads) Paint(p);
+        if (!_shouting) return;
+        for (int i = 0; i < Shouts.Lines.Count; i++)
+        {
+            Rect2 r = Pop(i);
+            DrawRect(r, new Color(Palette.Ink, .85f));
+            DrawRect(r.Grow(-3), Palette.Gold, false, 2);
+            Word(r.GetCenter(), Shouts.Lines[i], 24, Palette.Paper);
+        }
+    }
+
+    private void Paint(Pad p)
+    {
+        Vector2 at = At(p);
+        bool down = p.Action != "" && _held.Contains(p.Action) || p.Mark == Mark.Shout && _shouting;
+        // 上方的選單與喊話不會擋到人
+        float fade = p.Action == "" ? 1 : _fade[(int)p.Corner];
+        Round(at, p.Radius, down, .45f, fade);
+        var ink = new Color(Palette.Paper, fade);
+        switch (p)
+        {
+            case { Mark: Mark.Menu }:
+                foreach (int x in (int[])[-10, 4]) DrawRect(new(at + new Vector2(x, -12), new(7, 24)), ink);
+                break;
+            case { Mark: Mark.Shout }: Word(at, "喊", 36, ink); break;
+            case { Mark: Mark.Chat }: Word(at, "聊", 36, ink); break;
+            case { Mark: Mark.Prev }: Arrow(at, Mathf.Pi, 24, ink); break;
+            case { Mark: Mark.Next }: Arrow(at, 0, 24, ink); break;
+            case { Mark: Mark.Whole }: Word(at, "遠近", 36, ink); break;
+            case { Action: Jump }: Word(at, p.Label, 60, ink); break;
+            case { Action: "lf_skill" }:
+                Picture(_skill, at + new Vector2(0, -10), 48, _cooling > 0 ? new Color(.5f, .48f, .5f, fade) : new Color(1, 1, 1, fade));
+                // 外圈順時針補滿就能再用
+                DrawArc(at, p.Radius - 5, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * (1 - _cooling), 40, new Color(Palette.Jade, fade), 6);
+                Word(at + new Vector2(0, 28), p.Label, 24, ink);
+                break;
+            default:
+                AtlasTexture icon = _firecracker;
+                if (_trick != Trick.None) (icon, _special.Region) = (_special, Art.Icon(_trick).Region);
+                Picture(icon, at + new Vector2(0, -12), 48, new Color(1, 1, 1, fade));
+                Word(at + new Vector2(0, p.Radius * .5f), p.Label, 24, ink);
+                if (p.Action == "lf_throw") Arrow(at + new Vector2(26, -26), -Mathf.Pi / 4, 10, ink);
+                break;
+        }
+    }
+
+    private void Round(Vector2 at, float radius, bool down, float strength, float fade)
+    {
+        DrawCircle(at, radius, new Color(down ? Palette.Cinnabar : Palette.Ink, (down ? .7f : strength) * fade));
+        DrawArc(at, radius - 2, 0, Mathf.Tau, 48, new Color(Palette.Paper, .75f * fade), 4);
+    }
+
+    private void Arrow(Vector2 at, float angle, float size, Color color)
+    {
+        Vector2 ahead = Vector2.FromAngle(angle) * size, side = ahead.Orthogonal();
+        DrawColoredPolygon([at + ahead * .6f, at - ahead * .5f + side, at - ahead * .5f - side], color);
+    }
+
+    private void Picture(AtlasTexture icon, Vector2 at, float size, Color tint) =>
+        DrawTextureRect(icon, new(at - Vector2.One * size / 2, Vector2.One * size), false, tint);
+
+    private void Word(Vector2 at, string text, int size, Color color)
+    {
+        Font font = GetThemeDefaultFont();
+        Vector2 wide = font.GetStringSize(text, HorizontalAlignment.Left, -1, size);
+        Vector2 from = (at + new Vector2(-wide.X / 2, (font.GetAscent(size) - font.GetDescent(size)) / 2)).Round();
+        DrawStringOutline(font, from, text, HorizontalAlignment.Left, -1, size, 8, new Color(Palette.Ink, color.A * .8f));
+        DrawString(font, from, text, HorizontalAlignment.Left, -1, size, color);
+    }
+}

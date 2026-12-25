@@ -22,20 +22,22 @@ public partial class MainMenu(Settings settings) : Panel
     {
         AddThemeStyleboxOverride("panel", Ui.Box(Palette.Ink, 0));
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        // 瀏海在左邊時整張紙卷往右長，字才不會被蓋住
+        float notch = Handheld.SafeSides(GetViewport()).Left;
         // 對局從紙卷毛邊底下開始，毛邊之間才不會露底
         var stage = new Showcase();
         stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        stage.OffsetLeft = Scroll - 24;
+        stage.OffsetLeft = notch + Scroll - 24;
         AddChild(stage);
         var paper = new PaperScroll { ClipContents = false };
         paper.SetAnchorsAndOffsetsPreset(LayoutPreset.LeftWide);
-        paper.OffsetRight = Scroll;
+        paper.OffsetRight = notch + Scroll;
         AddChild(paper);
 
         var left = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         left.AddThemeConstantOverride("separation", 14);
         left.SetAnchorsAndOffsetsPreset(LayoutPreset.LeftWide);
-        (left.OffsetLeft, left.OffsetRight) = (12, Scroll - 12);
+        (left.OffsetLeft, left.OffsetRight) = (notch + 12, notch + Scroll - 12);
         AddChild(left);
         left.AddChild(Ui.Picture(Ui.Image("title")));
         left.AddChild(_slogan = Slogan("沒有死亡，只有誰的運氣更好"));
@@ -61,7 +63,7 @@ public partial class MainMenu(Settings settings) : Panel
         Control version = News.Latest is { } news
             ? Link($"版本 {Updater.Version}　看新東西", () => AddChild(new NewsMenu(news)))
             : Ui.Text($"版本 {Updater.Version}", 24, Palette.InkSoft, Palette.Paper);
-        version.Position = new(News.Latest == null ? 16 : 10, 8);
+        version.Position = new(notch + (News.Latest == null ? 16 : 10), 8);
         AddChild(version);
         (pages.FirstOrDefault(b => b.Text == _last) ?? solo).GrabFocus();
         if (settings.Seen == Updater.Version) return;

@@ -160,6 +160,22 @@ public static class Ui
         return b;
     }
 
+    /// <summary>開關震動，打開時震一下讓人知道多強。</summary>
+    public static Button RumbleButton(string label, Settings settings)
+    {
+        string Text() => $"{label}：{(settings.Rumble ? "開" : "關")}";
+        Button b = null!;
+        b = Small("", () =>
+        {
+            PlayerInput.RumbleOn = settings.Rumble = !settings.Rumble;
+            settings.Save();
+            b.Text = Text();
+            PlayerInput.Rumble(.6f, .2f);
+        });
+        b.Text = Text();
+        return b;
+    }
+
     /// <summary>主選單與暫停選單共用的音量、全螢幕、自訂按鍵與玩法說明。</summary>
     /// <param name="host">自訂按鍵與玩法說明要疊在誰上面。</param>
     public static HBoxContainer OptionsRow(Node host, Settings settings)
@@ -167,13 +183,16 @@ public static class Ui
         string ShakeText() => $"畫面震動：{(settings.Shake ? "開" : "關")}";
         Button shake = null!;
         shake = Small(ShakeText(), () => { MatchView.ShakeOn = settings.Shake = !settings.Shake; settings.Save(); shake.Text = ShakeText(); });
-        HBoxContainer row = Row(
+        HBoxContainer row = Row([
             VolumeButton("音效", () => settings.SoundVolume, v => { settings.SoundVolume = v; settings.Save(); }),
             VolumeButton("音樂", () => settings.MusicVolume, v => { settings.MusicVolume = v; settings.Save(); }),
-            Small("全螢幕", () => ToggleFullscreen(settings)),
+            // 手機一定是全螢幕
+            .. Handheld.Is ? (Control[])[] : [Small("全螢幕", () => ToggleFullscreen(settings))],
             shake,
-            Small("自訂按鍵", () => host.AddChild(new ControlsMenu(settings))),
-            Small("玩法說明", () => host.AddChild(new RulesMenu())));
+            .. Handheld.Is ? (Control[])[RumbleButton("手機震動", settings)] : [],
+            // 手機接了手把才有按鍵可以改
+            .. Handheld.Is && Input.GetConnectedJoypads().Count == 0 ? (Control[])[] : [Small("自訂按鍵", () => host.AddChild(new ControlsMenu(settings)))],
+            Small("玩法說明", () => host.AddChild(new RulesMenu()))]);
         foreach (Control button in row.GetChildren().Cast<Control>()) button.CustomMinimumSize = new(168, 0);
         return row;
     }

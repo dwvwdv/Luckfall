@@ -188,7 +188,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             session.Client.SetReady(ready);
         }), Ui.Look.Main);
         _practice = Ui.Button("先練習", () => AddChild(_playing = new(_arena.Map ?? Maps.All[Lobby!.MapIndex], settings, News)));
-        HBoxContainer actions = Ui.Row(_ready, _practice, Ui.Button("聊天（Enter）", () => ChatRequested?.Invoke()), Ui.Button("離開", () => LeaveRequested?.Invoke()));
+        HBoxContainer actions = Ui.Row(_ready, _practice, Ui.Button(PlayerInput.UsingTouch ? "聊天" : "聊天（Enter）", () => ChatRequested?.Invoke()), Ui.Button("離開", () => LeaveRequested?.Invoke()));
         if (invite != null)
         {
             actions.AddChild(Ui.Button("邀請好友", () => { if (Lobby is { } l) AddChild(invite(l.Room)); }));
@@ -204,7 +204,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     /// <summary>練習時看不到大廳，底下那行寫著朋友來了沒。</summary>
     private string News()
     {
-        string back = PlayerInput.UsingPad ? "Start 回大廳" : "Esc 回大廳";
+        string back = PlayerInput.UsingTouch ? "上方暫停鈕回大廳" : PlayerInput.UsingPad ? "Start 回大廳" : "Esc 回大廳";
         if (Lobby is not { } l) return $"練習中　連線中……　{back}";
         int others = l.Seats.Length - 1, ready = l.Seats.Where((s, i) => i != l.LocalSeat && s.Ready).Count();
         string state = others == 0 ? "還沒有人來" : ready == others ? "大家都準備好了，就等你" : $"大廳有 {l.Seats.Length} 人，{ready} 人準備好了";

@@ -23,7 +23,7 @@ public partial class Updater(string? folder, string? failed, Action<bool>? check
 
     public Updater() : this(null, null) { }
 
-    public override void _Ready() => _settled = Task.Run(() => new UpdateInstaller(_exe.GetBaseDir()).Settle());
+    public override void _Ready() => _settled = Handheld.Is ? Task.CompletedTask : Task.Run(() => new UpdateInstaller(_exe.GetBaseDir()).Settle());
 
     public override void _ExitTree()
     {
@@ -60,7 +60,9 @@ public partial class Updater(string? folder, string? failed, Action<bool>? check
             if (_menu is not { } menu || !IsInstanceValid(menu) || menu.IsQueuedForDeletion()) return;
             string now = $"{name}，現在更新";
             if (_paused) checkedOnce?.Invoke(false);
-            if (!possible) menu.ShowUpdate($"{name}，前往下載", "這份遊戲不能自動更新", () => OS.ShellOpen($"https://{UpdateSource.Page}"));
+            // 安卓的程式不能自己換掉自己，下載後由系統安裝
+            if (Handheld.Is && latest.Files.TryGetValue("android", out UpdateFile? apk)) menu.ShowUpdate($"{name}，下載", "下載完點開安裝，設定和成績都會留著", () => OS.ShellOpen(UpdateSource.LinkTo(latest, apk)));
+            else if (!possible) menu.ShowUpdate($"{name}，前往下載", "這份遊戲不能自動更新", () => OS.ShellOpen($"https://{UpdateSource.Page}"));
             else if (_paused) menu.ShowUpdate(now, failed == null ? "" : $"剛才更新沒有成功：{failed}", () => Open(menu, latest));
             else if (early) menu.ShowUpdate(now, "線上伺服器換版後會自動更新", () => Open(menu, latest));
             else Open(menu, latest);

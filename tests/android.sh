@@ -1,0 +1,89 @@
+#!/bin/bash
+# 在已經開機的安卓模擬器上實際玩一次，由 CI 執行。
+#   tests/android.sh x86_64.apk 截圖資料夾
+# 需要 adb，以及可以執行這個專案的 godot（當伺服器）。
+set -eu
+apk=$1 shots=$2
+app=com.lazyrhythm.luckfall
+mkdir -p "$shots"
+launch() { # 參數以逗號隔開
+  adb shell am force-stop $app
+  adb logcat -c
+  if [ -n "${1:-}" ]; then adb shell am start -W -n $app/com.godot.game.GodotApp --esa command_line_params "$1"; else adb shell am start -W -n $app/com.godot.game.GodotAppLauncher; fi
+}
+log() { adb logcat -d -s godot:V AndroidRuntime:E DEBUG:F DOTNET:V; }
+wait_for() { # 字樣 秒數
+  for _ in $(seq "$2"); do ! log | grep -q "$1" || return 0; sleep 1; done
+  echo "等不到「$1」"; log | tail -80
+  echo "系統紀錄"; adb logcat -d -v time | grep -iE "luckfall|godot|ActivityManager|ActivityTaskManager|WindowManager|lowmemory|libc |vulkan|EGL" | tail -150; adb exec-out screencap -p > "$shots/failed.png"; return 1
+}
+# 模擬器的軟體繪圖裝不下 Godot 的 3D 著色器，這個 2D 遊戲用不到，不算錯
+clean() { ! log | grep -v "SceneShaderGLES3: Program linking failed\|ERROR: Method/function failed" | grep -E "ERROR|Exception|FATAL|檢查更新"; }
+shot() { adb exec-out screencap -p > "$shots/$1.png"; }
+
+adb install -r "$apk"
+# 只有系統管理者能直接開內部的畫面，Godot 也只收那裡來的參數
+adb root
+adb wait-for-device
+adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell cmd package resolve-activity --brief $app
+read -r wide tall < <(adb shell wm size | sed 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/' | tr -d '\r')
+# 遊戲固定橫放，座標以介面的 720 高換算
+[ "$wide" -gt "$tall" ] || { t=$wide; wide=$tall; tall=$t; }
+at() { echo "$(($1 * tall / 720)) $(($2 * tall / 720))"; }
+view=$((wide * 720 / tall))
+echo "螢幕 ${wide}x$tall，介面寬 $view"
+
+# 每一段都跑完才算總帳，一次看得到全部的問題
+bad=0
+part() { echo "$1"; "$2" & wait $! || { echo "沒過：$1"; bad=1; }; }
+
+demo() {
+launch "--,--demo,--seed=5,--speed=20,--quit-on-finish"
+wait_for MATCH_FINISHED 180
+clean
+}
+
+online() {
+godot --headless -- --server --port=7800 --match-seconds=15 --quit-on-finish > server.log 2>&1 & server=$!
+sleep 5
+launch "--,--connect=10.0.2.2,--port=7800,--name=Phone,--demo,--quit-on-finish"
+wait_for MATCH_FINISHED 120
+clean
+wait $server
+cat server.log
+}
+
+fingers() {
+launch
+sleep 15
+shot 1-menu
+adb shell input tap $(at 236 385); sleep 4
+shot 2-solo
+adb shell input tap $(at $((view / 2 + 150)) 665); sleep 25 # 模擬器很慢，等倒數完
+shot 3-start
+adb shell input swipe $(at 170 560) $(at 250 560) 3000 & sleep 2
+shot 4-walk
+wait $!
+adb shell input tap $(at $((view - 112)) 608); sleep 1
+adb shell input tap $(at $((view - 282)) 632); sleep 1
+shot 5-bomb
+adb shell input keyevent BACK; sleep 2
+shot 6-back
+# 切出去再回來，還要停在暫停
+adb shell input keyevent HOME; sleep 3
+adb shell am start -n $app/com.godot.game.GodotAppLauncher; sleep 5
+shot 7-resumed
+sleep 15
+shot 8-resumed-later
+adb shell input tap $(at $((view / 2 - 146)) 445); sleep 5
+shot 9-continue
+adb logcat -d -v time | grep -iE "godot|EGL|GLSurface" | tail -30
+adb shell pidof $app
+clean
+}
+
+part "用手指操作" fingers
+part "自動打完一場" demo
+part "和電腦上的伺服器連線打一場" online
+exit $bad

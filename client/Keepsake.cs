@@ -17,11 +17,14 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
     /// <summary>開始在背景拍最佳一炸，拍完交出動圖；這局沒有就是 null。</summary>
     public Func<Action<Gif>, Node>? Film { private get; init; }
     private string? _saved;
+    /// <summary>手機沒有資料夾可開，圖片會直接出現在相簿。</summary>
+    private static string Stored => Handheld.Is ? "已存到相簿" : "開啟資料夾";
     private bool _busy;
 
     /// <summary>第一次按下存圖，之後再按就打開存放的資料夾。</summary>
     public async void Save()
     {
+        if (_saved != null && Handheld.Is) return;
         if (_saved != null) { OS.ShellShowInFileManager(_saved); return; }
         if (_busy) return;
         _busy = true;
@@ -52,7 +55,7 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
         var all = new Rect2I(Vector2I.Zero, shot.GetSize());
         shot = shot.GetRegion(new Rect2I((Vector2I)area.Position.Round(), (Vector2I)area.Size.Round()).Intersection(all));
         _saved = Write(shot);
-        _press.Text = _saved == null ? "存不進去" : Film == null ? "開啟資料夾" : "動圖製作中";
+        _press.Text = _saved == null ? "存不進去" : Film == null ? Stored : "動圖製作中";
         _busy = false;
         if (_saved != null && Film != null) paper.AddChild(Film(Develop));
     }
@@ -71,13 +74,13 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         });
-        if (GodotObject.IsInstanceValid(_press)) _press.Text = kept ? "開啟資料夾" : "動圖存不進去";
+        if (GodotObject.IsInstanceValid(_press)) _press.Text = kept ? Stored : "動圖存不進去";
     }
 
-    /// <returns>存好的完整路徑；圖片資料夾寫不進去就改存遊戲自己的資料夾，都不行則為 null。</returns>
+    /// <returns>存好的完整路徑；圖片資料夾寫不進去就改存遊戲自己的資料夾，都不行則為 null。手機的那個資料夾別的程式打不開，所以不用。</returns>
     private static string? Write(Image shot)
     {
-        foreach (string home in (string[])[OS.GetSystemDir(OS.SystemDir.Pictures), OS.GetUserDataDir()])
+        foreach (string home in (string[])[OS.GetSystemDir(OS.SystemDir.Pictures), .. Handheld.Is ? (string[])[] : [OS.GetUserDataDir()]])
         {
             if (home == "") continue;
             string folder = home.PathJoin("奪運");

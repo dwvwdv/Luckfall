@@ -48,6 +48,7 @@ public partial class Practice(ArenaMap map, Settings settings, Func<string> news
         _port.AddChild(_view);
         _view.Setup(map, first, _match.LocalId, Audio.Instance);
         _port.AddChild(_hud);
+        _hud.ResumeRequested += Leave;
         _hud.Setup(map, first, _match.LocalId);
         if (!settings.TutorialDone) _hud.StartCoach(settings.Profession);
     }
@@ -88,7 +89,17 @@ public partial class Practice(ArenaMap map, Settings settings, Func<string> news
     {
         if (!e.IsActionPressed(PlayerInput.Menu)) return;
         GetViewport().SetInputAsHandled();
+        Leave();
+    }
+
+    private void Leave()
+    {
         Audio.Instance?.Home();
         _close();
+    }
+
+    public override void _Input(InputEvent e)
+    {
+        if (e is InputEventScreenTouch or InputEventScreenDrag) _hud.Feed(e);
     }
 }
