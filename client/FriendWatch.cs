@@ -34,6 +34,9 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     /// <summary>每位好友最後一次在線上是什麼時候；隔了一陣子才再出現的人才值得提示。</summary>
     private readonly Dictionary<string, ulong> _seen = [];
     private const ulong AwayMsec = 10 * 60 * 1000;
+    /// <summary>多久看一次今日場地有沒有被好友超過。</summary>
+    private const ulong CompareMsec = 3 * 60 * 1000;
+    private ulong _nextCompare;
     /// <summary>送出好友邀請、還在等對方答應的人。「線上配對」頁也用同一份，才不會兩邊各說一次。</summary>
     private static readonly HashSet<string> Asked = [];
     private string _notice = "";
@@ -158,7 +161,9 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             foreach (Friend f in online) _seen[f.Id] = now;
             // 剛答應的人多半也剛上線，只說這件事就好
             if (Accepted(friends) is { } accepted) { (_notice, _shown) = (accepted, 0); return; }
-            if (back.Length > 0) (_notice, _shown) = (back.Length <= 3 ? $"{string.Join("、", back)} 在線上" : $"{string.Join("、", back[..3])} 等 {back.Length} 位好友在線上", 0);
+            if (back.Length > 0) { (_notice, _shown) = (back.Length <= 3 ? $"{string.Join("、", back)} 在線上" : $"{string.Join("、", back[..3])} 等 {back.Length} 位好友在線上", 0); return; }
+            if (_notice != "" && _shown < ShowSeconds) return;
+            if (await Overtaken() is { } passed && _host == null) (_notice, _shown) = (passed, 0);
         }
         // 在背後做的事，失敗不打擾玩家，晚點再試
         catch (Exception e) when (e is BackendException or OperationCanceledException) { (_backend, _untilPoll) = (null, RetrySeconds); }
@@ -191,11 +196,35 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             // 遊戲版本不同時，同一天可能排出不同的場地，不能放在一起比
             uint shape = 2166136261;
             foreach (char c in string.Concat(map.Rows)) shape = (shape ^ c) * 16777619;
-            DailyScore[] scores = await _backend!.Daily(place[^8..], $"{shape:x8}_{seconds}_{(int)level}", SoloRecords.BestOf(place, seconds, level), _closed.Token);
+            string key = $"{shape:x8}_{seconds}_{(int)level}";
+            int best = SoloRecords.BestOf(place, seconds, level);
+            DailyScore[] scores = await _backend!.Daily(place[^8..], key, best, _closed.Token);
+            // 玩家現在就看得到誰贏過自己，之後只說新超過的人
+            if (scores.FirstOrDefault(s => s.Me) is { } me) SoloRecords.Compared = (place, key, me.Luck, Ahead(scores, me.Luck));
             return scores.All(s => s.Me) ? [] : scores;
         }
         // 只是附帶的資訊，後端還沒更新或連不上就不顯示
         catch (Exception e) when (e is BackendException or OperationCanceledException) { return []; }
+    }
+
+    private static string[] Ahead(DailyScore[] scores, int luck) => [.. scores.Where(s => !s.Me && s.Luck > luck).Select(s => s.Name)];
+
+    /// <summary>停在選單時偶爾看一下，有好友在今日場地超過自己就回傳要說的話。</summary>
+    private async Task<string?> Overtaken()
+    {
+        if (SoloRecords.Compared is not { } last || last.Place != SoloRecords.Today || Time.GetTicksMsec() < _nextCompare) return null;
+        _nextCompare = Time.GetTicksMsec() + CompareMsec;
+        DailyScore[] scores;
+        // 後端還沒更新時不能影響好友名單
+        try { scores = await _backend!.Daily(last.Place[^8..], last.Key, last.Luck, _closed.Token); }
+        catch (BackendException) { return null; }
+        // 等回覆時剛好打完一局，那邊已經比過了
+        if (playing() || SoloRecords.Compared is not { } now || (now.Place, now.Key, now.Luck) != (last.Place, last.Key, last.Luck)) return null;
+        string[] ahead = Ahead(scores, last.Luck);
+        DailyScore? passed = scores.FirstOrDefault(s => !s.Me && s.Luck > last.Luck && !last.Ahead.Contains(s.Name));
+        if (passed == null) return null;
+        SoloRecords.Compared = last with { Ahead = ahead };
+        return $"{passed.Name} 在今日場地拿到 {passed.Luck} 氣運，超過你的 {last.Luck}";
     }
 
     private async void Join()
