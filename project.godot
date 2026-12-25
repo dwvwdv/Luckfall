@@ -26,6 +26,7 @@ project/assembly_name="Luckfall"
 
 [gui]
 
+common/default_scroll_deadzone=12
 theme/custom_font="res://assets/fonts/fusion_pixel_12px_zh_tw.ttf"
 
 [rendering]
