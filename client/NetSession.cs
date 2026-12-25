@@ -60,10 +60,18 @@ public partial class NetSession(string host, int port, Settings settings, string
         _timer = 0;
         _peer = new();
         _client = new(nameOverride ?? settings.PlayerName, token, settings.Profession, room, ticket, Math.Max(0, Titles.Worn.ToList().IndexOf(settings.Title))) { Send = Send, Clock = () => Time.GetTicksUsec() / 1000.0 };
-        if (_peer.CreateClient(host, port) != Error.Ok) { Failure = "找不到這個位址，請檢查有沒有打錯"; return; }
+        if (_peer.CreateClient(Resolve(host), port) != Error.Ok) { Failure = "找不到這個位址，請檢查有沒有打錯"; return; }
         if (cert == "") return;
         var trusted = new X509Certificate();
         if (trusted.LoadFromString(cert) != Error.Ok || _peer.Host.DtlsClientSetup(Luckfall.Server.ServerNode.TlsName, TlsOptions.Client(trusted)) != Error.Ok) Failure = "伺服器的憑證無效";
+    }
+
+    /// <summary>網域同時有 IPv4 與 IPv6 時用 IPv4。Godot 只試系統排在最前面的那個，常是 IPv6，但伺服器的容器與家裡的路由器多半只開 IPv4 的 UDP。</summary>
+    private static string Resolve(string host)
+    {
+        if (host.IsValidIPAddress()) return host;
+        string found = IP.ResolveHostname(host, IP.Type.Ipv4);
+        return found != "" ? found : host;
     }
 
     private void Send(byte[] packet, bool reliable)

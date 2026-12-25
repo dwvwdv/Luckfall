@@ -4,6 +4,7 @@ using Luckfall.Shared;
 
 namespace Luckfall.Tests;
 
+[Collection(nameof(NetworkTests))]
 public class BackendTests
 {
     private const string Secret = "0123456789abcdef0123456789abcdef";
