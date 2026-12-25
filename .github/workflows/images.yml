@@ -1,10 +1,10 @@
 name: 映像
-# 改版本號時，把後端與遊戲伺服器的映像放到 GHCR，標籤就是遊戲版本。已經有的標籤不會覆寫。
+# 改版本號時，把後端與遊戲伺服器的映像放到 GHCR，標籤就是遊戲版本，x86_64 與 ARM64 都有。已經有的標籤不會覆寫。
 on:
   push:
     branches: [master]
     paths: ["project.godot", ".github/workflows/images.yml"]
-  # 改這個流程時先試建置，不上傳
+  # 改這個流程時用 PR 的程式碼試建置，不上傳
   pull_request:
     paths: [".github/workflows/images.yml"]
   workflow_dispatch:
@@ -15,13 +15,17 @@ permissions:
 
 concurrency: images
 
+env:
+  IMAGES: ghcr.io/dwvwdv/luckfall
+
 jobs:
-  publish:
+  version:
     if: github.ref == 'refs/heads/master' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      IMAGES: ghcr.io/dwvwdv/luckfall
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      commit: ${{ steps.v.outputs.commit }}
+      exists: ${{ steps.v.outputs.exists }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -33,11 +37,29 @@ jobs:
           commit=$(git log -1 -G'^config/version=' --format=%H -- project.godot)
           test -n "$version" && test -n "$commit"
           echo "$version 是 $commit"
-          printf 'LUCKFALL_VERSION=%s\nCOMMIT=%s\n' "$version" "$commit" >> "$GITHUB_ENV"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then commit=$GITHUB_SHA; fi
+          printf 'version=%s\ncommit=%s\n' "$version" "$commit" >> "$GITHUB_OUTPUT"
           if docker manifest inspect "$IMAGES-nakama:$version" > /dev/null && docker manifest inspect "$IMAGES-game:$version" > /dev/null
-          then echo "已經有 $version，不覆寫"; else echo "build=yes" >> "$GITHUB_OUTPUT"; fi
+          then echo "已經有 $version，不覆寫"; echo "exists=yes" >> "$GITHUB_OUTPUT"; fi
+
+  # 兩種主機各自建置並實際啟動過，才能上傳
+  build:
+    needs: version
+    if: github.event_name == 'pull_request' || !needs.version.outputs.exists
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      LUCKFALL_VERSION: ${{ needs.version.outputs.version }}
+      COMMIT: ${{ needs.version.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - name: 建置
-        if: steps.v.outputs.build
         run: |
           # master 可能已經往前走，映像要用玩家手上那一版的程式碼
           git worktree add ../code "$COMMIT"
@@ -45,7 +67,6 @@ jobs:
           docker build $(label) -t "$IMAGES-nakama:$LUCKFALL_VERSION" ../code/backend/nakama
           docker build $(label) -t "$IMAGES-game:$LUCKFALL_VERSION" ../code
       - name: 整套啟動，遊戲伺服器已接上後端
-        if: steps.v.outputs.build
         working-directory: backend
         run: |
           ./setup.sh
@@ -54,17 +75,37 @@ jobs:
           docker compose logs game | tee game.log
           grep -q "已向後端登記" game.log
       - name: 上傳
-        if: steps.v.outputs.build && github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request'
         run: |
-          docker push "$IMAGES-nakama:$LUCKFALL_VERSION"
-          docker push "$IMAGES-game:$LUCKFALL_VERSION"
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for name in nakama game; do
+            docker tag "$IMAGES-$name:$LUCKFALL_VERSION" "$IMAGES-$name:$LUCKFALL_VERSION-${{ matrix.arch }}"
+            docker push "$IMAGES-$name:$LUCKFALL_VERSION-${{ matrix.arch }}"
+          done
+
+  publish:
+    needs: [version, build]
+    # 版本早就有而略過建置時也要檢查；建置失敗就不繼續
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.build.result != 'failure' && (github.event_name != 'pull_request' || needs.version.outputs.exists) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LUCKFALL_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 把兩種主機的映像合成同一個標籤
+        if: github.event_name != 'pull_request' && !needs.version.outputs.exists
+        run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for name in nakama game; do
+            docker buildx imagetools create -t "$IMAGES-$name:$LUCKFALL_VERSION" "$IMAGES-$name:$LUCKFALL_VERSION-amd64" "$IMAGES-$name:$LUCKFALL_VERSION-arm64"
+          done
       # 版本早就有時也會跑，所以重新執行這個流程就能檢查放上去的映像
       - name: 不登入，把放上去的映像拉下來啟動
-        if: github.event_name != 'pull_request' || !steps.v.outputs.build
         working-directory: backend
         run: |
           docker logout ghcr.io
-          if [ -e .env ]; then docker compose down --rmi all; else ./setup.sh; fi
+          ./setup.sh
           docker compose pull
           docker compose up -d --no-build --wait
           sleep 5
@@ -72,7 +113,6 @@ jobs:
           grep -q "已向後端登記" game.log
       # 1.0.3 是第一個放上 GHCR 的版本，照文件的步驟更新，帳號要還在
       - name: 從 1.0.3 更新到這一版，再退回去
-        if: github.event_name != 'pull_request' || !steps.v.outputs.build
         working-directory: backend
         run: |
           docker compose down -v
