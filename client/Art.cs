@@ -286,11 +286,13 @@ public static class Art
     }
 
     /// <param name="foot">擺飾底部中心；懸掛物則是頂部中心。</param>
+    /// <summary>擺飾在圖集裡的格子。</summary>
+    public static Rect2 CellOf(Prop prop) => new((int)prop % 8 * 32, (int)prop / 8 * 32, 32, 32);
+
     /// <param name="from">只畫圖上從第幾列開始的 <paramref name="rows"/> 列。</param>
     public static void DrawProp(CanvasItem c, Prop prop, Vector2 foot, bool hanging = false, int from = 0, int rows = 32)
     {
-        int i = (int)prop;
         c.DrawTextureRectRegion(Scenery, new Rect2(foot + new Vector2(-16, (hanging ? 0 : -32) + from), new(32, rows)),
-            new Rect2(i % 8 * 32, i / 8 * 32 + from, 32, rows), new Color(1, 1, 1, .5f)); // 半透明退到背景，不和角色搶視線
+            new Rect2(CellOf(prop).Position + new Vector2(0, from), new(32, rows)), new Color(1, 1, 1, .5f)); // 半透明退到背景，不和角色搶視線
     }
 }
