@@ -12,7 +12,12 @@ public partial class Hud : CanvasLayer
     private Control _root = null!;
     private Panel? _overlay;
     private PanelContainer _strip = null!, _covered = null!;
-    private float _pop, _tick;
+    private const int PraiseTicks = MatchConfig.TickRate;
+    private int _praiseTicks;
+    private string _praise = "";
+    private float _pop, _tick, _introLeft;
+    /// <summary>倒數時介紹這一局的場地，開打後淡出。</summary>
+    private PanelContainer _intro = null!;
     /// <summary>時辰到之後停留幾秒才翻結算。</summary>
     private const float LastLook = 1.2f;
     private int _localId, _connectionTicks, _fullTicks, _refreshes;
@@ -33,7 +38,7 @@ public partial class Hud : CanvasLayer
 
     public event Action? RestartRequested, AgainRequested, MenuRequested, ResumeRequested;
 
-    public void Setup(MatchSnapshot first, int localId)
+    public void Setup(ArenaMap map, MatchSnapshot first, int localId)
     {
         _localId = localId;
         _root = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -90,6 +95,15 @@ public partial class Hud : CanvasLayer
         _center.GrowHorizontal = Control.GrowDirection.Both;
         _root.AddChild(_center);
 
+        int index = Maps.All.IndexOf(map);
+        HBoxContainer title = Ui.Row(Ui.Text(map.Name, 36, Palette.Gold), Ui.Text(MapCard.Blurb(index), 24, Palette.Paper));
+        title.AddThemeConstantOverride("separation", 18);
+        _intro = Ui.Plate(title, "plate_dark", 16);
+        _intro.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 238);
+        _intro.GrowHorizontal = Control.GrowDirection.Both;
+        _intro.Visible = first.Phase == MatchPhase.Countdown;
+        _root.AddChild(_intro);
+
         var list = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         PanelContainer board = Ui.Plate(list, "plate", 10);
         board.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight, Control.LayoutPresetMode.Minsize, 12);
@@ -121,6 +135,9 @@ public partial class Hud : CanvasLayer
         _fullTicks = first.Phase == MatchPhase.Countdown ? first.TicksLeft : int.MaxValue;
         Refresh(first);
     }
+
+    /// <summary>自己一次炸到好幾個人，在中央喝采一下。</summary>
+    public void Praise(string text) => (_praise, _praiseTicks) = (text, PraiseTicks);
 
     public void Refresh(MatchSnapshot s)
     {
@@ -154,10 +171,14 @@ public partial class Hud : CanvasLayer
             MatchPhase.Countdown => ((s.CountdownLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate).ToString(),
             MatchPhase.Playing when sinceStart < MatchConfig.TickRate => "奪運！",
             MatchPhase.Finished => "時辰到！",
+            MatchPhase.Playing when _praiseTicks-- > 0 => _praise,
             _ => "",
         };
         if (big != "" && big != _center.Text) _pop = 1;
         _center.Text = big;
+        // 喝采時還在打，字要小一點，別擋住底下的人
+        _center.LabelSettings.FontSize = big != "" && big == _praise ? 60 : 96;
+        if (s.Phase != MatchPhase.Countdown && _introLeft == 0 && _intro.Visible) _introLeft = 1;
     }
 
     /// <summary>倒數每跳一個數字，字就放大再縮回。</summary>
@@ -169,6 +190,12 @@ public partial class Hud : CanvasLayer
             _tick = Mathf.Max(0, _tick - (float)delta * 5);
             _timer.PivotOffset = _timer.Size / 2;
             _timer.Scale = Vector2.One * (1 + _tick * _tick * .3f);
+        }
+        if (_introLeft > 0)
+        {
+            _introLeft = Mathf.Max(0, _introLeft - (float)delta * 2);
+            _intro.Modulate = new(1, 1, 1, _introLeft);
+            _intro.Visible = _introLeft > 0;
         }
         if (_pop <= 0) return;
         _pop = Mathf.Max(0, _pop - (float)delta * 5);

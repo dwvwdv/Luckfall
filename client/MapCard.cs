@@ -17,6 +17,7 @@ public partial class MapCard : HBoxContainer
         "四層都很近，適合四人混戰",
         "左右戲門相通，大鼓上二樓，適合少人",
         "地面往中央滾，兩道熱氣直上頂層，適合八人",
+        "江面結冰煞不住腳，爆竹也會一路滑出去",
     ];
     private readonly Thumb _thumb = new();
     private readonly Label _blurb = Ui.Text("", 24, Palette.InkSoft);
@@ -89,7 +90,7 @@ public partial class MapCard : HBoxContainer
                     if (_map.WindAt(x, y)) DrawRect(cell, new Color(1, 1, 1, .55f));
                     switch (_map.At(x, y))
                     {
-                        case Tile.Solid: DrawRect(cell, _map.BeltAt(x, y) != 0 || _map.PassageAt(x, y) ? Palette.Gold : line); break;
+                        case Tile.Solid: DrawRect(cell, _map.IceAt(x, y) ? ArenaView.Ice : _map.BeltAt(x, y) != 0 || _map.PassageAt(x, y) ? Palette.Gold : line); break;
                         case Tile.OneWay: DrawRect(cell with { Size = new(Cell, 2) }, line); break;
                         case Tile.Drum: DrawRect(cell, Palette.Cinnabar); break;
                     }

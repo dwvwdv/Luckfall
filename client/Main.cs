@@ -233,7 +233,7 @@ public partial class Main : Node
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
         _hud = new() { Online = _session != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id) };
         AddChild(_hud);
-        _hud.Setup(first, _match.LocalId);
+        _hud.Setup(_match!.Map, first, _match.LocalId);
         _curtain.Sweep();
         if (!_dev.Demo && !_settings.TutorialDone) _hud.StartCoach(first.Players[_match.LocalId].Profession);
         _hud.RestartRequested += StartSolo;
@@ -300,6 +300,7 @@ public partial class Main : Node
             if (_view == null) OpenMatchView(now);
             _view!.Advance(now, _match.Events);
             _view.Say(_match.Said);
+            if (_view.Praise is { } praise) _hud!.Praise(praise);
             _hud!.Refresh(now);
             if (_session?.Client is { RoundTripMs: { } ms } client) _hud.ShowConnection(ms, client.SnapshotLoss);
             _hud.AdvanceCoach(input, now);

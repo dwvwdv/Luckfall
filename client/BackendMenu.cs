@@ -107,7 +107,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             Run("進房中……", async () => Matched?.Invoke(_backend, await _backend.Play(settings.Room, _closed.Token)));
         }));
         Button friends = Small("好友", ShowFriends);
-        List<Control> more = [Small("排行榜", () => ShowBoard("week_wins")), Small("最近對局", ShowHistory), friends, Small("帳號", () => ShowAccount()), Small("返回", Back)];
+        List<Control> more = [Small("排行榜", () => ShowBoard("week_wins")), Small("戰績", () => ShowHistory()), friends, Small("帳號", () => ShowAccount()), Small("返回", Back)];
         Button? resume = unfinished == null ? null : Small("回到對局", () => ResumeRequested?.Invoke(_backend, unfinished));
         if (resume != null) more.Insert(0, resume);
         Add([.. more]);
@@ -269,21 +269,60 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         others[0].GrabFocus();
     });
 
-    private void ShowHistory()
+    /// <param name="focus">從哪一場的詳情回來，焦點就回到那一列。</param>
+    private void ShowHistory(PastMatch? focus = null)
     {
-        PastMatch[] all = _backend!.Profile!.History;
-        Page("最近對局", all.Length == 0 ? "還沒有打完的對局" : "至少兩名真人的對局才列入戰績，掛著不動的不算");
-        if (all.Length > 0) _box.AddChild(Ui.Row(List(all.Take(10).Select(m => Line(m.Ranked && m.Rank == 1,
-            Cell(DateTimeOffset.FromUnixTimeSeconds(m.Time).LocalDateTime.ToString("MM/dd HH:mm"), 140, Palette.InkSoft),
-            Ui.Picture(Art.Head(m.Profession < Professions.All.Count ? (Profession)m.Profession : Profession.Commoner), 2),
-            Cell(m.Map < Maps.All.Count ? Maps.All[m.Map].Name : "？", 84),
-            Cell($"第 {m.Rank} 名／{m.Players} 人", 168, m.Rank == 1 ? Palette.Cinnabar : Palette.Ink),
-            Cell($"氣運 {m.Luck}", 130, Palette.Ink, true),
-            Cell(m.Ranked ? "列入戰績" : "不列入", 110, m.Ranked ? Palette.Jade : Palette.InkSoft, true))))));
+        PastMatch[] all = [.. _backend!.Profile!.History.Take(10)];
+        Page("戰績", all.Length == 0 ? "還沒有打完的對局" : "選一場看所有人的結果。至少兩名真人的對局才列入戰績");
+        Button? target = null;
+        List<Control> columns = [];
+        if (_backend.Profile.Jobs is { Length: > 0 } jobs)
+            columns.Add(List(Professions.All.Select((info, i) =>
+            {
+                JobStats job = jobs.FirstOrDefault(j => j.Profession == i) ?? new(i, 0, 0);
+                Color ink = job.Matches == 0 ? Palette.InkSoft : Palette.Ink;
+                return Line(false, Head(i), Cell(info.Name, 76, ink), Cell($"{job.Matches} 場", 76, ink, true), Cell($"奪運 {job.Wins}", 104, job.Wins > 0 ? Palette.Cinnabar : ink, true));
+            })));
+        if (all.Length > 0) columns.Add(List(all.Select(m =>
+        {
+            PanelContainer line = Line(m.Ranked && m.Rank == 1,
+                Cell(When(m), 140, Palette.InkSoft),
+                Head(m.Profession),
+                Cell(MapName(m), 84),
+                Cell($"第 {m.Rank} 名／{m.Players} 人", 168, m.Rank == 1 ? Palette.Cinnabar : Palette.Ink),
+                Cell($"氣運 {m.Luck}", 130, Palette.Ink, true),
+                Cell(m.Ranked ? "列入戰績" : "不列入", 110, m.Ranked ? Palette.Jade : Palette.InkSoft, true));
+            Button open = Ui.Cover(line, () => ShowMatch(m));
+            if (m == focus) target = open;
+            return line;
+        })));
+        foreach (Control column in columns) column.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        if (columns.Count > 0) Add([.. columns]);
         Button back = Small("返回", () => ShowHome());
         Add(back);
-        back.GrabFocus();
+        (target ?? back).GrabFocus();
     }
+
+    private void ShowMatch(PastMatch m) => Run("讀取中……", async () =>
+    {
+        PastPlayer[] players = await _backend!.MatchDetail(m.MatchId, _closed.Token);
+        Page($"{MapName(m)}　第 {m.Rank} 名", $"{When(m)}　{(m.Ranked ? "列入戰績" : "不列入戰績")}");
+        PanelContainer header = Line(false, Cell("", 32), Cell("", 32), Cell("玩家", 226, Palette.InkSoft), Cell("氣運", 76, Palette.InkSoft, true),
+            Cell("炸中", 76, Palette.InkSoft, true), Cell("被炸", 76, Palette.InkSoft, true), Cell("", 110));
+        _box.AddChild(Ui.Row(List([header, .. players.Select(p => Line(p.Me,
+            Cell($"{p.Rank}", 32, p.Rank <= 3 ? Palette.Cinnabar : Palette.InkSoft, true),
+            Head(p.Profession),
+            Cell(p.Name == "" ? "已刪除的玩家" : p.Name, 226, p.Name == "" ? Palette.InkSoft : Palette.Ink),
+            Cell($"{p.Luck}", 76, Palette.Ink, true), Cell($"{p.Hits}", 76, Palette.Ink, true), Cell($"{p.Taken}", 76, Palette.Ink, true),
+            Cell(p.Me ? "你" : p.Bot ? "電腦" : p.Left ? "中途離開" : "", 110, p.Me ? Palette.Cinnabar : Palette.InkSoft, true)))])));
+        Button back = Small("返回", () => ShowHistory(m));
+        Add(back);
+        back.GrabFocus();
+    });
+
+    private static string When(PastMatch m) => DateTimeOffset.FromUnixTimeSeconds(m.Time).LocalDateTime.ToString("MM/dd HH:mm");
+    private static string MapName(PastMatch m) => m.Map < Maps.All.Count ? Maps.All[m.Map].Name : "？";
+    private static TextureRect Head(int profession) => Ui.Picture(Art.Head(profession < Professions.All.Count ? (Profession)profession : Profession.Commoner), 2);
 
     private void ShowAccount()
     {

@@ -9,6 +9,9 @@ public partial class ArenaView(ArenaMap map) : Node2D
     private readonly Texture2D _tiles = Art.ThemeOf(map).Tiles;
     private const int S = ArenaMap.TileSize;
 
+    public static readonly Color Ice = new("7fc4dc");
+    private static readonly Color IceDeep = new("4c8fb4"), IceShine = new("e6f8ff");
+
     public ArenaView() : this(Maps.Courtyard) { }
 
     public override void _Draw()
@@ -53,7 +56,23 @@ public partial class ArenaView(ArenaMap map) : Node2D
         if (map.At(x - 1, y) != Tile.Solid) DrawRect(new Rect2(at, new(1, S)), Palette.Ink);
         if (map.At(x + 1, y) != Tile.Solid) DrawRect(new Rect2(at + new Vector2(S - 1, 0), new(1, S)), Palette.Ink);
         if (map.At(x, y + 1) != Tile.Solid) DrawRect(new Rect2(at + new Vector2(0, S - 1), new(S, 1)), Palette.Ink);
-        if (map.At(x, y - 1) is not (Tile.Solid or Tile.Drum)) Blit(x, y, 4);
+        if (map.At(x, y - 1) is Tile.Solid or Tile.Drum) return;
+        if (map.IceAt(x, y)) DrawIce(x, at);
+        else Blit(x, y, 4);
+    }
+
+    /// <summary>冰面沒有積雪，整條透亮，和不會滑的地面一眼就分得開。</summary>
+    private void DrawIce(int x, Vector2 at)
+    {
+        void Fill(float left, float top, float width, float height, Color color) => DrawRect(new Rect2(at + new Vector2(left, top), new(width, height)), color);
+        Fill(0, 0, S, 11, Palette.Ink);
+        Fill(0, 1, S, 9, Ice);
+        Fill(0, 1, S, 2, IceShine);
+        Fill(0, 8, S, 2, IceDeep);
+        // 斜向反光，隔一格換位置才不像花磚
+        int shift = x * 5 % 7;
+        for (int k = 0; k < 4; k++) Fill(shift + 5 - k, 3 + k, 3, 1, IceShine);
+        if (x % 3 == 0) for (int k = 0; k < 3; k++) Fill(shift + 9 - k, 4 + k, 1, 1, IceShine);
     }
 
     /// <summary>密道口：岩壁上的暗洞，金色洞框往場內凸出一點，洞裡的光照到地上。</summary>
