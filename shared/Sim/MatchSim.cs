@@ -130,7 +130,9 @@ public sealed class MatchSim
         if (p.BombCooldown > 0) p.BombCooldown--;
         if (p.Ward > 0) p.Ward--;
         if (skillReady && !wasStunned) UseSkill(p);
-        if (bombPressed && !wasStunned) TryPlaceBomb(p, input);
+        p.BombBuffer = bombPressed ? Config.BombBufferTicks + 1 : Math.Max(0, p.BombBuffer - 1);
+        if (bombPressed) p.BombInput = input;
+        if (p.BombBuffer > 0 && !wasStunned) TryPlaceBomb(p, p.BombInput);
     }
 
     private bool InHostileZone(PlayerState p) =>
@@ -183,6 +185,7 @@ public sealed class MatchSim
     {
         if (p.BombCooldown > 0 || p.ActiveBombs >= BombLimit(p)) return;
         p.BombCooldown = Config.BombCooldownTicks;
+        p.BombBuffer = 0;
         Trick trick = p.Trick;
         p.Trick = Trick.None;
         foreach ((Body body, int fuse) in Tricks.Launch(trick, p.Motion, input, Map, Config))

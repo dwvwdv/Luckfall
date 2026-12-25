@@ -61,6 +61,9 @@ internal sealed class BombPrediction
     /// <summary>伺服器上出現過的自己的爆竹。</summary>
     private readonly HashSet<int> _seen = [];
     private int _nextId, _lastPlaced, _lastTick;
+    /// <summary>早按的還留幾格，同 <see cref="PlayerState.BombBuffer"/>。</summary>
+    private int _early;
+    private Buttons _pressed;
     private double _playhead;
     private ArenaMap _map = Maps.All[0];
     private int _localId;
@@ -74,25 +77,30 @@ internal sealed class BombPrediction
         (_map, _localId) = (map, localId);
         _entries.Clear();
         _seen.Clear();
-        (_nextId, _lastPlaced, _lastTick, _playhead, Shown, Refused) = (-1, int.MinValue / 2, 0, 0, 0, 0);
+        (_nextId, _lastPlaced, _lastTick, _early, _playhead, Shown, Refused) = (-1, int.MinValue / 2, 0, 0, 0, 0, 0);
     }
 
     /// <summary>伺服器每 tick 套用一格輸入，由此推算這一格會在哪個 tick 生效。</summary>
     private static int Expected(SnapshotPacket newest, uint seq) => newest.State.Tick + (int)(seq - newest.AckSeq);
 
-    /// <summary>按下的那一格。條件與 MatchSim.TryPlaceBomb 相同，只是以生效那個 tick 的狀況估計。</summary>
+    /// <summary>每送出一格輸入呼叫一次。條件與 MatchSim 相同，只是以生效那個 tick 的狀況估計。</summary>
+    /// <param name="stunned">套用這一格之前是否僵直。</param>
     /// <param name="own">套用這一格輸入之後的移動狀態。</param>
     /// <param name="slide">自己的角色畫面上偏離預測位置多少，爆竹才會從看到的腳邊出現。</param>
-    public void Press(uint seq, Buttons input, in MotionState own, Vec2 slide, SnapshotPacket newest)
+    public void Step(uint seq, Buttons input, bool pressed, bool stunned, in MotionState own, Vec2 slide, SnapshotPacket newest)
     {
+        _early = pressed ? Rules.BombBufferTicks + 1 : Math.Max(0, _early - 1);
+        if (pressed) _pressed = input;
+        if (_early == 0 || stunned) return;
         int at = Expected(newest, seq);
         int waiting = 0, last = _lastPlaced;
         Trick trick = newest.State.Players[_localId].Trick;
         foreach (Entry e in _entries.Where(e => e.RealId == null)) { waiting++; if (e.Trick != Trick.None) trick = Trick.None; last = Math.Max(last, Expected(newest, e.Seq)); }
         int active = waiting + newest.State.Bombs.Count(b => b.OwnerId == _localId && newest.State.Tick + b.Fuse >= at);
         if (at - last < Rules.BombCooldownTicks || active >= MatchSim.BombLimit(Rules, own.Profession)) return;
+        _early = 0;
 
-        foreach ((Body start, int fuse) in Tricks.Launch(trick, own, input, _map, Rules))
+        foreach ((Body start, int fuse) in Tricks.Launch(trick, own, _pressed, _map, Rules))
         {
             Body body = start;
             var path = new Vec2[fuse + 1];
@@ -103,7 +111,10 @@ internal sealed class BombPrediction
         }
     }
 
-    /// <summary>收到更新的快照：認出自己的新爆竹；輸入已生效卻沒有爆竹，就是被拒絕了。</summary>
+    /// <summary>
+    /// 收到更新的快照：認出自己的新爆竹；輸入已生效卻沒有爆竹，就是被拒絕了。
+    /// 伺服器可能還留著這一下（見 <see cref="MatchConfig.BombBufferTicks"/>），所以過了那段時間才收，除非已被炸暈。
+    /// </summary>
     public void Confirm(SnapshotPacket packet)
     {
         MatchSnapshot s = packet.State;
@@ -121,8 +132,9 @@ internal sealed class BombPrediction
             }
             if (entry != null) entry.Correct(s.Tick - entry.Placed + 1, b.Pos);
         }
-        Refused += _entries.RemoveAll(e => e.RealId == null && (e.Seq <= packet.AckSeq || s.Phase != MatchPhase.Playing));
-        foreach (Entry e in _entries) if (e.RealId == null) e.Placed = Expected(packet, e.Seq);
+        uint grace = packet.Own.Stun > Rules.BombBufferTicks ? 0 : (uint)Rules.BombBufferTicks;
+        Refused += _entries.RemoveAll(e => e.RealId == null && (e.Seq + grace <= packet.AckSeq || s.Phase != MatchPhase.Playing));
+        foreach (Entry e in _entries) if (e.RealId == null) e.Placed = Math.Max(s.Tick + 1, Expected(packet, e.Seq));
         _lastTick = s.Tick;
     }
 

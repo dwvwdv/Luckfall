@@ -13,6 +13,10 @@ public sealed class PlayerState
     /// <summary>算命師避劫的剩餘時間。</summary>
     public int Ward;
     public int BombCooldown;
+    /// <summary>早按的放爆竹還留幾個 tick，見 <see cref="MatchConfig.BombBufferTicks"/>。</summary>
+    public int BombBuffer;
+    /// <summary>按下那一刻的按鍵；等到能放時多半已經放開，仍要照當時的意思放或拋。</summary>
+    public Buttons BombInput;
     public int ActiveBombs;
     /// <summary>福袋給的、下一次出手要用的特殊爆竹。</summary>
     public Trick Trick;
