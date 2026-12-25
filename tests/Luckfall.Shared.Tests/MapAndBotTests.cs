@@ -241,8 +241,8 @@ public class MapAndBotTests(ITestOutputHelper output)
                     if (t % window == 0) low[i] = high[i] = at;
                     low[i] = new(MathF.Min(low[i].X, at.X), MathF.Min(low[i].Y, at.Y));
                     high[i] = new(MathF.Max(high[i].X, at.X), MathF.Max(high[i].Y, at.Y));
-                    // 原地跳也算沒動；一次跳躍的高度不到 5 格
-                    if (p.Stunned || high[i].X - low[i].X >= 48 || high[i].Y - low[i].Y >= 80) still[i] = -1;
+                    // 原地跳、在鼓上原地彈都算沒動；鼓的一彈不到 9 格
+                    if (p.Stunned || high[i].X - low[i].X >= 48 || high[i].Y - low[i].Y >= 144) still[i] = -1;
                     if (t % window != window - 1) continue;
                     still[i]++;
                     int seen;
@@ -252,6 +252,24 @@ public class MapAndBotTests(ITestOutputHelper output)
         });
         output.WriteLine($"{name} 最久原地 {longest * 3} 秒");
         Assert.True(longest * 3 <= 15, $"{name} 有電腦原地 {longest * 3} 秒");
+    }
+
+    [Fact]
+    public void Bot_left_on_a_drum_walks_off()
+    {
+        // 市集左上的鼓，頭上有平台擋著，不按鍵就會一直在原地彈
+        ArenaMap map = Find("市集");
+        var bot = new BotBrain(0, Navs[map.Name], 5);
+        var sim = new MatchSim(map, ["0", "1", "2", "3"], 5);
+        while (sim.Phase != MatchPhase.Playing) sim.Step(new Buttons[4]);
+        sim.Players[0].Motion.Pos = new(62, 200);
+        sim.Players[0].Motion.Vel = Vec2.Zero;
+        for (int t = 0; t < 4 * MatchConfig.TickRate; t++)
+        {
+            sim.Step([bot.Think(sim), 0, 0, 0]);
+            if (sim.Players[0].Motion.OnGround) return;
+        }
+        Assert.Fail($"還在鼓上 {sim.Players[0].Motion.Pos}");
     }
 
     [Fact]

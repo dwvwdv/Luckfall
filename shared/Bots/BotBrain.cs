@@ -43,6 +43,9 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
     private Vec2 _anchor;
     /// <summary>起跳前對準格子中心已經花了多久。</summary>
     private int _aligning;
+    /// <summary>沒有照著路線、卻一直在半空中的時間，以及因此決定往哪邊離開。</summary>
+    private int _adrift;
+    private Buttons _way;
     /// <summary>目前的目標是躲爆炸選的。</summary>
     private bool _dodging;
     private bool _bombHeld, _skillHeld;
@@ -80,7 +83,14 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
             if (!arrived && me.Motion.OnGround && running.Kind != NavGraph.Kind.Walk)
                 (_goal, _rethink, _retreat) = (_rng.Range(0, nav.Count - 1), 20, 0);
         }
-        if (!me.Motion.OnGround) return Buttons.None;
+        if (!me.Motion.OnGround)
+        {
+            // 被炸到鼓上時，一落下又被彈起，永遠等不到站穩；過一陣子就往場中央那一側離開
+            if (++_adrift < 45) return Buttons.None;
+            if (_adrift == 45) _way = me.Motion.Pos.X < sim.Map.PixelWidth / 2f ? Buttons.Right : Buttons.Left;
+            return _way;
+        }
+        _adrift = 0;
         int here = nav.NodeUnder(me.Motion.Pos);
         if (here < 0) return Buttons.None;
 
