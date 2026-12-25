@@ -60,7 +60,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         // 站著才找，跳躍途中不讓字跟著跳動
         if (!me.OnGround) text = _text;
         else if (Usage(me, bags) is { } usage)
-            (text, at) = (usage, new(Mathf.Clamp(me.Pos.X, 110, map.PixelWidth - 110), me.Pos.Y - 60));
+            (text, at) = (usage, new(me.Pos.X, me.Pos.Y - 60));
         else if (Nearest(me.Pos) is { } spot)
         {
             text = !_screenKnown && ScreenBeside(me.Pos) >= 0 ? $"{(map == Maps.Dyeworks ? "染布" : "屏風")}擋得住爆炸，炸到會倒"
@@ -70,10 +70,12 @@ public partial class GimmickHint(ArenaMap map) : Node2D
                 : map.WaterAt(spot.X, spot.Y) ? "水裡走得慢，但跳得更高"
                 : map.GustAt(spot.X, spot.Y) != 0 ? "風會推著人走，順風拋得更遠"
                 : map.PassageAt(spot.X, spot.Y) ? "走進洞口，從對面出來" : map == Maps.Market ? "踩上布棚會彈起" : map == Maps.Dyeworks ? "踩上染缸會彈起" : "踩上大鼓會彈起";
-            // 洞口貼著場地邊緣，字往場內移才不會被切掉
             // 高度要讓過頭上的名字與箭頭
-            at = new Vector2(Mathf.Clamp((spot.X + .5f) * S, 80, map.PixelWidth - 80), me.Pos.Y - 60);
+            at = new Vector2((spot.X + .5f) * S, me.Pos.Y - 60);
         }
+        // 機關或人貼著場地邊緣時，整塊底牌往場內移才不會被切掉
+        float half = Width(text) / 2 + PadX + 4;
+        at.X = Mathf.Clamp(at.X, half, map.PixelWidth - half);
         // 在成排的機關上走動時，字留在原地，不要一格一格跟著跳
         if (text == _text && at.Y == _at.Y && Mathf.Abs(at.X - _at.X) < Reach * S) return;
         (_text, _at, _below) = (text, at, false);
