@@ -22,6 +22,10 @@ public partial class MatchView : Node2D
     /// <summary>每個人上次被炸到的時間。</summary>
     private readonly Dictionary<int, float> _struck = [];
     private readonly Dictionary<int, (float At, float Amount)> _squash = [];
+    /// <summary>自己跑多遠踏一步（像素）。</summary>
+    private const float StepLength = 34;
+    private float _stride;
+    private bool _leftFoot;
     private const float SquashSeconds = .22f;
     private const int NameSize = 12;
     private readonly List<Rect2> _names = [];
@@ -233,6 +237,15 @@ public partial class MatchView : Node2D
         }
         PlayerView was = _prev.Players[_localId], me = _now.Players[_localId];
         if (was.OnGround && !me.OnGround && me.Vel.Y < -150 && !me.Stunned && !Bounced(_localId)) audio.Play(Audio.Sound.Jump);
+        if (!was.OnGround && me.OnGround && was.Vel.Y >= 150) audio.Play(Audio.Sound.Land, default, 1.25f - Mathf.Min(was.Vel.Y / 1600, .4f));
+        // 每跑一步的距離響一次；離地就從頭算，落地聲之後才不會馬上又一步
+        _stride = me.OnGround && !me.Stunned && Mathf.Abs(me.Vel.X) > 20 ? _stride + Mathf.Abs(me.Vel.X) / MatchConfig.TickRate : 0;
+        if (_stride >= StepLength)
+        {
+            _stride -= StepLength;
+            _leftFoot = !_leftFoot;
+            audio.Play(Audio.Sound.Step, default, _leftFoot ? 1 : 1.12f);
+        }
         if (_now.Phase == MatchPhase.Countdown ? Second(_now.CountdownLeft) != Second(_prev.CountdownLeft)
             : _now.Phase == MatchPhase.Playing && Second(_now.TicksLeft) <= 10 && Second(_now.TicksLeft) != Second(_prev.TicksLeft))
             audio.Play(Audio.Sound.Tick);
