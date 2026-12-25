@@ -59,8 +59,8 @@ public static class Art
         ArenaGong, LionHead, TrainingDummy, Ginkgo, LeafPile, StoneWeights, SilkBall, Bunting,
     }
 
-    /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右；擺飾分放在地上與掛在平台下的。</summary>
-    public sealed record Theme(Texture2D Tiles, Texture2D Backdrop, Color Sky, Prop[] Standing, Prop[] Hanging, Air Air)
+    /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右；擺飾分放在地上與掛在平台下的。Ambience 是環境聲的檔名。</summary>
+    public sealed record Theme(Texture2D Tiles, Texture2D Backdrop, Color Sky, Prop[] Standing, Prop[] Hanging, Air Air, string Ambience)
     {
         /// <summary>夜晚或室內的場地，用暗色的配樂。</summary>
         public bool Dim => Sky.Luminance < .5f;
@@ -71,37 +71,37 @@ public static class Art
     [
         new(Load("tiles/temple"), Load("backgrounds/ink_mountains"), new("e4dac0"),
             [Prop.Lion, Prop.Censer, Prop.Pine, Prop.WeaponRack, Prop.StoneLantern, Prop.Flowers], [Prop.Lantern],
-            new([new("d9707a"), new("f0b0a8")], new(-14, 20), new(4, 3), 14)),
+            new([new("d9707a"), new("f0b0a8")], new(-14, 20), new(4, 3), 14), "birds"),
         new(Load("tiles/market"), Load("backgrounds/night_market"), new("6a6776"),
             [Prop.Signboard, Prop.Oranges, Prop.Steamer, Prop.WineJar, Prop.Cart, Prop.Hawthorn, Prop.TeaTable, Prop.RiceSacks], [Prop.Lantern, Prop.Curtain],
-            new([new("f0a040"), new("f8d070")], new(5, -22), new(2, 2), 8, Twinkle: true)),
+            new([new("f0a040"), new("f8d070")], new(5, -22), new(2, 2), 8, Twinkle: true), "crickets"),
         new(Load("tiles/cliff"), Load("backgrounds/karst_mountains"), new("cecfb9"),
             [Prop.Pine, Prop.Rocks, Prop.Bamboo, Prop.Crane, Prop.Stele, Prop.BambooFence], [Prop.Vine],
-            new([new("5c8a4c"), new("a8a040")], new(34, 14), new(5, 3), 10)),
+            new([new("5c8a4c"), new("a8a040")], new(34, 14), new(5, 3), 10), "wind"),
         new(Load("tiles/grotto"), Load("backgrounds/cave_buddha"), new("695d4d"),
             [Prop.Buddha, Prop.LotusLamp, Prop.Sutra, Prop.BrokenStatue, Prop.SandPot, Prop.Stupa], [Prop.PrayerBanner, Prop.OilLamp, Prop.Bell],
-            new([new("f0dca0"), new("d8b060")], new(4, -6), new(2, 2), 10, Twinkle: true)),
+            new([new("f0dca0"), new("d8b060")], new(4, -6), new(2, 2), 10, Twinkle: true), "fire"),
         new(Load("tiles/ferry"), Load("backgrounds/river_ferry"), new("dfe7d9"),
             [Prop.Mooring, Prop.FishBarrel, Prop.DragonProw, Prop.FishTrap, Prop.Oars], [Prop.Zongzi, Prop.FishKite, Prop.FishingNet],
-            new([new("6f9098"), new("8fabac")], new(0, 320), new(1, 12), 0, Density: 3)),
+            new([new("6f9098"), new("8fabac")], new(0, 320), new(1, 12), 0, Density: 3), "rain"),
         new(Load("tiles/teahouse"), Load("backgrounds/teahouse"), new("705e4e"),
             [Prop.TeaTable, Prop.Flowers, Prop.WineJar, Prop.Steamer, Prop.Signboard, Prop.Censer], [Prop.Lantern, Prop.Curtain],
-            new([new("f8dc98"), new("f0c070")], new(-5, 5), new(2, 2), 12, Twinkle: true)),
+            new([new("f8dc98"), new("f0c070")], new(-5, 5), new(2, 2), 12, Twinkle: true), "fire"),
         new(Load("tiles/stage"), Load("backgrounds/opera_stage"), new("8f6a5c"),
             [Prop.StageDrum, Prop.CostumeRack, Prop.Gong, Prop.Screen, Prop.MaskRack, Prop.StageChair, Prop.Flags, Prop.Trunks], [Prop.RedLanterns, Prop.Pennants],
-            new([new("f8d070"), new("d85040")], new(6, 16), new(3, 2), 12)),
+            new([new("f8d070"), new("d85040")], new(6, 16), new(3, 2), 12), "crickets"),
         new(Load("tiles/lanterns"), Load("backgrounds/lantern_festival"), new("352e53"),
             [Prop.RabbitLantern, Prop.LotusLantern, Prop.FoodStall, Prop.FishLantern, Prop.LanternRack, Prop.SkyLantern], [Prop.PaperLantern, Prop.LanternString],
-            new([new("f8b050"), new("f8d880")], new(6, -26), new(2, 3), 10, Twinkle: true)),
+            new([new("f8b050"), new("f8d880")], new(6, -26), new(2, 3), 10, Twinkle: true), "crickets"),
         new(Load("tiles/frozen"), Load("backgrounds/frozen_river"), new("d0dde4"),
             [Prop.PlumTree, Prop.Snowman, Prop.IceFishing, Prop.SnowLantern, Prop.Sled, Prop.SnowJars], [Prop.Icicles, Prop.SnowRedLantern],
-            new([new("ffffff"), new("b4cfe0")], new(-10, 34), new(2, 2), 16)),
+            new([new("ffffff"), new("b4cfe0")], new(-10, 34), new(2, 2), 16), "wind"),
         new(Load("tiles/beacon"), Load("backgrounds/beacon_wall"), new("b7b0af"),
             [Prop.Brazier, Prop.WarDrum, Prop.SpearRack, Prop.Shrub, Prop.Supplies, Prop.Catapult], [Prop.TornBanner, Prop.IronLantern],
-            new([new("d8b078"), new("f0dcb0")], new(18, 8), new(2, 1), 10)),
+            new([new("d8b078"), new("f0dcb0")], new(18, 8), new(2, 1), 10), "fire"),
         new(Load("tiles/leitai"), Load("backgrounds/ginkgo_court"), new("e0cfa6"),
             [Prop.Ginkgo, Prop.ArenaGong, Prop.LionHead, Prop.LeafPile, Prop.TrainingDummy, Prop.StoneWeights], [Prop.SilkBall, Prop.Bunting],
-            new([new("f0b830"), new("d89020")], new(-12, 22), new(3, 2), 14)),
+            new([new("f0b830"), new("d89020")], new(-12, 22), new(3, 2), 14), "birds"),
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map)) % Themes.Length];

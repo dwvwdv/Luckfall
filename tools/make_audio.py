@@ -266,6 +266,76 @@ def home():
     loop("home", beat * 4 * bars, layers, 3, .45)
 
 
+def ambience():
+    """各場地的環境聲，十二秒循環。"""
+    length = 12
+    own = np.random.default_rng(61)
+    t = seconds(length)
+    hiss = lambda: own.uniform(-1, 1, len(t))
+
+    def swell(*waves):
+        """起伏：週期都能整除總長，循環接點才連續。waves 為 (每輪幾次, 幅度, 相位)。"""
+        return 1 + sum(a * np.sin(2 * np.pi * n * t / length + p) for n, a, p in waves)
+
+    def scatter(count, gain, make):
+        return [(own.uniform(0, length), gain * own.uniform(.4, 1), make()) for _ in range(count)]
+
+    # 雨：細密的底噪加上近處的水滴
+    def drop():
+        f = own.uniform(900, 2600)
+        return sweep(.06, f, f * 1.5, 40) * np.exp(-seconds(.06) * 90)
+    noise = hiss()
+    rain = (lowpass(noise, 7000) - lowpass(noise, 900)) * swell((1, .12, 0), (3, .08, 1))
+    ambient("rain", length, [(0, .5, rain), *scatter(150, .5, drop)], .065)
+
+    # 山風：幾段頻帶各自起伏，聽起來才像陣風而不是白噪音
+    wind = 0
+    for low, high, gain, waves in ((90, 260, 1, ((1, .5, 0), (2, .3, 2))), (300, 620, .55, ((2, .6, 1), (3, .35, 4))), (800, 1300, .22, ((1, .6, 3), (4, .35, 0)))):
+        noise = hiss()
+        band = lowpass(lowpass(noise, high), high) - lowpass(lowpass(noise, low), low)
+        wind = wind + gain * band / band.std() * swell(*waves)
+    ambient("wind", length, [(0, 1, wind)])
+
+    # 蟲鳴：兩隻蟋蟀輪流叫，底下一層很輕的夜風
+    def cricket(base):
+        chirp = np.sin(2 * np.pi * base * seconds(.045)) * np.hanning(len(seconds(.045)))
+        return mix(.3, *((i * .062, 1, chirp) for i in range(4)))
+    noise = hiss()
+    layers = [(0, .12, lowpass(noise, 500) / lowpass(noise, 500).std())]
+    for base, every, start, gain in ((4300, .8, 0, .5), (3750, 1.5, .35, .35)):
+        layers += [(start + i * every, gain * own.uniform(.7, 1), cricket(base)) for i in range(int(length / every)) if own.random() < .8]
+    ambient("crickets", length, layers)
+
+    # 鳥叫：幾聲一組的滑音，疏疏落落
+    def bird():
+        base = own.uniform(2300, 3600)
+        calls = [(i * own.uniform(.13, .17), own.uniform(.6, 1), sweep(.1, base * own.uniform(1.1, 1.35), base * own.uniform(.85, 1), 25) * np.hanning(len(seconds(.1)))) for i in range(own.integers(2, 6))]
+        return mix(1.1, *calls)
+    noise = hiss()
+    ambient("birds", length, [(0, .1, lowpass(noise, 700) / lowpass(noise, 700).std()), *scatter(11, .8, bird)])
+
+    # 火堆：低沉的轟轟聲加上劈啪
+    def crackle():
+        return lowpass(own.uniform(-1, 1, int(.03 * RATE)), 5000) * np.exp(-seconds(.03) * own.uniform(150, 500))
+    noise = hiss()
+    roar = lowpass(noise, 240)
+    ambient("fire", length, [(0, .16, roar / roar.std() * swell((2, .25, 0), (5, .2, 1))), *scatter(110, 1.3, crackle)])
+
+
+def ambient(name, length, layers, level=.1):
+    """環境聲統一成相同的平均響度，峰值太高的壓下來。"""
+    x = mix(length + 2, *layers)
+    n = int(length * RATE)
+    # 頻域濾波的底噪本來就首尾相接，只有零星聲響的尾音要疊回開頭
+    x[:len(x) - n] += x[n:]
+    x = x[:n]
+    x = np.tanh(x / x.std() * level / .5) * .5
+    tmp = OUT / f"{name}.tmp.wav"
+    write(tmp, x, np.abs(x).max())
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp, "-c:a", "libvorbis", "-q:a", "2", OUT / f"{name}.ogg"], check=True)
+    tmp.unlink()
+
+
 def loop(name, length, layers, quality, peak=.7):
     """混成無縫循環：超出結尾的尾音疊回開頭。"""
     x = mix(length + 4, *layers)
@@ -287,3 +357,4 @@ if __name__ == "__main__":
     rush()
     night()
     home()
+    ambience()
