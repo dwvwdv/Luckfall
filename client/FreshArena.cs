@@ -22,12 +22,13 @@ public static class FreshArena
     }
 
     /// <summary>下一張新場地；還沒開始排就現在開始。</summary>
-    public static Task<ArenaDraft> Prepare()
+    /// <param name="quiet">等一下就要開打，只用一個執行緒慢慢排，對局開場才不會掉格。</param>
+    public static Task<ArenaDraft> Prepare(bool quiet = false)
     {
         if (_next is null or { IsFaulted: true }) _next = Task.Run(() =>
         {
             ulong seed = (ulong)Random.Shared.NextInt64();
-            return ArenaMaker.Make(ArenaMaker.NameFor(seed), seed);
+            return ArenaMaker.Make(ArenaMaker.NameFor(seed), seed, quiet ? 1 : -1);
         });
         return _next;
     }
@@ -37,7 +38,7 @@ public static class FreshArena
     {
         if (Prepare() is not { IsCompletedSuccessfully: true, Result: { } draft }) return null;
         _next = null;
-        Prepare();
+        Prepare(quiet: true);
         return draft;
     }
 }

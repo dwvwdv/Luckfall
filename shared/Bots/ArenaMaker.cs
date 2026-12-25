@@ -13,7 +13,8 @@ public static class ArenaMaker
     public static string NameFor(ulong seed) => $"{First[(int)(seed % (ulong)First.Length)]}{Second[(int)(seed / 97 % (ulong)Second.Length)]}";
 
     /// <summary>約要一兩秒，畫面上請放到背景跑。同一個種子做出來的一定相同。</summary>
-    public static ArenaDraft Make(string name, ulong seed)
+    /// <param name="threads">見 <see cref="ArenaTrial.Run"/>；不影響排出來的結果。</param>
+    public static ArenaDraft Make(string name, ulong seed, int threads = -1)
     {
         var rng = new Random((int)(seed ^ seed >> 32));
         ArenaDraft? best = null;
@@ -24,7 +25,7 @@ public static class ArenaMaker
             ArenaDraft draft = Sketch(name, rng);
             if (ArenaCheck.Run(draft).Count > 0) continue;
             trials++;
-            ArenaTrial trial = ArenaTrial.Run(draft.Build());
+            ArenaTrial trial = ArenaTrial.Run(draft.Build(), threads);
             // 內建場地大多在 3.3 到 4.2；沒人去的平台愈少愈好
             double miss = Math.Abs(trial.Hits - 3.75) + trial.Empty.Count * .1;
             if (miss < off) (best, off) = (draft, miss);
