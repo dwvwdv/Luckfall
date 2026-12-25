@@ -187,7 +187,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             if (account.DeviceAt(url) is not { } device) return;
             var other = new BackendClient(url);
             if (!await other.Resume(device, _closed.Token)) return;
-            text = other.Profile!.Outdated ? "版本不同" : "";
+            text = !other.Profile!.Outdated ? "" : other.Profile.ServerVersion > Wire.Version ? "遊戲要更新" : "伺服器是舊版";
             others = other.Profile.Others;
         }
         catch (BackendException) { text = "連不上"; }
@@ -207,7 +207,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         // 座位屬於當時那台伺服器，換到別台就先不提
         ResumeFile? unfinished = ResumeFile.Load() is { } seat && (seat.Home == "" || seat.Home == account.Url) ? seat : null;
         if (unfinished != null) message ??= "剛才的對局可能還沒打完，現在由電腦代打";
-        if (me.Outdated) message ??= BackendClient.WrongVersion;
+        if (me.Outdated) message ??= me.Mismatch;
         if (message == null && me.Email == "" && account.ShouldRemind(s.Matches)) message = $"已經打了 {s.Matches} 場，帳號還只存在這台電腦。到「帳號」綁定信箱，換電腦才找得回來";
         string Summary() => _rooms == "none" ? "這台伺服器的遊戲主機沒有在線上，可能正在更新，恢復前進不了房" : _rooms == "full" ? "房間都開滿了，現在只能加入別人的房間" : _searching > 0 ? $"有 {_searching} 人正在找對手，按「開始配對」就能一起打" : Crowd() + (s.Matches == 0 ? "還沒有真人對局的戰績" : $"真人對局 {s.Matches} 場　奪運 {s.Wins} 次　最高氣運 {s.BestLuck}");
         string summary = Summary();

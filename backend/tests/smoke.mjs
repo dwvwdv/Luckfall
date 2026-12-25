@@ -135,6 +135,7 @@ test("只分配到同版本的伺服器，不同版本的人不會配在一起",
   for (const room of ["", "A", "B", "C", "D"]) assert.equal((await u.rpc("play", { room, version: 250 })).body.port, 7996);
   assert.equal((await u.rpc("play", { version: 251 })).status, 501);
   assert.deepEqual([(await u.rpc("profile", { version: 250 })).body.outdated, (await u.rpc("profile", { version: 251 })).body.outdated, (await u.rpc("profile")).body.outdated], [false, true, false]);
+  assert.equal((await u.rpc("profile", { version: 251 })).body.serverVersion, 250);
   const seen = await Promise.all(users.map((x, i) => search(x, { string_properties: { version: i < 2 ? "250" : "251" } })));
   await beat({ id: other, port: 7996, maxRooms: 0 });
   assert.deepEqual([seen[0].content.port, seen[0].content.room], [7996, seen[1].content.room]);

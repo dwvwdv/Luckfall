@@ -17,7 +17,12 @@ public sealed record JobStats(int Profession, int Matches, int Wins);
 /// <param name="Outdated">線上的遊戲伺服器都是別的版本，進不了場。</param>
 /// <param name="Server">架設的人取的名字與公告；後端還沒更新時沒有。</param>
 /// <param name="Others">那台現在有幾個別人在線上。</param>
-public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History, JobStats[]? Jobs = null, bool Outdated = false, ServerCard? Server = null, int Others = 0);
+/// <param name="ServerVersion">開著的遊戲伺服器最新是哪個連線版本，都沒開或後端還沒更新時是 0。</param>
+public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History, JobStats[]? Jobs = null, bool Outdated = false, ServerCard? Server = null, int Others = 0, int ServerVersion = 0)
+{
+    /// <summary>進不了場時是哪一邊比較舊，平常是空白。1.0.9 以前的後端不說版本，那就是它比較舊。</summary>
+    public string Mismatch => !Outdated ? "" : ServerVersion > Wire.Version ? "你的遊戲比這台伺服器舊。回主選單會自動更新，也可以到 Releases 下載最新版" : "這台伺服器還沒換到你這一版，現在進不了場。請架設的人更新，或先換別台";
+}
 /// <summary>架設的人寫給玩家看的，沒寫就是空白。</summary>
 public sealed record ServerCard(string Name, string Notice)
 {
@@ -226,7 +231,7 @@ public sealed class BackendClient
     {
         // 停在選單時伺服器可能已經更新，先確認才不會白等
         await Load(cancel);
-        if (Profile!.Outdated) throw new BackendException(WrongVersion);
+        if (Profile!.Outdated) throw new BackendException(Profile.Mismatch);
         var matched = new TaskCompletionSource<Handoff>(TaskCreationOptions.RunContinuationsAsynchronously);
         // 預設的轉接器在關閉 IPv6 的電腦上連不出去，改用 .NET 內建的 WebSocket
         ISocket socket = Socket.From(_client, new WebSocketStdlibAdapter());
