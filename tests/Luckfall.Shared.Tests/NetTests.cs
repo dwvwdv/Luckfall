@@ -103,6 +103,37 @@ public class NetTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Coming_back_from_a_long_pause_does_not_replay_every_explosion_at_once()
+    {
+        var (net, clients) = StartMatch(2, Long);
+        NetClient awake = clients[0].Client, paused = clients[1].Client;
+        int seen = 0, burst = 0;
+        void Run(int ticks, bool both)
+        {
+            for (int i = 0; i < ticks; i++)
+            {
+                net.Tick();
+                awake.Step(Buttons.None);
+                seen += awake.Events.Count;
+                if (!both) continue;
+                paused.Step(Buttons.None);
+                burst = Math.Max(burst, paused.Events.Count);
+            }
+        }
+        Run(300, true);
+        seen = burst = 0;
+        Run(20 * MatchConfig.TickRate, false);
+        int missed = seen;
+        Run(10, true);
+        Assert.InRange(burst, 0, missed / 4);
+        // 之後照常播放
+        seen = 0;
+        int heard = 0;
+        for (int i = 0; i < 300; i++) { Run(1, true); heard += paused.Events.Count; }
+        Assert.InRange(heard, seen * .9, seen * 1.1);
+    }
+
+    [Fact]
     public void Full_cycle_returns_everyone_to_the_lobby()
     {
         var (net, clients) = StartMatch(4);

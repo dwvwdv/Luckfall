@@ -9,6 +9,8 @@ public enum NetState { Joining, Lobby, Playing, Rejected }
 public sealed class NetClient(string name, ulong token = 0, Profession profession = Profession.Commoner, string room = "", string ticket = "", int title = 0)
 {
     /// <summary>播放緩衝的上限（tick）、縮回速度，以及平時多留的一點餘裕。</summary>
+    /// <summary>比畫面舊這麼多的事件不再播放；要比掉包重送的時間長。</summary>
+    private const int StaleEventTicks = MatchConfig.TickRate;
     private const double MaxPlaybackDelay = 6, DelayDecay = .005, PlaybackMargin = .5;
     private const int HistoryTicks = 64, LateTicks = 8;
     private const int MaxPending = 90;
@@ -311,7 +313,12 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         _bombs.Apply(shown, _playhead);
         Current = shown;
         shown.SkillCooldown = _predicted.SkillCooldown;
-        while (_eventQueue.TryPeek(out var e) && e.Tick <= _playhead + .5) _events.AddRange(_eventQueue.Dequeue().Events);
+        while (_eventQueue.TryPeek(out var e) && e.Tick <= _playhead + .5)
+        {
+            _eventQueue.Dequeue();
+            // 停住很久再恢復時，積下來的爆炸不要全部同時播出來
+            if (e.Tick >= _playhead - StaleEventTicks) _events.AddRange(e.Events);
+        }
         if (Watching && phase != MatchPhase.Finished) SwitchView(pressed);
     }
 
