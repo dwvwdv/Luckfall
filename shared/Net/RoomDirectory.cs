@@ -159,7 +159,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         room = new()
         {
             Code = code, Private = isPrivate && !matched, Matched = matched, Opener = opener,
-            Host = new(config with { RoomCode = code, LengthLocked = !friends, CanOpen = friends && maxRooms > 1, Start = friends ? LobbyStart.HostReady : matched ? LobbyStart.AnyReady : LobbyStart.Always }, _rng.NextULong(), _navs)
+            Host = new(config with { RoomCode = code, ShuffleMaps = true, LengthLocked = !friends, CanOpen = friends && maxRooms > 1, Start = friends ? LobbyStart.HostReady : matched ? LobbyStart.AnyReady : LobbyStart.Always }, _rng.NextULong(), _navs)
             {
                 Send = Send,
                 Kick = c => { _roomOf.Remove(c); Kick(c); },
