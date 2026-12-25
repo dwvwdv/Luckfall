@@ -197,7 +197,6 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
 
     /// <summary>想換成新排的場地，還沒排好。</summary>
     private bool _wantFresh;
-    private bool _entered;
 
     /// <summary>依序是輪替、全新場地、自己做的場地、每張內建場地，再回到輪替。</summary>
     private void NextArena()
@@ -259,8 +258,6 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         RoomSettings room = lobby.Settings;
         _sinceArena += delta;
         bool fresh = lobby.Arena != "" && lobby.Arena == session.FreshArena;
-        // 上一局用的是新排的場地，回到大廳就換下一張
-        if (!_entered) (_entered, _wantFresh) = (true, fresh && lobby.CanEvict);
         if (_wantFresh && FreshArena.TryTake() is { } draft)
         {
             _wantFresh = false;

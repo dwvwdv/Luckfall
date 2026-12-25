@@ -67,6 +67,45 @@ public class RoomArenaTests
         Assert.Equal(Mine, all[0].Lobby!.Arena); // 下一局繼續用
     }
 
+    /// <summary>結算時送來的場地給下一局用，不取消大家按過的「再來一局」；結算中看到的仍是剛打完的那張。</summary>
+    /// <param name="rush">檢查還沒完成，大家就都按了。</param>
+    [Theory, InlineData(false), InlineData(true)]
+    public void Arena_sent_after_a_match_is_for_the_next_one(bool rush)
+    {
+        NetClient[] all = Open(Short with { ResultTicks = 3000 });
+        Use(Mine);
+        foreach (NetClient c in all) c.SetReady(true);
+        while (_reports.Count == 0) Tick();
+        Tick(90);
+        all[0].SetArena(Yours);
+        all[0].SetArena(""); // 結算時不能取消
+        for (int i = 0; i < (rush ? 1 : 20); i++) { Tick(); Thread.Sleep(rush ? 0 : 10); }
+        Assert.All(all, c => Assert.Equal((NetState.Playing, "我家"), (c.State, c.Map.Name)));
+        Assert.Equal("我家", _host.Sim!.Map.Name);
+
+        foreach (NetClient c in all) c.SetReady(true);
+        Settle(() => _host.Sim?.Map.Name == "你家", pause: 33);
+        Tick();
+        Assert.Equal("你家", _host.Sim!.Map.Name);
+        Assert.All(all, c => Assert.Equal((NetState.Playing, "你家"), (c.State, c.Map.Name)));
+    }
+
+    [Fact]
+    public void Arena_sent_after_a_match_is_dropped_when_the_host_leaves()
+    {
+        NetClient[] all = Open(Short with { ResultTicks = 100 });
+        Use(Mine);
+        foreach (NetClient c in all) c.SetReady(true);
+        while (_reports.Count == 0) Tick();
+        Tick(90);
+        all[0].SetArena(Yours);
+        _host.Disconnected(1);
+        _clients.Remove(1);
+        Settle(() => all[1].State == NetState.Lobby, pause: 20);
+        Tick(5);
+        Assert.Equal(Mine, all[1].Lobby!.Arena);
+    }
+
     [Fact]
     public void Watchers_see_it_too()
     {
