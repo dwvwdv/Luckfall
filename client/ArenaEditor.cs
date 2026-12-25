@@ -144,7 +144,19 @@ public partial class ArenaEditor(int slot) : Panel
     private void PickTemplate(int map)
     {
         string name = _draft.Name;
+        if (map == TemplatePicker.Random) { MakeRandom(name); return; }
         Replace(map < 0 ? ArenaDraft.Blank(name, _draft.Look) : ArenaDraft.From(map, name));
+    }
+
+    private async void MakeRandom(string name)
+    {
+        int edition = _edition;
+        ulong seed = (ulong)Random.Shared.NextInt64();
+        Say("正在排一張新的場地，要等幾秒……");
+        ArenaDraft draft = await Task.Run(() => ArenaMaker.Make(name, seed));
+        if (!IsInstanceValid(this) || !IsInsideTree() || edition != _edition) return;
+        Replace(draft);
+        Say("排好了，不喜歡就再換一次底稿");
     }
 
     private void Undo()
@@ -352,6 +364,7 @@ public partial class ArenaEditor(int slot) : Panel
     /// <summary>從空場地或內建場地改起；選了可以復原。</summary>
     private partial class TemplatePicker(Action<int> picked) : Panel
     {
+        public const int Random = -2;
         private Action _close = null!;
 
         public TemplatePicker() : this(_ => { }) { }
@@ -366,7 +379,7 @@ public partial class ArenaEditor(int slot) : Panel
             var grid = new GridContainer { Columns = 5 };
             grid.AddThemeConstantOverride("h_separation", 12);
             grid.AddThemeConstantOverride("v_separation", 12);
-            for (int i = -1; i < Maps.All.Count; i++) grid.AddChild(Card(i));
+            for (int i = Random; i < Maps.All.Count; i++) grid.AddChild(Card(i));
             box.AddChild(grid);
             box.AddChild(Ui.Row(Ui.Button("返回", _close)));
             grid.GetChild<Control>(0).GetChild<Control>(1).GrabFocus();
@@ -377,9 +390,9 @@ public partial class ArenaEditor(int slot) : Panel
             var card = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
             card.AddThemeConstantOverride("separation", 4);
             var thumb = new MapCard.Thumb(2);
-            thumb.Show(map < 0 ? ArenaDraft.Blank("").Build() : Maps.All[map]);
+            thumb.Show(map == Random ? null : map < 0 ? ArenaDraft.Blank("").Build() : Maps.All[map]);
             card.AddChild(thumb);
-            card.AddChild(Ui.Centered(map < 0 ? "空場地" : Maps.All[map].Name, 24, Palette.Ink));
+            card.AddChild(Ui.Centered(map == Random ? "隨機排" : map < 0 ? "空場地" : Maps.All[map].Name, 24, Palette.Ink));
             PanelContainer plate = Ui.Plate(card, "inset", 8);
             Ui.Cover(plate, () => { _close(); picked(map); });
             return plate;

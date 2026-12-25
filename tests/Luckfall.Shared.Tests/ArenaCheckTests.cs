@@ -116,6 +116,24 @@ public class ArenaCheckTests(ITestOutputHelper output)
         output.WriteLine($"空場地 {blank.Hits:F2}");
     }
 
+    [Fact]
+    public void Made_arenas_are_playable_lively_and_repeatable()
+    {
+        var rates = new List<double>();
+        for (ulong seed = 1; seed <= 8; seed++)
+        {
+            var clock = Stopwatch.StartNew();
+            ArenaDraft draft = ArenaMaker.Make("隨機", seed);
+            long took = clock.ElapsedMilliseconds;
+            Assert.Empty(ArenaCheck.Run(draft));
+            ArenaTrial trial = ArenaTrial.Run(draft.Build());
+            rates.Add(trial.Hits);
+            output.WriteLine($"{seed}：{draft.Width}×{draft.Height} 每人每分鐘 {trial.Hits:F2}，空平台 {trial.Empty.Count} 格，{took} ms");
+        }
+        Assert.Equal(ArenaMaker.Make("隨機", 3).ToCode(), ArenaMaker.Make("隨機", 3).ToCode());
+        Assert.All(rates, r => Assert.InRange(r, 2.4, 5.5));
+    }
+
     private static string Pack(string text)
     {
         using var packed = new MemoryStream();
