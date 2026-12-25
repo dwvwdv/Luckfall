@@ -56,7 +56,9 @@ public partial class MatchView : Node2D
     private int _side;
     private float _overtakeAfter = CheerEvery;
     private string? _overtake;
-    private bool _landed = true, _tookLead;
+    /// <summary>戴著皇冠這麼久才被搶走，才值得說一聲；剛搶到就換人的混戰不說。</summary>
+    private const float ReignWorthMissing = 6;
+    private bool _landed = true, _tookLead, _lostLead;
     /// <summary>最近炸到自己的人會在名字旁邊蓋個「仇」字，這幾秒內炸回去就算報仇。</summary>
     private const float GrudgeSeconds = 10;
     private int _grudge = -1;
@@ -225,6 +227,7 @@ public partial class MatchView : Node2D
             if (_fx.ChainGrew > 0) _audio.Play(Audio.Sound.Drum, default, .9f + _fx.ChainGrew * .15f);
             else if (_overtake != null) _audio.Play(Audio.Sound.Drum, default, _side > 0 ? 1.4f : .7f);
             else if (_avenged || _tookLead) _audio.Play(Audio.Sound.Drum, default, 1.4f);
+            else if (_lostLead) _audio.Play(Audio.Sound.Drum, default, .7f);
             if (_dodged) _audio.Play(Audio.Sound.Whoosh, default, 1.6f);
         }
     }
@@ -280,8 +283,8 @@ public partial class MatchView : Node2D
     /// <summary>這一格自己炸到人或登上榜首。</summary>
     public bool Scored { get; private set; }
 
-    /// <summary>兩隊剛換人領先、自己剛炸到好幾個人或剛奪下榜首時的大字，沒有就是 null。</summary>
-    public string? Praise => _overtake ?? (_fx.ChainGrew > 0 ? Effects.Praise(_fx.ChainGrew) : _avenged ? "報仇！" : _tookLead ? "登上榜首！" : null);
+    /// <summary>兩隊剛換人領先、自己剛炸到好幾個人、剛奪下或丟掉榜首時的大字，沒有就是 null。</summary>
+    public string? Praise => _overtake ?? (_fx.ChainGrew > 0 ? Effects.Praise(_fx.ChainGrew) : _avenged ? "報仇！" : _tookLead ? "登上榜首！" : _lostLead ? "榜首被搶走了！" : null);
 
     private readonly int[] _hitBy = new int[MatchSim.MaxPlayers], _hitOn = new int[MatchSim.MaxPlayers];
 
@@ -689,11 +692,13 @@ public partial class MatchView : Node2D
     {
         List<RankEntry> ranking = _now.Ranking();
         int leader = ranking.Count > 1 && ranking[1].Rank == 1 ? -1 : ranking[0].PlayerId;
-        _tookLead = false;
+        _tookLead = _lostLead = false;
         if (leader == _leader) return;
         if (leader >= 0 && leader != _lastLeader)
         {
             if (_lastLeader < 0) _crownFrom = V(_now.Players[leader].Pos) + new Vector2(0, -120);
+            bool friend = _now.Teamed && _now.Players[leader].Team == _now.Players[_localId].Team;
+            _lostLead = _lastLeader == _localId && !friend && _now.Phase == MatchPhase.Playing && _time - _crowned > ReignWorthMissing;
             (_crowned, _landed) = (_time, false);
             // 開局大家差不多時換得很快，不必每次都喊
             if (leader == _localId && _now.Phase == MatchPhase.Playing && _time > _cheerAfter && _now.Players[leader].Luck >= LeadWorthCheering)
