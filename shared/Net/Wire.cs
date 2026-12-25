@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Luckfall.Shared;
 
-public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Side, Arena, Watch, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
+public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Side, Arena, Watch, Vote, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
 
 public enum RejectReason : byte 
 {
@@ -74,7 +74,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 47;
+    public const byte Version = 48;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -226,6 +226,10 @@ public static class Wire
     public static byte[] Watch(int player) => Write(MessageKind.Watch, w => w.Write((byte)player));
     public static int ReadWatch(BinaryReader r, int players) => r.ReadByte() is var id && id < players ? id : throw new InvalidDataException($"沒有第 {id} 位玩家");
 
+    /// <summary>結算時投票選下一張場地，內容是第幾個候選。</summary>
+    public static byte[] Vote(int choice) => Write(MessageKind.Vote, w => w.Write((byte)choice));
+    public static int ReadVote(BinaryReader r) => r.ReadByte() is var choice && choice < Ballot.Choices ? choice : throw new InvalidDataException($"沒有第 {choice} 個候選");
+
     public static byte[] Side(int team) => Write(MessageKind.Side, w => w.Write((byte)team));
     public static int ReadSide(BinaryReader r) => ReadTeam(r) is not Teams.None and var team ? team : throw new InvalidDataException("沒有選隊伍");
 
@@ -327,18 +331,26 @@ public static class Wire
     /// <summary>對局中有人接手電腦座位，名單改變。</summary>
     public static byte[] Roster(PlayerCard[] cards) => Write(MessageKind.Roster, w => WriteCards(w, cards));
 
-    /// <summary>結算時誰要再來一局：每個角色為 true（已準備）、false（還沒按）或 null（電腦或不在線），以及各自在這間房贏過幾局。</summary>
-    public static byte[] Again((bool? Ready, int Wins)[] players) => Write(MessageKind.Again, w =>
+    /// <summary>結算時誰要再來一局：每個角色為 true（已準備）、false（還沒按）或 null（電腦或不在線），以及各自在這間房贏過幾局。後面接著下一張場地的候選與票數，不投票時是空的。</summary>
+    public static byte[] Again((bool? Ready, int Wins)[] players, (int Map, int Votes)[] ballot) => Write(MessageKind.Again, w =>
     {
         w.Write((byte)players.Length);
         foreach ((bool? ready, int wins) in players) { w.Write(ready switch { null => (byte)0, false => (byte)1, true => (byte)2 }); w.Write((byte)wins); }
+        w.Write((byte)ballot.Length);
+        foreach ((int map, int votes) in ballot) { w.Write((byte)map); w.Write((byte)votes); }
     });
-    public static (bool? Ready, int Wins)[] ReadAgain(BinaryReader r)
+    public static ((bool? Ready, int Wins)[] Players, (int Map, int Votes)[] Ballot) ReadAgain(BinaryReader r)
     {
         var players = new (bool?, int)[ReadCount(r, MatchSim.MaxPlayers)];
         for (int i = 0; i < players.Length; i++)
             players[i] = (r.ReadByte() switch { 0 => (bool?)null, 1 => false, 2 => true, var x => throw new InvalidDataException($"未知的準備狀態 {x}") }, r.ReadByte());
-        return players;
+        var ballot = new (int Map, int Votes)[ReadCount(r, Ballot.Choices)];
+        for (int i = 0; i < ballot.Length; i++)
+        {
+            ballot[i] = (r.ReadByte(), r.ReadByte());
+            if (ballot[i].Map >= Maps.All.Count) throw new InvalidDataException("未知的地圖");
+        }
+        return (players, ballot);
     }
 
     public static byte[] Said(Shout shout) => Write(MessageKind.Said, w => { w.Write((byte)shout.PlayerId); w.Write((byte)shout.Line); });

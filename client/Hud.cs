@@ -54,6 +54,8 @@ public partial class Hud : CanvasLayer
     public bool Teaching => IsInstanceValid(_coach);
     /// <summary>連線結算時這個人在這間房贏過幾局。</summary>
     public Func<int, int> Wins { get; init; } = _ => 0;
+    /// <summary>連線結算時可以投的下一張場地與票數，見 <see cref="NetClient.NextMaps"/>。</summary>
+    public Func<IReadOnlyList<(int Map, int Votes)>> NextMaps { get; init; } = () => [];
     private Action? _refreshAgain;
     public Settings Settings { get; init; } = new();
     /// <summary>結算直接顯示完整結果，供自動截圖使用。</summary>
@@ -83,6 +85,8 @@ public partial class Hud : CanvasLayer
         return b;
     }
 
+    /// <summary>結算時投給第幾個候選。</summary>
+    public event Action<int>? VoteRequested;
     public event Action? RestartRequested, AgainRequested, SetupRequested, MenuRequested, ResumeRequested;
 
     public void Setup(ArenaMap map, MatchSnapshot first, int localId)
@@ -529,7 +533,36 @@ public partial class Hud : CanvasLayer
         if (Online)
         {
             Label wait = Ui.Centered("", 24, Palette.InkSoft);
-            box.AddChild(wait);
+            // 投票和等誰放同一行，紙牌才不會變高
+            HBoxContainer line = Ui.Row(wait);
+            line.AddThemeConstantOverride("separation", 12);
+            box.AddChild(line);
+            List<Button> votes = [];
+            int voted = -1;
+            void OfferMaps(IReadOnlyList<(int Map, int Votes)> maps)
+            {
+                if (votes.Count == 0 && maps.Count > 0) line.AddChild(Ui.Text("　下一張", 24, Palette.Ink));
+                for (int i = votes.Count; i < maps.Count; i++)
+                {
+                    int choice = i;
+                    Button vote = Ui.Small("", () =>
+                    {
+                        if (voted >= 0) Ui.Dress(votes[voted], Ui.Look.Quiet);
+                        Ui.Dress(votes[voted = choice], Ui.Look.Main);
+                        VoteRequested?.Invoke(choice);
+                    });
+                    // 場地名最長三個字，再留票數的位置，數字變了按鈕才不會動
+                    vote.CustomMinimumSize = new(140, 0);
+                    votes.Add(vote);
+                    line.AddChild(vote);
+                }
+                for (int i = 0; i < maps.Count; i++)
+                {
+                    votes[i].Text = Maps.All[maps[i].Map].Name + (maps[i].Votes > 0 ? $" {maps[i].Votes}" : "");
+                    // 和底下的按鈕一起等，免得連按跳躍時誤投
+                    votes[i].Disabled = _choices?.GetChild<Button>(0).Disabled ?? true;
+                }
+            }
             bool pressed = false;
             _refreshAgain = () =>
             {
@@ -546,8 +579,17 @@ public partial class Hud : CanvasLayer
                 string[] others = Names(!pressed);
                 // 名字太多會把紙牌撐寬，超過兩個就只說人數
                 string who = others.Length > 2 ? $"{others.Length} 人" : string.Join("、", others);
-                wait.Text = pressed ? who == "" ? "馬上開始……" : $"還在等 {who} 按「再來一局」"
-                    : who == "" ? "大家都按「再來一局」就馬上開始，否則稍後回到大廳" : $"{who} 想再來一局";
+                IReadOnlyList<(int, int)> maps = NextMaps();
+                OfferMaps(maps);
+                wait.Text = (pressed, who, maps.Count > 0) switch
+                {
+                    (true, "", _) => "馬上開始……",
+                    (true, _, true) => $"還在等 {who}",
+                    (true, _, _) => $"還在等 {who} 按「再來一局」",
+                    (_, "", true) => "都按「再來一局」就開始",
+                    (_, "", _) => "大家都按「再來一局」就馬上開始，否則稍後回到大廳",
+                    _ => $"{who} 想再來一局",
+                };
             };
             _refreshAgain();
             HBoxContainer row = null!;
@@ -561,7 +603,7 @@ public partial class Hud : CanvasLayer
             Shrink(row);
             _keepsake = new(box, row)
             {
-                Hide = [wait, table.GetChild(0).GetChild(0).GetChild<Label>(-1), .. again.Select(a => a.Cell), .. extra],
+                Hide = [line, table.GetChild(0).GetChild(0).GetChild<Label>(-1), .. again.Select(a => a.Cell), .. extra],
                 Ready = () => shown,
                 Place = Place,
                 Film = film,

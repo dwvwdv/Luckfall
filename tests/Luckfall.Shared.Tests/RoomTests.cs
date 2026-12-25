@@ -283,14 +283,113 @@ public class RoomTests
         Assert.Equal(NetState.Playing, late.State);
     }
 
+    private static (Lan Lan, NetClient[] Players, MatchHost Host) Finished(HostConfig config, int people = 3)
+    {
+        var lan = new Lan(1, config with { ResultTicks = 200, Match = new() { CountdownTicks = 2, MatchTicks = 60 } });
+        NetClient[] players = [.. Enumerable.Range(0, people).Select(_ => lan.Join().Client)];
+        foreach (NetClient x in players) x.SetReady(true);
+        lan.Tick(100);
+        MatchHost host = lan.Rooms.Rooms.Single().Host;
+        Assert.Equal(MatchPhase.Finished, host.Sim!.Phase);
+        return (lan, players, host);
+    }
+
+    [Fact]
+    public void The_most_voted_arena_is_played_next()
+    {
+        var (lan, players, host) = Finished(new());
+        (int Map, int Votes)[] offered = [.. players[0].NextMaps];
+        Assert.Equal(Ballot.Choices, offered.Select(o => o.Map).Distinct().Count());
+        Assert.All(offered, o => Assert.Equal(0, o.Votes));
+        Assert.DoesNotContain(players[0].Map, offered.Select(o => Maps.All[o.Map]));
+
+        players[0].Vote(1);
+        players[1].Vote(1);
+        players[2].Vote(2);
+        players[1].Vote(2); // 改投，只算最後一次
+        lan.Tick(20);
+        Assert.All(players, p => Assert.Equal([0, 1, 2], p.NextMaps.Select(o => o.Votes)));
+
+        foreach (NetClient x in players) x.SetReady(true);
+        lan.Tick(3);
+        Assert.NotEqual(MatchPhase.Finished, host.Sim!.Phase);
+        Assert.All(players, p => Assert.Same(Maps.All[offered[2].Map], p.Map));
+        Assert.All(players, p => Assert.Empty(p.NextMaps)); // 上一次的候選不留到這一局
+        Assert.Equal(0, lan.Rooms.BadPackets);
+    }
+
+    [Fact]
+    public void Nobody_voting_keeps_the_usual_order_and_a_tie_goes_to_the_first()
+    {
+        var (lan, players, _) = Finished(new());
+        int usual = players[0].NextMaps[0].Map;
+        foreach (NetClient x in players) x.SetReady(true);
+        lan.Tick(3);
+        Assert.Same(Maps.All[usual], players[0].Map);
+
+        Assert.Null(Ballot.Winner([0, 0, 0]));
+        Assert.Null(Ballot.Winner([]));
+        Assert.Equal(1, Ballot.Winner([0, 2, 2]));
+    }
+
+    [Fact]
+    public void Votes_of_people_who_left_do_not_count()
+    {
+        var lan = new Lan(1, new() { ResultTicks = 200, Match = new() { CountdownTicks = 2, MatchTicks = 60 } });
+        (int c, NetClient gone) = lan.Join();
+        NetClient stays = lan.Join().Client;
+        gone.SetReady(true);
+        stays.SetReady(true);
+        lan.Tick(100);
+        gone.Vote(1);
+        lan.Tick(5);
+        Assert.Equal([0, 1, 0], stays.NextMaps.Select(o => o.Votes));
+        lan.Leave(c);
+        lan.Tick(5);
+        Assert.Equal([0, 0, 0], stays.NextMaps.Select(o => o.Votes));
+    }
+
+    [Fact]
+    public void A_fixed_arena_is_not_put_to_a_vote()
+    {
+        var (lan, players, _) = Finished(new() { MapIndex = 2 });
+        Assert.Empty(players[0].NextMaps);
+        players[0].Vote(1);
+        foreach (NetClient x in players) x.SetReady(true);
+        lan.Tick(3);
+        Assert.Same(Maps.All[2], players[0].Map);
+        Assert.Equal(0, lan.Rooms.BadPackets);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(8)]
+    public void Every_offered_arena_suits_the_number_of_players(int people)
+    {
+        var rng = new DetRandom(5);
+        for (int n = 0; n < 200; n++)
+        {
+            int current = n % Maps.All.Count;
+            int[] drawn = Ballot.Draw(current, people, rng);
+            Assert.Equal(Ballot.Choices, drawn.Distinct().Count());
+            Assert.Equal(Maps.Next(current, people), drawn[0]);
+            Assert.All(drawn, i => Assert.True(i != current && Maps.Suits(Maps.All[i], people)));
+        }
+    }
+
     [Fact]
     public void Ready_states_survive_a_round_trip_and_bad_ones_are_rejected()
     {
         (bool?, int)[] players = [(true, 3), (false, 0), (null, 255), (null, 1)];
-        byte[] packet = Wire.Again(players);
-        Assert.Equal(players, Wire.ReadAgain(Wire.Open(packet).Body));
+        (int, int)[] ballot = [(4, 2), (0, 0)];
+        byte[] packet = Wire.Again(players, ballot);
+        var read = Wire.ReadAgain(Wire.Open(packet).Body);
+        Assert.Equal((players, ballot), read, (x, y) => x.Item1.SequenceEqual(y.Item1) && x.Item2.SequenceEqual(y.Item2));
         for (int n = 1; n < packet.Length; n++) Assert.ThrowsAny<IOException>(() => Wire.ReadAgain(Wire.Open(packet[..n]).Body));
-        packet[^2] = 3;
+        packet[^2] = (byte)Maps.All.Count; // 沒有這張場地
+        Assert.Throws<InvalidDataException>(() => Wire.ReadAgain(Wire.Open(packet).Body));
+        (packet[^2], packet[^7]) = (0, 3); // 沒有這種準備狀態
         Assert.Throws<InvalidDataException>(() => Wire.ReadAgain(Wire.Open(packet).Body));
         packet[1] = 9;
         Assert.Throws<InvalidDataException>(() => Wire.ReadAgain(Wire.Open(packet).Body));
