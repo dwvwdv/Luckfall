@@ -10,6 +10,11 @@ public sealed class BackendFactAttribute : FactAttribute
     public BackendFactAttribute() { if (Url == "") Skip = "沒有設定 LUCKFALL_TEST_BACKEND"; }
 }
 
+/// <summary>會等網路回應的測試。模擬對局的測試會占滿執行緒，一起跑時回應遲遲輪不到處理而逾時，所以單獨跑。</summary>
+[CollectionDefinition(nameof(NetworkTests), DisableParallelization = true)]
+public sealed class NetworkTests;
+
+[Collection(nameof(NetworkTests))]
 public class BackendClientTests : IAsyncLifetime
 {
     // 假的遊戲伺服器，讓後端有地方可以分配
