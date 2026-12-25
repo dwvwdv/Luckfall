@@ -120,7 +120,7 @@ public partial class Hud : CanvasLayer
         _root.AddChild(_center);
 
         int index = Maps.All.IndexOf(map);
-        HBoxContainer title = Ui.Row(Ui.Text(map.Name, 36, Palette.Gold), Ui.Text(first.Teamed ? $"你是{Teams.Names[first.Players[localId].Team]}，比全隊的氣運總和" : index < 0 ? "自己做的場地" : MapCard.Blurb(index), 24, Palette.Paper));
+        HBoxContainer title = Ui.Row(Ui.Text(map.Name, 36, Palette.Gold), Ui.Text(first.Teamed ? $"你是{Teams.Names[first.Players[localId].Team]}，比全隊的氣運總和" : index < 0 ? MapCard.Gimmicks(map) : MapCard.Blurb(index), 24, Palette.Paper));
         title.AddThemeConstantOverride("separation", 18);
         _intro = Ui.Plate(title, "plate_dark", 16);
         // 自己站在低處就放上面，站在高處就放下面，不擋住自己

@@ -12,8 +12,12 @@ public partial class SoloMenu(Settings settings) : Panel
     /// <summary>以前打出的成績，跟著選的場地、時間與電腦變。</summary>
     private readonly Label _record = Ui.Text("", 24, Palette.Jade);
     private int _shown;
+    private readonly ArenaDraft?[] _own = [.. Enumerable.Range(0, ArenaStore.Slots).Select(ArenaStore.Load)];
+    private Button _edit = null!;
 
     public event Action? StartRequested, BackRequested;
+    /// <summary>打開第幾格自訂場地的編輯器。</summary>
+    public event Action<int>? EditRequested;
 
     public SoloMenu() : this(new()) { }
 
@@ -47,7 +51,10 @@ public partial class SoloMenu(Settings settings) : Panel
         grid.AddThemeConstantOverride("h_separation", 4);
         grid.AddThemeConstantOverride("v_separation", Gap);
         var group = new ButtonGroup();
-        for (int i = -1; i < Maps.All.Count; i++) grid.AddChild(MapButton(i, group));
+        grid.AddChild(MapButton(-1, group));
+        grid.AddChild(MapButton(ArenaStore.Fresh, group));
+        for (int i = 0; i < Maps.All.Count; i++) grid.AddChild(MapButton(i, group));
+        for (int i = 0; i < ArenaStore.Slots; i++) grid.AddChild(MapButton(ArenaStore.MapOf(i), group));
         // 頁面高度只放得下四列，再多就捲動，選到哪裡捲到哪裡
         var scroll = new ScrollContainer { FollowFocus = true, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         scroll.AddChild(grid);
@@ -58,16 +65,21 @@ public partial class SoloMenu(Settings settings) : Panel
         // 不必捲動時不裁切，選取框才不會少一邊
         scroll.ClipContents = more;
         right.AddChild(scroll);
-        if (settings.Map >= 0) Callable.From(() => scroll.EnsureControlVisible(grid.GetChild<Control>(settings.Map + 1))).CallDeferred();
+        Callable.From(() => scroll.EnsureControlVisible(grid.GetChildren().Cast<Button>().First(b => b.ButtonPressed))).CallDeferred();
         // 每張圖的說明長短不同，留好兩行才不會推擠版面
         (_blurb.AutowrapMode, _blurb.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(0, 60));
         right.AddChild(_blurb);
+        // 放在標題列右端，只有選到自己做的場地才看得到；位置一直留著，版面不會跳動
+        heading.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        heading.AddChild(_edit = Ui.Small("編輯", () => Go(() => EditRequested?.Invoke(ArenaStore.Slot(settings.Map)!.Value))));
+        _edit.CustomMinimumSize = new(96, 0);
         Describe(settings.Map);
+        ShowEdit();
 
         HBoxContainer body = Ui.Row(left, right);
         body.AddThemeConstantOverride("separation", 28);
         box.AddChild(body);
-        Button start = Ui.Dress(Ui.Button("開始", () => Go(StartRequested)), Ui.Look.Main);
+        Button start = Ui.Dress(Ui.Button("開始", () => { if (settings.Map == ArenaStore.Fresh) _blurb.Text = "正在排場地，馬上就好……"; Go(StartRequested); }), Ui.Look.Main);
         start.CustomMinimumSize = new(320, 0);
         box.AddChild(Ui.Row(Ui.Button("返回", () => Go(BackRequested)), start));
         start.GrabFocus();
@@ -85,9 +97,9 @@ public partial class SoloMenu(Settings settings) : Panel
 
     private Button MapButton(int index, ButtonGroup group)
     {
-        var thumb = new MapCard.Thumb(2) { Position = new(4, 4) };
-        thumb.Show(index < 0 ? null : Maps.All[index]);
-        Button b = Ui.Button("", () => { settings.Map = index; Describe(index); });
+        var thumb = new MapCard.Thumb(2) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", < -1 => "+", _ => "?" } };
+        thumb.Show(index >= 0 ? Maps.All[index] : ArenaStore.Slot(index) is { } slot ? _own[slot]?.Build() : null);
+        Button b = Ui.Button("", () => { settings.Map = index; Describe(index); ShowEdit(); });
         // 還沒選，移上去就先看得到名字與說明
         b.FocusEntered += () => Describe(index);
         b.MouseEntered += () => Describe(index);
@@ -103,10 +115,23 @@ public partial class SoloMenu(Settings settings) : Panel
         return b;
     }
 
+    private void ShowEdit() => (_edit.Modulate, _edit.Disabled) = ArenaStore.Slot(settings.Map) != null ? (Colors.White, false) : (Colors.Transparent, true);
+
     private void Describe(int map)
     {
         _shown = map;
         Recall();
+        if (ArenaStore.Slot(map) is { } slot)
+        {
+            _place.Text = _own[slot] is { Name: not "" } draft ? draft.Name : ArenaEditor.NameOf(slot);
+            _blurb.Text = _own[slot] == null ? "自己畫一張場地，按「開始」動工" : "自己做的場地，按「編輯」繼續改";
+            return;
+        }
+        if (map == ArenaStore.Fresh)
+        {
+            (_place.Text, _blurb.Text) = ("全新場地", "每一局都現排一張沒人玩過的場地");
+            return;
+        }
         _place.Text = map < 0 ? "隨機" : Maps.All[map].Name;
         _blurb.Text = map < 0 ? "每一局隨機挑一張場地" : MapCard.Blurb(map);
     }

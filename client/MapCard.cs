@@ -25,12 +25,25 @@ public static partial class MapCard
 
     public static string Blurb(int index) => Blurbs[index];
 
+    /// <summary>不是內建的場地沒有寫好的說明，改列出有哪些機關。</summary>
+    public static string Gimmicks(ArenaMap map)
+    {
+        string all = string.Concat(map.Rows);
+        string[] found = [.. new (string Chars, string Name)[]
+        {
+            ("O", "大鼓"), ("^", "上升氣流"), ("><", "滾貨道"), ("@", "密道"), ("~", "冰面"), ("w", "水"), ("{}", "橫風"), ("|", "屏風"),
+        }.Where(g => all.AsSpan().ContainsAny(g.Chars)).Select(g => g.Name)];
+        return found.Length == 0 ? "沒有機關，純比身手" : $"這張有：{string.Join("、", found)}";
+    }
+
     public partial class Thumb : Control
     {
         /// <summary>一格畫成幾個像素。畫框大小固定，比框高的地圖裁掉最上面幾格，不縮小以免變糊。</summary>
         private readonly int Cell;
         private Vector2 Frame => new(60 * Cell, 34 * Cell);
         private ArenaMap? _map;
+        /// <summary>沒有地圖時畫的字。</summary>
+        public string Mark { private get; init; } = "?";
 
         public Thumb() : this(3) { }
 
@@ -43,7 +56,7 @@ public static partial class MapCard
             ClipContents = true;
         }
 
-        /// <param name="map">沒有就畫問號。</param>
+        /// <param name="map">沒有就畫 <see cref="Mark"/>。</param>
         public void Show(ArenaMap? map)
         {
             if (_map == map) return;
@@ -59,8 +72,8 @@ public static partial class MapCard
             {
                 DrawRect(inner, Palette.PaperShade);
                 Font font = GetThemeDefaultFont();
-                Vector2 size = font.GetStringSize("?", HorizontalAlignment.Left, -1, 24 * Cell);
-                DrawString(font, (inner.GetCenter() + new Vector2(-size.X / 2, 26 * Cell / 3)).Round(), "?", HorizontalAlignment.Left, -1, 24 * Cell, Palette.InkSoft);
+                Vector2 size = font.GetStringSize(Mark, HorizontalAlignment.Left, -1, 24 * Cell);
+                DrawString(font, (inner.GetCenter() + new Vector2(-size.X / 2, 26 * Cell / 3)).Round(), Mark, HorizontalAlignment.Left, -1, 24 * Cell, Palette.InkSoft);
                 return;
             }
             Art.Theme theme = Art.ThemeOf(_map);

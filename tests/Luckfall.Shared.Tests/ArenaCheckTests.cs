@@ -132,6 +132,7 @@ public class ArenaCheckTests(ITestOutputHelper output)
         }
         Assert.Equal(ArenaMaker.Make("隨機", 3).ToCode(), ArenaMaker.Make("隨機", 3).ToCode());
         Assert.All(rates, r => Assert.InRange(r, 2.4, 5.5));
+        Assert.All(new ulong[] { 0, 96, 97, ulong.MaxValue }, s => Assert.Equal(2, ArenaMaker.NameFor(s).Length));
     }
 
     private static string Pack(string text)

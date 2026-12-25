@@ -8,6 +8,12 @@ namespace Luckfall.Client;
 public static class ArenaStore
 {
     public const int Slots = 3;
+
+    /// <summary><see cref="Settings.Map"/> 指的是第幾格自己做的場地；不是的話回傳 null。</summary>
+    public static int? Slot(int map) => map is < -1 and > Fresh ? -2 - map : null;
+    public static int MapOf(int slot) => -2 - slot;
+    /// <summary><see cref="Settings.Map"/> 是這個值時，每一局都現排一張新場地。</summary>
+    public const int Fresh = -2 - Slots;
     private const string Folder = "user://arenas";
     private static string Path(int slot) => $"{Folder}/{slot + 1}.txt";
 
