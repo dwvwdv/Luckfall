@@ -37,23 +37,24 @@ public sealed class Settings
     public string Title { get; set; } = "";
 
     /// <summary>還在學的人先在最單純的場地和四個人打，一進場就被七個電腦圍著炸會來不及看教學。</summary>
-    public bool Eased => !TutorialDone && Map == 0 && PlayerCount == EasyCount;
+    public bool Eased => _easing && Map == 0 && PlayerCount == EasyCount;
+    /// <summary>開房時補到幾個人。替新玩家換成的四人不是自己選的，房間不沿用。</summary>
+    public int RoomCount => Eased ? MatchSim.MaxPlayers : PlayerCount;
     private const int EasyCount = 4;
-    private bool _offered;
+    private bool _offered, _easing;
 
-    /// <summary>第一次打開單機頁時換成好上手的設定；自己改過就不動。</summary>
-    public void Ease()
+    /// <summary>第一次打開單機頁時換成好上手的設定；教學做完後再打開就換回一般的，這時回傳 true。自己改過的不動。
+    /// 不在教學做完的當下換，按「再來一局」才會是同樣的場地與人數。</summary>
+    public bool Ease()
     {
-        if (!_offered && !TutorialDone && Map == -1 && PlayerCount == MatchSim.MaxPlayers) (Map, PlayerCount) = (0, EasyCount);
+        bool grown = TutorialDone && Eased;
+        if (grown) (Map, PlayerCount) = (-1, MatchSim.MaxPlayers);
+        if (TutorialDone) _easing = false;
+        else if (!_offered && Map == -1 && PlayerCount == MatchSim.MaxPlayers) (Map, PlayerCount, _easing) = (0, EasyCount, true);
         _offered = true;
+        return grown;
     }
 
-    /// <summary>教學做完，之後就是一般的設定。</summary>
-    public void Graduate()
-    {
-        if (Eased) (Map, PlayerCount) = (-1, MatchSim.MaxPlayers);
-        TutorialDone = true;
-    }
     /// <summary>0–1。</summary>
     public float SoundVolume { get; set; } = .8f;
     public float MusicVolume { get; set; } = .4f;
@@ -90,6 +91,8 @@ public sealed class Settings
         s.Title = file.GetValue("player", "title", "").AsString();
         s.Seen = file.GetValue("player", "seen", "").AsString();
         s.TutorialDone = file.GetValue("player", "tutorial_done", false).AsBool();
+        // 舊版沒有記，還沒學會又正好是這組設定的就是
+        s._easing = file.GetValue("solo", "easing", !s.TutorialDone && s.Map == 0 && s.PlayerCount == EasyCount).AsBool();
         s.RoomBots = file.GetValue("net", "bots", true).AsBool();
         s.Room = Wire.CleanRoom(file.GetValue("net", "room", "").AsString());
         s.OldKeys = !file.HasSectionKey("input", "keyboard") && file.HasSectionKey("input", "keys");
@@ -120,6 +123,7 @@ public sealed class Settings
         file.SetValue("solo", "level", (int)BotLevel);
         file.SetValue("solo", "seconds", MatchSeconds);
         file.SetValue("solo", "twist", (int)Twist);
+        file.SetValue("solo", "easing", _easing);
         file.SetValue("audio", "sound", SoundVolume);
         file.SetValue("audio", "music", MusicVolume);
         file.SetValue("video", "fullscreen", Fullscreen);
