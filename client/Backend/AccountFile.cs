@@ -70,6 +70,9 @@ public sealed class AccountFile
         Save();
     }
 
+    /// <summary>在那台登入過的裝置編號；沒登入過是 null。只能送給那台。</summary>
+    public string? DeviceAt(string url) => _known.TryGetValue(url, out string? id) ? id : null;
+
     /// <summary>server.cfg 指定的會一直在清單上，現在這台要先換走。</summary>
     public bool CanForget(string url) => url != Url && url != Bundled;
 
