@@ -31,7 +31,7 @@ public partial class NetSession(string host, int port, Settings settings, string
     public string Home { private get; init; } = "";
 
     public NetClient Client => _client;
-    /// <summary>房主最近替房間排的新場地。房裡用的還是這張時，打完回到大廳就再換一張新的。</summary>
+    /// <summary>房主最近替房間排的新場地。房裡用的還是這張時，每打完一局就再送一張新的，給下一局用。</summary>
     public string FreshArena { get; set; } = "";
     public ArenaMap Map => _client.Map;
     public int LocalId => _client.LocalId;
@@ -74,6 +74,20 @@ public partial class NetSession(string host, int port, Settings settings, string
         _peer.PutPacket(packet);
     }
 
+    private bool _renewed;
+
+    /// <summary>這一局用的是我替房間排的新場地，結算時就送下一張，按「再來一局」也會換。</summary>
+    private void NextFresh()
+    {
+        bool over = _client.State == NetState.Playing && _client.Current?.Phase == MatchPhase.Finished;
+        if (!over) { _renewed = false; return; }
+        if (_renewed || FreshArena == "") return;
+        if (ArenaDraft.From(_client.Map).ToCode() != FreshArena) { _renewed = true; return; }
+        if (Luckfall.Client.FreshArena.TryTake() is not { } next) return;
+        _renewed = true;
+        _client.SetArena(FreshArena = next.ToCode());
+    }
+
     public override void _Process(double delta)
     {
         if (Failure != null) return;
@@ -91,6 +105,7 @@ public partial class NetSession(string host, int port, Settings settings, string
                 }
                 if (_client.State is NetState.Playing or NetState.Lobby) _retries = 0;
                 Remember();
+                NextFresh();
                 if (_client.State == NetState.Rejected)
                     Failure = _client.Rejection switch
                     {

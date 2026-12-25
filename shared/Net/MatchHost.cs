@@ -98,6 +98,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private Arena? _arena;
     private Task<Arena?>? _checking;
     private int _arenaAllowedAt;
+    /// <summary>檢查中的那張是這個人在結算時送來的：換上時不取消準備，他離線了就不換。</summary>
+    private Seat? _forNext;
     /// <summary>整台伺服器一次只檢查一張，免得有人用很多房間占滿處理器。</summary>
     private static readonly Lock OneCheck = new();
     /// <summary>同一間房兩次送場地至少隔這麼久。</summary>
@@ -235,9 +237,11 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 if (wanted.FillTo != _settings.FillTo && wanted.FillTo is < MatchSim.MinPlayers or > MatchSim.MaxPlayers) throw new InvalidDataException("不能選的人數");
                 if (seat == _seats[HostSeat]) Change(wanted);
                 break;
-            case MessageKind.Arena when seat != null && Sim == null:
+            // 結算時也收，下一局才換上；這時按「再來一局」就是同意玩下一張
+            case MessageKind.Arena when seat != null && Sim is null or { Phase: MatchPhase.Finished }:
                 string code = Wire.ReadArena(r);
-                if (CanEvict && config.MapIndex == null && seat == _seats[HostSeat]) Propose(code);
+                if (Sim != null && code == "") break;
+                if (CanEvict && config.MapIndex == null && seat == _seats[HostSeat]) Propose(code, seat);
                 break;
             case MessageKind.Say when seat is { PlayerId: >= 0 } && Sim is { Phase: not MatchPhase.Finished }:
                 int line = Wire.ReadSay(r);
@@ -282,7 +286,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     }
 
     /// <summary>內容是陌生人給的，而且最壞要算 0.1 秒，所以放到背景檢查，別間房才不會跟著頓。</summary>
-    private void Propose(string code)
+    private void Propose(string code, Seat from)
     {
         if (code == "")
         {
@@ -292,6 +296,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         }
         if (code == _arena?.Code || _checking != null || _ticks < _arenaAllowedAt) return;
         _arenaAllowedAt = _ticks + ArenaGapTicks;
+        _forNext = Sim != null ? from : null;
         // 用自己的執行緒，執行緒池忙的時候才不會排不到
         _checking = Task.Factory.StartNew(() =>
         {
@@ -307,8 +312,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void UseArena(Arena? arena)
     {
         _arena = arena;
-        // 換場地和改設定一樣，先前的準備不能沿用
-        foreach (Seat s in _seats) s.Ready = false;
+        // 換場地和改設定一樣，先前的準備不能沿用；結算時送來的除外
+        if (arena == null || _forNext == null) foreach (Seat s in _seats) s.Ready = false;
         SendLobby();
     }
 
@@ -429,13 +434,18 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         Broadcast(Wire.Again([.. Sim!.Players.Select(p => _seats.Find(s => s.PlayerId == p.Id && s.Connection != null)).Select(s => (s?.Ready, s?.Wins ?? 0))]));
     }
 
+    /// <summary>檢查好的場地在大廳才換上，結算時還要讓重連的人看到原本那張。</summary>
+    private void TakeChecked()
+    {
+        if (_checking is not { IsCompleted: true } done) return;
+        _checking = null;
+        if (_forNext is { Connection: null }) return;
+        if (done is { IsCompletedSuccessfully: true, Result: { } arena }) UseArena(arena);
+    }
+
     private void TickLobby()
     {
-        if (_checking is { IsCompleted: true } done)
-        {
-            _checking = null;
-            if (done is { IsCompletedSuccessfully: true, Result: { } arena }) UseArena(arena);
-        }
+        TakeChecked();
         if (_seats.Count == 0) return;
         // 沒在倒數時繞一圈重來，名單仍每秒送一次
         if (--_timer <= 0 && !Counting) _timer = config.LobbyTicks;
@@ -628,6 +638,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         foreach (Seat s in _seats) s.PlayerId = s.Watches = -1;
         _map = _settings.MapIndex ?? Maps.Next(_map, HeadCount());
         _timer = config.LobbyTicks;
+        TakeChecked();
         SendLobby();
     }
 
