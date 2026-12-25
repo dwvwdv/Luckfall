@@ -57,6 +57,7 @@ public partial class Main : Node
         {
             var friends = new FriendWatch(() => _session == null && _menu is not BackendMenu, () => _match != null && !_finished);
             friends.Joined += EnterRoom;
+            friends.Called += Alert;
             AddChild(friends);
         }
         // 從原始碼執行時由 git 更新
@@ -155,6 +156,7 @@ public partial class Main : Node
         AccountFile account = _dev.Online != null ? AccountFile.Temporary(_dev.Online) : AccountFile.Load();
         var menu = new BackendMenu(_settings, account, notice, autoStart: _dev.Online != null && notice == null);
         menu.Matched += EnterRoom;
+        menu.Called += Alert;
         menu.ResumeRequested += (backend, r) =>
         {
             LeaveEverything();
@@ -167,9 +169,18 @@ public partial class Main : Node
         SetMenu(menu);
     }
 
+    /// <summary>等人時常會切去別的視窗；有事要處理就敲一聲鼓，並讓工作列上的圖示閃爍。</summary>
+    private void Alert()
+    {
+        if (DisplayServer.WindowIsFocused()) return;
+        DisplayServer.WindowRequestAttention();
+        _audio?.Play(Audio.Sound.Drum);
+    }
+
     /// <summary>帶著後端給的票證進房。</summary>
     private void EnterRoom(BackendClient backend, Handoff h)
     {
+        Alert();
         LeaveEverything();
         Connect(h.Host, h.Room, h.Port, h.Ticket, h.Cert, invite: room => new InvitePanel(backend, room, h.Host, h.Port), home: backend.Url);
         _backend = backend;
@@ -248,6 +259,7 @@ public partial class Main : Node
         var lobby = new LobbyMenu(_session!, _settings, () => _hint(), _invite);
         lobby.ChatRequested += () => _chat?.Open();
         lobby.LeaveRequested += () => _leaveRoom(null);
+        lobby.SomeoneCame += Alert;
         SetMenu(lobby);
     }
 
@@ -255,6 +267,7 @@ public partial class Main : Node
     {
         CloseMatchView();
         SetMenu(null);
+        if (_session != null) Alert();
         Palette.Assign([.. first.Players.Select(p => p.Team)]);
         _view = new();
         AddChild(_view);

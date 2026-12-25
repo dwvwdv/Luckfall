@@ -120,6 +120,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!, _side = null!, _open = null!;
 
     public event Action? LeaveRequested, ChatRequested;
+    /// <summary>我在大廳等的時候有人進來。</summary>
+    public event Action? SomeoneCame;
+    private int _people = int.MaxValue;
 
     public LobbyMenu() : this(new(), new(), () => "") { }
 
@@ -204,6 +207,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _tip.Text = string.Join("\n", ((string[])[tally, hint()]).Where(t => t != ""));
         _tip.Visible = _tip.Text != "";
         LobbyInfo? lobby = Lobby;
+        int people = lobby?.Seats.Length ?? int.MaxValue;
+        if (people > _people && lobby != null) SomeoneCame?.Invoke();
+        _people = people;
         _ready.Disabled = lobby == null;
         if (lobby == null)
         {
