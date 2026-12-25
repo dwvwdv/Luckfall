@@ -230,6 +230,7 @@ public partial class Hud : CanvasLayer
         bool closing = s.Phase == MatchPhase.Playing && seconds <= 10;
         string clock = closing ? $"{seconds}" : $"{seconds / 60}:{seconds % 60:00}";
         if (closing && clock != _timer.Text) _tick = 1;
+        if (s.Phase == MatchPhase.Playing && (clock != _timer.Text || _trace.Count == 0)) Trace(s);
         if (s.Phase == MatchPhase.Playing && seconds == RushSeconds && _timer.Text == "0:31") Praise("最後三十秒！");
         _timer.Text = clock;
         _timer.LabelSettings.FontSize = closing ? 72 : 48;
@@ -280,6 +281,16 @@ public partial class Hud : CanvasLayer
         // 喝采時還在打，字要小一點，別擋住底下的人
         _center.LabelSettings.FontSize = big != "" && big == _praise ? 60 : 96;
         if (s.Phase != MatchPhase.Countdown && _introLeft == 0 && _intro.Visible) _introLeft = 1;
+    }
+
+    /// <summary>每秒每個人的氣運，結算時畫成走勢；分隊則記兩隊的總和。</summary>
+    private readonly List<int[]> _trace = [];
+    private int _traceFrom;
+
+    private void Trace(MatchSnapshot s)
+    {
+        if (_trace.Count == 0) _traceFrom = s.TicksLeft;
+        _trace.Add(s.Teamed ? [s.TeamLuck(Teams.Red), s.TeamLuck(Teams.Blue)] : [.. s.Players.Select(p => p.Luck)]);
     }
 
     /// <summary>自己炸到人或登上榜首，左上角的半身像歡呼一次。</summary>
@@ -469,7 +480,12 @@ public partial class Hud : CanvasLayer
         Button? keep = KeepButton();
         if (keep != null) rivals.AddChild(keep);
         Control[] extra = keep != null ? [keep] : [];
-        HBoxContainer board = Ui.Row(rivals, table);
+        Trace(s);
+        int me = s.Teamed ? side - 1 : _localId;
+        var chart = new LuckChart(_trace, (_traceFrom - s.TicksLeft) / MatchConfig.TickRate,
+            s.Teamed ? [("紅隊", Palette.Team(Teams.Red)), ("藍隊", Palette.Team(Teams.Blue))] : [.. s.Players.Select(p => (p.Name, Palette.Players[p.Id]))],
+            Watching ? -1 : me) { Visible = false };
+        HBoxContainer board = Ui.Row(rivals, table, chart);
         board.AddThemeConstantOverride("separation", 36);
         box.AddChild(board);
         // 自己或自己這隊贏了才灑，和其他名次的結算分得開
@@ -488,6 +504,16 @@ public partial class Hud : CanvasLayer
             Audio.Instance?.Play(mineToo ? Audio.Sound.Victory : Audio.Sound.Settled);
         };
         if (Recorded || Online || _recordText != "") box.AddChild(_record = Ui.Centered("", 24, Palette.Jade));
+        Button flip = null!;
+        (string, Action) trend = ("走勢", () =>
+        {
+            // 還在揭曉時先不給看，免得說出輸贏
+            if (!shown) return;
+            // 兩頁一樣大，紙牌才不會跳動
+            if (table.Visible) chart.CustomMinimumSize = table.Size;
+            (table.Visible, chart.Visible) = (!table.Visible, !chart.Visible);
+            flip.Text = chart.Visible ? "名次" : "走勢";
+        });
         if (Instant) cheer(); else Reveal(title, table, podium, cheer);
         if (Online)
         {
@@ -520,7 +546,8 @@ public partial class Hud : CanvasLayer
                 pressed = true;
                 // 焦點留在這裡，再按也沒有作用；移到旁邊的話，連按跳躍會誤觸離開
                 row.GetChild<Button>(0).Text = "已準備";
-            }), ("離開房間", () => MenuRequested?.Invoke()), ("存成圖片", () => _keepsake!.Save()));
+            }), ("離開房間", () => MenuRequested?.Invoke()), trend, ("存成圖片", () => _keepsake!.Save()));
+            Shrink(row);
             _keepsake = new(box, row)
             {
                 Hide = [wait, table.GetChild(0).GetChild(0).GetChild<Label>(-1), .. again.Select(a => a.Cell), .. extra],
@@ -530,7 +557,15 @@ public partial class Hud : CanvasLayer
             _choices = row;
             if (_offer is { } offer) OfferFriends(offer.People, offer.Add);
         }
-        else _keepsake = new(box, AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()), ("存成圖片", () => _keepsake!.Save()))) { Hide = extra, Ready = () => shown, Place = Place };
+        else
+        {
+            HBoxContainer row = AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()), trend, ("存成圖片", () => _keepsake!.Save()));
+            Shrink(row);
+            _keepsake = new(box, row) { Hide = extra, Ready = () => shown, Place = Place };
+        }
+
+        // 五顆按鈕並排，字少的這顆縮窄才放得進紙牌
+        void Shrink(HBoxContainer row) => (flip = row.GetChild<Button>(-2)).CustomMinimumSize = new(130, 0);
     }
 
     /// <summary>結算上的那行紀錄。</summary>
