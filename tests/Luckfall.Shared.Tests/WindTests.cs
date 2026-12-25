@@ -56,7 +56,7 @@ public class WindTests
     {
         ArenaMap map = Maps.Cliff;
         // 地面層的氣流，第 18、19 欄
-        Vec2 floor = new(19 * ArenaMap.TileSize, 44 * ArenaMap.TileSize - BombState.Radius);
+        Vec2 floor = new(19 * ArenaMap.TileSize, (Maps.Cliff.Height - 2) * ArenaMap.TileSize - BombState.Radius);
         Body bomb = new() { Pos = floor }, luck = new() { Pos = floor };
         float top = floor.Y;
         for (int i = 0; i < new MatchConfig().BombFuseTicks; i++)
@@ -93,7 +93,7 @@ public class WindTests
         NetClient me = net.Join("甲").Client;
         void Tick(Buttons input) { net.Tick(); me.Step(input); }
         while (me.Current?.Phase != MatchPhase.Playing) Tick(Buttons.None);
-        net.Host.Sim!.Players[0].Motion.Pos = new(19 * ArenaMap.TileSize, 44 * ArenaMap.TileSize);
+        net.Host.Sim!.Players[0].Motion.Pos = new(19 * ArenaMap.TileSize, (Maps.Cliff.Height - 2) * ArenaMap.TileSize);
         for (int i = 0; i < 40; i++) Tick(Buttons.None);
         Tick(Buttons.Bomb);
         Vec2 start = Assert.Single(me.Current!.Bombs).Pos, last = start;
