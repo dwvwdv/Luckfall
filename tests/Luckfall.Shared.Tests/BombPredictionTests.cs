@@ -143,10 +143,10 @@ public class BombPredictionTests(ITestOutputHelper output)
         for (int i = 0; i < 6; i++) Tick(Buttons.None);
         Tick(Buttons.Bomb); // 還在冷卻
         Assert.Single(Shown);
-        for (int n = 1; n < limit; n++) { for (int i = 0; i < 12; i++) Tick(Buttons.None); Tick(Buttons.Bomb); }
+        for (int n = 1; n < limit; n++) { for (int i = n == 1 ? 6 : 0; i < 12; i++) Tick(Buttons.None); Tick(Buttons.Bomb); }
         Assert.Equal(limit, Shown.Length);
-        for (int i = 0; i < 6; i++) Tick(Buttons.None);
-        for (int i = 0; i < 6; i++) Tick(Buttons.None);
+        for (int i = 0; i < 12; i++) Tick(Buttons.None);
+        Assert.True(Shown.Min(b => b.Fuse) > 1 + new MatchConfig().BombBufferTicks);
         Tick(Buttons.Bomb); // 已達數量上限
         Assert.Equal(limit, Shown.Length);
 
@@ -156,6 +156,57 @@ public class BombPredictionTests(ITestOutputHelper output)
         Tick(Buttons.Bomb);
         Assert.Empty(Shown);
         Assert.Equal((limit, 0), _me.PredictedBombs);
+    }
+
+    /// <summary>冷卻或僵直快結束時早按一點也算，畫面在可以放的那一格就出現，不必等伺服器。</summary>
+    [Theory]
+    [InlineData(0, 4, true)]
+    [InlineData(0, 5, false)]
+    [InlineData(4, 4, true)]
+    [InlineData(4, 5, false)]
+    public void Pressing_a_little_early_still_counts(int delay, int early, bool counts)
+    {
+        Start(delay);
+        Tick(Buttons.Bomb);
+        for (int i = 1; i < 12 - early; i++) Tick(Buttons.None);
+        Tick(Buttons.Bomb);
+        for (int i = 1; i <= early; i++) { Assert.Single(Shown); Tick(Buttons.None); }
+        Assert.Equal(counts ? 2 : 1, Shown.Length);
+        for (int i = 0; i < 90; i++) Tick(Buttons.None);
+        Assert.Equal((counts ? 2 : 1, 0), _me.PredictedBombs);
+        Assert.Equal(counts ? 2 : 1, _appeared);
+    }
+
+    /// <summary>早按的是「拋」，輪到時手已經放開，仍然是拋出去。</summary>
+    [Fact]
+    public void Early_throw_is_still_a_throw()
+    {
+        Start(4);
+        Tick(Buttons.Bomb);
+        for (int i = 1; i < 9; i++) Tick(Buttons.None);
+        Tick(Buttons.Bomb | Buttons.Up);
+        for (int i = 0; i < 8; i++) Tick(Buttons.None);
+        Assert.Equal(2, Shown.Length);
+        float feet = _me.Current!.Players[0].Pos.X;
+        Assert.True(Shown.Max(b => Math.Abs(b.Pos.X - feet)) > 20);
+        for (int i = 0; i < 12; i++) Tick(Buttons.None);
+        Assert.True(Server.Bombs.Max(b => Math.Abs(b.Body.Pos.X - feet)) > 20);
+        Assert.Equal((2, 0), _me.PredictedBombs);
+    }
+
+    /// <summary>伺服器比客戶端以為的晚幾格才能放：同一顆接上去，不會消失再出現。</summary>
+    [Fact]
+    public void Bomb_the_server_places_a_little_later_does_not_blink()
+    {
+        Start(3);
+        Server.Players[0].BombCooldown = 7; // 按鍵到達時還差幾格
+        Tick(Buttons.Bomb);
+        int id = Assert.Single(Shown).Id, seen = 0;
+        while (Shown.Length > 0) { Assert.Equal(id, Assert.Single(Shown).Id); Tick(Buttons.None); seen++; }
+        Assert.True(seen > 40);
+        for (int i = 0; i < 30; i++) Tick(Buttons.None);
+        Assert.Equal((1, 0), _me.PredictedBombs);
+        Assert.Equal(1, _appeared);
     }
 
     [Theory]
@@ -175,8 +226,8 @@ public class BombPredictionTests(ITestOutputHelper output)
             else if (rng.NextFloat() < .25f) held = (Buttons)rng.Range(0, 63);
             Tick(held);
             placed += Server.Events.Count(e => e.Kind == EventKind.BombPlaced);
-            // 畫面上最多是伺服器允許的數量，加上一顆已爆但還沒播到的
-            Assert.True(Shown.Length <= Server.BombLimit(Server.Players[0]) + 1);
+            // 畫面上最多是伺服器允許的數量，加上已爆但還沒播到的；延遲大過冷卻時會有兩顆
+            Assert.True(Shown.Length <= Server.BombLimit(Server.Players[0]) + 2);
         }
         var (shown, refused) = _me.PredictedBombs;
         output.WriteLine($"伺服器放下={placed} 出現={_appeared} 先畫={shown} 收掉={refused}");
