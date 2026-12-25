@@ -60,6 +60,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   nk.leaderboardCreate("week_wins", true, nkruntime.SortOrder.DESCENDING, nkruntime.Operator.BEST, WEEK_RESET, null, true);
 
   initializer.registerRpc("profile", rpcProfile);
+  initializer.registerRpc("match_detail", rpcMatchDetail);
   initializer.registerRpc("rename", rpcRename);
   initializer.registerRpc("change_password", rpcChangePassword);
   initializer.registerRpc("delete_account", rpcDeleteAccount);
@@ -476,6 +477,19 @@ function rpcProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   const saved = readPlayers(nk, [id])[id], s = saved.stats;
   return JSON.stringify({ name: account.user.displayName || "", email: account.email || "", stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, history: saved.history,
     outdated: isOutdated(liveServers(nk), clientVersion(parse(payload).version)) });
+}
+
+/** 自己打過的某一場，所有人的結果。只看得到最近對局裡有的，也不給別人的編號。 */
+function rpcMatchDetail(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx), matchId = parse(payload).matchId;
+  const mine = readPlayers(nk, [id])[id].history.some(function (h) { return h.matchId === matchId; });
+  const found = mine ? nk.storageRead([{ collection: "matches", key: matchId, userId: SYSTEM_USER }])[0] : undefined;
+  if (!found) throw fail(nkruntime.Codes.NOT_FOUND, "沒有這場對局");
+  const players = (found.value["players"] as ReportedPlayer[]).map(function (p) {
+    // 刪除帳號時編號與名字會一起抹掉；電腦沒有編號但有名字
+    return { name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, bot: p.userId === null && p.name !== "", left: p.left, me: p.userId === id };
+  });
+  return JSON.stringify({ players: players.sort(function (a, b) { return a.rank - b.rank; }) });
 }
 
 function rpcRename(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {

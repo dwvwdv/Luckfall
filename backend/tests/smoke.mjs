@@ -152,6 +152,20 @@ test("對局結果寫入戰績、歷史與排行榜，重送不會重複計算",
   assert.equal((await b.rpc("leaderboard", { board: "wins" })).body.own, null);
 });
 
+test("看得到自己打過的那一場所有人的結果，別人的場次看不到", async () => {
+  const [a, b, c] = await Promise.all(["甲", "乙", "丙"].map(login));
+  const m = match(player(b.id, 2, 3, { name: "乙", left: true }), player(null, 3, 1, { name: "電腦" }), player(a.id, 1, 9, { name: "甲", hits: 4, taken: 2 }));
+  await report(m);
+  const see = async u => await u.rpc("match_detail", { matchId: m.matchId });
+  const { players } = (await see(a)).body;
+  assert.deepEqual(players[0], { name: "甲", profession: 0, luck: 9, rank: 1, hits: 4, taken: 2, bot: false, left: false, me: true });
+  assert.deepEqual(players.map(p => [p.name, p.bot, p.left, p.me]), [["甲", false, false, true], ["乙", false, true, false], ["電腦", true, false, false]]);
+  assert.equal((await see(c)).status, 404);
+  for (const matchId of [undefined, 5, "x", randomUUID()]) assert.equal((await a.rpc("match_detail", { matchId })).status, 404);
+  await b.rpc("delete_account");
+  assert.deepEqual((await see(a)).body.players.map(p => [p.name, p.bot]), [["甲", false], ["", false], ["電腦", true]], "刪除帳號的人不會變成電腦");
+});
+
 test("只有一名真人的對局留在歷史，不進戰績", async () => {
   const u = await login("獨");
   assert.deepEqual((await report(match(player(u.id, 1, 700), player(null, 2, 5)))).body, { duplicate: false, ranked: false });
