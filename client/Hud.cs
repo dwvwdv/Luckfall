@@ -437,6 +437,12 @@ public partial class Hud : CanvasLayer
             if (by is { } foe) rivals.AddChild(Ui.Centered($"{s.Players[foe.Id].Name} 炸你 {foe.Times} 次", 24, Palette.Players[foe.Id]));
             if (on is { } prey) rivals.AddChild(Ui.Centered($"你炸 {s.Players[prey.Id].Name} {prey.Times} 次", 24, Palette.Players[prey.Id]));
         }
+        // 揭曉後才寫，免得先說出輸贏
+        Label fresh = Ui.Centered("", 24, Palette.Cinnabar);
+        rivals.AddChild(fresh);
+        string own = titles[_localId];
+        bool debut = own != "" && !Watching && !Drafting && !Instant && TitleBook.Keep(own);
+        fresh.Visible = debut;
         HBoxContainer board = Ui.Row(rivals, table);
         board.AddThemeConstantOverride("separation", 36);
         box.AddChild(board);
@@ -450,6 +456,7 @@ public partial class Hud : CanvasLayer
             // 對局的曲子到這裡才收，揭曉名次時還要有緊張感
             // 奪運次數會先說出輸贏，揭曉後才寫
             if (!Online && _record != null) _record.Text = _recordText;
+            if (debut) fresh.Text = $"新稱號：{own}";
             Audio.Instance?.Home();
             Audio.Instance?.Play(mineToo ? Audio.Sound.Victory : Audio.Sound.Settled);
         };

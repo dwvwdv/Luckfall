@@ -1,0 +1,71 @@
+using Godot;
+using Luckfall.Shared;
+
+namespace Luckfall.Client;
+
+/// <summary>稱號簿：結算時得過哪些稱號、各得過幾次，單機與連線都算，只存在這台電腦。疊在主頁上。</summary>
+public partial class TitleBook : Panel
+{
+    private const string Path = "user://titles.cfg", Section = "earned";
+
+    /// <summary>名稱與怎麼得到，規則見 <see cref="Titles.Award"/>。</summary>
+    private static readonly (string Name, string How)[] All =
+    [
+        (Titles.Peaceful, "拿下榜首，炸中的次數卻比大家少很多"),
+        (Titles.Lucky, "全場被炸最少"),
+        (Titles.Bomber, "全場炸中最多"),
+        (Titles.Unlucky, "全場被炸最多"),
+        (Titles.Collector, "全場撿得最多"),
+        (Titles.Passing, "撿得最多，最後卻沒留住"),
+        (Titles.Tourist, "全場炸中最少"),
+    ];
+
+    private Action _close = null!;
+
+    /// <summary>記下這一局得到的稱號，回傳是不是第一次得到。</summary>
+    public static bool Keep(string title)
+    {
+        var file = new ConfigFile();
+        // 讀不到就當作第一次
+        file.Load(Path);
+        int before = file.GetValue(Section, title, 0).AsInt32();
+        file.SetValue(Section, title, before + 1);
+        file.Save(Path);
+        return before == 0;
+    }
+
+    public override void _Ready()
+    {
+        _close = Ui.Cover(this);
+        var file = new ConfigFile();
+        file.Load(Path);
+        VBoxContainer box = Ui.Screen(this, .6f);
+        box.AddChild(Ui.Centered("稱號簿", 48, Palette.Cinnabar));
+        var table = new GridContainer { Columns = 3 };
+        table.AddThemeConstantOverride("h_separation", 28);
+        table.AddThemeConstantOverride("v_separation", 10);
+        int have = 0;
+        foreach ((string name, string how) in All)
+        {
+            int times = file.GetValue(Section, name, 0).AsInt32();
+            if (times > 0) have++;
+            table.AddChild(Ui.Text(name, 36, times > 0 ? Palette.Cinnabar : Palette.InkSoft));
+            Label way = Ui.Text(how, 24, times > 0 ? Palette.Ink : Palette.InkSoft), count = Ui.Text(times > 0 ? $"{times} 次" : "還沒得過", 24, times > 0 ? Palette.Jade : Palette.InkSoft);
+            way.SizeFlagsVertical = count.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            table.AddChild(way);
+            table.AddChild(count);
+        }
+        box.AddChild(table);
+        box.AddChild(Ui.Centered(have == All.Length ? "全部收齊了" : $"收集了 {have} / {All.Length}，打完一局在結算頒發", 24, Palette.Jade));
+        Button done = Ui.Button("完成", () => _close());
+        box.AddChild(Ui.Row(done));
+        done.GrabFocus();
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (!PlayerInput.IsBack(e)) return;
+        GetViewport().SetInputAsHandled();
+        _close();
+    }
+}
