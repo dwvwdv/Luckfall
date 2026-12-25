@@ -16,7 +16,7 @@ public sealed class Trail
     public static readonly Stage[] Stages =
     [
         new(BotLevel.Easy, 4), new(BotLevel.Easy, 3), new(BotLevel.Easy, 2),
-        new(BotLevel.Normal, 4), new(BotLevel.Normal, 3), new(BotLevel.Normal, 2),
+        new(BotLevel.Normal, 5), new(BotLevel.Normal, 4), new(BotLevel.Normal, 3),
         new(BotLevel.Hard, 4), new(BotLevel.Hard, 3), new(BotLevel.Hard, 1),
     ];
     public const int Players = MatchSim.MaxPlayers, Seconds = 120, Sticks = 3;
