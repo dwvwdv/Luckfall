@@ -402,7 +402,15 @@ public partial class Hud : CanvasLayer
         box.AddChild(board);
         // 自己或自己這隊贏了才灑，和其他名次的結算分得開
         bool shown = false;
-        Action cheer = () => { shown = true; if (won && !Watching) _overlay!.AddChild(new Fortune()); };
+        Action cheer = () =>
+        {
+            shown = true;
+            bool mineToo = won && !Watching;
+            if (mineToo) _overlay!.AddChild(new Fortune());
+            // 對局的曲子到這裡才收，揭曉名次時還要有緊張感
+            Audio.Instance?.Home();
+            Audio.Instance?.Play(mineToo ? Audio.Sound.Victory : Audio.Sound.Settled);
+        };
         if (Instant) cheer(); else Reveal(title, table, podium, cheer);
         if (Recorded || Online) box.AddChild(_record = Ui.Centered("", 24, Palette.Jade));
         if (Online)
