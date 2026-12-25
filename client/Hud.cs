@@ -9,6 +9,7 @@ public partial class Hud : CanvasLayer
     private ProgressBar _cooldown = null!;
     private TextureRect _skillIcon = null!, _trick = null!;
     private BoardRow[] _rows = [];
+    private readonly Control _places = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
     private Control _root = null!;
     /// <summary>分隊時兩隊的總和，紅隊在前。</summary>
     private Label[] _sides = [];
@@ -132,7 +133,9 @@ public partial class Hud : CanvasLayer
         }
         else list.AddChild(Ui.Centered("氣運榜", 24, Palette.Cinnabar));
         _rows = [.. first.Players.Select(_ => new BoardRow())];
-        foreach (BoardRow row in _rows) list.AddChild(row);
+        // 每人固定一列，名次變動時整列滑過去，所以自己擺位置而不用直排容器
+        foreach (BoardRow row in _rows) _places.AddChild(row);
+        list.AddChild(_places);
         _root.AddChild(board);
 
         // 和教學提示同一個位置，代打時教學先收起
@@ -195,7 +198,10 @@ public partial class Hud : CanvasLayer
         _timer.LabelSettings.FontColor = seconds <= 60 ? Palette.Cinnabar : Palette.Ink;
 
         List<RankEntry> ranking = s.Ranking();
-        for (int i = 0; i < _rows.Length; i++) _rows[i].Show(ranking[i], s.Players[ranking[i].PlayerId].Profession, ranking[i].PlayerId == _localId);
+        for (int i = 0; i < _rows.Length; i++) _rows[ranking[i].PlayerId].Show(i, ranking[i], s.Players[ranking[i].PlayerId].Profession, ranking[i].PlayerId == _localId);
+        // 列高要等字型套用之後才量得準
+        Vector2 one = _rows[0].GetCombinedMinimumSize();
+        _places.CustomMinimumSize = new(one.X, one.Y * _rows.Length);
         RankEntry me = ranking.First(r => r.PlayerId == _localId);
         _own.Text = $"{me.Luck}";
         _place.Text = s.Teamed ? Lead(s) switch { 0 => "平手", > 0 and var ahead => $"領先 {ahead}", var behind => $"落後 {-behind}" } : $"第 {me.Rank} 名";
@@ -623,6 +629,11 @@ public partial class Hud : CanvasLayer
         private readonly Label _rank = Ui.Text("", 24, Palette.InkSoft), _name = Ui.Text("", 24, Palette.Ink), _luck = Ui.Text("", 24, Palette.Ink);
         private readonly AtlasTexture _head = Art.Head(Profession.Commoner);
         private (Profession, int)? _shown;
+        /// <summary>氣運剛變動，1 漸漸退到 0。</summary>
+        private float _pulse;
+        private int _slot = -1, _held;
+        private bool _gained;
+        private Color _own;
 
         public BoardRow()
         {
@@ -636,11 +647,30 @@ public partial class Hud : CanvasLayer
             AddChild(row);
         }
 
-        public void Show(RankEntry r, Profession job, bool mine)
+        public override void _Process(double delta)
         {
+            float home = _slot * Size.Y;
+            if (Position.Y != home) Position = new(0, Mathf.MoveToward(Mathf.Lerp(Position.Y, home, 1 - Mathf.Exp(-12 * (float)delta)), home, (float)delta * 20));
+            if (_pulse <= 0) return;
+            _pulse = Mathf.Max(0, _pulse - (float)delta * 2);
+            // 得到時閃金色，失去時閃紅色
+            _luck.LabelSettings.FontColor = _own.Lerp(_gained ? new("e08a00") : Palette.Cinnabar, _pulse);
+            _luck.PivotOffset = new(_luck.Size.X, _luck.Size.Y / 2);
+            _luck.Scale = Vector2.One * (1 + _pulse * _pulse * .3f);
+        }
+
+        /// <param name="slot">從上往下第幾列。</param>
+        public void Show(int slot, RankEntry r, Profession job, bool mine)
+        {
+            if (_slot < 0) (Position, _held) = (new(0, slot * GetCombinedMinimumSize().Y), r.Luck);
+            // 往上爬的蓋在被超過的人上面
+            if (slot != _slot) ZIndex = slot < _slot ? 1 : 0;
+            _slot = slot;
+            if (r.Luck != _held) (_gained, _pulse, _held) = (r.Luck > _held, 1, r.Luck);
             if (_shown != (job, r.PlayerId)) (_shown, _head.Atlas) = ((job, r.PlayerId), Art.Sheet(job, r.PlayerId));
             (_rank.Text, _name.Text, _luck.Text) = ($"{r.Rank}", r.Name, $"{r.Luck}");
-            _name.LabelSettings.FontColor = _luck.LabelSettings.FontColor = Palette.Players[r.PlayerId];
+            _name.LabelSettings.FontColor = _own = Palette.Players[r.PlayerId];
+            if (_pulse <= 0) _luck.LabelSettings.FontColor = _own;
             AddThemeStyleboxOverride("panel", mine ? Mine : Other);
         }
     }
