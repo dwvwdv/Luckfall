@@ -46,7 +46,7 @@ public static class ArenaMaker
         d.Paint(1, 1, half - 1, ground - 1, '.');
 
         // 機關最多挑兩種，太多會看不懂
-        int[] picked = [.. Enumerable.Range(0, 9).OrderBy(_ => rng.Next()).Take(rng.Next(1, 3))];
+        int[] picked = [.. Enumerable.Range(0, 10).OrderBy(_ => rng.Next()).Take(rng.Next(1, 3))];
 
         // 每一層由左往右排幾座平台，留出上下走的空隙；上下層的空隙錯開才爬得上去
         var floors = new List<(int Left, int Right, int Y)>();
@@ -78,7 +78,8 @@ public static class ArenaMaker
             int x = rng.Next(3, half - 4);
             switch (gimmick)
             {
-                case 0: Draft(d, x, ground - 1, rng.Next(9, 17)); break;
+                case 0: Draft(d, x, ground - 1, rng.Next(9, 17), '^'); break;
+                case 9: Draft(d, x, ground - 1, rng.Next(9, 19), '!'); break;
                 case 1: d.Paint(x, ground, x, ground, 'O'); break;
                 case 2: d.Paint(1, ground, half - 1, ground, '~'); break;
                 case 3: d.Paint(3, ground, half - 1, ground, rng.Next(2) == 0 ? '>' : '<'); break;
@@ -116,6 +117,7 @@ public static class ArenaMaker
         if (sunken) d.Look = Maps.All.IndexOf(Maps.DragonPalace);
         else if (picked.Contains(7)) d.Look = Maps.All.IndexOf(rng.Next(2) == 0 ? Maps.Grotto : Maps.Ferry);
         else if (picked.Contains(2)) d.Look = Maps.All.IndexOf(Maps.FrozenRiver);
+        else if (picked.Contains(9) && rng.Next(2) == 0) d.Look = Maps.All.IndexOf(Maps.HotSpring);
         // 沒有水的場地不能長得像海底
         else if (Maps.All[d.Look] == Maps.DragonPalace) d.Look = Maps.All.IndexOf(Maps.Courtyard);
         return d;
@@ -130,13 +132,13 @@ public static class ArenaMaker
 
     private static int Count(ArenaDraft d, char tile) => d.Rows.Sum(r => r.Count(c => c == tile));
 
-    /// <summary>兩格寬的上升氣流，從地面往上，遇到平台就穿過去，遇到磚牆為止。</summary>
-    private static void Draft(ArenaDraft d, int x, int bottom, int tall)
+    /// <summary>兩格寬的上升氣流或間歇泉，從地面往上，遇到平台就穿過去，遇到磚牆為止。</summary>
+    private static void Draft(ArenaDraft d, int x, int bottom, int tall, char tile)
     {
         for (int y = bottom; y > Math.Max(2, bottom - tall); y--)
         {
             if (d[x, y] is not ('.' or '=') || d[x + 1, y] is not ('.' or '=')) return;
-            for (int i = x; i <= x + 1; i++) if (d[i, y] == '.') d.Paint(i, y, i, y, '^');
+            for (int i = x; i <= x + 1; i++) if (d[i, y] == '.') d.Paint(i, y, i, y, tile);
         }
     }
 }

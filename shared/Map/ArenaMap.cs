@@ -7,7 +7,7 @@ public enum Tile : byte
     Drum,
 }
 
-/// <summary>以字元圖描述的格子地圖。# 實心、= 可穿越平台、O 大鼓、^ 上升氣流、&gt; 與 &lt; 滾貨道（實心）、@ 密道（實心）、~ 冰面（實心）、w 水、} 與 { 往右與往左的橫風、| 屏風、P 出生點、L 氣運生成點、. 空。</summary>
+/// <summary>以字元圖描述的格子地圖。# 實心、= 可穿越平台、O 大鼓、^ 上升氣流、&gt; 與 &lt; 滾貨道（實心）、@ 密道（實心）、~ 冰面（實心）、w 水、! 間歇泉、} 與 { 往右與往左的橫風、| 屏風、P 出生點、L 氣運生成點、. 空。</summary>
 public sealed class ArenaMap
 {
     public const int TileSize = 16;
@@ -24,6 +24,7 @@ public sealed class ArenaMap
     private readonly bool[] _ice;
     private readonly bool[] _water;
     private readonly sbyte[] _gust;
+    private readonly bool[] _geyser;
 
     public string Name { get; }
     public int Width { get; }
@@ -62,6 +63,7 @@ public sealed class ArenaMap
         _ice = new bool[_tiles.Length];
         _water = new bool[_tiles.Length];
         _gust = new sbyte[_tiles.Length];
+        _geyser = new bool[_tiles.Length];
         var screens = new List<Vec2>();
         var players = new List<Vec2>();
         var luck = new List<Vec2>();
@@ -81,6 +83,7 @@ public sealed class ArenaMap
                     case '@': _tiles[y * Width + x] = Tile.Solid; _passage[y * Width + x] = true; break;
                     case '~': _tiles[y * Width + x] = Tile.Solid; _ice[y * Width + x] = true; break;
                     case '^': _wind[y * Width + x] = true; break;
+                    case '!': _geyser[y * Width + x] = true; break;
                     case '}': _gust[y * Width + x] = 1; break;
                     case '{': _gust[y * Width + x] = -1; break;
                     case 'w': _water[y * Width + x] = true; break;
@@ -102,6 +105,8 @@ public sealed class ArenaMap
                 _water[i] = _water[i - 1] && _water[i + 1];
                 if (_gust[i - 1] == _gust[i + 1]) _gust[i] = _gust[i - 1];
             }
+        // 噴口在池底時，泡在水裡的人也要沖得起來
+        for (int i = Width; i < _tiles.Length; i++) _geyser[i] |= _water[i] && _geyser[i - Width];
         if (screens.Count > MaxScreens) throw new ArgumentException($"{name} 有 {screens.Count} 面屏風，最多 {MaxScreens} 面");
         Sunken = _water.Contains(true) && !rows.Any(r => r.AsSpan().ContainsAny('.', '}', '{'));
         Screens = screens;
@@ -138,6 +143,9 @@ public sealed class ArenaMap
     /// <summary>橫風的方向：1 往右、-1 往左、0 沒有風。人與爆竹在風裡會被吹著走，不論在不在地上。</summary>
     public int GustAt(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height ? _gust[y * Width + x] : 0;
 
+    /// <summary>間歇泉的水柱會噴到的格子。只有 <see cref="Geyser.Erupting"/> 時才有作用。</summary>
+    public bool GeyserAt(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height && _geyser[y * Width + x];
+
     public static int ToTile(float p) => (int)MathF.Floor(p / TileSize);
 
     public bool SolidAt(float px, float py) => At(ToTile(px), ToTile(py)) == Tile.Solid;
@@ -167,4 +175,18 @@ public sealed class ArenaMap
         }
         return HasLineOfSight(a, b);
     }
+}
+
+/// <summary>間歇泉的節奏：全場同時，每隔幾秒噴一次，噴之前先冒泡。由對局的 tick 直接算出，不必另外同步。</summary>
+public static class Geyser
+{
+    public const int Period = 8 * MatchConfig.TickRate, WarnTicks = 45, EruptTicks = 60;
+    /// <summary>水柱把人與爆竹往上沖的速度。站著、僵直中都一樣，不必按跳躍。</summary>
+    public const float Speed = 330f, BombSpeed = 300f;
+
+    /// <summary>離下一次噴發還有幾個 tick；正在噴是 0。</summary>
+    public static int Until(int tick) => Math.Max(0, Period - EruptTicks - tick % Period);
+
+    /// <param name="tick">負數表示不知道時間，一律當成沒在噴（尋路就是這樣用）。</param>
+    public static bool Erupting(int tick) => tick >= 0 && Until(tick) == 0;
 }

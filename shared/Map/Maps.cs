@@ -472,8 +472,36 @@ public static class Maps
         "########################",
         "########################");
 
+    /// <summary>山裡的溫泉：三口間歇泉每隔幾秒一起噴，把人和爆竹從湯池沖上屋頂。其他時候只能一層一層跳。</summary>
+    public static readonly ArenaMap HotSpring = ArenaMap.Mirrored("溫泉",
+        "######################",
+        "#.....................",
+        "#.....................",
+        "#.....................",
+        "#.....................",
+        "#...................L.",
+        "#.......L.............",
+        "#.....................",
+        "#......=======....====",
+        "#........!!.........!!",
+        "#...L....!!...L.....!!",
+        "#........!!.........!!",
+        "#.======.!!.======..!!",
+        "#........!!.........!!",
+        "#........!!.......L.!!",
+        "#......P.!!.........!!",
+        "#....=======....====!!",
+        "#........!!.........!!",
+        "#....L...!!.........!!",
+        "#....P...!!.........!!",
+        "#..=====.!!..=====..!!",
+        "#........!!.......L.!!",
+        "#..P.....!!.L...P...!!",
+        "########wwwww#########",
+        "######################");
+
     /// <summary>順序即網路上的編號，只能往後加。輪替的順序見 <see cref="MapOrder"/>。</summary>
-    public static readonly List<ArenaMap> All = [Courtyard, Market, Cliff, Grotto, Ferry, Teahouse, Stage, Lanterns, FrozenRiver, Beacon, Leitai, Dyeworks, BambooGrove, NewYearEve, DragonPalace];
+    public static readonly List<ArenaMap> All = [Courtyard, Market, Cliff, Grotto, Ferry, Teahouse, Stage, Lanterns, FrozenRiver, Beacon, Leitai, Dyeworks, BambooGrove, NewYearEve, DragonPalace, HotSpring];
 
     /// <summary>兩、三人局還算熱鬧的場地，每人每分鐘命中都在 2.2 以上；其餘的人少時太空。</summary>
     private static readonly ArenaMap[] ForFew = [Market, Grotto, Teahouse, Lanterns, FrozenRiver, Beacon, Leitai, NewYearEve];

@@ -85,6 +85,8 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     public int PendingInputs => _unacked.Count;
     /// <summary>其他東西正播放到哪個 tick（含小數），供診斷。</summary>
     public double PlaybackTick => _playhead;
+    /// <summary>自己的角色預測到比其他東西早幾個 tick。間歇泉照自己的時間畫，才會在看到噴發的同時被沖起來。</summary>
+    public double Lead => Covered || Watching || _buffer.Count == 0 || _buffer[^1].State.Phase != MatchPhase.Playing ? 0 : Math.Max(0, BombPrediction.Expected(_buffer[^1], _seq) - _playhead);
     /// <summary>
     /// 按下按鍵到收到伺服器確認的平均毫秒數，含伺服器端的排隊；還沒有樣本時為 null。
     /// 完全斷訊時不會有新樣本，改回報已經等了多久。
@@ -232,7 +234,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         if (covered || !playing) return;
         // 和伺服器還手時的處理一致，第一下按鍵才不會被當成電腦按著的那一個
         if (packet.Covered) _predicted.Prev = _ackedInput;
-        foreach (var (_, input, _) in _unacked.Skip(from)) PlayerMotion.Step(ref _predicted, input, Map);
+        foreach (var (seq, input, _) in _unacked.Skip(from)) PlayerMotion.Step(ref _predicted, input, Map, BombPrediction.Expected(packet, seq));
     }
 
     private Buttons _lastKeys;
@@ -269,7 +271,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
             bool bomb = input.HasFlag(Buttons.Bomb) && !(Covered ? _ackedInput : _predicted.Prev).HasFlag(Buttons.Bomb);
             bool stunned = _predicted.Stun > 0;
             if (Covered) Replay(_buffer[^1]);
-            else PlayerMotion.Step(ref _predicted, input, Map);
+            else PlayerMotion.Step(ref _predicted, input, Map, BombPrediction.Expected(_buffer[^1], _seq));
             if (!Covered) _bombs.Step(_seq, input, bomb, stunned, _predicted, _error, _buffer[^1]);
             Send(Wire.Input(_seq, [.. _unacked.TakeLast(Wire.InputRedundancy).Select(u => u.Input)]), false);
         }

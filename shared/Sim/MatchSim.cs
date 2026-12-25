@@ -130,7 +130,7 @@ public sealed class MatchSim
         p.Motion.SpeedPercent = InHostileZone(p) ? Professions.ZoneSpeedPercent : (byte)100;
         int cooling = p.Motion.SkillCooldown;
         bool bombPressed = input.HasFlag(Buttons.Bomb) && !p.Motion.Prev.HasFlag(Buttons.Bomb);
-        PlayerMotion.Step(ref p.Motion, input, Map);
+        PlayerMotion.Step(ref p.Motion, input, Map, Tick);
         if (wasStunned && !p.Stunned) p.Protect = Config.ProtectTicks;
         else if (p.Protect > 0) p.Protect--;
         if (p.BombCooldown > 0) p.BombCooldown--;
@@ -209,7 +209,7 @@ public sealed class MatchSim
     {
         foreach (BombState b in _bombs)
         {
-            Tricks.Step(b.Trick, ref b.Body, Map);
+            Tricks.Step(b.Trick, ref b.Body, Map, Tick);
             b.Fuse--;
             if (b.Trick == Trick.Rocket && _players.Exists(p => p.Id != b.OwnerId && !Teams.Allied(_players[b.OwnerId], p) && p.CanBeHit && DistanceToBody(p, b.Body.Pos) <= Tricks.RocketTouch)) b.Fuse = 0;
         }

@@ -187,7 +187,7 @@ public partial class WindView(ArenaMap map) : Node2D
 {
     private const int S = ArenaMap.TileSize;
     private const float Speed = 120;
-    private readonly List<Rect2> _columns = [.. Columns(map)];
+    private readonly List<Rect2> _columns = [.. Columns(map, map.WindAt)];
     /// <summary>整張在水裡的話，氣流是一串串氣泡。</summary>
     private readonly bool _bubbles = map.Sunken;
     private float _time;
@@ -195,9 +195,9 @@ public partial class WindView(ArenaMap map) : Node2D
     public WindView() : this(Maps.Courtyard) { }
 
     /// <summary>把相鄰的氣流格併成直條；中間隔著一層平台的上下兩段也算同一條。</summary>
-    private static IEnumerable<Rect2> Columns(ArenaMap map)
+    public static IEnumerable<Rect2> Columns(ArenaMap map, Func<int, int, bool> inside)
     {
-        bool Wind(int x, int y) => map.WindAt(x, y) || (map.At(x, y) == Tile.OneWay && map.WindAt(x, y - 1) && map.WindAt(x, y + 1));
+        bool Wind(int x, int y) => inside(x, y) || (map.At(x, y) == Tile.OneWay && inside(x, y - 1) && inside(x, y + 1));
         for (int x = 0; x < map.Width; x++)
             for (int y = 0; y < map.Height; y++)
             {
@@ -241,6 +241,113 @@ public partial class WindView(ArenaMap map) : Node2D
                 }
                 else DrawRect(new Rect2(new Vector2(x, y).Round(), new(i % 3 == 0 ? 2 : 1, Mathf.Min(length, c.End.Y - y))), new Color(1, 1, 1, .85f * fade));
             }
+        }
+    }
+}
+
+/// <summary>間歇泉：平時只冒幾縷蒸氣，快噴時咕嘟冒泡、水花越跳越高，接著整柱水沖到頂，噴完再落下來。</summary>
+public partial class GeyserView(ArenaMap map) : Node2D
+{
+    private const int S = ArenaMap.TileSize;
+    /// <summary>水柱幾個 tick 衝到頂、停噴後幾個 tick 落完。</summary>
+    private const float RiseTicks = 8, FallTicks = 12;
+    private static readonly Color Deep = new("5fa9bd"), Pale = new("a9d8df");
+    private readonly List<Rect2> _columns = [.. WindView.Columns(map, map.GeyserAt)];
+    private float _time;
+    private double _tick;
+    private bool _driven;
+
+    public GeyserView() : this(Maps.Courtyard) { }
+
+    /// <summary>對局的時間；沒有人給的時候（編輯器裡）自己走。</summary>
+    public double Tick { set => (_tick, _driven) = (value, true); }
+
+    /// <summary>離這裡最近的水柱中心，沒有間歇泉就是 null。</summary>
+    public Vector2? Nearest(Vector2 at) => _columns.Count == 0 ? null
+        : _columns.Select(c => at.Clamp(c.Position, c.End)).MinBy(p => p.DistanceSquaredTo(at));
+
+    public override void _Process(double delta)
+    {
+        if (_columns.Count == 0) return;
+        _time += (float)delta;
+        if (!_driven) _tick += delta * MatchConfig.TickRate;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        const float quiet = Geyser.Period - Geyser.EruptTicks;
+        float phase = (float)Mathf.PosMod(_tick, Geyser.Period);
+        foreach (Rect2 c in _columns)
+        {
+            Vent(c);
+            if (phase >= quiet) Column(c, Mathf.Min(1, (phase - quiet) / RiseTicks), 1);
+            else if (phase < FallTicks && _tick >= Geyser.Period) Column(c, 1 - phase / FallTicks, 1 - phase / FallTicks);
+            else if (phase > quiet - Geyser.WarnTicks) Simmer(c, 1 - (quiet - phase) / Geyser.WarnTicks);
+            else Steam(c);
+        }
+    }
+
+    /// <summary>噴口的石圈，不噴的時候也看得出水會從哪裡來。</summary>
+    private void Vent(Rect2 c)
+    {
+        DrawRect(new Rect2(c.Position.X - 2, c.End.Y - 3, c.Size.X + 4, 3), Palette.Ink);
+        for (float x = c.Position.X - 1; x < c.End.X; x += 6) DrawRect(new Rect2(x, c.End.Y - 2, 5, 2), new Color("b98a6c"));
+        DrawRect(new Rect2(c.Position.X + 3, c.End.Y - 3, c.Size.X - 6, 3), Deep);
+    }
+
+    private void Steam(Rect2 c)
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            float age = Mathf.PosMod(_time * .35f + i * .2f, 1), size = 3 + (int)(age * 6);
+            float x = c.GetCenter().X + (i * 7 % 5 - 2) * c.Size.X / 8 + Mathf.Sin(_time * 1.3f + i * 2 + age * 3) * 4;
+            DrawRect(new Rect2(new Vector2(x - size / 2, c.End.Y - 6 - age * 52).Round(), new(size, size - 1)), new Color(1, 1, 1, .4f * Mathf.Min(1, age * 5) * (1 - age)));
+        }
+    }
+
+    /// <param name="heat">0 剛開始冒泡，1 馬上要噴。</param>
+    private void Simmer(Rect2 c, float heat)
+    {
+        int count = 6 + (int)(heat * 14);
+        for (int i = 0; i < count; i++)
+        {
+            float age = Mathf.PosMod(_time * (1.6f + i % 3 * .3f) + i * .618f, 1), jump = (10 + i * 7 % 5 * 6) * (.4f + heat);
+            // 拋物線：跳起來再落回噴口
+            float x = c.Position.X + 3 + i * 11 % ((int)c.Size.X - 6) + (i % 2 * 2 - 1) * age * 5, y = c.End.Y - 4 - jump * 4 * age * (1 - age);
+            WaterView.DrawBubble(this, new Vector2(x, y).Round(), i % 3 == 0 ? 4 : 2, 1);
+        }
+        float swell = 3 + Mathf.Round(heat * 6 + Mathf.Sin(_time * 18) * 1.5f);
+        DrawRect(new Rect2(c.Position.X + 3, c.End.Y - swell, c.Size.X - 6, swell), new Color(Pale, .85f));
+    }
+
+    /// <param name="height">水柱到頂的幾成。</param>
+    private void Column(Rect2 c, float height, float strength)
+    {
+        float tall = Mathf.Round(c.Size.Y * height), top = c.End.Y - tall;
+        if (tall < 4) return;
+        for (float x = c.Position.X; x < c.End.X; x += 4)
+        {
+            // 兩側細碎、中間厚實，頂端高低起伏
+            float edge = Mathf.Min(x - c.Position.X, c.End.X - 4 - x) / 4, wave = Mathf.Round(Mathf.Sin(x * .9f + _time * 21) * 3 + Mathf.Sin(x * .37f - _time * 13) * 3);
+            float from = Mathf.Min(c.End.Y, top + wave + (edge < 1 ? 7 : 0));
+            DrawRect(new Rect2(x, from, 4, c.End.Y - from), new Color(edge < 1 ? Pale : Deep, (edge < 1 ? .45f : .62f) * strength));
+        }
+        int streaks = (int)(tall * c.Size.X / 260);
+        for (int i = 0; i < streaks; i++)
+        {
+            float length = 10 + i * 5 % 4 * 7, travelled = Mathf.PosMod(_time * (420 + i * 7 % 5 * 40) + i * .618f % 1 * tall, tall);
+            float x = c.Position.X + 2 + i * 7 % ((int)c.Size.X - 4), y = c.End.Y - travelled;
+            DrawRect(new Rect2(new Vector2(x, y).Round(), new(i % 3 == 0 ? 3 : 1, Mathf.Min(length, c.End.Y - y))), new Color(i % 2 == 0 ? Colors.White : Pale, .8f * strength));
+        }
+        // 頂端炸開的水花，往兩旁落下
+        int drops = 10 + (int)(c.Size.X / 4);
+        for (int i = 0; i < drops; i++)
+        {
+            float age = Mathf.PosMod(_time * (1.5f + i % 4 * .2f) + i * .618f, 1), side = i % 2 * 2 - 1;
+            float x = c.GetCenter().X + side * (c.Size.X * .3f + age * (10 + i * 5 % 4 * 6)), y = top + 4 - 40 * age + 78 * age * age;
+            int size = i % 3 == 0 ? 3 : 2;
+            DrawRect(new Rect2(new Vector2(x, y).Round(), new(size, size)), new Color(WaterView.Foam, strength * (1 - age * age)));
         }
     }
 }

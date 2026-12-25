@@ -36,11 +36,13 @@ public struct Body
     private const float GroundKeep = .7f, IceKeep = .96f;
 
     /// <param name="floats">會不會被上升氣流托起。只有爆竹會；氣運太容易被吹走，撿不到。</param>
-    public void Step(ArenaMap map, float radius, float bounce, bool floats = false)
+    /// <param name="tick">同 <see cref="PlayerMotion.Step"/>。</param>
+    public void Step(ArenaMap map, float radius, float bounce, bool floats = false, int tick = -1)
     {
         const float dt = MatchConfig.Dt;
         Vel = new(Vel.X, MathF.Min(Vel.Y + PlayerMotion.Gravity * dt, PlayerMotion.MaxFall));
         if (floats && map.WindAt(ArenaMap.ToTile(Pos.X), ArenaMap.ToTile(Pos.Y))) Vel = new(Vel.X, MathF.Min(Vel.Y, -BombState.WindSpeed));
+        if (floats && Geyser.Erupting(tick) && map.GeyserAt(ArenaMap.ToTile(Pos.X), ArenaMap.ToTile(Pos.Y))) Vel = new(Vel.X, MathF.Min(Vel.Y, -Geyser.BombSpeed));
 
         float nx = Pos.X + Vel.X * dt;
         // 貼著牆角落下時，底部可能已低於牆頂；只看中心高度會橫移進牆裡

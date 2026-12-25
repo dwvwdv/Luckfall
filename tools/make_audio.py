@@ -205,6 +205,26 @@ def arena():
     save("firework", mix(1.2, (0, 1 / np.abs(boom).max(), boom), *crackle), .6)
 
 
+def spring():
+    """溫泉：遠處的流水聲、噴發前的咕嘟聲、水柱沖出來的聲音。"""
+    own = np.random.default_rng(16)
+    # 越冒越急，音也越高
+    bubbles = [(1.4 * k ** .6, .35 + .5 * k, sweep(.09, 170 + 170 * k + own.uniform(0, 60), 360 + 300 * k, 9) * np.exp(-seconds(.09) * 24)) for k in np.linspace(0, 1, 17)]
+    low = lowpass(own.uniform(-1, 1, int(1.6 * RATE)), 150)
+    save("simmer", mix(1.7, (0, .5 / np.abs(low).max(), low * np.linspace(0, 1, len(low)) ** 2), *bubbles), .4)
+    air = own.uniform(-1, 1, int(2.2 * RATE))
+    t = seconds(2.2)
+    roar = lowpass(air, 1500) - lowpass(air, 160)
+    hiss = lowpass(air, 5200) - lowpass(air, 2200)
+    env = np.interp(t, [0, .06, .3, 1.8, 2.2], [0, 1, .6, .45, 0])
+    save("geyser", mix(2.3, (0, 1 / np.abs(roar).max(), roar * env), (0, .35 / np.abs(hiss).max(), hiss * env), (0, .8, sweep(.3, 190, 60, 8) * np.exp(-seconds(.3) * 10))), .5)
+    length = 12
+    water = own.uniform(-1, 1, int(length * RATE))
+    flow = lowpass(water, 1300) - lowpass(water, 380)
+    drip = lambda: sweep(.08, own.uniform(420, 640), own.uniform(800, 1100), 9) * np.exp(-seconds(.08) * 30)
+    ambient("brook", length, [(0, .5, flow / flow.std() * (.8 + .2 * np.sin(2 * np.pi * seconds(length) / 4))), *((own.uniform(0, length), own.uniform(1.5, 3), drip()) for _ in range(26))])
+
+
 def music():
     """16 小節循環：古箏旋律、低音與木魚。尾音繞回開頭，接點才不會斷。"""
     beat, bars = 60 / 104, 16
@@ -457,3 +477,4 @@ if __name__ == "__main__":
     cues()
     scored()
     arena()
+    spring()

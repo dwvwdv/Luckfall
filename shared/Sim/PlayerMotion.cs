@@ -52,7 +52,8 @@ public static class PlayerMotion
     public const byte RollTicks = 7;
     private const byte CoyoteTicks = 3, BufferTicks = 4, DropTicks = 6;
 
-    public static void Step(ref MotionState s, Buttons input, ArenaMap map)
+    /// <param name="tick">這一步是對局的第幾個 tick，間歇泉看它決定噴不噴；不給就當作沒在噴。</param>
+    public static void Step(ref MotionState s, Buttons input, ArenaMap map, int tick = -1)
     {
         const float dt = MatchConfig.Dt;
         Buttons raw = input;
@@ -100,6 +101,7 @@ public static class PlayerMotion
         // 只托住正在上升的人，放開或開始下墜就失效，所以不會有人被困在半空
         if (s.Vel.Y < 0 && vy > -WindSpeed && input.HasFlag(Buttons.Jump) && map.WindAt(ArenaMap.ToTile(s.Pos.X), ArenaMap.ToTile(s.Pos.Y - Height / 2)))
             vy = -WindSpeed;
+        if (Geyser.Erupting(tick) && map.GeyserAt(ArenaMap.ToTile(s.Pos.X), ArenaMap.ToTile(s.Pos.Y - Height / 2))) vy = MathF.Min(vy, -Geyser.Speed);
         s.Prev = raw;
         s.Vel = new(vx, vy);
         MoveX(ref s, vx * dt, map);
