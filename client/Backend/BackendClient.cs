@@ -23,7 +23,8 @@ public sealed record Board(BoardRow[] Records, BoardRow? Own);
 /// <param name="Room">對方邀請我去的房號，沒有就空白。</param>
 /// <param name="Open">對方在房間裡而且還有空位，可以直接加入。</param>
 public sealed record Friend(string Id, string Name, string State, string Place, string Room, bool Open);
-public sealed record FriendList(string Code, Friend[] Friends);
+/// <param name="Online">現在總共幾人在線上，含自己；後端還沒更新時是 0。</param>
+public sealed record FriendList(string Code, Friend[] Friends, int Online = 0);
 /// <summary>最近同場過的真人。</summary>
 public sealed record Acquaintance(string Id, string Name);
 /// <summary>配對結果：要連到哪台遊戲伺服器、哪個房間、入場票證，以及那台伺服器的憑證。</summary>
