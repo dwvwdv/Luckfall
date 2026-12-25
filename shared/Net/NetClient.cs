@@ -44,6 +44,8 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     private PlayerCard[] _cards = [];
     /// <summary>這個人戴著的稱號，沒戴是空字串。</summary>
     public string TitleOf(int id) => id < _cards.Length ? Titles.Worn[_cards[id].Title] : "";
+    /// <summary>這一局的特別玩法。</summary>
+    public Twist Twist { get; private set; }
     private readonly BombPrediction _bombs = new();
     private ShoutBox _shouts = new();
     private (bool? Ready, int Wins)[] _again = [];
@@ -173,7 +175,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         _events.Clear();
         _shouts = new();
         (_seq, _error, Current, _roundTrip, _received) = (0, Vec2.Zero, null, null, ulong.MaxValue);
-        _bombs.Reset(Map, LocalId);
+        _bombs.Reset(Map, LocalId, Twist = info.Twist);
         (_ackedInput, _switched, Covered) = (Buttons.None, false, false);
         (_again, NextMaps) = ([], []);
         MatchNumber++;

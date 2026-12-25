@@ -391,7 +391,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (wanted == _settings || config.MapIndex != null && wanted.MapIndex != _settings.MapIndex
             || !config.CanOpen && wanted.Open
             || _lengthLocked && wanted.MatchSeconds != _settings.MatchSeconds
-            || config.LengthLocked && (wanted.FillTo != _settings.FillTo || wanted.Teamed != _settings.Teamed || wanted.Bots != _settings.Bots)) return;
+            || config.LengthLocked && (wanted.FillTo != _settings.FillTo || wanted.Teamed != _settings.Teamed || wanted.Bots != _settings.Bots || wanted.Twist != _settings.Twist)) return;
         if (wanted.MapIndex != _settings.MapIndex) (_arena, _checking) = (null, null);
         bool sameGame = wanted == _settings with { Open = wanted.Open };
         _settings = wanted;
@@ -581,6 +581,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         NavGraph? nav = _arena?.Nav;
         if (nav == null && !_navs.TryGetValue(_map, out nav)) _navs[_map] = nav = new(Maps.All[_map]);
         MatchConfig match = _lengthLocked ? config.Match : config.Match with { MatchTicks = _settings.MatchSeconds * MatchConfig.TickRate };
+        match = _settings.Twist.Apply(match);
         _endsAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + (match.CountdownTicks + match.MatchTicks) / MatchConfig.TickRate;
         Sim = new(Place, [.. _cards.Select(c => c.Name)], _rng.NextULong(), match, [.. _cards.Select(c => c.Profession)], [.. _cards.Select(c => c.Team)]);
         _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, nav, _rng.NextULong(), _settings.BotLevel, i < _seats.Count ? null : BotTrait.Of(_cards[i].Name)))];
@@ -598,7 +599,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void SendStart(Seat s)
     {
         if (s.Connection is not { } c) return;
-        if (s.PlayerId >= 0) { Send(c, Wire.MatchStart(new(s.PlayerId, _map, _cards, Arena: _arena?.Code ?? "")), true); return; }
+        if (s.PlayerId >= 0) { Send(c, Wire.MatchStart(new(s.PlayerId, _map, _cards, Arena: _arena?.Code ?? "", Twist: _settings.Twist)), true); return; }
         // 晚到的人跟著在場最久的人觀戰；已經在結算就等回大廳
         if (Sim!.Phase == MatchPhase.Finished) return;
         Follow(s, _seats.Find(p => p is { PlayerId: >= 0, Connection: not null })?.PlayerId ?? 0);
@@ -608,7 +609,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     {
         if (s.Connection is not { } c) return;
         s.Watches = player;
-        Send(c, Wire.MatchStart(new(s.Watches, _map, _cards, Watching: true, Arena: _arena?.Code ?? "")), true);
+        Send(c, Wire.MatchStart(new(s.Watches, _map, _cards, Watching: true, Arena: _arena?.Code ?? "", Twist: _settings.Twist)), true);
     }
 
     private void TickMatch()
@@ -647,7 +648,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         foreach (Seat s in _seats) s.Vote = -1;
         _againStale = true;
         Log?.Invoke("終局：" + string.Join("、", Sim.Ranking().Select(r => $"{r.Rank}.{r.Name} {r.Luck}")));
-        MatchEnded?.Invoke(new(Guid.NewGuid(), _arena != null ? MatchReport.OwnArena : _map, Sim.Config.MatchTicks / MatchConfig.TickRate, Sim.Config.MatchTicks != config.Match.MatchTicks || _cutShort || _arena != null || _settings.Teamed || _cards.Length < MatchSim.MinPlayers, [.. Sim.Ranking().Select(Report)]));
+        MatchEnded?.Invoke(new(Guid.NewGuid(), _arena != null ? MatchReport.OwnArena : _map, Sim.Config.MatchTicks / MatchConfig.TickRate, Sim.Config.MatchTicks != config.Match.MatchTicks || _cutShort || _arena != null || _settings.Teamed || _settings.Twist != Twist.None || _cards.Length < MatchSim.MinPlayers, [.. Sim.Ranking().Select(Report)]));
     }
 
     private ReportedPlayer Report(RankEntry r)
