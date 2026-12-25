@@ -29,6 +29,25 @@ public sealed class Settings
     /// <summary>自己開的房要不要用電腦補位，記住上次在大廳的選擇。單機一定有電腦。</summary>
     public bool RoomBots { get; set; } = true;
     public bool TutorialDone { get; set; }
+
+    /// <summary>還在學的人先在最單純的場地和四個人打，一進場就被七個電腦圍著炸會來不及看教學。</summary>
+    public bool Eased => !TutorialDone && Map == 0 && PlayerCount == EasyCount;
+    private const int EasyCount = 4;
+    private bool _offered;
+
+    /// <summary>第一次打開單機頁時換成好上手的設定；自己改過就不動。</summary>
+    public void Ease()
+    {
+        if (!_offered && !TutorialDone && Map == -1 && PlayerCount == MatchSim.MaxPlayers) (Map, PlayerCount) = (0, EasyCount);
+        _offered = true;
+    }
+
+    /// <summary>教學做完，之後就是一般的設定。</summary>
+    public void Graduate()
+    {
+        if (Eased) (Map, PlayerCount) = (-1, MatchSim.MaxPlayers);
+        TutorialDone = true;
+    }
     /// <summary>0–1。</summary>
     public float SoundVolume { get; set; } = .8f;
     public float MusicVolume { get; set; } = .4f;
