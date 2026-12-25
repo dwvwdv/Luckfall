@@ -195,9 +195,9 @@ public sealed class Effects
             case EventKind.PlayerHit:
                 bool mine = e.PlayerId == localId, dealt = e.OtherId == localId;
                 if (mine || dealt) Count(e.PlayerId, -e.Amount, at + new Vector2(0, -20), 24, mine ? LossColor : DealtColor, 1.1f);
+                else if (far < OthersRange) Count(e.PlayerId, -e.Amount, at + new Vector2(0, -20), 12, new(LossColor, .75f), .8f);
                 // 八個人亂炸時看不出是誰炸的，寫上名字才有對象可以討回來
                 if (mine && NameCulprit && e.OtherId >= 0) Say(e.OtherId == localId ? "炸到自己" : $"{now.Players[e.OtherId].Name} 炸的", at + new Vector2(0, -44), e.OtherId == localId ? Palette.InkSoft : Palette.Players[e.OtherId], 1.4f);
-                else if (far < OthersRange) Count(e.PlayerId, -e.Amount, at + new Vector2(0, -20), 12, new(LossColor, .75f), .8f);
                 break;
             case EventKind.LuckPicked when near:
                 for (int i = 0; i < 3; i++) Scatter(BitKind.Spark, at, 70, .3f, Palette.Gold);
@@ -375,19 +375,25 @@ public sealed class Effects
     }
 
     /// <summary>昏暗場地上朱砂色會沉進背景，改用亮橘紅。</summary>
-    private static readonly Color DimReach = new("ff7a58");
+    private static readonly Color DimReach = new("ff7a58"), HarmlessDim = new("7fd8c0");
 
+    /// <param name="harmless">隊友放的，炸不到自己。</param>
     /// <summary>爆炸範圍：引信長時是淡虛線，快爆時變成閃爍的粗線。</summary>
-    public static void DrawReach(CanvasItem c, Vector2 at, BombView b, float time, bool dim)
+    public static void DrawReach(CanvasItem c, Vector2 at, BombView b, float time, bool dim, bool harmless)
     {
         // 沖天炮一直在飛，畫圈反而誤導
         if (b.Trick == Trick.Rocket) return;
         int fuse = b.Fuse;
         float urgency = 1 - Mathf.Clamp(fuse / 48f, 0, 1);
-        bool soon = fuse < 15;
-        bool thick = soon && fuse % 4 < 2;
-        Sprite(c, b.Trick == Trick.Big ? BigReach : Reach, 3, thick ? 2 : (int)(time * 6) % 2, at,
-            new Color(dim ? DimReach : Palette.Cinnabar, thick ? .9f : (dim ? .65f : .3f) + urgency * (dim ? .25f : .4f)));
+        bool thick = !harmless && fuse < 15 && fuse % 4 < 2;
+        Texture2D ring = b.Trick == Trick.Big ? BigReach : Reach;
+        int frame = thick ? 2 : (int)(time * 6) % 2;
+        // 夜景裡燈籠多，線底下墊一層暗影才襯得出來
+        if (dim) Sprite(c, ring, 3, frame, at + new Vector2(1, 1), new Color(Palette.Ink, .6f));
+        // 隊友的爆竹不用躲，淡青色一圈就好，也不跟著閃
+        Color color = harmless ? new(dim ? HarmlessDim : Palette.Jade, dim ? .7f : .45f)
+            : new(dim ? DimReach : Palette.Cinnabar, thick ? .9f : dim ? .75f + urgency * .15f : .3f + urgency * .4f);
+        Sprite(c, ring, 3, frame, at, color);
     }
 
     /// <param name="heading">沖天炮飛行的方向。</param>

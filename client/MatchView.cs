@@ -308,11 +308,18 @@ public partial class MatchView : Node2D
         {
             // 沖天炮不是站著等爆的；被屏風或牆擋住的、隊友的都炸不到自己
             if (b.Fuse > WarnTicks || b.Trick == Trick.Rocket || _warned.Contains(b.Id)) continue;
-            if (b.OwnerId != _localId && me.Team != Teams.None && _now.Players[b.OwnerId].Team == me.Team) continue;
+            if (Friendly(b)) continue;
             if (!MatchSim.BlastReaches(_map, b.Pos, me.Pos, Rules.Blast(b.Trick), _now.Fallen)) continue;
             _warned.Add(b.Id);
             audio.Play(Audio.Sound.Fuse, V(b.Pos) - V(me.Pos));
         }
+    }
+
+    /// <summary>隊友的爆竹，炸不到自己；自己放的會。</summary>
+    private bool Friendly(BombView b)
+    {
+        int mine = _now.Players[_localId].Team;
+        return b.OwnerId != _localId && mine != Teams.None && _now.Players[b.OwnerId].Team == mine;
     }
 
     /// <summary>正被上升氣流托著。氣流的速度固定，一般跳躍不會剛好落在這個值。</summary>
@@ -400,7 +407,7 @@ public partial class MatchView : Node2D
         if (_now.PendingNatural is { } soon) Effects.DrawOmen(this, V(soon), _time);
         // 爆炸與碎屑畫在氣運、爆竹、角色底下，混戰時才看得到人
         _fx.DrawBelow(this);
-        foreach (BombView b in _now.Bombs) Effects.DrawReach(this, BombPos(b), b, _time, Art.ThemeOf(_map).Dim);
+        foreach (BombView b in _now.Bombs) Effects.DrawReach(this, BombPos(b), b, _time, Art.ThemeOf(_map).Dim, Friendly(b));
         foreach (OrbView o in _now.Orbs)
         {
             if (o.Life < 90 && o.Life % 8 < 3) continue;
