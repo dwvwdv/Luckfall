@@ -43,7 +43,7 @@ public partial class ArenaEditor(int slot) : Panel
 
     public ArenaEditor() : this(0) { }
 
-    public static string NameOf(int slot) => $"自訂場地{"一二三"[slot]}";
+    public static string NameOf(int slot) => $"自訂場地{"一二三四五六"[slot]}";
 
     public override void _Ready()
     {

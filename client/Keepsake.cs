@@ -8,6 +8,8 @@ namespace Luckfall.Client;
 public sealed class Keepsake(Control card, HBoxContainer buttons)
 {
     private readonly Button _press = buttons.GetChild<Button>(-1);
+    /// <summary>另外要從圖片裡拿掉的東西。</summary>
+    public Control? Hide { private get; init; }
     private string? _saved;
     private bool _busy;
 
@@ -25,6 +27,7 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
         paper.GetParent().GetParent().AddChild(mark);
         (mark.GlobalPosition, mark.Size) = (buttons.GlobalPosition, buttons.Size);
         buttons.Modulate = Colors.Transparent;
+        if (Hide != null) Hide.Modulate = Colors.Transparent;
         Viewport view = paper.GetViewport();
         await view.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         // 等畫面的時候可能已經離開結算
@@ -32,6 +35,7 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
         Image shot = view.GetTexture().GetImage();
         mark.QueueFree();
         buttons.Modulate = Colors.White;
+        if (Hide != null) Hide.Modulate = Colors.White;
         // 視窗大小不一定是 1280x720，換算成實際的像素
         Rect2 area = view.GetFinalTransform() * paper.GetGlobalRect();
         var all = new Rect2I(Vector2I.Zero, shot.GetSize());
