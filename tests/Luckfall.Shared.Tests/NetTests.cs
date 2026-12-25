@@ -178,8 +178,39 @@ public class NetTests(ITestOutputHelper output)
         }
 
         string[] all = [.. Maps.All.Select(m => m.Name)];
-        Assert.Equal([.. all, all[0]], Played(null));
+        // 沒指定人數時會補到八人，所以跳過給少數人的擂台
+        string[] many = [.. all.Where(n => n != Maps.Leitai.Name)];
+        Assert.Equal([.. many, many[0], many[1]], Played(null));
         Assert.All(Played(1), n => Assert.Equal(all[1], n));
+    }
+
+    [Fact]
+    public void Two_people_without_bots_rotate_through_the_lively_small_arenas()
+    {
+        var net = new FakeNetwork(new() { LobbyTicks = 5, ResultTicks = 5, Bots = false, Match = new() { CountdownTicks = 2, MatchTicks = 30 } });
+        NetClient[] clients = [net.Join("甲").Client, net.Join("乙").Client];
+        var played = new List<ArenaMap>();
+        for (int i = 0, seen = 0; i < 2000 && played.Count < 7; i++)
+        {
+            net.Tick();
+            foreach (NetClient c in clients) c.Step(Buttons.None);
+            if (clients[0].MatchNumber == seen) continue;
+            seen = clients[0].MatchNumber;
+            played.Add(clients[0].Map);
+            Assert.Equal(2, net.Host.Sim!.Players.Count);
+        }
+        Assert.Equal([Maps.Courtyard, Maps.Grotto, Maps.Teahouse, Maps.Lanterns, Maps.FrozenRiver, Maps.Leitai, Maps.Grotto], played);
+    }
+
+    [Theory]
+    [InlineData(2)] [InlineData(3)] [InlineData(4)] [InlineData(6)] [InlineData(7)] [InlineData(8)]
+    public void Rotation_visits_every_arena_that_suits_the_head_count(int players)
+    {
+        var seen = new List<int>();
+        for (int map = Maps.Next(0, players); !seen.Contains(map); map = Maps.Next(map, players)) seen.Add(map);
+        Assert.Equal(Maps.All.Where(m => Maps.Suits(m, players)), seen.Select(i => Maps.All[i]).OrderBy(Maps.All.IndexOf));
+        Assert.True(seen.Count >= 5);
+        Assert.Equal(players < 7, seen.Contains(Maps.All.IndexOf(Maps.Leitai)));
     }
 
     [Fact]
