@@ -206,6 +206,14 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: android-shots, path: shots, retention-days: 7, if-no-files-found: ignore }
+      # 有些開發環境只讀得到紀錄、下載不了附件，所以縮小後也寫進紀錄；存成檔名.jpg.b64 再用 base64 -d 還原
+      - if: always()
+        name: 把截圖寫進紀錄
+        run: |
+          for f in shots/*.png; do
+            [ -s "$f" ] || continue
+            echo "SHOT $(basename "$f" .png) $(convert "$f" -resize 900x -quality 70 jpg:- | base64 -w0)"
+          done
 
   docker:
     runs-on: ubuntu-latest
