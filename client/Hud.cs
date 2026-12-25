@@ -558,6 +558,7 @@ public partial class Hud : CanvasLayer
                     thumb.Show(Maps.All[maps[i].Map]);
                     vote.Alignment = HorizontalAlignment.Right;
                     vote.CustomMinimumSize = new(200, 0);
+                    MapCard.PeekFrom(vote, maps[i].Map);
                     votes.Add(vote);
                     line.AddChild(vote);
                 }
