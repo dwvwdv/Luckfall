@@ -356,12 +356,12 @@ public partial class Main : Node
     /// <summary>照房間現在的設定打會不列入戰績的原因，會列入就是 null。和 MatchReport.Casual 的條件一致。</summary>
     private string? Uncounted()
     {
-        if (_session?.Client.Lobby is not { LengthLocked: false } l) return null;
+        if (_session?.Client.Lobby is not { } l) return null;
         string[] why = [.. new[]
         {
             l.Arena != "" ? "不是內建場地" : "",
             l.Settings.Teamed ? "分成兩隊" : "",
-            l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks ? "改過時間" : "",
+            !l.LengthLocked && l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks ? "改過時間" : "",
             !l.Settings.Bots && l.Seats.Length < MatchSim.MinPlayers ? $"不到 {MatchSim.MinPlayers} 人" : "",
         }.Where(t => t != "")];
         return why.Length == 0 ? null : string.Join("、", why);
