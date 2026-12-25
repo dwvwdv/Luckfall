@@ -26,6 +26,8 @@ jobs:
       - run: ./setup.sh
       - run: docker compose up -d --build --wait nakama
       - run: node --test tests/smoke.mjs
+      - name: 等下一分鐘，前一步的登入次數才不會算進來
+        run: sleep $((61 - $(date +%s) % 60))
       - name: 客戶端連線檢查
         env: { LUCKFALL_TEST_BACKEND: "http://127.0.0.1:7350" }
         run: |

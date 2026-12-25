@@ -22,7 +22,15 @@ const serverOnly = ["report_match", "server_heartbeat"];
 
 async function login(name) {
   const basic = { Authorization: "Basic " + Buffer.from(env.NAKAMA_SERVER_KEY + ":").toString("base64") };
-  const { status, body } = await post("/v2/account/authenticate/device?create=true", { id: randomUUID() }, basic);
+  const device = () => post("/v2/account/authenticate/device?create=true", { id: randomUUID() }, basic);
+  let { status, body } = await device();
+  if (status === 429) {
+    // 每個位址每分鐘只能登入 60 次，連續跑兩輪就會碰到，等到下一分鐘
+    await new Promise(r => setTimeout(r, 61000 - Date.now() % 60000));
+    // 假的遊戲伺服器沒有持續報到，等這麼久已經算離線
+    await beat();
+    ({ status, body } = await device());
+  }
   assert.equal(status, 200);
   const user = { token: body.token, id: JSON.parse(Buffer.from(body.token.split(".")[1], "base64url")).uid };
   user.rpc = async (id, payload = {}) => {
