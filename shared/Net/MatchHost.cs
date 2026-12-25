@@ -133,10 +133,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     /// <summary>房主開放了這間房，而且陌生人現在進來不必空等：還在大廳，或有電腦可以接手。</summary>
     public bool OpenToStrangers => _settings.Open && HumanCount > 0 && CanJoin && (Sim == null || _settings.Bots) && CanPlayNow;
     public int HumanCount => _seats.Count(s => s.Connection != null);
-    /// <summary>在線的人的後端帳號。</summary>
     /// <summary>這一局大約什麼時候打完（Unix 秒），沒有在打就是 0。開局時算一次就不變，心跳才不會每秒都不同。</summary>
     public long EndsAt => Sim is { Phase: not MatchPhase.Finished } ? _endsAt : 0;
     private long _endsAt;
+    /// <summary>在線的人的後端帳號。</summary>
     public IEnumerable<Guid> Users => _seats.Where(s => s.Connection != null).Select(s => s.UserId).OfType<Guid>();
     public bool HasSeat(ulong token) => _seats.Exists(s => s.Token == token);
     /// <summary>新玩家現在進得來。對局中沒有電腦座位可接手的話，先觀戰，下一局一起玩。</summary>
