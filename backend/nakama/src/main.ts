@@ -83,6 +83,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerRpc("friend_accept", rpcFriendAccept);
   initializer.registerRpc("friend_remove", rpcFriendRemove);
   initializer.registerRpc("friend_invite", rpcFriendInvite);
+  initializer.registerRpc("friend_profile", rpcFriendProfile);
   initializer.registerRpc("friend_skip", rpcFriendSkip);
   initializer.registerRpc("report_match", rpcReportMatch);
   initializer.registerRpc("server_heartbeat", rpcServerHeartbeat);
@@ -569,13 +570,25 @@ function rpcFriendSkip(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkr
 
 // ---- 玩家資料 ----
 
+/** 讀回來的鍵沒有固定順序，照職業編號排。 */
+function jobList(s: Stats): { profession: number; matches: number; wins: number }[] {
+  return Object.keys(s.jobs || {}).sort().map(function (k) { const j = s.jobs![k]; return { profession: Number(k), matches: j.matches, wins: j.wins }; });
+}
+
+/** 好友的戰績，只給互為好友的人看。 */
+function rpcFriendProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx), target = friendId(payload);
+  if (!hasFriend(nk, id, target, 0)) throw fail(nkruntime.Codes.PERMISSION_DENIED, "只能看好友的戰績");
+  const s = readPlayers(nk, [target])[target].stats;
+  return JSON.stringify({ stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, jobs: jobList(s) });
+}
+
 function rpcProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
   const account = nk.accountGetId(id);
   const saved = readPlayers(nk, [id])[id], s = saved.stats;
   return JSON.stringify({ name: account.user.displayName || "", email: account.email || "", stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, history: saved.history,
-    // 讀回來的鍵沒有固定順序，照職業編號排
-    jobs: Object.keys(s.jobs || {}).sort().map(function (k) { const j = s.jobs![k]; return { profession: Number(k), matches: j.matches, wins: j.wins }; }),
+    jobs: jobList(s),
     outdated: isOutdated(liveServers(nk), clientVersion(parse(payload).version)),
     server: { name: cleanText(ctx.env["SERVER_NAME"], MAX_SERVER_NAME), notice: cleanText(ctx.env["SERVER_NOTICE"], MAX_NOTICE) } });
 }

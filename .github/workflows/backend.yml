@@ -55,6 +55,9 @@ jobs:
           grep -q "只收後端配對的玩家" game.log
           grep -q "已向後端登記" game.log
           ./check.sh
+          ./stats.sh | tee stats.log
+          grep -q "1 台遊戲伺服器" stats.log
+          tail -1 stats.log | grep -Eq "^../..　 *[1-9]"
           docker compose stop game
           if ./check.sh; then echo "game 停了卻沒檢查出來"; exit 1; fi
           docker compose start game
