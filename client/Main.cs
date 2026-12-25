@@ -79,6 +79,19 @@ public partial class Main : Node
         else ShowMenu();
     }
 
+    /// <summary>
+    /// 引擎關閉時會逐一放掉 C# 這邊的物件，回收執行緒若剛好也在放，偶爾會報錯甚至閃退。
+    /// 所以離開前先收乾淨，之後到程序結束都不再回收。
+    /// </summary>
+    public override void _ExitTree()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        // 只是避免偶發的閃退，做不到就照常關閉
+        try { GC.TryStartNoGCRegion(64 << 20); }
+        catch (Exception e) when (e is ArgumentOutOfRangeException or InvalidOperationException) { }
+    }
+
     /// <summary>這個程序是剛下載的新版，只負責替換檔案，見 <see cref="UpdateInstaller"/>。</summary>
     private async void ApplyUpdate(string work)
     {
