@@ -24,6 +24,8 @@ public sealed class PlayerState
 public struct Body
 {
     public Vec2 Pos, Vel;
+    /// <summary>每個 tick 貼地時保留多少水平速度。</summary>
+    private const float GroundKeep = .7f, IceKeep = .96f;
 
     /// <param name="floats">會不會被上升氣流托起。只有爆竹會；氣運太容易被吹走，撿不到。</param>
     public void Step(ArenaMap map, float radius, float bounce, bool floats = false)
@@ -48,7 +50,7 @@ public struct Body
             if (t == Tile.Solid || (t is Tile.OneWay or Tile.Drum && Pos.Y + radius <= top + .01f))
             {
                 ny = top - radius;
-                Vel = new(Vel.X * .7f, Vel.Y > 60 ? -Vel.Y * bounce : 0);
+                Vel = new(Vel.X * (map.IceAt(ArenaMap.ToTile(nx), row) ? IceKeep : GroundKeep), Vel.Y > 60 ? -Vel.Y * bounce : 0);
                 float carry = map.BeltAt(ArenaMap.ToTile(nx), row) * PlayerMotion.BeltSpeed * dt;
                 if (carry != 0 && !map.SolidAt(nx + carry + MathF.CopySign(radius, carry), ny)) nx += carry;
             }

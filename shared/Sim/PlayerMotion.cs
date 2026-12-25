@@ -40,6 +40,8 @@ public static class PlayerMotion
     public const float WindSpeed = 280f;
     /// <summary>滾貨道帶動人、爆竹與氣運的速度，不到跑速的一半，逆著走也走得動。</summary>
     public const float BeltSpeed = 60f;
+    /// <summary>冰上的加減速與僵直中的摩擦力。全速放開約滑一格多才停。</summary>
+    public const float IceAccel = 420f, IceStunFriction = 60f;
     public const float RollSpeed = 330f;
     public const byte RollTicks = 7;
     private const byte CoyoteTicks = 3, BufferTicks = 4, DropTicks = 6;
@@ -63,7 +65,8 @@ public static class PlayerMotion
         }
         if (stunned) s.Roll = 0;
         float speedScale = s.SpeedPercent == 0 ? 1f : s.SpeedPercent / 100f;
-        float accel = stunned ? (s.OnGround ? StunFriction : 0) : s.OnGround ? GroundAccel : AirAccel;
+        bool ice = s.OnGround && map.IceAt(ArenaMap.ToTile(s.Pos.X), ArenaMap.ToTile(s.Pos.Y + 1));
+        float accel = !s.OnGround ? (stunned ? 0 : AirAccel) : stunned ? (ice ? IceStunFriction : StunFriction) : ice ? IceAccel : GroundAccel;
         float vx = Approach(s.Vel.X, dir * RunSpeed * speedScale, accel * dt);
         float vy = s.Vel.Y;
         if (s.Roll > 0) { s.Roll--; vx = s.Facing * RollSpeed * speedScale; }
