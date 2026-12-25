@@ -260,6 +260,61 @@ public partial class BeltView(ArenaMap map) : Node2D
     }
 }
 
+/// <summary>水：半透明的一整片，水面有起伏的波紋。前後各放一層，人就像泡在水裡。</summary>
+public partial class WaterView(ArenaMap map, float alpha) : Node2D
+{
+    private const int S = ArenaMap.TileSize, Step = 4;
+    public static readonly Color Water = new("3f8fa0");
+    private static readonly Color Foam = new("e6f4ee");
+    private readonly List<Rect2> _pools = [.. Pools(map)];
+    private float _time;
+
+    public WaterView() : this(Maps.Courtyard, 0) { }
+
+    /// <summary>每一列併成一段；上面不是水的那一列就是水面。</summary>
+    private static IEnumerable<Rect2> Pools(ArenaMap map)
+    {
+        for (int y = 0; y < map.Height; y++)
+            for (int x = 0; x < map.Width; x++)
+            {
+                if (!map.WaterAt(x, y) || map.WaterAt(x, y - 1)) continue;
+                int start = x, bottom = y;
+                while (map.WaterAt(x + 1, y) && !map.WaterAt(x + 1, y - 1)) x++;
+                while (map.WaterAt(start, bottom)) bottom++;
+                yield return new Rect2(start * S, y * S, (x - start + 1) * S, (bottom - y) * S);
+            }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_pools.Count == 0) return;
+        _time += (float)delta;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        foreach (Rect2 pool in _pools)
+        {
+            for (float x = pool.Position.X; x < pool.End.X; x += Step)
+            {
+                float top = pool.Position.Y + Mathf.Round(Mathf.Sin(x * .045f + _time * 1.8f) * 1.5f + Mathf.Sin(x * .11f - _time * 1.1f)) + 2;
+                DrawRect(new Rect2(x, top, Step, pool.End.Y - top), new Color(Water, alpha));
+                DrawRect(new Rect2(x, top, Step, 1), new Color(Foam, Mathf.Min(1, alpha * 2.4f)));
+            }
+            // 水裡幾道慢慢漂的橫紋
+            int lines = (int)(pool.Size.X / 40);
+            for (int i = 0; i < lines; i++)
+            {
+                float width = 10 + i * 7 % 4 * 5, span = pool.Size.X - width;
+                float x = pool.Position.X + Mathf.PosMod(i * 97 + _time * (6 + i % 3 * 3), span);
+                float y = pool.Position.Y + 10 + i * 13 % Mathf.Max(1, (int)pool.Size.Y - 14);
+                DrawRect(new Rect2(new Vector2(x, y).Round(), new(width, 1)), new Color(Foam, alpha * .8f));
+            }
+        }
+    }
+}
+
 /// <summary>遠景，隨鏡頭緩慢移動。</summary>
 public partial class Backdrop(ArenaMap map) : Node2D
 {

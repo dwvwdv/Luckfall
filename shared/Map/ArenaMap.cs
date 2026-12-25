@@ -7,7 +7,7 @@ public enum Tile : byte
     Drum,
 }
 
-/// <summary>以字元圖描述的格子地圖。# 實心、= 可穿越平台、O 大鼓、^ 上升氣流、&gt; 與 &lt; 滾貨道（實心）、@ 密道（實心）、~ 冰面（實心）、P 出生點、L 氣運生成點、. 空。</summary>
+/// <summary>以字元圖描述的格子地圖。# 實心、= 可穿越平台、O 大鼓、^ 上升氣流、&gt; 與 &lt; 滾貨道（實心）、@ 密道（實心）、~ 冰面（實心）、w 水、P 出生點、L 氣運生成點、. 空。</summary>
 public sealed class ArenaMap
 {
     public const int TileSize = 16;
@@ -18,6 +18,7 @@ public sealed class ArenaMap
     private readonly sbyte[] _belt;
     private readonly bool[] _passage;
     private readonly bool[] _ice;
+    private readonly bool[] _water;
 
     public string Name { get; }
     public int Width { get; }
@@ -39,6 +40,7 @@ public sealed class ArenaMap
         _belt = new sbyte[_tiles.Length];
         _passage = new bool[_tiles.Length];
         _ice = new bool[_tiles.Length];
+        _water = new bool[_tiles.Length];
         var players = new List<Vec2>();
         var luck = new List<Vec2>();
         for (int y = 0; y < Height; y++)
@@ -57,6 +59,7 @@ public sealed class ArenaMap
                     case '@': _tiles[y * Width + x] = Tile.Solid; _passage[y * Width + x] = true; break;
                     case '~': _tiles[y * Width + x] = Tile.Solid; _ice[y * Width + x] = true; break;
                     case '^': _wind[y * Width + x] = true; break;
+                    case 'w': _water[y * Width + x] = true; break;
                     case 'P': players.Add(new((x + .5f) * TileSize, (y + 1) * TileSize)); break;
                     case 'L': luck.Add(new((x + .5f) * TileSize, (y + .5f) * TileSize)); break;
                     case '.': break;
@@ -64,6 +67,9 @@ public sealed class ArenaMap
                 }
             }
         }
+        // 水裡的出生點與氣運點也算水
+        for (int i = 1; i < _tiles.Length - 1; i++)
+            if (rows[i / Width][i % Width] is 'P' or 'L' && _water[i - 1] && _water[i + 1]) _water[i] = true;
         PlayerSpawns = players;
         LuckSpawns = luck;
     }
@@ -87,6 +93,9 @@ public sealed class ArenaMap
 
     /// <summary>冰面：站在上面起步慢、煞不住，爆竹與氣運也會滑得更遠。</summary>
     public bool IceAt(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height && _ice[y * Width + x];
+
+    /// <summary>水中：人跑得慢、落得慢，但跳得更高。爆竹與氣運不受影響。</summary>
+    public bool WaterAt(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height && _water[y * Width + x];
 
     public static int ToTile(float p) => (int)MathF.Floor(p / TileSize);
 

@@ -42,6 +42,8 @@ public static class PlayerMotion
     public const float BeltSpeed = 60f;
     /// <summary>冰上的加減速與僵直中的摩擦力。全速放開約滑一格多才停。</summary>
     public const float IceAccel = 420f, IceStunFriction = 60f;
+    /// <summary>水中的重力、最大落速與跑速比例。看身體中心在不在水裡，出水就恢復。</summary>
+    public const float WaterGravity = 300f, WaterFall = 120f, WaterRun = .8f;
     public const float RollSpeed = 330f;
     public const byte RollTicks = 7;
     private const byte CoyoteTicks = 3, BufferTicks = 4, DropTicks = 6;
@@ -66,6 +68,8 @@ public static class PlayerMotion
         if (stunned) s.Roll = 0;
         float speedScale = s.SpeedPercent == 0 ? 1f : s.SpeedPercent / 100f;
         bool ice = s.OnGround && map.IceAt(ArenaMap.ToTile(s.Pos.X), ArenaMap.ToTile(s.Pos.Y + 1));
+        bool water = map.WaterAt(ArenaMap.ToTile(s.Pos.X), ArenaMap.ToTile(s.Pos.Y - Height / 2));
+        if (water) speedScale *= WaterRun;
         float accel = !s.OnGround ? (stunned ? 0 : AirAccel) : stunned ? (ice ? IceStunFriction : StunFriction) : ice ? IceAccel : GroundAccel;
         float vx = Approach(s.Vel.X, dir * RunSpeed * speedScale, accel * dt);
         float vy = s.Vel.Y;
@@ -86,7 +90,7 @@ public static class PlayerMotion
         }
         else if (jumpReleased && vy < 0 && !stunned) vy *= JumpCut;
 
-        vy = MathF.Min(vy + Gravity * dt, MaxFall);
+        vy = MathF.Min(vy + (water ? WaterGravity : Gravity) * dt, water ? WaterFall : MaxFall);
         // 只托住正在上升的人，放開或開始下墜就失效，所以不會有人被困在半空
         if (s.Vel.Y < 0 && vy > -WindSpeed && input.HasFlag(Buttons.Jump) && map.WindAt(ArenaMap.ToTile(s.Pos.X), ArenaMap.ToTile(s.Pos.Y - Height / 2)))
             vy = -WindSpeed;
