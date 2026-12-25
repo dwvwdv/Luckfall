@@ -129,7 +129,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
 
     public MatchSim? Sim { get; private set; }
     /// <summary>房主開放了這間房，而且陌生人現在進來不必空等：還在大廳，或有電腦可以接手。</summary>
-    public bool OpenToStrangers => _settings.Open && HumanCount > 0 && CanJoin && (Sim == null || _settings.Bots);
+    public bool OpenToStrangers => _settings.Open && HumanCount > 0 && CanJoin && (Sim == null || _settings.Bots) && CanPlayNow;
     public int HumanCount => _seats.Count(s => s.Connection != null);
     /// <summary>在線的人的後端帳號。</summary>
     /// <summary>這一局大約什麼時候打完（Unix 秒），沒有在打就是 0。開局時算一次就不變，心跳才不會每秒都不同。</summary>
@@ -137,8 +137,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private long _endsAt;
     public IEnumerable<Guid> Users => _seats.Where(s => s.Connection != null).Select(s => s.UserId).OfType<Guid>();
     public bool HasSeat(ulong token) => _seats.Exists(s => s.Token == token);
-    /// <summary>新玩家現在進得來：有空位，而且對局中的話要有電腦座位可接手；沒有電腦的房間可以先進來等下一局。</summary>
-    public bool CanJoin => _seats.Count < MatchSim.MaxPlayers && (Sim is null or { Phase: MatchPhase.Finished } || !_settings.Bots || BotToReplace() >= 0);
+    /// <summary>新玩家現在進得來。對局中沒有電腦座位可接手的話，先觀戰，下一局一起玩。</summary>
+    public bool CanJoin => _seats.Count < MatchSim.MaxPlayers;
+    /// <summary>現在進來不必先觀戰整局。快速配對只找這種房間；沒有電腦的房間由 <see cref="OpenToStrangers"/> 另外排除。</summary>
+    public bool CanPlayNow => CanJoin && (Sim is null or { Phase: MatchPhase.Finished } || !_settings.Bots || BotToReplace() >= 0);
     /// <summary>被丟棄的不合法封包數。</summary>
     public int BadPackets { get; private set; }
 
@@ -348,10 +350,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             _seats.Add(seat);
             if (Sim == null && _seats.Count == 1) _timer = config.LobbyTicks;
             // 對局中加入：接手目前氣運最少的電腦。結算畫面時加入則等下一局
-            // 沒有電腦的房間沒有座位可接手，也是等下一局
-            if (Sim is { Phase: not MatchPhase.Finished } && _settings.Bots)
+            // 沒有電腦座位可接手，也是等下一局
+            if (Sim is { Phase: not MatchPhase.Finished } && _settings.Bots && BotToReplace(exclude: seat) is >= 0 and var bot)
             {
-                seat.PlayerId = BotToReplace(exclude: seat);
+                seat.PlayerId = bot;
                 PlayerState taken = Sim.Players[seat.PlayerId];
                 (taken.Name, taken.Profession) = (seat.Name, seat.Profession);
                 if (taken.Team != Teams.None) seat.Team = taken.Team;

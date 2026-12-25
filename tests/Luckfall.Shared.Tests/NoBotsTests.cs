@@ -174,6 +174,28 @@ public class NoBotsTests
         Assert.All((NetClient[])[.. all, late], c => Assert.Equal((NetState.Playing, 3), (c.State, c.Current!.Players.Length)));
     }
 
+    /// <summary>四人局坐滿真人，第五個朋友不必等整局打完才進得來。</summary>
+    [Fact]
+    public void Fifth_friend_watches_when_every_seat_is_a_person()
+    {
+        NetClient[] all = [.. Enumerable.Range(0, 4).Select(_ => Join())];
+        all[0].SetRoom(all[0].Lobby!.Settings with { FillTo = 4 });
+        foreach (NetClient c in all) c.SetReady(true);
+        Tick(60);
+        Assert.Equal((4, true, false), (_host.Sim!.Players.Count, _host.CanJoin, _host.CanPlayNow));
+        NetClient late = Join();
+        // 他跟著看的人離線後改由電腦代打，就換看下一個人
+        _host.Disconnected(1);
+        _clients.Remove(1);
+        Tick(30);
+        Assert.Equal((NetState.Playing, true, 1), (late.State, late.Watching, late.LocalId));
+        Tick(41 * MatchConfig.TickRate);
+        NetClient[] next = [.. all[1..], late];
+        foreach (NetClient c in next) c.SetReady(true);
+        Tick(10);
+        Assert.All(next, c => Assert.Equal((NetState.Playing, false), (c.State, c.Watching)));
+    }
+
     [Fact]
     public void Watcher_moves_on_when_the_followed_player_leaves()
     {
