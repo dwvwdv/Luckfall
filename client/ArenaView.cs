@@ -263,6 +263,59 @@ public partial class BeltView(ArenaMap map) : Node2D
     }
 }
 
+/// <summary>橫風：沙塵與長長的風紋順著風向飛過，方向就是實際吹動的方向。</summary>
+public partial class GustView(ArenaMap map) : Node2D
+{
+    private const int S = ArenaMap.TileSize;
+    private const float Speed = 230;
+    private static readonly Color Sand = new("c08a48"), Streak = new("6e4a34");
+    private readonly List<(Rect2 Area, int Dir)> _streams = [.. Streams(map)];
+    private float _time;
+
+    public GustView() : this(Maps.Courtyard) { }
+
+    private static IEnumerable<(Rect2, int)> Streams(ArenaMap map)
+    {
+        for (int y = 0; y < map.Height; y++)
+            for (int x = 0; x < map.Width; x++)
+            {
+                int dir = map.GustAt(x, y), start = x, bottom = y;
+                if (dir == 0 || map.GustAt(x, y - 1) == dir) continue;
+                while (map.GustAt(x + 1, y) == dir) x++;
+                while (map.GustAt(start, bottom) == dir) bottom++;
+                yield return (new Rect2(start * S, y * S, (x - start + 1) * S, (bottom - y) * S), dir);
+            }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_streams.Count == 0) return;
+        _time += (float)delta;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        foreach ((Rect2 area, int dir) in _streams)
+        {
+            DrawRect(area, new Color(Sand, .1f));
+            int count = (int)(area.Size.X * area.Size.Y / 800);
+            for (int i = 0; i < count; i++)
+            {
+                float speed = Speed * (.75f + i * 7 % 5 * .12f), length = i % 3 == 0 ? 3 : 16 + i * 5 % 4 * 9;
+                float travelled = Mathf.PosMod(_time * speed + i * .618f % 1 * area.Size.X, area.Size.X);
+                float lead = dir > 0 ? area.Position.X + travelled : area.End.X - travelled;
+                float y = area.Position.Y + 2 + i * 17 % ((int)area.Size.Y - 4) + Mathf.Sin(travelled * .03f + i) * 2;
+                // 兩端淡入淡出，尾巴不超出風區
+                float fade = Mathf.Min(1, Mathf.Min(travelled, area.Size.X - travelled) / 50);
+                float tail = Mathf.Min(length, travelled);
+                DrawRect(new Rect2(new Vector2(dir > 0 ? lead - tail : lead, y).Round(), new(tail, i % 3 == 0 ? 2 : 1)),
+                    i % 3 == 0 ? new Color(Sand, .9f * fade) : i % 3 == 1 ? new Color(1, 1, 1, .85f * fade) : new Color(Streak, .55f * fade));
+            }
+        }
+    }
+}
+
 /// <summary>水：半透明的一整片，水面有起伏的波紋。前後各放一層，人就像泡在水裡。</summary>
 public partial class WaterView(ArenaMap map, float alpha) : Node2D
 {

@@ -40,6 +40,8 @@ public static class PlayerMotion
     public const float WindSpeed = 280f;
     /// <summary>滾貨道帶動人、爆竹與氣運的速度，不到跑速的一半，逆著走也走得動。</summary>
     public const float BeltSpeed = 60f;
+    /// <summary>橫風吹動人的速度。逆風跑只剩一半多，順風跳得更遠。</summary>
+    public const float GustSpeed = 55f;
     /// <summary>冰上的加減速與僵直中的摩擦力。全速放開約滑一格多才停。</summary>
     public const float IceAccel = 420f, IceStunFriction = 60f;
     /// <summary>水中的重力、最大落速與跑速比例。看身體中心在不在水裡，出水就恢復。</summary>
@@ -98,12 +100,20 @@ public static class PlayerMotion
         s.Vel = new(vx, vy);
         MoveX(ref s, vx * dt, map);
         MoveY(ref s, vy * dt, map);
+        // 和滾貨道一樣只挪位置、不改速度，離開風區就沒有餘速
+        int gust = map.GustAt(ArenaMap.ToTile(s.Pos.X), ArenaMap.ToTile(s.Pos.Y - Height / 2));
+        if (gust != 0) Carry(ref s, gust * GustSpeed * dt, map);
         if (!s.OnGround) return;
         // 只挪位置、不改速度，離開滾貨道就沒有餘速；撞牆時也不影響自己的跑速
         int belt = map.BeltAt(ArenaMap.ToTile(s.Pos.X), ArenaMap.ToTile(s.Pos.Y + 1));
         if (belt == 0) return;
+        Carry(ref s, belt * BeltSpeed * dt, map);
+    }
+
+    private static void Carry(ref MotionState s, float dx, ArenaMap map)
+    {
         Vec2 own = s.Vel;
-        MoveX(ref s, belt * BeltSpeed * dt, map);
+        MoveX(ref s, dx, map);
         s.Vel = own;
     }
 

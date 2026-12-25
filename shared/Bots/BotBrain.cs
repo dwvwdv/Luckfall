@@ -38,6 +38,8 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
     private int _retreat;
     /// <summary>想追的人就在腳邊卻一直沒出手的時間，以及因此暫時不追人的剩餘時間。</summary>
     private int _standoff, _bored;
+    /// <summary>開始對峙的地方；離開這附近就重新計時。</summary>
+    private Vec2 _anchor;
     /// <summary>起跳前對準格子中心已經花了多久。</summary>
     private int _aligning;
     /// <summary>目前的目標是躲爆炸選的。</summary>
@@ -94,7 +96,10 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
             _dodging = false;
             _goal = ChooseGoal(sim, me, here);
             // 有些位置怎麼丟都炸不到腳邊的人（例如爆竹會被氣流吹走），兩個電腦會互相等到天荒地老
-            _standoff = _goal == here && _attackPause == 0 ? _standoff + 1 : 0;
+            // 兩人也可能在相鄰兩格之間互相追，每次換目標都隔好幾個 tick，所以算多一點
+            if (me.Motion.Pos.DistanceTo(_anchor) > 48) (_anchor, _standoff) = (me.Motion.Pos, 0);
+            bool beside = nav.Feet(_goal).DistanceTo(nav.Feet(here)) <= ArenaMap.TileSize;
+            _standoff = _attackPause > 0 || !beside ? 0 : _standoff + (_goal == here ? 1 : 3);
             if (_standoff > 20) (_standoff, _bored) = (0, 90);
             _rethink = _rng.Range(_tuning.Rethink, _tuning.Rethink * 2);
             if (_tuning.Hesitate > 0) _idle = _rng.Range(0, _tuning.Hesitate);

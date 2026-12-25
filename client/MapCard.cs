@@ -18,6 +18,7 @@ public partial class MapCard : HBoxContainer
         "左右戲門相通，大鼓上二樓，適合少人",
         "地面往中央滾，兩道熱氣直上頂層，適合八人",
         "江面結冰煞不住腳，爆竹也會一路滑出去",
+        "上層的風往內吹、中層往外吹，順風拋得更遠",
     ];
     private readonly Thumb _thumb = new();
     private readonly Label _blurb = Ui.Text("", 24, Palette.InkSoft);
@@ -88,6 +89,7 @@ public partial class MapCard : HBoxContainer
                 {
                     var cell = new Rect2(2 + (x + left) * Cell, 2 + (y - hidden + pad) * Cell, Cell, Cell);
                     if (_map.WindAt(x, y)) DrawRect(cell, new Color(1, 1, 1, .55f));
+                    if (_map.GustAt(x, y) != 0 && (x + y) % 4 != 0) DrawRect(cell with { Size = new(Cell, 1) }, new Color(1, 1, 1, .7f));
                     if (_map.WaterAt(x, y)) DrawRect(cell, new Color(WaterView.Water, .75f));
                     switch (_map.At(x, y))
                     {

@@ -60,6 +60,9 @@ public struct Body
             }
         }
         else if (map.SolidAt(nx, ny - radius)) { ny = Pos.Y; Vel = new(Vel.X, 0); }
+        // 風只吹得動爆竹；氣運留在原地，才撿得到
+        float drift = floats ? map.GustAt(ArenaMap.ToTile(nx), ArenaMap.ToTile(ny)) * BombState.GustSpeed * dt : 0;
+        if (drift != 0 && !map.SolidAt(nx + drift + MathF.CopySign(radius, drift), ny) && !map.SolidAt(nx + drift, ny + radius - .01f)) nx += drift;
         Pos = new(nx, ny);
     }
 }
@@ -72,6 +75,8 @@ public sealed class BombState
     public const float Bounce = .35f;
     /// <summary>被上升氣流托起的速度，比人慢一點，追得上自己丟出去的爆竹。</summary>
     public const float WindSpeed = 240f;
+    /// <summary>被橫風吹走的速度，爆竹輕，比人快。</summary>
+    public const float GustSpeed = 90f;
     public required int Id { get; init; }
     public required int OwnerId { get; init; }
     public Trick Trick { get; init; }
