@@ -22,6 +22,7 @@
   p { margin: 0 0 12px; }
   .row { display: flex; flex-wrap: wrap; gap: 12px; }
   a, button { color: inherit; }
+  [hidden] { display: none !important; }
   .button { flex: 1 1 200px; box-sizing: border-box; padding: 12px 16px; border: 3px solid #1d1b22; background: #cfc2a3; color: #1d1b22; font: inherit; font-weight: bold; text-align: center; text-decoration: none; cursor: pointer; }
   .main { background: #b8352a; color: #fff; }
   .button:hover, .button:focus-visible { outline: 3px solid #c98f1e; outline-offset: 2px; }
@@ -40,11 +41,12 @@
     {{- if regexMatch `^[0-9]+\.[0-9]+\.[0-9]+$` $version}}
     <a class="button main" href="{{$release}}/download/v{{$version}}/Luckfall-{{$version}}-windows.zip">Windows 版</a>
     <a class="button" href="{{$release}}/download/v{{$version}}/Luckfall-{{$version}}-linux.tar.gz">Linux 版</a>
+    <a class="button" id="android" hidden>安卓版</a>
     {{- else}}
     <a class="button main" href="{{$release}}/latest">到下載頁</a>
     {{- end}}
   </div>
-  <p class="small" style="margin-top:12px">解壓縮後執行，不用安裝。Windows 跳出藍色警告時，按「其他資訊」再按「仍要執行」。</p>
+  <p class="small" style="margin-top:12px">解壓縮後執行，不用安裝。Windows 跳出藍色警告時，按「其他資訊」再按「仍要執行」。<span id="install" hidden>安卓版下載後打開檔案就會安裝，手機問要不要允許這個來源時選允許。</span></p>
 
   <h2 id="join">二、連到這台伺服器</h2>
   <p id="how">在遊戲按「線上配對」，再按「伺服器」，貼上這個網址按「連線」：</p>
@@ -56,6 +58,16 @@
   </section>
 </main>
 <script>
+  // 不是每一版都有安卓版，問過 GitHub 真的有才顯示；問不到就只列電腦版
+  const android = document.getElementById("android");
+  if (android) fetch("https://api.github.com/repos/dwvwdv/Luckfall/releases/tags/v{{$version}}").then(r => r.json()).then(release => {
+    const apk = release.assets.find(a => a.name === "Luckfall-{{$version}}-android.apk");
+    if (!apk) return;
+    android.href = apk.browser_download_url;
+    android.hidden = document.getElementById("install").hidden = false;
+    // 用手機打開的人要的就是這個
+    if (/Android/.test(navigator.userAgent)) { document.querySelector(".main").classList.remove("main"); android.classList.add("main"); android.parentNode.prepend(android); }
+  }).catch(() => { });
   const copy = document.getElementById("copy"), address = document.getElementById("address");
   // 朋友傳來的連結後面帶著房號
   onhashchange = () => location.reload();

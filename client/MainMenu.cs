@@ -44,7 +44,7 @@ public partial class MainMenu(Settings settings) : Panel
         const string goal = "時間到時，氣運最多的人贏";
         left.AddChild(_about = Slogan(goal));
         _about.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        Button solo = Entry(Ui.Dress(Ui.Button("單機對戰", () => Go(SoloRequested)), Ui.Look.Main), "選好職業與場地，和電腦打一場");
+        Button solo = Entry(Ui.Dress(Ui.Button("單機對戰", () => Go(SoloRequested)), Ui.Look.Main), new Trail() is { Passed: > 0 } trail ? $"闖關走到第 {trail.Passed + 1} 關，還有 {trail.Incense} 炷香" : "選好職業與場地，和電腦打一場");
         left.AddChild(solo);
         Button match = Entry(Ui.Button("線上配對", () => Go(MatchmakingRequested)), "自動找對手，或用房號約朋友");
         Button online = Entry(Ui.Button("連線對戰", () => Go(OnlineRequested)), "自己開房，或加入朋友的房間");
