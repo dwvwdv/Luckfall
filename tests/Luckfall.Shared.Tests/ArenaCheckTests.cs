@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.IO.Compression;
+using System.Text;
 using Luckfall.Shared;
 using Xunit.Abstractions;
 
@@ -60,6 +62,48 @@ public class ArenaCheckTests(ITestOutputHelper output)
             if (accepted % 40 == 0) ArenaCheck.Run(map);
         }
         output.WriteLine($"{accepted} 個仍讀得進來");
+    }
+
+    /// <summary>伺服器會直接拿陌生人送來的字串去讀，再檢查讀得進來的場地：不能丟例外、不能超過規格，也不能算太久。</summary>
+    [Fact]
+    public void Hostile_codes_never_throw_and_stay_cheap()
+    {
+        var rng = new Random(11);
+        for (int i = 0; i < 20000; i++)
+        {
+            string noise = new([.. Enumerable.Range(0, rng.Next(300)).Select(_ => (char)rng.Next(i % 2 == 0 ? 128 : 65536))]);
+            Assert.Null(ArenaDraft.FromCode(noise));
+            ArenaDraft.FromCode("LF1-" + noise);
+        }
+        // 壓縮炸彈：很短的代碼解開後很大
+        Assert.Null(ArenaDraft.FromCode(Pack("甲\n0\n" + new string('.', 5_000_000))));
+        Assert.Null(ArenaDraft.FromCode(Pack("甲\n0\n" + string.Concat(Enumerable.Repeat(new string('.', 1000) + "\n", 40)))));
+        Assert.Null(ArenaDraft.FromCode(Pack("甲\n-1\n" + string.Join('\n', Enumerable.Repeat(new string('.', 30), 38)))));
+
+        // 格式正確、內容全是亂數的最大場地
+        double worst = 0;
+        int read = 0;
+        for (int i = 0; i < 600; i++)
+        {
+            string tiles = i % 3 == 0 ? ArenaDraft.Tiles : i % 3 == 1 ? "......=P" : "....OO^}wL|";
+            string rows = string.Join('\n', Enumerable.Range(0, 38).Select(_ => new string([.. Enumerable.Range(0, 30).Select(_ => tiles[rng.Next(tiles.Length)])])));
+            if (ArenaDraft.FromCode(Pack($"名字\n{rng.Next(40)}\n{rows}")) is not { } draft) continue;
+            read++;
+            ArenaMap map = draft.Build();
+            Assert.True(map.PixelWidth < 1024 && map.PixelHeight < 1024 && map.Screens.Count <= ArenaMap.MaxScreens);
+            var clock = Stopwatch.StartNew();
+            ArenaCheck.Run(draft);
+            if (i > 20) worst = Math.Max(worst, clock.Elapsed.TotalMilliseconds);
+        }
+        output.WriteLine($"{read} 張亂數場地，檢查最久 {worst:F0} 毫秒");
+        Assert.True(read > 500 && worst < 2000);
+    }
+
+    private static string Pack(string text)
+    {
+        using var packed = new MemoryStream();
+        using (var zip = new DeflateStream(packed, CompressionLevel.SmallestSize)) zip.Write(Encoding.UTF8.GetBytes(text));
+        return "LF1-" + Convert.ToBase64String(packed.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
 
     [Fact]
