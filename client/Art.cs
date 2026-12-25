@@ -111,7 +111,7 @@ public static class Art
             new([new("5c7cba"), new("d8a040")], new(20, 12), new(2, 2), 12), "wind"),
     ];
 
-    public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map)) % Themes.Length];
+    public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map.Look)) % Themes.Length];
 
     private static Texture2D Load(string path) => GD.Load<Texture2D>($"res://assets/{path}.png");
 

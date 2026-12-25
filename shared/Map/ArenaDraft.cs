@@ -1,0 +1,153 @@
+using System.IO.Compression;
+using System.Text;
+
+namespace Luckfall.Shared;
+
+/// <summary>玩家自己做的場地。畫哪一邊都會同步到另一邊，永遠左右對稱；最外圈固定是牆。</summary>
+public sealed class ArenaDraft
+{
+    public const int MinWidth = 40, MaxWidth = 60, MinHeight = 23, MaxHeight = 38, MaxName = 8;
+    /// <summary>能用的圖塊，寫法見 <see cref="ArenaMap"/>。</summary>
+    public const string Tiles = ".#=O^><@~w}{|PL";
+    private const string Header = "LF1-";
+    private readonly char[,] _cells;
+    private string _name = "";
+
+    public int Width { get; }
+    public int Height { get; }
+    /// <summary>外觀沿用哪一張內建場地。</summary>
+    public int Look { get; set; }
+    public string Name { get => _name; set => _name = CleanName(value); }
+
+    private ArenaDraft(string name, int look, IReadOnlyList<string> rows)
+    {
+        (Name, Look, Width, Height) = (name, look, rows[0].Length, rows.Count);
+        _cells = new char[Width, Height];
+        for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++) _cells[x, y] = rows[y][x];
+    }
+
+    /// <summary>從一張內建場地改起。</summary>
+    public static ArenaDraft From(int map, string name) => new(name, map, Maps.All[map].Rows);
+
+    /// <summary>只有地面、出生點與氣運點的空場地，可以直接開打。</summary>
+    public static ArenaDraft Blank(string name, int look = 0)
+    {
+        const int width = 52, height = 26;
+        var draft = new ArenaDraft(name, look, [.. Enumerable.Range(0, height).Select(y => new string(y is 0 or height - 1 ? '#' : '.', width))]);
+        for (int y = 0; y < height; y++) draft.Set(0, y, '#');
+        for (int x = 0; x < width / 2; x++) draft.Set(x, height - 2, '#');
+        foreach (int x in (int[])[4, 10, 16, 22]) draft.Set(x, height - 3, 'P');
+        foreach (int x in (int[])[7, 19]) draft.Set(x, height - 5, 'L');
+        return draft;
+    }
+
+    public char this[int x, int y] => _cells[x, y];
+
+    public IReadOnlyList<string> Rows => [.. Enumerable.Range(0, Height).Select(y => new string([.. Enumerable.Range(0, Width).Select(x => _cells[x, y])]))];
+
+    /// <summary>
+    /// 在兩格圍成的方框裡塗上圖塊，另一邊跟著變。大鼓一律兩格寬、屏風一律三格高，出生點與氣運點一次一個。
+    /// 有方向的圖塊以點下去的那一邊為準。
+    /// </summary>
+    /// <returns>有沒有改到東西。</returns>
+    public bool Paint(int x0, int y0, int x1, int y1, char tile)
+    {
+        if (!Tiles.Contains(tile) || !Inside(x0, y0) || !Inside(x1, y1)) return false;
+        IReadOnlyList<string> before = Rows;
+        foreach ((int x, int y) in Area(x0, y0, x1, y1, tile)) Put(x, y, tile);
+        return !before.SequenceEqual(Rows);
+    }
+
+    /// <summary>這一筆會塗到哪些格子，不含另一邊的鏡射。</summary>
+    public IEnumerable<(int X, int Y)> Area(int x0, int y0, int x1, int y1, char tile)
+    {
+        if (tile is 'P' or 'L') return [(x1, y1)];
+        if (tile == '|') return Enumerable.Range(0, ArenaMap.ScreenRows).Select(i => (x1, y1 - i)).Where(c => c.Item2 > 0);
+        (int left, int right, int top, int bottom) = (Math.Min(x0, x1), Math.Max(x0, x1), Math.Min(y0, y1), Math.Max(y0, y1));
+        if (tile == 'O')
+        {
+            (top, bottom) = (y0, y0);
+            // 湊成偶數格；往右湊不下就往左
+            if ((right - left) % 2 == 0) _ = right < Width - 2 ? right++ : left--;
+        }
+        return from y in Enumerable.Range(top, bottom - top + 1) from x in Enumerable.Range(left, right - left + 1) select (x, y);
+    }
+
+    private bool Inside(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height;
+
+    private void Put(int x, int y, char tile)
+    {
+        bool side = x == 0 || x == Width - 1;
+        // 最外圈擦掉就是還原成牆；密道只開在左右兩側，不含四個角
+        if (side || y == 0 || y == Height - 1) tile = side && tile == '@' && y > 0 && y < Height - 1 ? '@' : '#';
+        else if (tile == '@') return;
+        // 屏風要三格才完整，碰到就整面拿掉
+        if (_cells[x, y] == '|' && tile != '|')
+        {
+            int top = y;
+            while (_cells[x, top - 1] == '|') top--;
+            for (int i = top; _cells[x, i] == '|'; i++) Set(x, i, '.');
+        }
+        Set(x, y, tile);
+    }
+
+    private void Set(int x, int y, char tile)
+    {
+        _cells[x, y] = tile;
+        _cells[Width - 1 - x, y] = ArenaMap.Flip(tile);
+    }
+
+    /// <summary>做成可以開打的場地。屏風太多時多的先不放，<see cref="ArenaCheck"/> 會指出來。</summary>
+    public ArenaMap Build()
+    {
+        List<string> rows = [.. Rows];
+        while (true)
+        {
+            try { return new(Name == "" ? "自訂場地" : Name, rows, Maps.All[Look]); }
+            catch (ArgumentException) { rows = [.. rows.Select(r => r.Replace('|', '.'))]; }
+        }
+    }
+
+    /// <summary>存檔與分享用的一行代碼，只有英數字、減號與底線，貼進聊天軟體不會變形。</summary>
+    public string ToCode()
+    {
+        using var packed = new MemoryStream();
+        using (var zip = new DeflateStream(packed, CompressionLevel.SmallestSize))
+            zip.Write(Encoding.UTF8.GetBytes(string.Join('\n', [Name, $"{Look}", .. Rows.Select(r => r[..(Width / 2)])])));
+        return Header + Convert.ToBase64String(packed.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    }
+
+    /// <summary>讀回代碼；別人給的內容不可信，任何不合規格的都回傳 null。</summary>
+    public static ArenaDraft? FromCode(string code)
+    {
+        const int limit = 8192;
+        code = code.Trim();
+        if (!code.StartsWith(Header) || code.Length > limit) return null;
+        try
+        {
+            string body = code[Header.Length..].Replace('-', '+').Replace('_', '/');
+            using var zip = new DeflateStream(new MemoryStream(Convert.FromBase64String(body.PadRight((body.Length + 3) / 4 * 4, '='))), CompressionMode.Decompress);
+            var plain = new byte[limit];
+            int length = zip.ReadAtLeast(plain, limit, throwOnEndOfStream: false);
+            string[] lines = Encoding.UTF8.GetString(plain, 0, length).Split('\n');
+            string[] half = lines[2..];
+            if (length == limit || !int.TryParse(lines[1], out int look) || look < 0) return null;
+            if (half.Length is < MinHeight or > MaxHeight || half[0].Length * 2 is < MinWidth or > MaxWidth) return null;
+            if (half.Any(r => r.Length != half[0].Length || r.Any(c => !Tiles.Contains(c)))) return null;
+            // 沒有的外觀來自比較新的版本，換成第一張就好
+            var draft = new ArenaDraft(lines[0], look < Maps.All.Count ? look : 0, ArenaMap.Mirrored("", half.Select(r => r.Replace('|', '.')).ToArray()).Rows);
+            for (int y = 0; y < draft.Height; y++)
+                for (int x = 0; x < draft.Width / 2; x++) draft.Put(x, y, half[y][x]);
+            return draft;
+        }
+        catch (Exception e) when (e is FormatException or InvalidDataException or IndexOutOfRangeException or ArgumentException) { return null; }
+    }
+
+    private static string CleanName(string name)
+    {
+        string clean = new([.. name.Where(c => !char.IsControl(c) && !char.IsSurrogate(c))]);
+        clean = clean.Trim();
+        return clean.Length > MaxName ? clean[..MaxName] : clean;
+    }
+}

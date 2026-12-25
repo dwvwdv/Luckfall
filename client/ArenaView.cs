@@ -33,9 +33,9 @@ public partial class ArenaView(ArenaMap map) : Node2D
                     int first = x;
                     while (map.At(first - 1, y) == Tile.Drum) first--;
                     // 市集的鼓換成攤位的布棚；底下懸空時不畫腳
-                    bool awning = map == Maps.Market;
+                    bool awning = map.Look == Maps.Market;
                     int tall = awning && map.At(x, y + 1) != Tile.Solid ? 11 : S;
-                    DrawTextureRectRegion(awning ? Art.Awning : map == Maps.Dyeworks ? Art.Vat : Art.Drum, new Rect2(x * S, y * S, S, tall), new Rect2((x - first) % 2 * S, 0, S, tall));
+                    DrawTextureRectRegion(awning ? Art.Awning : map.Look == Maps.Dyeworks ? Art.Vat : Art.Drum, new Rect2(x * S, y * S, S, tall), new Rect2((x - first) % 2 * S, 0, S, tall));
                 }
             }
         // 洞口跨好幾格，等牆都畫完才畫，免得被下一格牆蓋掉
@@ -138,7 +138,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
             }
         }
         // 廟埕正中央的氣流是香爐冒出來的煙
-        if (map == Maps.Courtyard) Art.DrawProp(this, Art.Prop.Censer, new(map.PixelWidth / 2, (map.Height - 2) * S), false);
+        if (map.Look == Maps.Courtyard && map.WindAt(map.Width / 2, map.Height - 3)) Art.DrawProp(this, Art.Prop.Censer, new(map.PixelWidth / 2, (map.Height - 2) * S), false);
     }
 
     /// <summary>屏風旁邊不擺東西，才看得清楚哪個擋得住爆炸。</summary>

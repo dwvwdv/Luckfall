@@ -1,0 +1,352 @@
+using Godot;
+using Luckfall.Shared;
+
+namespace Luckfall.Client;
+
+/// <summary>自訂場地：用滑鼠擺平台與機關，另一邊自動對稱。每畫一筆就檢查一次並存檔，沒有問題才能開打。</summary>
+public partial class ArenaEditor(int slot) : Panel
+{
+    private const int Undos = 100, SideWidth = 284;
+    private static readonly (char Tile, string Name, string Help)[] Tools =
+    [
+        ('=', "平台", "可以從下面跳上去，按下加跳躍會穿過"),
+        ('#', "磚牆", "擋人也擋爆炸"),
+        ('.', "擦掉", "按滑鼠右鍵拖曳也能擦"),
+        ('P', "出生點", "放在地面或平台正上方，左右共八個"),
+        ('L', "氣運", "氣運會掉在這裡，至少四個"),
+        ('O', "大鼓", "踩上去彈得很高，兩格一面"),
+        ('^', "上升氣流", "按住跳躍往上飛，至少七格高"),
+        ('|', "屏風", "擋爆炸不擋人，左右共八面"),
+        ('>', "往右滾", "會動的地面，人和爆竹都被帶著走"),
+        ('<', "往左滾", "會動的地面，人和爆竹都被帶著走"),
+        ('}', "往右吹", "橫風，推著人和爆竹走"),
+        ('{', "往左吹", "橫風，推著人和爆竹走"),
+        ('~', "冰面", "站在上面煞不住"),
+        ('w', "水", "走得慢，但跳得更高"),
+        ('@', "密道", "畫在最左或最右的牆上，通到對面"),
+    ];
+
+    private readonly Label _help = Ui.Text("", 24, Palette.InkSoft), _status = Ui.Text("", 24, Palette.Ink);
+    private readonly List<string> _undo = [];
+    private ArenaDraft _draft = null!;
+    private Stage _stage = null!;
+    private LineEdit _name = null!;
+    private Button _play = null!, _back = null!, _look = null!;
+
+    /// <summary>試玩這張場地。</summary>
+    public event Action<ArenaMap>? PlayRequested;
+    public event Action? BackRequested;
+
+    public ArenaEditor() : this(0) { }
+
+    private static string NameOf(int slot) => $"自訂場地{"一二三"[slot]}";
+
+    public override void _Ready()
+    {
+        _draft = ArenaStore.Load(slot) ?? ArenaDraft.Blank(NameOf(slot));
+        AddThemeStyleboxOverride("panel", Ui.Box(Palette.Paper, 0));
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        // 視窗比例不同時整組置中
+        var center = new CenterContainer();
+        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(center);
+        var page = new VBoxContainer();
+        page.AddThemeConstantOverride("separation", 6);
+        center.AddChild(page);
+
+        _stage = new Stage { Tile = Tools[0].Tile };
+        _stage.Painted += (from, to, tile) => Change(() => _draft.Paint(from.X, from.Y, to.X, to.Y, tile));
+        HBoxContainer top = Ui.Row(_stage, Side());
+        top.AddThemeConstantOverride("separation", 10);
+        page.AddChild(top);
+
+        _status.CustomMinimumSize = new(0, 30);
+        page.AddChild(_status);
+        _play = Ui.Dress(Ui.Small("試玩", () => PlayRequested?.Invoke(_draft.Build())), Ui.Look.Main);
+        page.AddChild(Ui.Row(
+            Ui.Small("返回", () => BackRequested?.Invoke()),
+            _back = Ui.Small("復原", Undo),
+            Ui.Small("換底稿", () => AddChild(new TemplatePicker(PickTemplate))),
+            Ui.Small("複製代碼", Copy),
+            Ui.Small("貼上代碼", Paste),
+            _play));
+        foreach (Control b in _play.GetParent().GetChildren().Cast<Control>()) b.CustomMinimumSize = new(190, 0);
+        Pick(0);
+        Refresh();
+    }
+
+    private VBoxContainer Side()
+    {
+        var side = new VBoxContainer { CustomMinimumSize = new(SideWidth, 0) };
+        side.AddThemeConstantOverride("separation", 6);
+        _name = Ui.Field(_draft.Name, ArenaDraft.MaxName, text => { _draft.Name = text; ArenaStore.Save(slot, _draft); });
+        _name.PlaceholderText = "場地名稱";
+        side.AddChild(_name);
+        var grid = new GridContainer { Columns = 2 };
+        grid.AddThemeConstantOverride("h_separation", 6);
+        grid.AddThemeConstantOverride("v_separation", 4);
+        var group = new ButtonGroup();
+        for (int i = 0; i < Tools.Length; i++)
+        {
+            int tool = i;
+            Button b = Ui.Small(Tools[i].Name, () => Pick(tool));
+            b.CustomMinimumSize = new((SideWidth - 6) / 2, 0);
+            (b.ToggleMode, b.ButtonGroup, b.ButtonPressed) = (true, group, i == 0);
+            foreach (string state in (string[])["pressed", "hover_pressed"]) b.AddThemeStyleboxOverride(state, Ui.Skin("main", 16, 8));
+            foreach (string state in (string[])["normal", "hover"]) b.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : "quiet_hover", 16, 8));
+            foreach (string state in (string[])["font_pressed_color", "font_hover_pressed_color"]) b.AddThemeColorOverride(state, Palette.Paper);
+            grid.AddChild(b);
+        }
+        side.AddChild(grid);
+        _look = Ui.Small("", () => Change(() => { _draft.Look = (_draft.Look + 1) % Maps.All.Count; return true; }));
+        side.AddChild(_look);
+        // 說明長短不同，留好兩行
+        (_help.AutowrapMode, _help.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(SideWidth, 60));
+        side.AddChild(_help);
+        return side;
+    }
+
+    private void Pick(int tool)
+    {
+        _stage.Tile = Tools[tool].Tile;
+        _help.Text = Tools[tool].Help;
+    }
+
+    /// <summary>所有修改都走這裡：記下原狀、存檔、重畫。</summary>
+    private void Change(Func<bool> edit)
+    {
+        string before = _draft.ToCode();
+        if (!edit()) return;
+        _undo.Add(before);
+        if (_undo.Count > Undos) _undo.RemoveAt(0);
+        Refresh();
+        if (!ArenaStore.Save(slot, _draft)) Say("存檔失敗，請確認磁碟空間", true);
+    }
+
+    private void Replace(ArenaDraft draft) => Change(() => { _draft = draft; return true; });
+
+    private void PickTemplate(int map)
+    {
+        string name = _draft.Name;
+        Replace(map < 0 ? ArenaDraft.Blank(name, _draft.Look) : ArenaDraft.From(map, name));
+    }
+
+    private void Undo()
+    {
+        if (_undo.Count == 0) return;
+        _draft = ArenaDraft.FromCode(_undo[^1])!;
+        _undo.RemoveAt(_undo.Count - 1);
+        Refresh();
+        ArenaStore.Save(slot, _draft);
+    }
+
+    private void Copy()
+    {
+        DisplayServer.ClipboardSet(_draft.ToCode());
+        Say("已複製，貼給朋友，對方按「貼上代碼」就能玩");
+    }
+
+    private void Paste()
+    {
+        if (ArenaDraft.FromCode(DisplayServer.ClipboardGet()) is { } draft) Replace(draft);
+        else Say("剪貼簿裡沒有場地代碼", true);
+    }
+
+    private void Say(string text, bool bad = false) => (_status.Text, _status.LabelSettings.FontColor) = (text, bad ? Palette.Cinnabar : Palette.Ink);
+
+    private void Refresh()
+    {
+        List<ArenaCheck.Problem> problems = ArenaCheck.Run(_draft);
+        _stage.Show(_draft, problems.Count > 0 ? problems[0].Cells : []);
+        if (problems.Count == 0) Say("沒有問題，可以開打");
+        else Say(problems.Count == 1 ? problems[0].Text : $"{problems[0].Text}（還有 {problems.Count - 1} 個問題）", true);
+        _play.Disabled = problems.Count > 0;
+        _back.Disabled = _undo.Count == 0;
+        _look.Text = $"外觀：{Maps.All[_draft.Look].Name}";
+        if (_name.Text != _draft.Name && !_name.HasFocus()) _name.Text = _draft.Name;
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (e.IsActionPressed(PlayerInput.Menu)) BackRequested?.Invoke();
+        else if (e is InputEventKey { Pressed: true, Keycode: Key.Z } key && key.IsCommandOrControlPressed()) Undo();
+        else return;
+        GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>實際大小的場地，和對局裡看到的一樣；按住拖曳畫出一塊。</summary>
+    private partial class Stage : Control
+    {
+        private const int S = ArenaMap.TileSize;
+        /// <summary>只露出場地本身，場外的牆與遠景裁掉。</summary>
+        private readonly Control _frame = new() { ClipContents = true, MouseFilter = MouseFilterEnum.Ignore };
+        private Node2D? _world;
+        private Overlay _overlay = null!;
+        private ArenaDraft? _draft;
+        private IReadOnlyList<(int X, int Y)> _bad = [];
+        private Vector2I? _from;
+        private Vector2I _at = new(-1, -1);
+        private bool _erasing;
+
+        public char Tile { get; set; }
+        public event Action<Vector2I, Vector2I, char>? Painted;
+
+        private Vector2 Origin => ((Size - new Vector2(_draft!.Width, _draft.Height) * S) / 2).Round();
+        private char Brush => _erasing ? '.' : Tile;
+
+        public override void _Ready()
+        {
+            (CustomMinimumSize, ClipContents) = (new(ArenaDraft.MaxWidth * S, ArenaDraft.MaxHeight * S), true);
+            AddChild(_frame);
+            AddChild(_overlay = new Overlay(this) { ZIndex = 40 });
+            Resized += Place;
+        }
+
+        public void Show(ArenaDraft draft, IReadOnlyList<(int X, int Y)> bad)
+        {
+            (_draft, _bad) = (draft, bad);
+            _world?.QueueFree();
+            ArenaMap map = draft.Build();
+            // 和 MatchView 同樣的疊法；整組墊高，才不會被紙底蓋住
+            _world = new Node2D { ZIndex = 25 };
+            var backdrop = new Backdrop(map) { ZIndex = -20 };
+            _world.AddChild(backdrop);
+            backdrop.Follow(new(map.PixelWidth / 2, map.PixelHeight / 2), new(map.PixelWidth, map.PixelHeight));
+            _world.AddChild(new ArenaView(map) { ZIndex = -10 });
+            _world.AddChild(new WindView(map) { ZIndex = -9 });
+            _world.AddChild(new BeltView(map) { ZIndex = -9 });
+            _world.AddChild(new GustView(map) { ZIndex = -8 });
+            _world.AddChild(new WaterView(map, .5f) { ZIndex = -8 });
+            _world.AddChild(new ScreenView(map) { ZIndex = -7 });
+            _frame.AddChild(_world);
+            _frame.Size = new(map.PixelWidth, map.PixelHeight);
+            Place();
+        }
+
+        private void Place()
+        {
+            if (_draft == null) return;
+            _frame.Position = _overlay.Position = Origin;
+            _overlay.QueueRedraw();
+        }
+
+        private Vector2I Cell(Vector2 at)
+        {
+            Vector2 cell = ((at - Origin) / S).Floor();
+            return new(Math.Clamp((int)cell.X, 0, _draft!.Width - 1), Math.Clamp((int)cell.Y, 0, _draft.Height - 1));
+        }
+
+        public override void _GuiInput(InputEvent e)
+        {
+            if (e is InputEventMouseMotion move) _at = Cell(move.Position);
+            else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right } click)
+            {
+                _at = Cell(click.Position);
+                if (click.Pressed)
+                {
+                    // 還在拖曳時按另一個鍵就是反悔
+                    if (_from != null) _from = null;
+                    else (_from, _erasing) = (_at, click.ButtonIndex == MouseButton.Right);
+                }
+                else if (_from is { } from && _erasing == (click.ButtonIndex == MouseButton.Right))
+                {
+                    _from = null;
+                    Painted?.Invoke(from, _at, Brush);
+                    _erasing = false;
+                }
+                // 名字欄還有焦點的話，快速鍵會打進去
+                GetViewport().GuiReleaseFocus();
+            }
+            else return;
+            AcceptEvent();
+            _overlay.QueueRedraw();
+        }
+
+        public override void _Notification(int what)
+        {
+            if (what != NotificationMouseExit || _from != null) return;
+            _at = new(-1, -1);
+            _overlay.QueueRedraw();
+        }
+
+        /// <summary>出生點、氣運點、有問題的格子與筆刷，疊在場地上面。</summary>
+        private partial class Overlay(Stage stage) : Node2D
+        {
+            public Overlay() : this(null!) { }
+
+            public override void _Draw()
+            {
+                ArenaDraft draft = stage._draft!;
+                Font font = ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
+                for (int y = 0; y < draft.Height; y++)
+                    for (int x = 0; x < draft.Width; x++)
+                    {
+                        if (draft[x, y] is not ('P' or 'L')) continue;
+                        bool player = draft[x, y] == 'P';
+                        var at = new Vector2(x * S, y * S);
+                        DrawRect(new Rect2(at, new(S, S)), Palette.Ink);
+                        DrawRect(new Rect2(at + Vector2.One, new(S - 2, S - 2)), player ? Palette.Jade : Palette.Gold);
+                        DrawString(font, at + new Vector2(2, 12), player ? "人" : "運", HorizontalAlignment.Left, -1, 12, player ? Palette.Paper : Palette.Ink);
+                    }
+                foreach ((int x, int y) in stage._bad) Mark(x, y, Palette.Cinnabar);
+                if (stage._at.X < 0) return;
+                Vector2I from = stage._from ?? stage._at, to = stage._at;
+                foreach ((int x, int y) in draft.Area(from.X, from.Y, to.X, to.Y, stage.Brush))
+                {
+                    Mark(x, y, Palette.Gold);
+                    Mark(draft.Width - 1 - x, y, new Color(Palette.Gold, .5f));
+                }
+            }
+
+            private void Mark(int x, int y, Color color)
+            {
+                DrawRect(new Rect2(x * S, y * S, S, S), new Color(color, color.A * .35f));
+                DrawRect(new Rect2(x * S + 1, y * S + 1, S - 2, S - 2), color, false, 2);
+            }
+        }
+    }
+
+    /// <summary>從空場地或內建場地改起；選了可以復原。</summary>
+    private partial class TemplatePicker(Action<int> picked) : Panel
+    {
+        private Action _close = null!;
+
+        public TemplatePicker() : this(_ => { }) { }
+
+        public override void _Ready()
+        {
+            // 編輯器的場地畫在較高的圖層
+            ZIndex = 60;
+            _close = Ui.Cover(this);
+            VBoxContainer box = Ui.Screen(this);
+            box.AddChild(Ui.Centered("從哪一張開始改", 48, Palette.Cinnabar));
+            var grid = new GridContainer { Columns = 5 };
+            grid.AddThemeConstantOverride("h_separation", 12);
+            grid.AddThemeConstantOverride("v_separation", 12);
+            for (int i = -1; i < Maps.All.Count; i++) grid.AddChild(Card(i));
+            box.AddChild(grid);
+            box.AddChild(Ui.Row(Ui.Button("返回", _close)));
+            grid.GetChild<Control>(0).GetChild<Control>(1).GrabFocus();
+        }
+
+        private PanelContainer Card(int map)
+        {
+            var card = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+            card.AddThemeConstantOverride("separation", 4);
+            var thumb = new MapCard.Thumb(2);
+            thumb.Show(map < 0 ? ArenaDraft.Blank("").Build() : Maps.All[map]);
+            card.AddChild(thumb);
+            card.AddChild(Ui.Centered(map < 0 ? "空場地" : Maps.All[map].Name, 24, Palette.Ink));
+            PanelContainer plate = Ui.Plate(card, "inset", 8);
+            Ui.Cover(plate, () => { _close(); picked(map); });
+            return plate;
+        }
+
+        public override void _UnhandledInput(InputEvent e)
+        {
+            if (!e.IsActionPressed(PlayerInput.Menu)) return;
+            GetViewport().SetInputAsHandled();
+            _close();
+        }
+    }
+}

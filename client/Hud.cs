@@ -57,6 +57,9 @@ public partial class Hud : CanvasLayer
     public Action<Highlight, Action>? Replay { get; init; }
     private Coach? _coach;
 
+    /// <summary>從場地編輯器試玩：暫停與結算都能回去繼續改。</summary>
+    public bool Drafting { private get; init; }
+
     public event Action? RestartRequested, AgainRequested, SetupRequested, MenuRequested, ResumeRequested;
 
     public void Setup(ArenaMap map, MatchSnapshot first, int localId)
@@ -117,7 +120,7 @@ public partial class Hud : CanvasLayer
         _root.AddChild(_center);
 
         int index = Maps.All.IndexOf(map);
-        HBoxContainer title = Ui.Row(Ui.Text(map.Name, 36, Palette.Gold), Ui.Text(first.Teamed ? $"你是{Teams.Names[first.Players[localId].Team]}，比全隊的氣運總和" : MapCard.Blurb(index), 24, Palette.Paper));
+        HBoxContainer title = Ui.Row(Ui.Text(map.Name, 36, Palette.Gold), Ui.Text(first.Teamed ? $"你是{Teams.Names[first.Players[localId].Team]}，比全隊的氣運總和" : index < 0 ? "自己做的場地" : MapCard.Blurb(index), 24, Palette.Paper));
         title.AddThemeConstantOverride("separation", 18);
         _intro = Ui.Plate(title, "plate_dark", 16);
         _intro.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 238);
@@ -473,7 +476,7 @@ public partial class Hud : CanvasLayer
             _choices = row;
             if (_offer is { } offer) OfferFriends(offer.People, offer.Add);
         }
-        else AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), ("換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()));
+        else AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()));
     }
 
     /// <summary>後端算好之後，告訴玩家這場有沒有列入戰績。</summary>
@@ -741,7 +744,7 @@ public partial class Hud : CanvasLayer
         box.AddChild(Ui.OptionsRow(_overlay!, Settings));
         if (Online) AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("離開房間", () => MenuRequested?.Invoke()));
         else AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("重新開始", () => RestartRequested?.Invoke()),
-            ("回主選單", () => MenuRequested?.Invoke()));
+            Drafting ? ("繼續改場地", () => SetupRequested?.Invoke()) : ("回主選單", () => MenuRequested?.Invoke()));
     }
 
     /// <summary>結算時聊天放在頒獎台上方的空白。</summary>

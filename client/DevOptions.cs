@@ -9,7 +9,7 @@ namespace Luckfall.Client;
 /// --online=後端位址 以一次性帳號登入並立刻配對。
 /// 自動更新內部使用：--apply-update=暫存資料夾、--update-failed=原因。--update-from=網址 改從別處取 update.json 與安裝檔，無畫面時也會更新。
 /// 開發用：--match-seconds=N 縮短伺服器對局、--demo 自動對戰、--seed=N、--speed=N、--profession=0..3、--map=0..11（伺服器也適用，省略則輪替）、
-/// --bots=0..2 電腦難度、--teams=1 分隊對戰（伺服器也適用）、
+/// --editor=1..3 打開自訂場地的編輯器、--bots=0..2 電腦難度、--teams=1 分隊對戰（伺服器也適用）、
 /// --shots=資料夾 --shot-ticks=100,900 在指定 tick 截圖，結算畫面也會截一張後結束；
 /// --quit-on-finish 打完一場就結束，和 --update-from 一起用時則是確認沒有新版就結束，供 CI 使用。
 /// </summary>
@@ -32,6 +32,8 @@ public sealed class DevOptions
     public string? Online { get; private init; }
     public string Ticket { get; private init; } = "";
     public BotLevel? Bots { get; private init; }
+    /// <summary>直接打開第幾格自訂場地的編輯器，1 到 3。</summary>
+    public int? Editor { get; private init; }
     public int? MatchSeconds { get; private init; }
     /// <summary>連線展示模式等大廳到齊幾人才準備。</summary>
     public int ReadyAt { get; private init; }
@@ -64,6 +66,7 @@ public sealed class DevOptions
             Online = Get("online"),
             Bots = int.TryParse(Get("bots"), out int bots) && bots >= 0 && bots < BotTuning.All.Count ? (BotLevel)bots : null,
             Map = int.TryParse(Get("map"), out int map) && map >= 0 && map < Maps.All.Count ? map : null,
+            Editor = int.TryParse(Get("editor"), out int slot) && slot > 0 && slot <= ArenaStore.Slots ? slot - 1 : null,
             Profession = int.TryParse(Get("profession"), out int job) && job >= 0 && job < Professions.All.Count ? (Profession)job : null,
             ReadyAt = int.TryParse(Get("ready-at"), out int at) ? at : 1,
             MatchSeconds = int.TryParse(Get("match-seconds"), out int sec) && sec > 0 ? sec : null,

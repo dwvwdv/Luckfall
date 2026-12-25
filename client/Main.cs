@@ -29,6 +29,9 @@ public partial class Main : Node
     /// <summary>目前的房間是從後端進來的才有。</summary>
     private BackendClient? _backend;
     private int _shownMatch;
+    /// <summary>單機打完按「再來一局」與「換職業或場地」時做什麼；從編輯器試玩的要回到編輯器。</summary>
+    private Action? _again, _setup;
+    private bool _drafting;
     /// <summary>離開目前這間房後回到哪一頁。</summary>
     private Action<string?> _leaveRoom = null!;
     /// <summary>用房號做出邀請好友的畫面；沒有經過後端的房間為 null。</summary>
@@ -70,6 +73,7 @@ public partial class Main : Node
             ShowMatchmaking(null);
         }
         else if (_dev.Connect != null) Join(_dev.Connect, _dev.Room);
+        else if (_dev.Editor is { } slot) ShowEditor(slot);
         else if (_dev.Demo) StartSolo();
         else ShowMenu();
     }
@@ -125,6 +129,19 @@ public partial class Main : Node
         menu.MatchmakingRequested += () => ShowMatchmaking(null);
         SetMenu(menu);
         _updater?.AtMenu(menu);
+    }
+
+    private void ShowEditor(int slot)
+    {
+        LeaveEverything();
+        var editor = new ArenaEditor(slot);
+        editor.PlayRequested += map =>
+        {
+            StartSolo(map);
+            (_setup, _again, _drafting) = (() => ShowEditor(slot), () => StartSolo(map), true);
+        };
+        editor.BackRequested += ShowSolo;
+        SetMenu(editor);
     }
 
     private void ShowSolo()
@@ -209,9 +226,14 @@ public partial class Main : Node
 
     private void StartSolo()
     {
+        StartSolo(Maps.All[_dev.Map ?? (_settings.Map >= 0 ? _settings.Map : PickMap())]);
+        (_setup, _again, _drafting) = (ShowSolo, StartSolo, false);
+    }
+
+    private void StartSolo(ArenaMap map)
+    {
         LeaveEverything();
-        int map = _dev.Map ?? (_settings.Map >= 0 ? _settings.Map : PickMap());
-        _match = new LocalMatch(Maps.All[map], _settings.PlayerCount, _dev.Profession ?? _settings.Profession,
+        _match = new LocalMatch(map, _settings.PlayerCount, _dev.Profession ?? _settings.Profession,
             _dev.Bots ?? _settings.BotLevel, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, Length(_dev.MatchSeconds ?? _settings.MatchSeconds), _dev.Teams ?? _settings.Teamed);
     }
 
@@ -274,15 +296,15 @@ public partial class Main : Node
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
         _audio?.Battle(Art.ThemeOf(_match.Map));
-        _hud = new() { Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, Highlight = _highlight = new(), Replay = PlayBest, Rivals = () => _view?.Rivals ?? default };
+        _hud = new() { Drafting = _drafting, Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, Highlight = _highlight = new(), Replay = PlayBest, Rivals = () => _view?.Rivals ?? default };
         AddChild(_hud);
         _hud.Setup(_match!.Map, first, _match.LocalId);
         _curtain.Sweep();
         if (!_dev.Demo && !_settings.TutorialDone && _session?.Client.Watching != true) _hud.StartCoach(first.Players[_match.LocalId].Profession);
-        _hud.RestartRequested += StartSolo;
+        _hud.RestartRequested += _again;
         _hud.AgainRequested += () => _session?.Client.SetReady(true);
         _hud.MenuRequested += ShowMenu;
-        _hud.SetupRequested += ShowSolo;
+        _hud.SetupRequested += _setup;
         _hud.ResumeRequested += ToggleMenu;
     }
 
