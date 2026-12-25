@@ -789,7 +789,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         "menu" when f.Reply == "waiting" => ("等對方回覆", Palette.Jade),
         "menu" => ("在線上", Palette.Jade),
         "game" when f.Waiting => ("在大廳等人", Palette.Jade),
-        "game" => ("對局中", Palette.Ink),
+        "game" => (f.Left > 0 ? $"對局中，剩 {(f.Left + 59) / 60} 分鐘" : "對局中", Palette.Ink),
         _ => (f.Seen == 0 ? "離線" : $"離線　{Ago(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - f.Seen)}", Palette.InkSoft),
     };
 

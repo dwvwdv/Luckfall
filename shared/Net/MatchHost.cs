@@ -132,6 +132,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     public bool OpenToStrangers => _settings.Open && HumanCount > 0 && CanJoin && (Sim == null || _settings.Bots);
     public int HumanCount => _seats.Count(s => s.Connection != null);
     /// <summary>在線的人的後端帳號。</summary>
+    /// <summary>這一局大約什麼時候打完（Unix 秒），沒有在打就是 0。開局時算一次就不變，心跳才不會每秒都不同。</summary>
+    public long EndsAt => Sim is { Phase: not MatchPhase.Finished } ? _endsAt : 0;
+    private long _endsAt;
     public IEnumerable<Guid> Users => _seats.Where(s => s.Connection != null).Select(s => s.UserId).OfType<Guid>();
     public bool HasSeat(ulong token) => _seats.Exists(s => s.Token == token);
     /// <summary>新玩家現在進得來：有空位，而且對局中的話要有電腦座位可接手；沒有電腦的房間可以先進來等下一局。</summary>
@@ -488,6 +491,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         NavGraph? nav = _arena?.Nav;
         if (nav == null && !_navs.TryGetValue(_map, out nav)) _navs[_map] = nav = new(Maps.All[_map]);
         MatchConfig match = _lengthLocked ? config.Match : config.Match with { MatchTicks = _settings.MatchSeconds * MatchConfig.TickRate };
+        _endsAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + (match.CountdownTicks + match.MatchTicks) / MatchConfig.TickRate;
         Sim = new(Place, [.. _cards.Select(c => c.Name)], _rng.NextULong(), match, [.. _cards.Select(c => c.Profession)], [.. _cards.Select(c => c.Team)]);
         _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, nav, _rng.NextULong(), _settings.BotLevel, i < _seats.Count ? null : BotTrait.Of(_cards[i].Name)))];
         for (int i = 0; i < _seats.Count; i++)

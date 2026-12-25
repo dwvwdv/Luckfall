@@ -19,7 +19,8 @@ public sealed record MatchReport(Guid MatchId, int Map, int Seconds, bool Casual
 }
 
 /// <param name="Room">好友可以直接加入的房號；沒有空位時空白。</param>
-public sealed record OnlinePlayer(Guid Id, string Room, bool Waiting = false, bool Open = false);
+/// <param name="Ends">正在打的這一局大約什麼時候結束（Unix 秒），沒有在打就是 0。</param>
+public sealed record OnlinePlayer(Guid Id, string Room, bool Waiting = false, bool Open = false, long Ends = 0);
 
 /// <summary>遊戲伺服器的登記資料，欄位名稱與後端的 server_heartbeat 對應。</summary>
 /// <param name="MaxRooms">0 表示下線，後端會立刻移除。</param>
