@@ -51,6 +51,8 @@ jobs:
         run: ./stats.sh | tee /dev/stderr | tail -1 | grep -Eq "^../..　 *[1-9]"
       - name: 忘記密碼時能換一組新的
         run: tests/password.sh
+      - name: 停用與恢復帳號
+        run: tests/ban.sh
       - name: 備份後能還原
         run: |
           docker compose up -d backup

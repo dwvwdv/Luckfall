@@ -152,6 +152,19 @@ url="https://play.example.com"
 
 會換成一組隨機的新密碼並顯示出來，舊密碼立刻失效，戰績與好友都不變。把新密碼傳給他，登入後在「帳號」頁改成自己的。沒綁過信箱的帳號沒有密碼，這個方法救不回來。
 
+### 有人搗亂
+
+先用名字找出他的好友代碼（名字可以重複，看建立與最近上線的時間分辨），再停用那個帳號：
+
+```bash
+./ban.sh find 名字
+./ban.sh 代碼          # 停用，他會立刻被登出，再登入會看到帳號已被停用
+./ban.sh off 代碼      # 恢復，戰績與好友都還在
+./ban.sh list          # 目前停用的帳號
+```
+
+正在打的那一局不會中斷，打完才進不來。停用的是帳號，不是人：他換一台電腦或清掉遊戲資料，還是能用新帳號從頭開始。只想和朋友玩的話，用房號開房，陌生人本來就進不來。
+
 ### 名字、公告與 Discord 通知
 
 想讓玩家看到伺服器的名字和一行公告，在 `.env` 填上（舊的 `.env` 沒有這兩行時，`update.sh` 會補），再執行 `docker compose up -d`：
@@ -183,7 +196,7 @@ server {
     server_name play.example.com;
     # ssl_certificate 與 ssl_certificate_key 用你原本的做法
     client_max_body_size 64k;
-    location ~* ^/v2/rpc/(report_match|server_heartbeat) { return 404; }
+    location ~* ^/v2/rpc/(report_match|server_heartbeat|ban) { return 404; }
     location / {
         proxy_pass http://127.0.0.1:7350;
         proxy_http_version 1.1;

@@ -18,7 +18,7 @@ async function post(path, body, headers = {}, to = base) {
   return { status: r.status, body: text ? JSON.parse(text) : null };
 }
 
-const serverOnly = ["report_match", "server_heartbeat"];
+const serverOnly = ["report_match", "server_heartbeat", "ban"];
 
 async function login(name) {
   const basic = { Authorization: "Basic " + Buffer.from(env.NAKAMA_SERVER_KEY + ":").toString("base64") };
@@ -487,7 +487,7 @@ test("同一個信箱連續猜密碼會被擋下", async () => {
 });
 
 test("HTTPS 入口不轉送遊戲伺服器專用的呼叫，偽造來源位址也躲不過限流", { skip: base === internal }, async () => {
-  for (const path of ["/v2/rpc/report_match", "/v2/rpc/REPORT_MATCH", "/v2/rpc/server%5Fheartbeat", "//v2/rpc/report_match"])
+  for (const path of ["/v2/rpc/report_match", "/v2/rpc/REPORT_MATCH", "/v2/rpc/server%5Fheartbeat", "/v2/rpc/ban", "//v2/rpc/report_match"])
     assert.equal((await fetch(`${base}${path}?http_key=${env.NAKAMA_HTTP_KEY}`, { method: "POST", body: "{}" })).status, 404, path);
   const basic = { Authorization: "Basic " + Buffer.from(env.NAKAMA_SERVER_KEY + ":").toString("base64") };
   const statuses = [];
