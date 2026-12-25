@@ -90,7 +90,15 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     public override void _Notification(int what)
     {
         // 切出去複製了邀請再切回來
-        if (what == NotificationWMWindowFocusIn && !_busy && !_closed.IsCancellationRequested) _paste?.Invoke();
+        if (what != NotificationWMWindowFocusIn) return;
+        LookAtClip();
+        // 安卓只讓正在前面的程式讀剪貼簿，剛切回來的瞬間可能還讀不到，稍後再看一次；看過的不會重複提
+        if (Handheld.Is) GetTree().CreateTimer(.6).Timeout += LookAtClip;
+    }
+
+    private void LookAtClip()
+    {
+        if (!_busy && !_closed.IsCancellationRequested) _paste?.Invoke();
     }
 
     /// <summary>進房。等回覆時已經離開這一頁的話就算了，不把人拉回去。</summary>
@@ -159,12 +167,13 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
         string typed = "";
         LineEdit field = Ui.Field("", RoomInvite.MaxLength, t => typed = t);
+        field.VirtualKeyboardType = LineEdit.VirtualKeyboardTypeEnum.Url;
         field.PlaceholderText = "play.example.com";
         field.CustomMinimumSize = new(420, 0);
         field.TextSubmitted += _ => GoTyped();
         Add(Ui.Text("新的伺服器", 24, Palette.Ink), field, Small("連線", GoTyped));
         Add(back);
-        (servers.Length > 0 ? first : field).GrabFocus();
+        (servers.Length > 0 ? first : TypeFirst(field, back)).GrabFocus();
 
         void GoTyped()
         {
@@ -244,7 +253,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         ResumeFile? unfinished = ResumeFile.Load() is { } seat && (seat.Home == "" || seat.Home == account.Url) ? seat : null;
         if (unfinished != null) message ??= "剛才的對局可能還沒打完，現在由電腦代打";
         if (me.Outdated) message ??= me.Mismatch;
-        if (message == null && me.Email == "" && account.ShouldRemind(s.Matches)) message = $"已經打了 {s.Matches} 場，帳號還只存在這台電腦。到「帳號」綁定信箱，換電腦才找得回來";
+        if (message == null && me.Email == "" && account.ShouldRemind(s.Matches)) message = $"已經打了 {s.Matches} 場，帳號還只存在這台裝置。到「帳號」綁定信箱，換裝置才找得回來";
         string Summary() => _rooms == "none" ? "這台伺服器的遊戲主機沒有在線上，可能正在更新，恢復前進不了房" : _rooms == "full" ? "房間都開滿了，現在只能加入別人的房間" : _searching > 0 ? $"有 {_searching} 人正在找對手，按「開始配對」就能一起打" : Crowd() + (s.Matches == 0 ? "還沒有真人對局的戰績" : $"真人對局 {s.Matches} 場　奪運 {s.Wins} 次　最高氣運 {s.BestLuck}");
         string summary = Summary();
         // 只說一次，之後在「選擇伺服器」看得到
@@ -428,7 +437,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Add(Ui.Text("房號", 24, Palette.Ink), room, enter, plan, back);
         Fill(now);
         Control? invited = now.Friends.FirstOrDefault(f => f.Room != "") is { } inviter ? rows.FindChild("yes" + inviter.Id, true, false) as Control : null;
-        (invited ?? (now.Friends.Length == 0 ? add : back)).GrabFocus();
+        (invited ?? (now.Friends.Length == 0 ? TypeFirst(add, back) : back)).GrabFocus();
         Watch(Fill);
         // 複製了朋友傳來的代碼再打開這一頁，就先填好；同一個只填一次
         if (DisplayServer.HasFeature(DisplayServer.Feature.Clipboard) && FriendCode.Parse(DisplayServer.ClipboardGet()) is { } copied && copied.Code != _seenCode && copied.Code != now.Code)
@@ -673,10 +682,12 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private void ShowAccount()
     {
         string email = _backend!.Profile!.Email;
-        Page("帳號", email != "" ? $"已綁定 {Masked(email)}" : "目前的帳號只存在這台電腦，綁定信箱後可以在別台電腦登入");
+        Page("帳號", email != "" ? $"已綁定 {Masked(email)}" : "目前的帳號只存在這台裝置，綁定信箱後可以在別台電腦或手機登入");
         string address = "", password = "";
         LineEdit mail = Ui.Field("", 100, t => address = t.Trim()), secret = Ui.Field("", 64, t => password = t);
         secret.Secret = true;
+        // 手機的鍵盤才會有 @、不自動改成大寫，也不記住密碼
+        (mail.VirtualKeyboardType, secret.VirtualKeyboardType) = (LineEdit.VirtualKeyboardTypeEnum.EmailAddress, LineEdit.VirtualKeyboardTypeEnum.Password);
         secret.PlaceholderText = "至少 8 個字";
         Add(Ui.Text("信箱", 24, Palette.Ink), mail);
         Add(Ui.Text("密碼", 24, Palette.Ink), secret);
@@ -711,8 +722,11 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Add(delete, back);
         // 上一排的按鈕離得更近，方向鍵會跳過「返回」，所以直接指定
         delete.FocusNeighborRight = delete.GetPathTo(back);
-        mail.GrabFocus();
+        TypeFirst(mail, back).GrabFocus();
     }
+
+    /// <summary>這一頁多半是來打字的，一打開就停在欄位上；手機會因此馬上彈出鍵盤蓋住畫面，改停在別處。</summary>
+    private static Control TypeFirst(LineEdit field, Control other) => Handheld.Is ? other : field;
 
     // ---- 動作 ----
 
