@@ -63,13 +63,13 @@ public partial class GimmickHint(ArenaMap map) : Node2D
             (text, at) = (usage, new(Mathf.Clamp(me.Pos.X, 110, map.PixelWidth - 110), me.Pos.Y - 60));
         else if (Nearest(me.Pos) is { } spot)
         {
-            text = !_screenKnown && ScreenBeside(me.Pos) >= 0 ? "屏風擋得住爆炸，炸到會倒"
+            text = !_screenKnown && ScreenBeside(me.Pos) >= 0 ? $"{(map == Maps.Dyeworks ? "染布" : "屏風")}擋得住爆炸，炸到會倒"
                 : map.WindAt(spot.X, spot.Y) ? $"按住 {Key(Buttons.Jump)} 乘風而上"
                 : map.BeltAt(spot.X, spot.Y) != 0 ? "地面會滾，帶著人和爆竹走"
                 : map.IceAt(spot.X, spot.Y) ? "冰上煞不住，爆竹也會滑走"
                 : map.WaterAt(spot.X, spot.Y) ? "水裡走得慢，但跳得更高"
                 : map.GustAt(spot.X, spot.Y) != 0 ? "風會推著人走，順風拋得更遠"
-                : map.PassageAt(spot.X, spot.Y) ? "走進洞口，從對面出來" : map == Maps.Market ? "踩上布棚會彈起" : "踩上大鼓會彈起";
+                : map.PassageAt(spot.X, spot.Y) ? "走進洞口，從對面出來" : map == Maps.Market ? "踩上布棚會彈起" : map == Maps.Dyeworks ? "踩上染缸會彈起" : "踩上大鼓會彈起";
             // 洞口貼著場地邊緣，字往場內移才不會被切掉
             // 高度要讓過頭上的名字與箭頭
             at = new Vector2(Mathf.Clamp((spot.X + .5f) * S, 80, map.PixelWidth - 80), me.Pos.Y - 60);
