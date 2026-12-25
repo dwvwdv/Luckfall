@@ -195,20 +195,30 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     /// <summary>房裡正在用的自訂場地，代碼變了才重做。</summary>
     private (string Code, ArenaMap? Map) _arena = ("", null);
 
-    /// <summary>依序是輪替、自己做的場地、每張內建場地，再回到輪替。</summary>
+    /// <summary>想換成新排的場地，還沒排好。</summary>
+    private bool _wantFresh;
+    private bool _entered;
+
+    /// <summary>依序是輪替、全新場地、自己做的場地、每張內建場地，再回到輪替。</summary>
     private void NextArena()
     {
-        if (Lobby is not { } l || _sinceArena < ArenaWait) return;
+        if (Lobby is not { } l || _wantFresh || _sinceArena < ArenaWait) return;
         int? map = l.Settings.MapIndex;
-        // 目前不是自己做的場地時是 -1，下一張剛好從 0 開始
-        int own = Array.IndexOf(_own, l.Arena) + 1;
-        if (l.CanEvict && own < _own.Length && (l.Arena != "" ? own > 0 : map == null))
+        // 下一張要用第幾張自己做的；-1 是全新場地
+        int next = l.Arena == "" ? -1 : l.Arena == session.FreshArena ? 0 : Array.IndexOf(_own, l.Arena) is >= 0 and var i ? i + 1 : _own.Length;
+        if (l.CanEvict && (l.Arena != "" || map == null) && next < _own.Length)
         {
-            (_asked, _sinceArena) = (_own[own], 0);
-            session.Client.SetArena(_asked);
+            if (next < 0) _wantFresh = true;
+            else Ask(_own[next]);
         }
-        // 換到內建場地，伺服器就會取消自己做的那張
+        // 換到內建場地，伺服器就會取消自訂的那張
         else session.Client.SetRoom(l.Settings with { MapIndex = map is not { } m ? 0 : m + 1 < Maps.All.Count ? m + 1 : null });
+    }
+
+    private void Ask(string code)
+    {
+        (_asked, _sinceArena) = (code, 0);
+        session.Client.SetArena(code);
     }
 
     private LobbyInfo? Lobby => session.Client.State == NetState.Lobby ? session.Client.Lobby : null;
@@ -248,9 +258,17 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _ready.Text = lobby.Seats[lobby.LocalSeat].Ready ? "取消準備" : "準備";
         RoomSettings room = lobby.Settings;
         _sinceArena += delta;
+        bool fresh = lobby.Arena != "" && lobby.Arena == session.FreshArena;
+        // 上一局用的是新排的場地，回到大廳就換下一張
+        if (!_entered) (_entered, _wantFresh) = (true, fresh && lobby.CanEvict);
+        if (_wantFresh && FreshArena.TryTake() is { } draft)
+        {
+            _wantFresh = false;
+            Ask(session.FreshArena = draft.ToCode());
+        }
         if (_arena.Code != lobby.Arena) _arena = (lobby.Arena, ArenaDraft.FromCode(lobby.Arena)?.Build());
-        _map.Text = _sinceArena < ArenaWait && _asked != lobby.Arena ? "場地：傳送中"
-            : $"場地：{(_arena.Map != null ? _arena.Map.Name : room.MapIndex is { } m ? Maps.All[m].Name : "輪替")}";
+        _map.Text = _wantFresh || _sinceArena < ArenaWait && _asked != lobby.Arena ? "場地：準備中"
+            : $"場地：{(fresh ? "全新" : _arena.Map != null ? _arena.Map.Name : room.MapIndex is { } m ? Maps.All[m].Name : "輪替")}";
         _level.Text = room.Bots ? $"電腦：{BotTuning.All[(int)room.BotLevel].Name}" : "電腦：不加入";
         _length.Text = Ui.LengthText(room.MatchSeconds);
         _level.Disabled = _open.Disabled = !lobby.IsHost;
@@ -274,7 +292,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         bool uneven = !room.Bots && room.Teamed && !alone && lobby.Seats.Count(s => s.Team == Teams.Red) * 2 != lobby.Seats.Length;
         _status.Text = $"房號 {lobby.Room}，{start}{(lobby.Seats.Length < total ? $"，電腦補 {total - lobby.Seats.Length} 人" : uneven ? "，兩隊人數不同就比平均氣運" : "，沒有電腦")}";
         ArenaMap map = _arena.Map ?? Maps.All[lobby.MapIndex];
-        _place.Text = $"場地「{map.Name}」：{(_arena.Map != null ? $"房主做的，{MapCard.Gimmicks(_arena.Map)}" : MapCard.Blurb(lobby.MapIndex))}";
+        _place.Text = $"場地「{map.Name}」：{(_arena.Map != null ? $"房主準備的，{MapCard.Gimmicks(_arena.Map)}" : MapCard.Blurb(lobby.MapIndex))}";
         _thumb.Show(map);
         Control? focus = GetViewport().GuiGetFocusOwner();
         // 分隊時同隊的排在一起，紅隊在上；平常照進房順序
