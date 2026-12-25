@@ -51,7 +51,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
                 : map.BeltAt(spot.X, spot.Y) != 0 ? "地面會滾，帶著人和爆竹走"
                 : map.IceAt(spot.X, spot.Y) ? "冰上煞不住，爆竹也會滑走"
                 : map.WaterAt(spot.X, spot.Y) ? "水裡走得慢，但跳得更高"
-                : map.PassageAt(spot.X, spot.Y) ? "走進洞口，從對面出來" : "踩上大鼓會彈起";
+                : map.PassageAt(spot.X, spot.Y) ? "走進洞口，從對面出來" : map == Maps.Market ? "踩上布棚會彈起" : "踩上大鼓會彈起";
             // 洞口貼著場地邊緣，字往場內移才不會被切掉
             // 高度要讓過頭上的名字與箭頭
             at = new Vector2(Mathf.Clamp((spot.X + .5f) * S, 80, map.PixelWidth - 80), me.Pos.Y - 60);

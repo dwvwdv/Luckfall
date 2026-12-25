@@ -10,7 +10,7 @@ public partial class MapCard : HBoxContainer
     private static readonly string[] Blurbs =
     [
         "平台分布平均，中央香煙可直上頂層",
-        "地面會滾，把爆竹送進人堆",
+        "地面會滾，把爆竹送進人堆，踩布棚彈上樓",
         "九層高塔，人和爆竹都能乘風而上",
         "岩壁密道相通，底層是暗河，順著洞風能上頂",
         "水裡跳得更高，大鼓與江風帶你上樓",

@@ -14,6 +14,7 @@ public partial class MatchView : Node2D
     private readonly Effects _fx = new();
     private readonly ShoutBubbles _bubbles = new();
     private readonly Dictionary<int, Vector2> _bombPrev = [], _orbPrev = [], _bagPrev = [];
+    private readonly List<Vector2> _splashes = [];
     /// <summary>每人最近一次出手的動作與開始時間。</summary>
     private readonly Dictionary<int, (Art.Pose Pose, float Since)> _poses = [];
     /// <summary>每個人上次被炸到的時間。</summary>
@@ -89,6 +90,7 @@ public partial class MatchView : Node2D
         _fx.Advance(_prev, next, events, _localId);
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
         foreach (BombView b in next.Bombs) if (b.Trick == Trick.Rocket && _bombPrev.ContainsKey(b.Id)) _fx.Smoke(V(b.Pos), Heading(b));
+        FindSplashes();
         if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0) _ready = _time;
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) _hurt = 1;
         if (_audio != null)
@@ -141,6 +143,7 @@ public partial class MatchView : Node2D
             if (!_bombPrev.ContainsKey(b.Id)) audio.Play(b.Trick == Trick.Rocket ? Audio.Sound.Rocket : Audio.Sound.Place, V(b.Pos) - ear);
         for (int i = 0; i < _now.Players.Length; i++)
             if (Bounced(i)) audio.Play(Audio.Sound.Drum, V(_now.Players[i].Pos) - ear);
+        foreach (Vector2 at in _splashes) audio.Play(Audio.Sound.Splash, at - ear);
         PlayerView was = _prev.Players[_localId], me = _now.Players[_localId];
         if (was.OnGround && !me.OnGround && me.Vel.Y < -150 && !me.Stunned && !Bounced(_localId)) audio.Play(Audio.Sound.Jump);
         if (_now.Phase == MatchPhase.Countdown ? Second(_now.CountdownLeft) != Second(_prev.CountdownLeft)
@@ -153,6 +156,29 @@ public partial class MatchView : Node2D
     {
         const float Fast = -(PlayerMotion.DrumSpeed + PlayerMotion.JumpSpeed) / 2;
         return _now.Players[id].Vel.Y < Fast && _prev.Players[id].Vel.Y >= Fast;
+    }
+
+    /// <summary>這個 tick 有人或爆竹穿過水面的地方。</summary>
+    private void FindSplashes()
+    {
+        _splashes.Clear();
+        var chest = new Vector2(0, -PlayerMotion.Height / 2);
+        for (int i = 0; i < _now.Players.Length; i++) Check(V(_prev.Players[i].Pos) + chest, V(_now.Players[i].Pos) + chest, 12);
+        foreach (BombView b in _now.Bombs)
+            if (_bombPrev.TryGetValue(b.Id, out Vector2 was)) Check(was, V(b.Pos), 5);
+
+        void Check(Vector2 from, Vector2 to, int drops)
+        {
+            // 走密道時兩端可能一乾一濕，那不算穿過水面
+            if (InWater(from) == InWater(to) || Mathf.Abs(to.X - from.X) > ArenaMap.Teleport) return;
+            Vector2 wet = InWater(to) ? to : from;
+            int row = ArenaMap.ToTile(wet.Y);
+            while (_map.WaterAt(ArenaMap.ToTile(wet.X), row - 1)) row--;
+            var surface = new Vector2(to.X, row * ArenaMap.TileSize + 2);
+            _splashes.Add(surface);
+            _fx.Splash(surface, drops);
+        }
+        bool InWater(Vector2 p) => _map.WaterAt(ArenaMap.ToTile(p.X), ArenaMap.ToTile(p.Y));
     }
 
     private static int Second(int ticks) => (ticks + MatchConfig.TickRate - 1) / MatchConfig.TickRate;

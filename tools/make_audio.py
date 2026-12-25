@@ -121,6 +121,15 @@ def shouts():
     save("shout_thanks", phrase(.7, (0, 7), (.14, 5)), .4)
 
 
+def splash():
+    """人或爆竹落水、出水。用自己的亂數，單獨重做時結果也一樣。"""
+    spray = np.random.default_rng(21).uniform(-1, 1, int(.45 * RATE))
+    env = lambda n, k: np.exp(-seconds(n) * k)
+    # 先是一片水花，再冒兩個往上滑的水泡
+    save("splash", mix(.5, (0, 1, (lowpass(spray, 2600) - lowpass(spray, 350)) * env(.45, 11) * 2),
+        (.05, .5, sweep(.12, 280, 620, 9) * env(.12, 18)), (.15, .35, sweep(.1, 420, 880, 9) * env(.1, 22))), .4)
+
+
 def music():
     """16 小節循環：古箏旋律、低音與木魚。尾音繞回開頭，接點才不會斷。"""
     beat, bars = 60 / 104, 16
@@ -160,3 +169,4 @@ if __name__ == "__main__":
     effects()
     music()
     shouts()
+    splash()
