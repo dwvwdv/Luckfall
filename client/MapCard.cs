@@ -13,7 +13,7 @@ public partial class MapCard : HBoxContainer
         "地面會滾，把爆竹送進人堆",
         "九層高塔，人和爆竹都能乘風而上",
         "兩側岩壁有密道相通",
-        "踩上大鼓，一次彈上兩層",
+        "水裡跳得更高，大鼓與江風帶你上樓",
         "送菜道樓上往內、樓下往外，四層都很近",
         "左右戲門相通，大鼓上二樓，適合少人",
         "地面往中央滾，兩道熱氣直上頂層，適合八人",
@@ -88,6 +88,7 @@ public partial class MapCard : HBoxContainer
                 {
                     var cell = new Rect2(2 + (x + left) * Cell, 2 + (y - hidden + pad) * Cell, Cell, Cell);
                     if (_map.WindAt(x, y)) DrawRect(cell, new Color(1, 1, 1, .55f));
+                    if (_map.WaterAt(x, y)) DrawRect(cell, new Color(WaterView.Water, .75f));
                     switch (_map.At(x, y))
                     {
                         case Tile.Solid: DrawRect(cell, _map.IceAt(x, y) ? ArenaView.Ice : _map.BeltAt(x, y) != 0 || _map.PassageAt(x, y) ? Palette.Gold : line); break;

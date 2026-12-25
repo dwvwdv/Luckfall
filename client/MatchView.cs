@@ -55,6 +55,9 @@ public partial class MatchView : Node2D
         AddChild(new ArenaView(map) { ZIndex = -10 });
         AddChild(new WindView(map) { ZIndex = -9 });
         AddChild(new BeltView(map) { ZIndex = -9 });
+        AddChild(new WaterView(map, .34f) { ZIndex = -8 });
+        // 人的前面再蓋一層薄的，看起來才像泡在水裡
+        AddChild(new WaterView(map, .2f) { ZIndex = 1 });
         AddChild(_hint = new GimmickHint(map) { ZIndex = -1 });
         _camera = new Camera2D
         {
