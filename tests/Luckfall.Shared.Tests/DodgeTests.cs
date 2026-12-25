@@ -13,7 +13,7 @@ public class DodgeTests(ITestOutputHelper output)
     [InlineData(2, 2, .05f)]
     public void Close_calls_are_noticed_online_and_never_followed_by_a_hit(int delay, int jitter, float loss)
     {
-        int dodges = 0, hits = 0, wrong = 0;
+        int dodges = 0, hits = 0, wrong = 0, counted = 0;
         for (int game = 0; game < 4; game++)
         {
             var net = new FakeNetwork(new() { FillTo = 4, LobbyTicks = 30, Match = new() { CountdownTicks = 5, MatchTicks = 120 * MatchConfig.TickRate } }) { Delay = delay, Jitter = jitter, Loss = loss };
@@ -41,7 +41,9 @@ public class DodgeTests(ITestOutputHelper output)
                 }
                 net.Tick();
             }
+            counted += watches.Sum(w => w.Count);
         }
+        Assert.Equal(dodges, counted);
         output.WriteLine($"DODGE delay={delay} 閃過={dodges} 被炸={hits} 說閃過卻被同一顆炸={wrong}");
         Assert.InRange(dodges, 15, hits);
         Assert.Equal(0, wrong);

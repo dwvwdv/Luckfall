@@ -12,6 +12,9 @@ public sealed class DodgeWatch(ArenaMap map, MatchConfig rules)
     private readonly Dictionary<int, (int Tick, Vec2 Pos)> _inside = [];
     private int _quietUntil;
 
+    /// <summary>這局說過幾次「閃過」。</summary>
+    public int Count { get; private set; }
+
     /// <summary>這一格剛閃過別人的爆竹。</summary>
     public bool Advance(MatchSnapshot now, IReadOnlyList<GameEvent> events, int id)
     {
@@ -37,6 +40,7 @@ public sealed class DodgeWatch(ArenaMap map, MatchConfig rules)
         }
         if (!dodged || now.Tick < _quietUntil) return false;
         _quietUntil = now.Tick + Every;
+        Count++;
         return true;
     }
 }
