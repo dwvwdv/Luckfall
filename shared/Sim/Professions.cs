@@ -9,7 +9,7 @@ public static class Professions
 {
     public static readonly IReadOnlyList<ProfessionInfo> All =
     [
-        new("符師", "催符", "0.2 秒後引爆自己放出的所有爆竹", 9 * MatchConfig.TickRate),
+        new("符師", "催符", "片刻後引爆自己放出的所有爆竹", 9 * MatchConfig.TickRate),
         new("陣師", "聚運陣", "布陣 5 秒，吸聚地上氣運，並讓其他人變慢", 10 * MatchConfig.TickRate),
         new("算命師", "避劫", "0.8 秒內擋下一次爆炸；另外能提早看見下一波氣運的位置", 9 * MatchConfig.TickRate),
         new("凡人", "翻滾", "向前翻滾一段；僵直較短、撿得較遠，還能多放一個爆竹", 6 * MatchConfig.TickRate),
@@ -20,8 +20,11 @@ public static class Professions
     public const int StunPercentCommoner = 80;
     public const int ExtraBombsCommoner = 1;
     public const int PickupPercentCommoner = 140;
-    /// <summary>催符後的短引信，留給對手一瞬間的反應時間。</summary>
-    public const int TalismanFuseTicks = 6;
+    /// <summary>
+    /// 催符後的短引信，留給對手一瞬間的反應時間。對手越少，每一顆都是衝著同一個人來，所以給久一點：
+    /// 一人 0.4 秒、兩人 0.3 秒、三人以上 0.2 秒。
+    /// </summary>
+    public static int TalismanFuseTicks(int foes) => foes <= 1 ? 12 : foes == 2 ? 9 : 6;
     public const int WardTicks = 24;
     public const int ZoneTicks = 5 * MatchConfig.TickRate;
     public const float ZoneRadius = 96f, ZonePull = 95f;
