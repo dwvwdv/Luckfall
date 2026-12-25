@@ -22,6 +22,9 @@ public partial class ArenaView(ArenaMap map) : Node2D
         HangDecor();
     }
 
+    /// <summary>所有擺飾與圖的中心，加進場景之後才有。</summary>
+    public IEnumerable<(Art.Prop, Vector2)> Decor => _hung.Hung.Concat(_standing.Select(p => (p.Prop, p.Foot - new Vector2(0, 16))));
+
     /// <summary>爆炸把附近掛著的東西震得搖晃。</summary>
     public void Shake(Vector2 at, float force) => _hung.Shake(at, force);
 

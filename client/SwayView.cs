@@ -23,6 +23,9 @@ public sealed partial class SwayView : Node2D
     /// <param name="top">懸掛的頂端中央。</param>
     public void Hang(Art.Prop prop, Vector2 top) => _items.Add(new(prop, top));
 
+    /// <summary>掛了哪些東西，與圖的中心。</summary>
+    public IEnumerable<(Art.Prop, Vector2)> Hung => _items.Select(i => (i.Prop, i.Top + new Vector2(0, Size / 2)));
+
     public void Shake(Vector2 at, float force = 1)
     {
         foreach (Item item in _items)
