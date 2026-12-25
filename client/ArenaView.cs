@@ -189,7 +189,7 @@ public partial class WindView(ArenaMap map) : Node2D
     private const float Speed = 120;
     private readonly List<Rect2> _columns = [.. Columns(map)];
     /// <summary>整張在水裡的話，氣流是一串串氣泡。</summary>
-    private readonly bool _bubbles = WaterView.Sunken(map);
+    private readonly bool _bubbles = map.Sunken;
     private float _time;
 
     public WindView() : this(Maps.Courtyard) { }
@@ -369,26 +369,10 @@ public partial class WaterView(ArenaMap map, float alpha) : Node2D
 {
     private const int S = ArenaMap.TileSize, Step = 4;
     public static readonly Color Water = new("3f8fa0"), Foam = new("e6f4ee");
-    private readonly bool _sunken = Sunken(map);
-    private readonly List<Rect2> _pools = Sunken(map) ? [new(0, 0, map.PixelWidth, map.PixelHeight)] : [.. Pools(map)];
+    private readonly List<Rect2> _pools = map.Sunken ? [new(0, 0, map.PixelWidth, map.PixelHeight)] : [.. Pools(map)];
     private float _time;
 
     public WaterView() : this(Maps.Courtyard, 0) { }
-
-    /// <summary>整張都在水裡：沒有一處的水面是露在空氣中的。氣流格在這種場地是氣泡柱，也算在水裡。</summary>
-    public static bool Sunken(ArenaMap map)
-    {
-        bool any = false;
-        for (int y = 1; y < map.Height; y++)
-            for (int x = 0; x < map.Width; x++)
-            {
-                if (!map.WaterAt(x, y)) continue;
-                any = true;
-                // 緊鄰氣流的出生點與氣運點不會自動算水，再往上還是水的話不是水面
-                if (map.At(x, y - 1) == Tile.Empty && !map.WaterAt(x, y - 1) && !map.WindAt(x, y - 1) && !map.WaterAt(x, y - 2)) return false;
-            }
-        return any;
-    }
 
     /// <summary>每一列併成一段；上面不是水的那一列就是水面。</summary>
     private static IEnumerable<Rect2> Pools(ArenaMap map)
@@ -416,7 +400,7 @@ public partial class WaterView(ArenaMap map, float alpha) : Node2D
         foreach (Rect2 pool in _pools)
         {
             // 水面在場地之外，只要整片的水色；場地外的牆也要染到，邊界才沒有接縫
-            if (_sunken) DrawRect(pool.Grow(1000), new Color(Water, alpha));
+            if (map.Sunken) DrawRect(pool.Grow(1000), new Color(Water, alpha));
             else for (float x = pool.Position.X; x < pool.End.X; x += Step)
             {
                 float top = pool.Position.Y + Mathf.Round(Mathf.Sin(x * .045f + _time * 1.8f) * 1.5f + Mathf.Sin(x * .11f - _time * 1.1f)) + 2;
@@ -424,7 +408,7 @@ public partial class WaterView(ArenaMap map, float alpha) : Node2D
                 DrawRect(new Rect2(x, top, Step, 1), new Color(Foam, Mathf.Min(1, alpha * 2.4f)));
             }
             // 水裡幾道慢慢漂的橫紋
-            int lines = (int)(pool.Size.X / (_sunken ? 20 : 40));
+            int lines = (int)(pool.Size.X / (map.Sunken ? 20 : 40));
             for (int i = 0; i < lines; i++)
             {
                 float width = 10 + i * 7 % 4 * 5, span = pool.Size.X - width;
