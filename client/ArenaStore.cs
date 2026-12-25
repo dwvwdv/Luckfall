@@ -7,7 +7,7 @@ namespace Luckfall.Client;
 /// <summary>自己做的場地，一格一個檔案，內容就是分享用的代碼。</summary>
 public static class ArenaStore
 {
-    public const int Slots = 3;
+    public const int Slots = 6;
 
     /// <summary><see cref="Settings.Map"/> 指的是第幾格自己做的場地；不是的話回傳 null。</summary>
     public static int? Slot(int map) => map is < -1 and > Fresh ? -2 - map : null;
@@ -26,5 +26,24 @@ public static class ArenaStore
         DirAccess.MakeDirRecursiveAbsolute(Folder);
         using FileAccess? file = FileAccess.Open(Path(slot), FileAccess.ModeFlags.Write);
         return file?.StoreString(draft.ToCode()) == true;
+    }
+
+    public static void Delete(int slot) => DirAccess.RemoveAbsolute(Path(slot));
+
+    /// <summary>已經有一模一樣的場地。</summary>
+    public static bool Has(ArenaMap map)
+    {
+        string code = ArenaDraft.From(map).ToCode();
+        return Enumerable.Range(0, Slots).Any(i => Load(i)?.ToCode() == code);
+    }
+
+    /// <summary>把玩過的場地存進第一個空格，已經有一樣的就不重複存。</summary>
+    /// <returns>要告訴玩家的話。</returns>
+    public static string Keep(ArenaMap map)
+    {
+        if (Has(map)) return "已經留下來了";
+        int free = Enumerable.Range(0, Slots).Where(i => Load(i) == null).DefaultIfEmpty(-1).First();
+        if (free < 0) return $"{Slots} 格都滿了";
+        return Save(free, ArenaDraft.From(map)) ? "已留在單機的場地" : "存不進去";
     }
 }

@@ -64,6 +64,19 @@ public partial class Hud : CanvasLayer
 
     /// <summary>從場地編輯器試玩：暫停與結算都能回去繼續改。</summary>
     public bool Drafting { private get; init; }
+    /// <summary>現排的或朋友做的場地，喜歡可以留下來；不能留的是 null。</summary>
+    public ArenaMap? Keep { private get; init; }
+
+    /// <summary>「留下這張場地」；內建場地沒有這個按鈕。</summary>
+    private Button? KeepButton()
+    {
+        if (Keep is not { } map) return null;
+        Button b = null!;
+        b = Ui.Small("留下這張場地", () => b.Text = ArenaStore.Keep(map));
+        b.CustomMinimumSize = new(232, 0);
+        b.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+        return b;
+    }
 
     public event Action? RestartRequested, AgainRequested, SetupRequested, MenuRequested, ResumeRequested;
 
@@ -443,6 +456,8 @@ public partial class Hud : CanvasLayer
         string own = titles[_localId];
         bool debut = own != "" && !Watching && !Drafting && !Instant && TitleBook.Keep(own);
         fresh.Visible = debut;
+        Button? keep = KeepButton();
+        if (keep != null) rivals.AddChild(keep);
         HBoxContainer board = Ui.Row(rivals, table);
         board.AddThemeConstantOverride("separation", 36);
         box.AddChild(board);
@@ -494,11 +509,11 @@ public partial class Hud : CanvasLayer
                 // 焦點留在這裡，再按也沒有作用；移到旁邊的話，連按跳躍會誤觸離開
                 row.GetChild<Button>(0).Text = "已準備";
             }), ("離開房間", () => MenuRequested?.Invoke()), ("存成圖片", () => _keepsake!.Save()));
-            _keepsake = new(box, row);
+            _keepsake = new(box, row) { Hide = keep };
             _choices = row;
             if (_offer is { } offer) OfferFriends(offer.People, offer.Add);
         }
-        else _keepsake = new(box, AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()), ("存成圖片", () => _keepsake!.Save())));
+        else _keepsake = new(box, AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()), ("存成圖片", () => _keepsake!.Save()))) { Hide = keep };
     }
 
     /// <summary>後端算好之後，告訴玩家這場有沒有列入戰績。</summary>
@@ -766,6 +781,7 @@ public partial class Hud : CanvasLayer
         _strip.Visible = true;
         box.AddChild(Ui.Centered(Online ? "對局仍在進行" : "暫停", 60, Palette.Ink));
         box.AddChild(Ui.OptionsRow(_overlay!, Settings));
+        if (KeepButton() is { } keep) box.AddChild(keep);
         if (Online) AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("離開房間", () => MenuRequested?.Invoke()));
         else AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("重新開始", () => RestartRequested?.Invoke()),
             Drafting ? ("繼續改場地", () => SetupRequested?.Invoke()) : ("回主選單", () => MenuRequested?.Invoke()));

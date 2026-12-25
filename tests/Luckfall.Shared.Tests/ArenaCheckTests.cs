@@ -143,6 +143,13 @@ public class ArenaCheckTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_played_arena_can_be_kept_as_the_same_draft()
+    {
+        ArenaDraft made = ArenaMaker.Make("鶴渡", 3);
+        Assert.Equal(made.ToCode(), ArenaDraft.From(made.Build()).ToCode());
+    }
+
+    [Fact]
     public void Painting_mirrors_keeps_the_outer_wall_and_whole_pieces()
     {
         ArenaDraft d = ArenaDraft.Blank("空");

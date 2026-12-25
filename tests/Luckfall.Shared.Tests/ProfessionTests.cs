@@ -40,10 +40,30 @@ public class ProfessionTests(ITestOutputHelper output)
         Assert.DoesNotContain(sim.Events, e => e.Kind == EventKind.Exploded); // 對手有一瞬間能反應
         int waited = 0;
         while (sim.Events.All(e => e.Kind != EventKind.Exploded)) { sim.Step([]); waited++; }
-        Assert.InRange(waited, 1, Professions.TalismanFuseTicks);
+        Assert.InRange(waited, 1, Professions.TalismanFuseTicks(1));
         Assert.Contains(sim.Events, e => e.Kind == EventKind.Exploded && e.PlayerId == 0);
         Assert.Equal(1, Assert.Single(sim.Bombs).OwnerId);
         Assert.True(sim.Players[0].Motion.SkillCooldown > 0);
+    }
+
+    /// <summary>對手越少，催符留的反應時間越長；隊友不算對手。</summary>
+    [Theory]
+    [InlineData(2, false, 12)]
+    [InlineData(3, false, 9)]
+    [InlineData(4, false, 6)]
+    [InlineData(8, false, 6)]
+    [InlineData(4, true, 9)]
+    [InlineData(8, true, 6)]
+    public void Talisman_fuse_depends_on_how_many_foes(int players, bool teamed, int ticks)
+    {
+        var sim = new MatchSim(Maps.Courtyard, [.. Enumerable.Range(0, players).Select(i => $"{i}")], 1, new() { CountdownTicks = 0 },
+            [.. Enumerable.Repeat(Profession.TalismanAdept, players)], teamed ? [.. Enumerable.Range(0, players).Select(i => 1 + i % 2)] : null);
+        while (sim.Phase != MatchPhase.Playing) sim.Step([]);
+        sim.Step([Buttons.Bomb]);
+        sim.Step([Buttons.Skill]);
+        int waited = 1;
+        while (sim.Events.All(e => e.Kind != EventKind.Exploded)) { sim.Step([]); waited++; }
+        Assert.InRange(waited, ticks, ticks + 1);
     }
 
     /// <summary>冷卻快結束時早按一點也算，而且只發動一次。</summary>
