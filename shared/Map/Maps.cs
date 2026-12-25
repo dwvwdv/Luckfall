@@ -441,7 +441,7 @@ public static class Maps
         "########OO####>>>>>>",
         "####################");
 
-    /// <summary>順序即網路上的編號，也是伺服器輪替的順序；只能往後加。</summary>
+    /// <summary>順序即網路上的編號，只能往後加。輪替的順序見 <see cref="MapOrder"/>。</summary>
     public static readonly List<ArenaMap> All = [Courtyard, Market, Cliff, Grotto, Ferry, Teahouse, Stage, Lanterns, FrozenRiver, Beacon, Leitai, Dyeworks, BambooGrove, NewYearEve];
 
     /// <summary>兩、三人局還算熱鬧的場地，每人每分鐘命中都在 2.2 以上；其餘的人少時太空。</summary>
@@ -449,11 +449,4 @@ public static class Maps
 
     /// <summary>這個人數適不適合這張場地。只影響輪替與隨機，自己指定時不限制。</summary>
     public static bool Suits(ArenaMap map, int players) => players <= 3 ? ForFew.Contains(map) : players < 7 || map != Leitai && map != NewYearEve;
-
-    /// <summary>輪替時 <paramref name="current"/> 之後的下一張，跳過不適合這個人數的。</summary>
-    public static int Next(int current, int players)
-    {
-        do current = (current + 1) % All.Count; while (!Suits(All[current], players));
-        return current;
-    }
 }

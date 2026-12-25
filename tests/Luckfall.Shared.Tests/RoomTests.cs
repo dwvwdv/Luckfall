@@ -371,11 +371,40 @@ public class RoomTests
         for (int n = 0; n < 200; n++)
         {
             int current = n % Maps.All.Count;
-            int[] drawn = Ballot.Draw(current, people, rng);
+            int next = new MapOrder(rng).Next(current, people);
+            int[] drawn = Ballot.Draw(current, next, people, rng);
             Assert.Equal(Ballot.Choices, drawn.Distinct().Count());
-            Assert.Equal(Maps.Next(current, people), drawn[0]);
+            Assert.Equal(next, drawn[0]);
             Assert.All(drawn, i => Assert.True(i != current && Maps.Suits(Maps.All[i], people)));
         }
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(5)]
+    [InlineData(8)]
+    public void A_shuffled_order_visits_every_suitable_arena_before_repeating(int people)
+    {
+        int[] fit = [.. Enumerable.Range(0, Maps.All.Count).Where(i => Maps.Suits(Maps.All[i], people))];
+        var firsts = new HashSet<int>();
+        for (ulong seed = 0; seed < 100; seed++)
+        {
+            var order = new MapOrder(new(seed));
+            var seen = new List<int>();
+            for (int at = -1; seen.Count < fit.Length;) seen.Add(at = order.Next(at, people));
+            Assert.Equal(fit, seen.Order());
+            firsts.Add(seen[0]);
+        }
+        Assert.Equal(fit.Length, firsts.Count); // 每一張都有機會當第一張
+    }
+
+    [Fact]
+    public void Rooms_do_not_all_open_on_the_same_arena()
+    {
+        var lan = new Lan(20, new());
+        int[] first = [.. Enumerable.Range(0, 20).Select(i => { NetClient c = lan.Join($"房{i}").Client; lan.Tick(3); return c.Lobby!.MapIndex; })];
+        Assert.True(first.Distinct().Count() > 5);
+        Assert.All(first, m => Assert.True(Maps.Suits(Maps.All[m], MatchSim.MaxPlayers)));
     }
 
     [Fact]

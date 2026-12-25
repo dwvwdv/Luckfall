@@ -235,11 +235,11 @@ public partial class Main : Node
 
     private static MatchConfig Length(int? seconds) => seconds is { } s ? new() { MatchTicks = s * MatchConfig.TickRate } : new();
 
-    private int PickMap()
-    {
-        int[] fit = [.. Enumerable.Range(0, Maps.All.Count).Where(i => Maps.Suits(Maps.All[i], _settings.PlayerCount))];
-        return fit[Random.Shared.Next(fit.Length)];
-    }
+    // 選「隨機」時的順序，整次開著遊戲都用同一副，適合人數的都打過一輪才會重複
+    private readonly MapOrder _order = new(new((ulong)Random.Shared.NextInt64()));
+    private int _lastPicked = -1;
+
+    private int PickMap() => _lastPicked = _order.Next(_lastPicked, _settings.PlayerCount);
 
     private void StartSolo()
     {

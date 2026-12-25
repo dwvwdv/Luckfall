@@ -17,6 +17,8 @@ public sealed record HostConfig
 {
     /// <summary>固定使用的地圖，房主也不能改；null 表示每局輪替。</summary>
     public int? MapIndex { get; init; }
+    /// <summary>輪替的順序洗過牌，每間房都不同；否則照編號從頭開始。</summary>
+    public bool ShuffleMaps { get; init; }
     /// <summary>開局時用電腦補到這個人數。</summary>
     public int FillTo { get; init; } = MatchSim.MaxPlayers;
     public string RoomCode { get; init; } = "";
@@ -96,7 +98,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private RoomSettings _settings = new(config.MapIndex, config.BotLevel, config.Match.MatchTicks / MatchConfig.TickRate, config.FillTo, config.Teamed, config.Bots);
     // 伺服器指定了特殊長度（--match-seconds）時也不讓房主改
     private readonly bool _lengthLocked = config.LengthLocked || !RoomSettings.Lengths.Contains(config.Match.MatchTicks / MatchConfig.TickRate);
-    private int _map = config.MapIndex ?? 0;
+    private readonly MapOrder _order = config.ShuffleMaps ? new(new(seed ^ 0x4D41_5053)) : new();
+    /// <summary>這一局的場地；-1 是還沒挑，第一個人進來時由 <see cref="FitMap"/> 挑。</summary>
+    private int _map = config.MapIndex ?? -1;
     /// <summary>房主自己做的場地，取代 _map；要等檢查過才會換上。</summary>
     private sealed record Arena(string Code, ArenaMap Map, NavGraph Nav);
     private Arena? _arena;
@@ -500,7 +504,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void FitMap()
     {
         int players = HeadCount();
-        if (_settings.MapIndex == null && !Maps.Suits(Maps.All[_map], players)) _map = Maps.Next(_map, players);
+        if (_settings.MapIndex == null && (_map < 0 || !Maps.Suits(Maps.All[_map], players))) _map = _order.Next(_map, players);
     }
 
     /// <summary>照現在的座位與設定，下一局含電腦會有幾人。</summary>
@@ -589,7 +593,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (!_cutShort) foreach (int id in Teams.Winners(Sim.Players)) if (_seats.Find(s => s.PlayerId == id) is { Wins: < byte.MaxValue } s) s.Wins++;
         // 結束畫面不能依賴會掉的封包
         SendSnapshots(reliable: true);
-        _ballot = _settings.MapIndex == null && _arena == null ? Ballot.Draw(_map, HeadCount(), _ballotRng) : [];
+        _ballot = _settings.MapIndex == null && _arena == null ? Ballot.Draw(_map, _order.Next(_map, HeadCount()), HeadCount(), _ballotRng) : [];
         foreach (Seat s in _seats) s.Vote = -1;
         _againStale = true;
         Log?.Invoke("終局：" + string.Join("、", Sim.Ranking().Select(r => $"{r.Rank}.{r.Name} {r.Luck}")));
@@ -669,7 +673,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         // 結算時按過「再來一局」的人維持準備
         foreach (Seat s in _seats) s.PlayerId = s.Watches = -1;
         // 結算時人數變了，選中的可能不再適合，由 SendLobby 換掉
-        _map = _settings.MapIndex ?? (Ballot.Winner(Votes) is { } chosen ? _ballot[chosen] : Maps.Next(_map, HeadCount()));
+        _map = _settings.MapIndex ?? (Ballot.Winner(Votes) is { } chosen ? _ballot[chosen] : _order.Next(_map, HeadCount()));
         _timer = config.LobbyTicks;
         TakeChecked();
         SendLobby();
