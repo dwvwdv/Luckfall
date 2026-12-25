@@ -45,7 +45,7 @@ public partial class MainMenu(Settings settings) : Panel
         left.AddChild(Entry(Ui.Button("線上配對", () => Go(MatchmakingRequested)), "自動找對手，或用房號約朋友"));
         left.AddChild(Entry(Ui.Button("連線對戰", () => Go(OnlineRequested)), "自己開房，或加入朋友的房間"));
         HBoxContainer more = Ui.Row(
-            Entry(Ui.Small("設定", () => AddChild(new OptionsMenu(settings))), "音量、全螢幕與自訂按鍵"),
+            Entry(Ui.Small("設定", () => AddChild(new OptionsMenu(settings))), "音量、自訂按鍵與玩法說明"),
             Entry(Ui.Small("稱號簿", () => AddChild(new TitleBook())), "結算時得過哪些稱號"),
             Entry(Ui.Small("離開", () => GetTree().Quit()), goal));
         foreach (Control b in more.GetChildren().Cast<Control>()) b.CustomMinimumSize = new((ButtonWidth - 32) / 3, 0);

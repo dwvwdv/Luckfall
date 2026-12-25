@@ -160,8 +160,8 @@ public static class Ui
         return b;
     }
 
-    /// <summary>主選單與暫停選單共用的音量、全螢幕與自訂按鍵。</summary>
-    /// <param name="host">自訂按鍵要疊在誰上面。</param>
+    /// <summary>主選單與暫停選單共用的音量、全螢幕、自訂按鍵與玩法說明。</summary>
+    /// <param name="host">自訂按鍵與玩法說明要疊在誰上面。</param>
     public static HBoxContainer OptionsRow(Node host, Settings settings)
     {
         string ShakeText() => $"畫面震動：{(settings.Shake ? "開" : "關")}";
@@ -172,7 +172,8 @@ public static class Ui
             VolumeButton("音樂", () => settings.MusicVolume, v => { settings.MusicVolume = v; settings.Save(); }),
             Small("全螢幕", () => ToggleFullscreen(settings)),
             shake,
-            Small("自訂按鍵", () => host.AddChild(new ControlsMenu(settings))));
+            Small("自訂按鍵", () => host.AddChild(new ControlsMenu(settings))),
+            Small("玩法說明", () => host.AddChild(new RulesMenu())));
         foreach (Control button in row.GetChildren().Cast<Control>()) button.CustomMinimumSize = new(168, 0);
         return row;
     }
