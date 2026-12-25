@@ -32,6 +32,8 @@ public static class Art
     private static readonly Dictionary<(Profession, int), Texture2D> Dyed = [];
     public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum");
     private static readonly Texture2D ItemRims = Rim(Items, 16);
+    /// <summary>第一格是福袋，其後依 <see cref="Trick"/> 的順序。</summary>
+    private static readonly Texture2D Tricks = Load("fx/tricks"), TrickRims = Rim(Tricks, 16);
 
     /// <summary>快照看不出來、要由呼叫端依事件指定的動作。Victory 會一直歡呼；其餘播完一次就回到 Auto，Cheer 只有站著才做。</summary>
     public enum Pose { Auto, Throw, Cast, Victory, Cheer }
@@ -220,6 +222,19 @@ public static class Art
         Rect2 to = new((center - new Vector2(8, 8)).Round(), new(16, 16)), from = new((int)item * 16, 0, 16, 16);
         if (rim is { } color) c.DrawTextureRectRegion(ItemRims, to, from, color);
         c.DrawTextureRectRegion(Items, to, from, tint);
+    }
+
+    public static AtlasTexture Icon(Trick trick) => new() { Atlas = Tricks, Region = new((int)trick * 16, 0, 16, 16) };
+
+    /// <param name="trick"><see cref="Trick.None"/> 畫福袋。</param>
+    /// <param name="angle">順時針轉幾度；只用 90 的倍數，像素才不會變形。</param>
+    public static void DrawTrick(CanvasItem c, Trick trick, Vector2 center, Color? tint = null, Color? rim = null, float angle = 0)
+    {
+        c.DrawSetTransform(center.Round(), Mathf.DegToRad(angle));
+        Rect2 to = new(-8, -8, 16, 16), from = new((int)trick * 16, 0, 16, 16);
+        if (rim is { } color) c.DrawTextureRectRegion(TrickRims, to, from, color);
+        c.DrawTextureRectRegion(Tricks, to, from, tint);
+        c.DrawSetTransform(Vector2.Zero);
     }
 
     /// <param name="foot">擺飾底部中心；懸掛物則是頂部中心。</param>

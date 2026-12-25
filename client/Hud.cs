@@ -7,7 +7,7 @@ public partial class Hud : CanvasLayer
 {
     private Label _timer = null!, _center = null!, _own = null!, _place = null!, _skill = null!, _help = null!, _connection = null!;
     private ProgressBar _cooldown = null!;
-    private TextureRect _skillIcon = null!;
+    private TextureRect _skillIcon = null!, _trick = null!;
     private BoardRow[] _rows = [];
     private Control _root = null!;
     private Panel? _overlay;
@@ -70,7 +70,7 @@ public partial class Hud : CanvasLayer
         _cooldown.AddThemeStyleboxOverride("fill", fill);
         var bar = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         foreach (Control c in (Control[])[_skill, _cooldown]) bar.AddChild(c);
-        HBoxContainer luck = Ui.Row(Ui.Picture(Art.Icon(Art.Item.Coin), 2), _own, _place), skill = Ui.Row(_skillIcon, bar);
+        HBoxContainer luck = Ui.Row(Ui.Picture(Art.Icon(Art.Item.Coin), 2), _own, _place, _trick = Ui.Picture(Art.Icon(Trick.None), 2)), skill = Ui.Row(_skillIcon, bar);
         var lines = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         lines.AddThemeConstantOverride("separation", 4);
         foreach (HBoxContainer row in (HBoxContainer[])[luck, skill])
@@ -160,6 +160,11 @@ public partial class Hud : CanvasLayer
         RankEntry me = ranking.First(r => r.PlayerId == _localId);
         _own.Text = $"{me.Luck}";
         _place.Text = $"第 {me.Rank} 名";
+
+        // 手上的特殊爆竹。沒有時留著空位，狀態牌才不會忽寬忽窄
+        Trick trick = s.Players[_localId].Trick;
+        ((AtlasTexture)_trick.Texture).Region = Art.Icon(trick).Region;
+        _trick.Modulate = trick == Trick.None ? Colors.Transparent : Colors.White;
 
         ProfessionInfo job = s.Players[_localId].Profession.Info();
         _cooldown.MaxValue = job.CooldownTicks;

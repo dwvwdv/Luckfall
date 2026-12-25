@@ -112,15 +112,15 @@ def blast():
     s.save("blast")
 
 
-def reach_ring():
-    """爆竹範圍圈（半徑 50，白色著色）：前兩格是行進虛線，第三格是快爆前的粗線。"""
-    s = Sheet(102, 102, 3)
-    line = np.abs(s.r - 49.6) < .55
-    dash = (s.a / math.tau * 32) % 1
+def reach_ring(name="reach", radius=50):
+    """爆竹範圍圈（白色著色）：前兩格是行進虛線，第三格是快爆前的粗線。"""
+    s = Sheet(radius * 2 + 2, radius * 2 + 2, 3)
+    line = np.abs(s.r - radius + .4) < .55
+    dash = (s.a / math.tau * radius * .64) % 1
     s.put(0, line & (dash < .5), WHITE)
     s.put(1, line & ((dash + .5) % 1 < .5), WHITE)
-    s.put(2, np.abs(s.r - 49) < 1.3, WHITE)
-    s.save("reach")
+    s.put(2, np.abs(s.r - radius + 1) < 1.3, WHITE)
+    s.save(name)
 
 
 def zone():
@@ -245,5 +245,22 @@ def small():
     s.save("badge")
 
 
-for make in (blast, reach_ring, zone, taiji, ward, puff, pulse, small):
+def tricks():
+    """福袋與三種特殊爆竹的圖示，每格 16x16；沖天炮朝上，由遊戲轉向。"""
+    c = {"k": (0, 0, 0), "r": (0xE0, 0x18, 0x18), "R": (0x9C, 0x10, 0x18), "g": (0xF0, 0xC0, 0x30), "o": (0xC8, 0x7C, 0x18), "p": (0xF8, 0xF0, 0xD8), "s": (0x80, 0x60, 0x20)}
+    strip("tricks", [art(rows, c) for rows in (
+        ["................", "....kkk..kkk....", "...krrRkkrrRk...", "...krrrRRrrRk...", "....krrrrrRk....", "....kggggggk....", "...kkoooooogk...", "..krrkkkkkkogk..",
+         ".krrrrrrrrrkkRk.", ".krrrrggggrrrRk.", ".krrrgrrrrgrrRk.", ".krrrgrggrgrrRk.", ".krrrrggggrrRRk.", ".kRrrrrrrrrRRRk.", "..kRRRRRRRRRRk..", "...kkkkkkkkkk..."],
+        ["........kk......", ".......kgsk.....", ".......ksk......", "...kkkkkskkkk...", "..kggggggggook..", ".krrrrrrrrrrRRk.", ".krprrrrrrrrRRk.", ".krprrggggrrRRk.",
+         ".krprrgrrgrrRRk.", ".krrrrgrrgrrRRk.", ".krrrrggggrrRRk.", ".krrrrrrrrrrRRk.", ".krrrrrrrrrrRRk.", "..kggggggggook..", "...kkkkkkkkkk...", "................"],
+        [".......kk.......", "......kggk......", ".....kggook.....", "....kkkkkkkk....", ".....krrRRk.....", ".....kprRRk.....", ".....kprRRk.....", ".....kggook.....",
+         ".....krrRRk.....", "....kkrrRRkk....", "...kgkrrRRkok...", "...kgkrrRRkok...", "...kkkggookkk...", ".....kkkkkk.....", "......kpsk......", ".......kk......."],
+        ["......kkkk......", ".....kgssgk.....", "..kkkkskkskkkk..", ".kggokskkskggok.", ".krrRkskkskrrRk.", ".kprRkkkkkkprRk.", ".kprRkggokkprRk.", ".krrRkrrRkkrrRk.",
+         ".kggokprRkkggok.", "..kkkkprRkkkkk..", ".....krrRk......", ".....krrRk......", ".....kggok......", "......kkk.......", "................", "................"],
+    )])
+
+
+for make in (tricks, blast, reach_ring, zone, taiji, ward, puff, pulse, small):
     make()
+# 大爆竹的半徑見 Tricks.BigPercent
+reach_ring("reach_big", 80)

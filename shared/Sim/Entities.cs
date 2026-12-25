@@ -12,6 +12,8 @@ public sealed class PlayerState
     public int Ward;
     public int BombCooldown;
     public int ActiveBombs;
+    /// <summary>福袋給的、下一次出手要用的特殊爆竹。</summary>
+    public Trick Trick;
 
     // 結算統計，不影響勝負
     public int HitsTaken, HitsLanded, LuckCollected, LuckLost;
@@ -70,6 +72,7 @@ public sealed class BombState
     public const float WindSpeed = 240f;
     public required int Id { get; init; }
     public required int OwnerId { get; init; }
+    public Trick Trick { get; init; }
     public Body Body;
     public int Fuse;
 
@@ -98,11 +101,17 @@ public sealed class LuckOrb
 
 public enum EventKind : byte
 {
-    MatchStarted, BombPlaced, Exploded, PlayerHit, LuckPicked, NaturalWarning, NaturalSpawned, MatchEnded,
+    MatchStarted,
+    /// <summary>這兩項的 Amount 是 <see cref="Trick"/>。</summary>
+    BombPlaced, Exploded,
+    PlayerHit, LuckPicked, NaturalWarning, NaturalSpawned, MatchEnded,
     /// <summary>Amount 是職業編號。</summary>
     SkillUsed,
     /// <summary>避劫成功擋下爆炸。</summary>
     Warded,
+    BagSpawned,
+    /// <summary>Amount 是 <see cref="Trick"/>。</summary>
+    BagPicked,
 }
 
 /// <summary>給畫面與音效用的一次性事件，不影響規則。PlayerId 是主角，OtherId 是來源玩家，沒有則為 -1。</summary>

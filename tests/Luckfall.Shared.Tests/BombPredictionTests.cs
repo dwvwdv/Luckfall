@@ -69,6 +69,37 @@ public class BombPredictionTests(ITestOutputHelper output)
         Assert.Equal((1, 0), _me.PredictedBombs);
     }
 
+    /// <summary>福袋的爆竹一樣按下就出現，交接時不跳動也不重複出現。</summary>
+    [Theory]
+    [InlineData(Trick.Big, 1, 0)]
+    [InlineData(Trick.Big, 1, 4)]
+    [InlineData(Trick.Rocket, 1, 0)]
+    [InlineData(Trick.Rocket, 1, 4)]
+    [InlineData(Trick.Scatter, 3, 0)]
+    [InlineData(Trick.Scatter, 3, 4)]
+    public void Special_firecrackers_are_predicted_too(Trick trick, int count, int delay)
+    {
+        Start(delay);
+        Server.Players[0].Trick = trick;
+        for (int i = 0; i < 20; i++) Tick(Buttons.None);
+        Tick(Buttons.Bomb);
+        Assert.Equal(count, Shown.Length);
+        Assert.All(Shown, b => Assert.Equal(trick, b.Trick));
+        var last = Shown.ToDictionary(b => b.Id, b => b.Pos);
+        for (int t = 0; t < 90; t++)
+        {
+            Tick(Buttons.None);
+            foreach (BombView b in Shown)
+            {
+                Assert.True(b.Pos.DistanceTo(last[b.Id]) < 24, $"跳了 {b.Pos.DistanceTo(last[b.Id]):F1}px");
+                last[b.Id] = b.Pos;
+            }
+        }
+        Assert.Empty(Shown);
+        Assert.Equal(count, _appeared);
+        Assert.Equal((count, 0), _me.PredictedBombs);
+    }
+
     [Fact]
     public void Press_refused_by_the_server_disappears_after_one_round_trip()
     {
