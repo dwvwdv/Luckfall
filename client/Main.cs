@@ -51,6 +51,7 @@ public partial class Main : Node
         {
             AddChild(_audio = new Audio(_settings));
             if (_settings.Fullscreen) Ui.ApplyFullscreen(_settings);
+            MatchView.ShakeOn = _settings.Shake;
         }
         // 自動測試不連後端
         if (_dev is { Online: null, Connect: null, Demo: false } && DisplayServer.GetName() != "headless")

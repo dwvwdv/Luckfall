@@ -164,10 +164,14 @@ public static class Ui
     /// <param name="host">自訂按鍵要疊在誰上面。</param>
     public static HBoxContainer OptionsRow(Node host, Settings settings)
     {
+        string ShakeText() => $"畫面震動：{(settings.Shake ? "開" : "關")}";
+        Button shake = null!;
+        shake = Small(ShakeText(), () => { MatchView.ShakeOn = settings.Shake = !settings.Shake; settings.Save(); shake.Text = ShakeText(); });
         HBoxContainer row = Row(
             VolumeButton("音效", () => settings.SoundVolume, v => { settings.SoundVolume = v; settings.Save(); }),
             VolumeButton("音樂", () => settings.MusicVolume, v => { settings.MusicVolume = v; settings.Save(); }),
             Small("全螢幕", () => ToggleFullscreen(settings)),
+            shake,
             Small("自訂按鍵", () => host.AddChild(new ControlsMenu(settings))));
         foreach (Control button in row.GetChildren().Cast<Control>()) button.CustomMinimumSize = new(168, 0);
         return row;

@@ -37,6 +37,8 @@ public sealed class Settings
     /// <summary>按鍵對應，格式見 <see cref="KeyMap"/>；空字串為預設。</summary>
     public string Keys { get; set; } = "";
     public string Pad { get; set; } = "";
+    /// <summary>爆炸時晃動畫面；容易暈的人可以關掉。</summary>
+    public bool Shake { get; set; } = true;
     /// <summary>手把震動。</summary>
     public bool Rumble { get; set; } = true;
     /// <summary>1.0.5 以前「向上」是一個動作、拋爆竹要按上加爆竹；那時存的按鍵讀進來後由 <see cref="PlayerInput"/> 換成新的動作。</summary>
@@ -65,6 +67,7 @@ public sealed class Settings
         s.OldKeys = !file.HasSectionKey("input", "keyboard") && file.HasSectionKey("input", "keys");
         s.Keys = file.GetValue("input", s.OldKeys ? "keys" : "keyboard", "").AsString();
         s.Pad = file.GetValue("input", s.OldKeys ? "pad" : "gamepad", "").AsString();
+        s.Shake = file.GetValue("video", "shake", true).AsBool();
         s.Rumble = file.GetValue("input", "rumble", true).AsBool();
         int job = file.GetValue("player", "profession", (int)s.Profession).AsInt32();
         if (job >= 0 && job < Professions.All.Count) s.Profession = (Profession)job;
@@ -91,6 +94,7 @@ public sealed class Settings
         file.SetValue("video", "fullscreen", Fullscreen);
         file.SetValue("input", "keyboard", Keys);
         file.SetValue("input", "gamepad", Pad);
+        file.SetValue("video", "shake", Shake);
         file.SetValue("input", "rumble", Rumble);
         file.Save(Path);
     }
