@@ -47,6 +47,33 @@ jobs:
           dotnet build ../Luckfall.csproj
           godot --headless --path .. --import
           tests/match.sh
+      - name: 架站統計數得到剛才的對局
+        run: ./stats.sh | tee /dev/stderr | tail -1 | grep -Eq "^../..　 *[1-9]"
+      - name: 忘記密碼時能換一組新的
+        run: tests/password.sh
+      - name: 備份後能還原
+        run: |
+          docker compose up -d backup
+          sleep 2 # 服務一啟動就會自己備份一次，檔名只到秒，錯開才不會撞名
+          docker compose exec -T backup sh /backup.sh now
+          docker compose stop nakama game
+          docker compose exec -T backup sh /backup.sh restore "$(sudo ls backups | tail -1)"
+      - if: failure()
+        run: |
+          sudo ss -ltnp
+          docker compose logs
+
+  # 建置遊戲映像很久，和上面分開跑，整體快一分多鐘
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run: { working-directory: backend }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: ./setup.sh
       - name: 整套啟動，遊戲伺服器容器已接上後端
         run: |
           docker compose up -d --build --wait
@@ -55,19 +82,10 @@ jobs:
           grep -q "只收後端配對的玩家" game.log
           grep -q "已向後端登記" game.log
           ./check.sh
-          ./stats.sh | tee stats.log
-          grep -q "1 台遊戲伺服器" stats.log
-          tail -1 stats.log | grep -Eq "^../..　 *[1-9]"
+          ./stats.sh | grep "1 台遊戲伺服器"
           docker compose stop game
           if ./check.sh; then echo "game 停了卻沒檢查出來"; exit 1; fi
           docker compose start game
-      - name: 忘記密碼時能換一組新的
-        run: tests/password.sh
-      - name: 備份後能還原
-        run: |
-          docker compose exec -T backup sh /backup.sh now
-          docker compose stop nakama game
-          docker compose exec -T backup sh /backup.sh restore "$(sudo ls backups | tail -1)"
       - name: 公開架設用的 HTTPS 入口
         env: { COMPOSE_FILE: "compose.yaml:tests/ci.yaml" }
         run: |
