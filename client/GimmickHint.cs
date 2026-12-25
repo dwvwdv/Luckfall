@@ -3,7 +3,7 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>靠近地圖機關或福袋、拿到特殊爆竹時，在旁邊寫出用法；這一局用過一次就不再出現。單機與連線都有。</summary>
+/// <summary>靠近地圖機關或福袋、拿到特殊爆竹時，在旁邊寫出用法；這一局用過一次就不再出現，兩局都用過以後就不再提。單機與連線都有。</summary>
 public partial class GimmickHint(ArenaMap map) : Node2D
 {
     private const int S = ArenaMap.TileSize, Reach = 4, FontSize = 12, PadX = 7;
@@ -14,9 +14,18 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     /// <summary>在滾貨道、冰面、水裡或橫風中待滿這麼久就看得懂了，不必一直提醒。</summary>
     private const int BeltLearnTicks = 90;
     private static readonly Color Edge = new("6b5a3c");
-    private bool _drumKnown, _windKnown, _beltKnown, _passageKnown, _iceKnown, _waterKnown, _gustKnown, _screenKnown;
-    /// <summary>這一局用過的特殊爆竹；<see cref="Trick.None"/> 代表撿過福袋。</summary>
-    private readonly HashSet<Trick> _tricksKnown = [];
+    /// <summary>同一種提示累計顯示這麼久，看也看完了。</summary>
+    private const int ReadTicks = 6 * MatchConfig.TickRate;
+
+    private enum Topic { Drum, Wind, Belt, Passage, Ice, Water, Gust, Screen, Bag, Big, Rocket, Scatter }
+
+    /// <summary>這一局不用再提的事。</summary>
+    private readonly HashSet<Topic> _known = [];
+    private readonly Dictionary<Topic, int> _shown = [];
+    private Topic _topic;
+
+    /// <summary>把學會的事存在這台電腦，之後的對局就不再提；自動操作與觀戰時不存。</summary>
+    public bool Remember { private get; init; }
     private Trick _held;
     private Vec2 _last;
     private int _riding, _rolling, _sliding, _wading, _blown, _covered;
@@ -26,33 +35,61 @@ public partial class GimmickHint(ArenaMap map) : Node2D
 
     public GimmickHint() : this(Maps.Courtyard) { }
 
+    private const string Path = "user://hints.cfg", Section = "learned";
+    /// <summary>在幾局裡學會過才算真的記住。</summary>
+    private const int Enough = 2;
+
+    public override void _Ready()
+    {
+        var file = new ConfigFile();
+        if (!Remember || file.Load(Path) != Error.Ok) return;
+        foreach (Topic t in Enum.GetValues<Topic>()) if (file.GetValue(Section, $"{t}", 0).AsInt32() >= Enough) _known.Add(t);
+    }
+
+    private void Learn(Topic topic)
+    {
+        if (!_known.Add(topic) || !Remember) return;
+        var file = new ConfigFile();
+        // 讀不到就當作第一次
+        file.Load(Path);
+        file.SetValue(Section, $"{topic}", file.GetValue(Section, $"{topic}", 0).AsInt32() + 1);
+        file.Save(Path);
+    }
+
+    private void LearnIf(bool learned, Topic topic)
+    {
+        if (learned) Learn(topic);
+    }
+
+    private static Topic TopicOf(Trick trick) => trick switch { Trick.Big => Topic.Big, Trick.Rocket => Topic.Rocket, _ => Topic.Scatter };
+
     /// <summary>每個 tick 以自己的角色呼叫一次。</summary>
     public void Advance(PlayerView me, IReadOnlyList<BagView> bags, byte fallen)
     {
-        if (_held != Trick.None && me.Trick != _held) _tricksKnown.Add(_held);
-        if (me.Trick != Trick.None) _tricksKnown.Add(Trick.None);
+        if (_held != Trick.None && me.Trick != _held) Learn(TopicOf(_held));
+        if (me.Trick != Trick.None) Learn(Topic.Bag);
         _held = me.Trick;
 
-        _drumKnown |= me.Vel.Y < -PlayerMotion.JumpSpeed - 30;
+        LearnIf(me.Vel.Y < -PlayerMotion.JumpSpeed - 30, Topic.Drum);
         _riding = Mathf.IsEqualApprox(me.Vel.Y, -PlayerMotion.WindSpeed) ? _riding + 1 : 0;
-        _windKnown |= _riding >= LearnTicks;
+        LearnIf(_riding >= LearnTicks, Topic.Wind);
 
         int belt = me.OnGround ? map.BeltAt(ArenaMap.ToTile(me.Pos.X), ArenaMap.ToTile(me.Pos.Y + 1)) : 0;
         if (belt != 0) _rolling++;
-        _beltKnown |= _rolling >= BeltLearnTicks;
+        LearnIf(_rolling >= BeltLearnTicks, Topic.Belt);
 
         if (me.OnGround && map.IceAt(ArenaMap.ToTile(me.Pos.X), ArenaMap.ToTile(me.Pos.Y + 1))) _sliding++;
-        _iceKnown |= _sliding >= BeltLearnTicks;
+        LearnIf(_sliding >= BeltLearnTicks, Topic.Ice);
 
         if (InWater(me.Pos)) _wading++;
         if (InGust(me.Pos)) _blown++;
         // 看過旁邊的倒下，或在旁邊待得夠久
-        if (ScreenBeside(me.Pos) is >= 0 and var screen && (++_covered >= BeltLearnTicks || (fallen >> screen & 1) != 0)) _screenKnown = true;
-        _gustKnown |= _blown >= BeltLearnTicks;
-        _waterKnown |= _wading >= BeltLearnTicks;
+        if (ScreenBeside(me.Pos) is >= 0 and var screen && (++_covered >= BeltLearnTicks || (fallen >> screen & 1) != 0)) Learn(Topic.Screen);
+        LearnIf(_blown >= BeltLearnTicks, Topic.Gust);
+        LearnIf(_wading >= BeltLearnTicks, Topic.Water);
 
         // 開局第一次呼叫時還沒有上一個位置
-        _passageKnown |= _last.Length > 0 && _last.DistanceTo(me.Pos) > ArenaMap.Teleport;
+        LearnIf(_last.Length > 0 && _last.DistanceTo(me.Pos) > ArenaMap.Teleport, Topic.Passage);
         _last = me.Pos;
 
         string text = "";
@@ -60,18 +97,25 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         // 站著才找，跳躍途中不讓字跟著跳動
         if (!me.OnGround) text = _text;
         else if (Usage(me, bags) is { } usage)
-            (text, at) = (usage, new(me.Pos.X, me.Pos.Y - 60));
+            (_topic, text, at) = (usage.Topic, usage.Text, new(me.Pos.X, me.Pos.Y - 60));
         else if (Nearest(me.Pos) is { } spot)
         {
-            text = !_screenKnown && ScreenBeside(me.Pos) >= 0 ? $"{(map.Look == Maps.Dyeworks ? "染布" : "屏風")}擋得住爆炸，炸到會倒"
-                : map.WindAt(spot.X, spot.Y) ? $"按住 {Key(Buttons.Jump)} 乘風而上"
-                : map.BeltAt(spot.X, spot.Y) != 0 ? "地面會滾，帶著人和爆竹走"
-                : map.IceAt(spot.X, spot.Y) ? "冰上煞不住，爆竹也會滑走"
-                : map.WaterAt(spot.X, spot.Y) ? "水裡走得慢，但跳得更高"
-                : map.GustAt(spot.X, spot.Y) != 0 ? "風會推著人走，順風拋得更遠"
-                : map.PassageAt(spot.X, spot.Y) ? "走進洞口，從對面出來" : map.Look == Maps.Market ? "踩上布棚會彈起" : map.Look == Maps.Dyeworks ? "踩上染缸會彈起" : "踩上大鼓會彈起";
+            (_topic, text) = !_known.Contains(Topic.Screen) && ScreenBeside(me.Pos) >= 0 ? (Topic.Screen, $"{(map.Look == Maps.Dyeworks ? "染布" : "屏風")}擋得住爆炸，炸到會倒")
+                : map.WindAt(spot.X, spot.Y) ? (Topic.Wind, $"按住 {Key(Buttons.Jump)} 乘風而上")
+                : map.BeltAt(spot.X, spot.Y) != 0 ? (Topic.Belt, "地面會滾，帶著人和爆竹走")
+                : map.IceAt(spot.X, spot.Y) ? (Topic.Ice, "冰上煞不住，爆竹也會滑走")
+                : map.WaterAt(spot.X, spot.Y) ? (Topic.Water, "水裡走得慢，但跳得更高")
+                : map.GustAt(spot.X, spot.Y) != 0 ? (Topic.Gust, "風會推著人走，順風拋得更遠")
+                : map.PassageAt(spot.X, spot.Y) ? (Topic.Passage, "走進洞口，從對面出來")
+                : (Topic.Drum, map.Look == Maps.Market ? "踩上布棚會彈起" : map.Look == Maps.Dyeworks ? "踩上染缸會彈起" : "踩上大鼓會彈起");
             // 高度要讓過頭上的名字與箭頭
             at = new Vector2((spot.X + .5f) * S, me.Pos.Y - 60);
+        }
+        // 特殊爆竹拿在手上時要一直看得到怎麼用，其他的看夠久就收起來
+        if (text != "" && Visible && _topic < Topic.Big)
+        {
+            _shown[_topic] = _shown.GetValueOrDefault(_topic) + 1;
+            LearnIf(_shown[_topic] >= ReadTicks, _topic);
         }
         // 機關或人貼著場地邊緣時，整塊底牌往場內移才不會被切掉
         float half = Width(text) / 2 + PadX + 4;
@@ -90,16 +134,16 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     /// <summary>底牌的範圍。</summary>
     private Rect2 Plate() => new(Baseline() - new Vector2(PadX, FontSize + 2), new(Width(_text) + PadX * 2, FontSize + 9));
 
-    private string? Usage(PlayerView me, IReadOnlyList<BagView> bags)
+    private (Topic Topic, string Text)? Usage(PlayerView me, IReadOnlyList<BagView> bags)
     {
         string put = Key(Buttons.Bomb), toss = Key(PlayerInput.Throw);
-        if (me.Trick != Trick.None) return _tricksKnown.Contains(me.Trick) ? null : me.Trick switch
+        if (me.Trick != Trick.None) return _known.Contains(TopicOf(me.Trick)) ? null : (TopicOf(me.Trick), me.Trick switch
         {
             Trick.Big => $"大爆竹：按 {put} 放下，炸得特別遠",
             Trick.Rocket => $"沖天炮：按 {put} 往前射，按 {toss} 往上射",
             _ => $"連珠炮：按 {put} 一次撒出三顆",
-        };
-        return !_tricksKnown.Contains(Trick.None) && bags.Any(b => b.Pos.DistanceTo(me.Pos) < BagReach) ? "撿起福袋，下一顆爆竹會不一樣" : null;
+        });
+        return !_known.Contains(Topic.Bag) && bags.Any(b => b.Pos.DistanceTo(me.Pos) < BagReach) ? (Topic.Bag, "撿起福袋，下一顆爆竹會不一樣") : null;
     }
 
     /// <summary>每一幀呼叫。字會被介面牌子蓋住時改寫在腳下，直到換位置為止，免得鏡頭移動時上下跳。</summary>
@@ -122,18 +166,18 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     private Vector2I? Nearest(Vec2 feet)
     {
         int cx = ArenaMap.ToTile(feet.X), floor = ArenaMap.ToTile(feet.Y + 1);
-        if (!_screenKnown && ScreenBeside(feet) is >= 0 and var screen) return new(ArenaMap.ToTile(map.Screens[screen].X), floor - 1);
+        if (!_known.Contains(Topic.Screen) && ScreenBeside(feet) is >= 0 and var screen) return new(ArenaMap.ToTile(map.Screens[screen].X), floor - 1);
         for (int d = 0; d <= Reach; d++)
             foreach (int x in (int[])[cx - d, cx + d])
             {
-                if (!_windKnown && map.WindAt(x, floor - 1)) return new(x, floor - 1);
-                if (!_drumKnown && map.At(x, floor) == Tile.Drum) return new(x, floor);
-                if (!_passageKnown && map.PassageAt(x, floor - 1)) return new(x, floor - 1);
-                if (!_beltKnown && map.BeltAt(x, floor) != 0) return new(x, floor);
-                if (!_iceKnown && map.IceAt(x, floor)) return new(x, floor);
+                if (!_known.Contains(Topic.Wind) && map.WindAt(x, floor - 1)) return new(x, floor - 1);
+                if (!_known.Contains(Topic.Drum) && map.At(x, floor) == Tile.Drum) return new(x, floor);
+                if (!_known.Contains(Topic.Passage) && map.PassageAt(x, floor - 1)) return new(x, floor - 1);
+                if (!_known.Contains(Topic.Belt) && map.BeltAt(x, floor) != 0) return new(x, floor);
+                if (!_known.Contains(Topic.Ice) && map.IceAt(x, floor)) return new(x, floor);
             }
         // 水和橫風都是一整片，排在最後才不會蓋過同一層的其他機關
-        return !_waterKnown && InWater(feet) || !_gustKnown && InGust(feet) ? new(cx, floor - 1) : null;
+        return !_known.Contains(Topic.Water) && InWater(feet) || !_known.Contains(Topic.Gust) && InGust(feet) ? new(cx, floor - 1) : null;
     }
 
     /// <summary>同一層上最近的屏風；太遠為 -1。</summary>
