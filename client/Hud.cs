@@ -81,6 +81,11 @@ public partial class Hud : CanvasLayer
 
     /// <summary>從場地編輯器試玩：暫停與結算都能回去繼續改。</summary>
     public bool Drafting { private get; init; }
+    /// <summary>正在闖關；一般的對局是 null。</summary>
+    public Trail? Trail { private get; init; }
+    /// <summary>這一關是第幾關、前幾名才過，打完進度就往前走了，所以先記著。</summary>
+    private int _stage, _need;
+
     /// <summary>現排的或朋友做的場地，喜歡可以留下來；不能留的是 null。</summary>
     public ArenaMap? Keep { private get; init; }
 
@@ -102,6 +107,7 @@ public partial class Hud : CanvasLayer
     public void Setup(ArenaMap map, MatchSnapshot first, int localId)
     {
         _localId = localId;
+        if (Trail != null) (_stage, _need) = (Trail.Passed + 1, Trail.Now.Need);
         _root = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         _root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(_root);
@@ -162,7 +168,7 @@ public partial class Hud : CanvasLayer
         _root.AddChild(_center);
 
         int index = Maps.All.IndexOf(map);
-        HBoxContainer title = Ui.Row(Ui.Text(map.Name, 36, Palette.Gold), Ui.Text(first.Teamed ? $"你是{Teams.Names[first.Players[localId].Team]}，比全隊的氣運總和" : index < 0 ? MapCard.Gimmicks(map) : MapCard.Blurb(index), 24, Palette.Paper));
+        HBoxContainer title = Ui.Row(Ui.Text(map.Name, 36, Palette.Gold), Ui.Text(Trail != null ? $"第 {_stage} 關　{Trail.Goal(_need)}過關" : first.Teamed ? $"你是{Teams.Names[first.Players[localId].Team]}，比全隊的氣運總和" : index < 0 ? MapCard.Gimmicks(map) : MapCard.Blurb(index), 24, Palette.Paper));
         title.AddThemeConstantOverride("separation", 18);
         _intro = Ui.Plate(title, "plate_dark", 16);
         // 自己站在低處就放上面，站在高處就放下面，不擋住自己
@@ -185,7 +191,7 @@ public partial class Hud : CanvasLayer
             list.AddChild(sides);
             list.AddChild(_tug = new TugBar());
         }
-        else list.AddChild(Ui.Centered("氣運榜", 24, Palette.Cinnabar));
+        else list.AddChild(Ui.Centered(Trail != null ? $"{Trail.Goal(_need)}過關" : "氣運榜", 24, Palette.Cinnabar));
         _rows = [.. first.Players.Select(_ => new BoardRow())];
         // 每人固定一列，名次變動時整列滑過去，所以自己擺位置而不用直排容器
         foreach (BoardRow row in _rows) _places.AddChild(row);
@@ -280,6 +286,8 @@ public partial class Hud : CanvasLayer
         _dazed = s.Players[_localId].Stunned;
         _own.Text = $"{me.Luck}";
         _place.Text = s.Teamed ? Lead(s) switch { 0 => "平手", > 0 and var ahead => $"領先 {ahead}", var behind => $"落後 {-behind}" } : $"第 {me.Rank} 名";
+        // 闖關時一眼看得出現在算不算過關
+        if (_need > 0) _place.LabelSettings.FontColor = me.Rank <= _need ? Palette.Jade : Palette.Cinnabar;
         if (!s.Teamed) (_gap.Text, _gap.LabelSettings.FontColor) = Gap(ranking, me);
         _tug?.Pull(s.TeamLuck(Teams.Red), s.TeamLuck(Teams.Blue));
         for (int i = 0; i < _sides.Length; i++) _sides[i].Text = $"{Teams.Names[i + 1][..1]} {s.TeamLuck(i + 1)}";
@@ -471,8 +479,9 @@ public partial class Hud : CanvasLayer
         List<RankEntry> top = ranking;
         VBoxContainer box = OpenOverlay();
         int mine = ranking.First(r => r.PlayerId == _localId).Rank, side = s.Players[_localId].Team;
-        bool won = s.Teamed ? Lead(s) > 0 : mine == 1;
-        string verdict = !s.Teamed ? Watching ? $"{top[0].Name} 奪運！" : won ? "鴻運當頭！" : $"第 {mine} 名"
+        bool won = s.Teamed ? Lead(s) > 0 : mine <= Math.Max(1, _need);
+        string verdict = _need > 0 ? won ? Trail!.Passed == Trail.Stages.Length ? "九關全過！" : $"過關！第 {mine} 名" : $"第 {mine} 名，沒過關"
+            : !s.Teamed ? Watching ? $"{top[0].Name} 奪運！" : won ? "鴻運當頭！" : $"第 {mine} 名"
             : Lead(s) == 0 ? "平分秋色" : $"{Teams.Names[won ? side : Teams.Other(side)]}獲勝";
         if (s.Teamed)
         {
@@ -655,7 +664,7 @@ public partial class Hud : CanvasLayer
         }
         else
         {
-            HBoxContainer row = AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()), trend, ("存成圖片", () => _keepsake!.Save()));
+            HBoxContainer row = AddButtons(box, ResultDelay, (Trail?.Onward(won) ?? "再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : Trail != null ? "闖關路線" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()), trend, ("存成圖片", () => _keepsake!.Save()));
             Shrink(row);
             _keepsake = new(box, row) { Hide = extra, Ready = () => shown, Place = Place, Film = film };
         }
@@ -943,7 +952,9 @@ public partial class Hud : CanvasLayer
         box.AddChild(Ui.Centered(Online ? "對局仍在進行" : "暫停", 60, Palette.Ink));
         box.AddChild(Ui.OptionsRow(_overlay!, Settings));
         if (KeepButton() is { } keep) box.AddChild(keep);
-        if (Online) AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("離開房間", () => MenuRequested?.Invoke()));
+        if (Trail != null) box.AddChild(Ui.Centered("放棄的話，這一關的香就燒掉了", 24, Palette.InkSoft));
+        if (Trail != null) AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("放棄這一關", () => SetupRequested?.Invoke()));
+        else if (Online) AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("離開房間", () => MenuRequested?.Invoke()));
         else AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("重新開始", () => RestartRequested?.Invoke()),
             Drafting ? ("繼續改場地", () => SetupRequested?.Invoke()) : ("回主選單", () => MenuRequested?.Invoke()));
     }

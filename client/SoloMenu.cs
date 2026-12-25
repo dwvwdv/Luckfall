@@ -23,7 +23,7 @@ public partial class SoloMenu(Settings settings) : Panel
     private readonly Dictionary<string, BotLevel> _wins = SoloRecords.Wins();
     private readonly MapCard.Thumb[] _cells = new MapCard.Thumb[ArenaStore.Slots];
 
-    public event Action? StartRequested, BackRequested;
+    public event Action? StartRequested, TrailRequested, BackRequested;
     /// <summary>打開第幾格自訂場地的編輯器。</summary>
     public event Action<int>? EditRequested;
 
@@ -98,7 +98,7 @@ public partial class SoloMenu(Settings settings) : Panel
         box.AddChild(body);
         Button start = Ui.Dress(Ui.Button("開始", () => { if (settings.Map is ArenaStore.Fresh or ArenaStore.Daily) _blurb.Text = "正在排場地，馬上就好……"; Go(StartRequested); }), Ui.Look.Main);
         start.CustomMinimumSize = new(320, 0);
-        box.AddChild(Ui.Row(Ui.Button("返回", () => Go(BackRequested)), start));
+        box.AddChild(Ui.Row(Ui.Button("返回", () => Go(BackRequested)), Ui.Button($"闖關 {new Trail().Passed}/{Trail.Stages.Length}", () => Go(TrailRequested)), start));
         start.GrabFocus();
     }
 
