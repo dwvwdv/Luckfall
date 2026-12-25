@@ -5,6 +5,7 @@
 | ![主選單](docs/images/menu.png) | ![燈會](docs/images/lanterns.png) |
 |---|---|
 | ![懸山](docs/images/peaks.png) | ![寒江](docs/images/river.png) |
+| ![染坊](docs/images/dyeworks.png) | ![黃昏的烽火台](docs/images/beacon_dusk.png) |
 
 目前進度：Phase 2，單機與區網連線可玩，空位由電腦補滿，並有四種職業與十二張地圖可選。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)，職業見 [docs/04_professions.md](docs/04_professions.md)。
 
