@@ -9,6 +9,10 @@ public partial class SoloMenu(Settings settings) : Panel
     private const int Columns = 4, Rows = 4, Gap = 4;
     private readonly Label _place = Ui.Text("", 24, Palette.Cinnabar), _blurb = Ui.Text("", 24, Palette.InkSoft);
 
+    /// <summary>以前打出的成績，跟著選的場地、時間與電腦變。</summary>
+    private readonly Label _record = Ui.Text("", 24, Palette.Jade);
+    private int _shown;
+
     public event Action? StartRequested, BackRequested;
 
     public SoloMenu() : this(new()) { }
@@ -30,6 +34,7 @@ public partial class SoloMenu(Settings settings) : Panel
             Cycle(() => Ui.LengthText(settings.MatchSeconds), () => settings.MatchSeconds = RoomSettings.NextLength(settings.MatchSeconds)),
             Cycle(() => $"電腦：{BotTuning.All[(int)settings.BotLevel].Name}", () => settings.BotLevel = (BotLevel)(((int)settings.BotLevel + 1) % BotTuning.All.Count)));
         left.AddChild(rules);
+        left.AddChild(_record);
 
         var right = new VBoxContainer();
         right.AddThemeConstantOverride("separation", 12);
@@ -69,10 +74,10 @@ public partial class SoloMenu(Settings settings) : Panel
     }
 
     /// <summary>每按一次換下一個選項的按鈕。</summary>
-    private static Button Cycle(Func<string> text, Action next)
+    private Button Cycle(Func<string> text, Action next)
     {
         Button b = null!;
-        b = Ui.Small(text(), () => { next(); b.Text = text(); });
+        b = Ui.Small(text(), () => { next(); b.Text = text(); Recall(); });
         // 字數會變，留好最長的寬度
         b.CustomMinimumSize = new(192, 0);
         return b;
@@ -100,9 +105,13 @@ public partial class SoloMenu(Settings settings) : Panel
 
     private void Describe(int map)
     {
+        _shown = map;
+        Recall();
         _place.Text = map < 0 ? "隨機" : Maps.All[map].Name;
         _blurb.Text = map < 0 ? "每一局隨機挑一張場地" : MapCard.Blurb(map);
     }
+
+    private void Recall() => _record.Text = SoloRecords.Tell(_shown < 0 ? null : Maps.All[_shown], settings.MatchSeconds, settings.BotLevel);
 
     public override void _UnhandledInput(InputEvent e)
     {
