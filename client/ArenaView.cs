@@ -28,6 +28,9 @@ public partial class ArenaView(ArenaMap map) : Node2D
     /// <summary>爆炸把附近掛著的東西震得搖晃。</summary>
     public void Shake(Vector2 at, float force) => _hung.Shake(at, force);
 
+    /// <summary>有人從掛著的東西前面經過。</summary>
+    public void Brush(Vector2 body, Vector2 velocity) => _hung.Brush(body, velocity);
+
     public override void _Draw()
     {
         foreach (var (prop, foot) in _standing) Art.DrawProp(this, prop, foot);
