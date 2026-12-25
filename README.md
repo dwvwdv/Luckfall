@@ -7,7 +7,7 @@
 | ![懸山](docs/images/peaks.png) | ![寒江](docs/images/river.png) |
 | ![染坊](docs/images/dyeworks.png) | ![黃昏的烽火台](docs/images/beacon_dusk.png) |
 
-目前進度：Phase 2，單機與區網連線可玩，空位由電腦補滿，並有四種職業與十二張地圖可選。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)，職業見 [docs/04_professions.md](docs/04_professions.md)。
+目前進度：Phase 2，單機與區網連線可玩，空位由電腦補滿，並有四種職業與十二張地圖可選，也能每局現排新場地或自己畫。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)，職業見 [docs/04_professions.md](docs/04_professions.md)。
 
 ## 直接試玩
 
@@ -53,6 +53,17 @@ godot --path .
 | 全螢幕 | F11，或選單裡的「全螢幕」 | |
 
 主選單「設定」與暫停選單裡的「自訂按鍵」可以更改鍵盤與手把按鍵。
+
+## 全新場地與自己做的場地
+
+- 單機頁選「新」，每一局都現排一張沒人玩過的場地。排好的場地會先檢查走不走得通，再讓電腦試打，挑出熱鬧的一張。
+- 單機頁最後的「+」可以自己畫，畫好就能試玩，也可以讓電腦試打，看哪些平台沒人去。最多留六張。
+- 玩到喜歡的場地，暫停或結算時按「留下這張場地」，之後能再玩或拿來改。
+- 跟朋友玩時，房主在大廳按「場地」就能選「全新」或自己畫的，朋友不必先下載。也可以在編輯器按「複製代碼」，把一行文字貼給朋友。
+
+![場地編輯器](docs/images/editor.png)
+
+作法與檢查規則見 [docs/02_maps.md](docs/02_maps.md)。
 
 ## 連線
 
