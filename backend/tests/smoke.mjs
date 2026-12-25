@@ -306,6 +306,19 @@ test("可以直接加最近同場過的人，沒同場過的不行", async () =>
   assert.deepEqual(await recent(a), [], "只看最近十場");
 });
 
+test("和好友的同場紀錄只算列入戰績、雙方都打完的對局", async () => {
+  const [a, b, c] = await Promise.all(["甲", "乙", "丙"].map(login));
+  const records = async u => (await u.rpc("friend_records")).body.records;
+  const play = (ra, rb, more = {}, left = {}) => report({ ...match(player(a.id, ra, 5), player(b.id, rb, 4, left), player(c.id, 3, 1)), ...more });
+  for (const r of [await play(1, 2), await play(2, 1), await play(1, 2), await play(1, 2, { casual: true }), await play(1, 2, {}, { left: true })]) assert.equal(r.status, 200);
+  assert.deepEqual(await records(a), [], "還不是好友");
+  await a.rpc("friend_add", { code: (await b.rpc("friends")).body.code });
+  assert.deepEqual(await records(a), [], "對方還沒答應");
+  await b.rpc("friend_accept", { id: a.id });
+  assert.deepEqual(await records(a), [{ id: b.id, matches: 3, ahead: 2 }]);
+  assert.deepEqual(await records(b), [{ id: a.id, matches: 3, ahead: 1 }]);
+});
+
 test("線上人數含選單與對局中的人，同一人只算一次", async () => {
   const [a, b] = await Promise.all(["甲", "乙"].map(login));
   const online = async u => (await u.rpc("friends")).body.online;

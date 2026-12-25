@@ -23,6 +23,9 @@ public sealed record Board(BoardRow[] Records, BoardRow? Own);
 /// <param name="Room">對方邀請我去的房號，沒有就空白。</param>
 /// <param name="Open">對方在房間裡而且還有空位，可以直接加入。</param>
 public sealed record Friend(string Id, string Name, string State, string Place, string Room, bool Open);
+/// <summary>和一位好友同場的場數，以及我名次在前的場數。</summary>
+public sealed record FriendRecord(string Id, int Matches, int Ahead);
+
 /// <param name="Online">現在總共幾人在線上，含自己；後端還沒更新時是 0。</param>
 public sealed record FriendList(string Code, Friend[] Friends, int Online = 0);
 /// <summary>最近同場過的真人。</summary>
@@ -130,6 +133,10 @@ public sealed class BackendClient
     /// <summary>最近十場同場過的真人，新的在前；可能已經是好友。</summary>
     public Task<Acquaintance[]> RecentPlayers(CancellationToken cancel = default) =>
         Guard(async () => (await Call<Dictionary<string, Acquaintance[]>>("recent_players", new { }, cancel))["players"]);
+
+    /// <summary>和好友一起打過的戰績；沒有同場過的好友不在裡面。</summary>
+    public Task<FriendRecord[]> FriendRecords(CancellationToken cancel = default) =>
+        Guard(async () => (await Call<Dictionary<string, FriendRecord[]>>("friend_records", new { }, cancel))["records"]);
 
     /// <summary>加最近同場過的人，不必知道代碼。</summary>
     public Task AddRecent(string id, CancellationToken cancel = default) => Guard(() => Call<Dictionary<string, string>>("friend_add", new { id }, cancel));

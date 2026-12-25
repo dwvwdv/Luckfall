@@ -47,6 +47,7 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 | `friends` | 玩家 | 自己的代碼與名單，每 5 秒讀一次；20 秒沒讀就當作離線。`online` 是選單與對局中的總人數，只供顯示 |
 | `friend_add`、`friend_accept`、`friend_remove` | 玩家 | 用代碼送出邀請、答應、移除（也用來拒絕與收回）；最多 50 人 |
 | `recent_players` | 玩家 | 最近十場同場過的真人；`friend_add` 除了代碼，也接受其中一人的 `id` |
+| `friend_records` | 玩家 | 和每位好友同場的場數與名次在前的場數，只算列入戰績、雙方都打完的對局。每次都掃過所有對局，只在打開好友頁時讀 |
 | `friend_invite` | 玩家 | 請好友到某個房號，只能邀請互為好友的人；已經在房裡時附上伺服器位址，只接受登記過的 |
 | `server_heartbeat` | 遊戲伺服器 | 登記位址、房間數與憑證；玩家呼叫會被拒絕 |
 | `report_match` | 遊戲伺服器 | 以 `http_key` 回報結果；玩家呼叫會被拒絕 |

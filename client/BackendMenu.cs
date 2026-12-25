@@ -142,10 +142,13 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         // 只是方便加好友，讀不到也不影響名單
         try { met = await _backend.RecentPlayers(_closed.Token); }
         catch (BackendException) { }
+        FriendRecord[] records = [];
+        try { records = await _backend.FriendRecords(_closed.Token); }
+        catch (BackendException) { }
         Page("好友");
         var rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         rows.AddThemeConstantOverride("separation", 2);
-        var scroll = new ScrollContainer { CustomMinimumSize = new(820, FriendRow * 5 - 2), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
+        var scroll = new ScrollContainer { CustomMinimumSize = new(960, FriendRow * 5 - 2), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
         scroll.AddChild(rows);
         LineEdit room = Ui.Field(settings.Room, Wire.MaxRoomLength, t => settings.Room = Wire.CleanRoom(t));
         room.PlaceholderText = "和朋友約好";
@@ -205,8 +208,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
                 if (f.State == "friend" && removing != f.Id) { removing = f.Id; Say($"要移除 {f.Name} 的話再按一次", true); return; }
                 Do("處理中……", async () => { await _backend.RemoveFriend(f.Id, _closed.Token); return ""; });
             }));
+            if (records.FirstOrDefault(r => r.Id == f.Id) is { } past) cells.Insert(2, Cell($"同場 {past.Matches}　領先 {past.Ahead}", 220, Palette.InkSoft));
             var gap = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            cells.Insert(2, gap);
+            cells.Insert(cells.Count - (cells[^2] is Button ? 2 : 1), gap);
             return Line(f.Room != "" || f.State == "asking", [.. cells]);
 
             Button Act(string label, string kind, Action pressed)
