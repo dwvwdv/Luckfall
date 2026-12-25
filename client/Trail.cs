@@ -5,7 +5,7 @@ namespace Luckfall.Client;
 
 /// <summary>
 /// 單機闖關：連過九關，電腦愈來愈強、要求的名次愈來愈高。三炷香，沒過關就燒掉一炷，燒完從頭來。
-/// 進度存在這台電腦，隨時可以離開再接著闖。
+/// 進度存在這台裝置，隨時可以離開再接著闖；最遠紀錄與闖完次數會加上同一個帳號在別台裝置的。
 /// </summary>
 public sealed class Trail
 {
@@ -31,7 +31,8 @@ public sealed class Trail
     public int Incense { get; private set; }
     /// <summary>最多過了幾關，與九關全過幾次。</summary>
     public int Best { get; private set; }
-    public int Clears { get; private set; }
+    public int Clears => _clears + Elsewhere.Sum("trail", Total, "clears");
+    private int _clears;
 
     public bool Over => Passed >= Stages.Length || Incense <= 0;
     public Stage Now => Stages[Math.Min(Passed, Stages.Length - 1)];
@@ -44,7 +45,7 @@ public sealed class Trail
         var file = new ConfigFile();
         // 讀不到就當作第一次
         file.Load(Path);
-        (Best, Clears) = (file.GetValue(Total, "best", 0).AsInt32(), file.GetValue(Total, "clears", 0).AsInt32());
+        (Best, _clears) = (Math.Max(file.GetValue(Total, "best", 0).AsInt32(), Elsewhere.Most("trail", Total, "best")), file.GetValue(Total, "clears", 0).AsInt32());
         Passed = Math.Clamp(file.GetValue(Run, "passed", 0).AsInt32(), 0, Stages.Length);
         Incense = Math.Clamp(file.GetValue(Run, "incense", 0).AsInt32(), 0, Sticks);
         _places = file.GetValue(Run, "places", System.Array.Empty<string>()).AsStringArray();
@@ -77,7 +78,7 @@ public sealed class Trail
             Passed++;
             Incense++;
             Best = Math.Max(Best, Passed);
-            if (Passed == Stages.Length) Clears++;
+            if (Passed == Stages.Length) _clears++;
         }
         Save();
         if (Passed == Stages.Length) return $"九關全過，功德圓滿！　第 {Clears} 次闖完";
@@ -96,7 +97,7 @@ public sealed class Trail
     {
         var file = new ConfigFile();
         file.SetValue(Total, "best", Best);
-        file.SetValue(Total, "clears", Clears);
+        file.SetValue(Total, "clears", _clears);
         file.SetValue(Run, "passed", Passed);
         file.SetValue(Run, "incense", Incense);
         file.SetValue(Run, "places", _places);

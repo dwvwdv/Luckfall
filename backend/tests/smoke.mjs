@@ -426,6 +426,20 @@ test("今日場地只和好友比，留最高的，換一天或換設定就重�
   assert.equal((await a.rpc("profile")).body.stats.matches, 0, "不進戰績");
 });
 
+test("各裝置的成績分開存，互相看得到，別人看不到", async () => {
+  const [a, b] = await Promise.all(["甲", "乙"].map(login));
+  const [pc, phone] = [randomUUID(), randomUUID()];
+  const progress = (u, device, values) => u.rpc("progress", { device, values });
+  const others = async (...x) => (await progress(...x)).body.others;
+  assert.deepEqual(await others(a, pc, { "career/total/wins": 3, "titles/earned/福大命大": 1 }), {});
+  assert.deepEqual(await others(a, phone, { "career/total/wins": 1 }), { [pc]: { "career/total/wins": 3, "titles/earned/福大命大": 1 } });
+  assert.deepEqual(await others(a, pc, { "career/total/wins": 4 }), { [phone]: { "career/total/wins": 1 } });
+  assert.deepEqual(await others(a, randomUUID(), {}), { [pc]: { "career/total/wins": 4 }, [phone]: { "career/total/wins": 1 } }, "新裝置還沒有成績，只讀不存");
+  assert.deepEqual(await others(b, pc, { "career/total/wins": 9 }), {});
+  for (const bad of [[pc, null], [pc, []], [pc, { a: -1 }], [pc, { a: 1.5 }], [pc, { a: "1" }], [pc, { ["長".repeat(61)]: 1 }], ["pc", {}], [pc, Object.fromEntries([...Array(601).keys()].map(i => [i, 1]))]]) assert.equal((await progress(b, ...bad)).status, 400, JSON.stringify(bad).slice(0, 60));
+  assert.equal((await a.rpc("profile")).body.stats.matches, 0, "不進戰績");
+});
+
 test("伺服器名稱與公告照 .env，太長會截斷", async () => {
   const cut = (text, max) => [...(text || "").trim()].slice(0, max).join("").trim();
   assert.deepEqual((await (await login("甲")).rpc("profile")).body.server, { name: cut(env.SERVER_NAME, 12), notice: cut(env.SERVER_NOTICE, 40), page: !!env.DOMAIN });

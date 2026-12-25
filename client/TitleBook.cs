@@ -3,7 +3,7 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>稱號簿：結算時得過哪些稱號、各得過幾次，單機與連線都算，只存在這台電腦。疊在主頁上。</summary>
+/// <summary>稱號簿：結算時得過哪些稱號、各得過幾次，單機與連線都算，綁了信箱的帳號會加上別台裝置的。疊在主頁上。</summary>
 public partial class TitleBook(Settings settings) : Panel
 {
     private const string Path = "user://titles.cfg", Section = "earned";
@@ -35,7 +35,7 @@ public partial class TitleBook(Settings settings) : Panel
         int before = file.GetValue(Section, title, 0).AsInt32();
         file.SetValue(Section, title, before + 1);
         file.Save(Path);
-        return before == 0;
+        return before + Elsewhere.Sum("titles", Section, title) == 0;
     }
 
     public override void _Ready()
@@ -52,7 +52,7 @@ public partial class TitleBook(Settings settings) : Panel
         if (Career.Card(Master) is { } career) box.AddChild(career);
         foreach ((string name, string how) in All)
         {
-            int times = file.GetValue(Section, name, 0).AsInt32();
+            int times = file.GetValue(Section, name, 0).AsInt32() + Elsewhere.Sum("titles", Section, name);
             if (times > 0) have++;
             Label way = Ui.Text(how, 24, times > 0 ? Palette.Ink : Palette.InkSoft), count = Ui.Text(times > 0 ? $"{times} 次" : "還沒得過", 24, times > 0 ? Palette.Jade : Palette.InkSoft);
             way.SizeFlagsVertical = count.SizeFlagsVertical = SizeFlags.ShrinkCenter;

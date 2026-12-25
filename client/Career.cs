@@ -3,7 +3,7 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>生涯成績：單機與連線打完的每一局都算進來，只存在這台電腦。</summary>
+/// <summary>生涯成績：單機與連線打完的每一局都算進來，綁了信箱的帳號會加上別台裝置的，見 <see cref="Elsewhere"/>。</summary>
 public static class Career
 {
     private const string Path = "user://career.cfg", Total = "total", Played = "played", Won = "won";
@@ -21,7 +21,7 @@ public static class Career
         Count(Played, $"{me.Profession}", 1);
         Count(Won, $"{me.Profession}", won ? 1 : 0);
         file.Save(Path);
-        return won && file.GetValue(Won, $"{me.Profession}", 0).AsInt32() == Titles.MasteryWins ? Titles.Mastery[(int)me.Profession] : "";
+        return won && file.GetValue(Won, $"{me.Profession}", 0).AsInt32() + Elsewhere.Sum("career", Won, $"{me.Profession}") == Titles.MasteryWins ? Titles.Mastery[(int)me.Profession] : "";
     }
 
     /// <summary>總成績一行，下面是四種職業各打過幾局；一局都沒打過就回傳 null。</summary>
@@ -29,7 +29,7 @@ public static class Career
     public static Control? Card(Func<Profession, int, Control> title)
     {
         ConfigFile file = Open();
-        int Get(string section, string key) => file.GetValue(section, key, 0).AsInt32();
+        int Get(string section, string key) => file.GetValue(section, key, 0).AsInt32() + Elsewhere.Sum("career", section, key);
         if (Get(Total, "matches") == 0) return null;
         var card = new VBoxContainer();
         card.AddThemeConstantOverride("separation", 10);
