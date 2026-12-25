@@ -204,7 +204,7 @@ public partial class Main : Node
         LeaveEverything();
         Connect(h.Host, h.Room, h.Port, h.Ticket, h.Cert, invite: room => new InvitePanel(backend, room, h.Host, h.Port), home: backend.Url);
         _backend = backend;
-        _hint = () => _session?.Client.Lobby is { LengthLocked: false } l && (l.Settings.Teamed || !l.Settings.Bots && l.Seats.Length < MatchSim.MinPlayers || l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks) ? "分隊、不到 4 人或改過時間的對局不列入戰績" : "";
+        _hint = () => Uncounted() is { } why ? $"{why}，這樣打不列入戰績" : "";
         _leaveRoom = ShowMatchmaking;
     }
 
@@ -353,14 +353,30 @@ public partial class Main : Node
         hud.ShowRecord(SoloRecords.Add(_match.Map, _dev.MatchSeconds ?? _settings.MatchSeconds, _dev.Bots ?? _settings.BotLevel, me.Luck, won));
     }
 
+    /// <summary>照房間現在的設定打會不列入戰績的原因，會列入就是 null。和 MatchReport.Casual 的條件一致。</summary>
+    private string? Uncounted()
+    {
+        if (_session?.Client.Lobby is not { LengthLocked: false } l) return null;
+        string[] why = [.. new[]
+        {
+            l.Arena != "" ? "用了自己做的場地" : "",
+            l.Settings.Teamed ? "分成兩隊" : "",
+            l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks ? "改過時間" : "",
+            !l.Settings.Bots && l.Seats.Length < MatchSim.MinPlayers ? $"不到 {MatchSim.MinPlayers} 人" : "",
+        }.Where(t => t != "")];
+        return why.Length == 0 ? null : string.Join("、", why);
+    }
+
     /// <summary>結算時說明這場有沒有列入戰績。只是附帶的資訊，讀不到就不說。</summary>
     private async void TellRecord(Hud hud)
     {
         if (_backend is not { Profile: { } before } backend) return;
+        // 等回覆時可能已經回到大廳改了設定，所以先記下來
+        string why = Uncounted() ?? "至少要兩名真人打完，掛機的不算";
         try
         {
             if (await backend.LatestMatch(before.History.FirstOrDefault()?.MatchId) is not { } match) return;
-            string text = "這場不列入戰績，至少兩名真人、4 人以上的個人戰，而且時間沒改過才算";
+            string text = $"這場不列入戰績：{why}";
             if (match.Ranked)
             {
                 PlayerStats now = backend.Profile!.Stats;
