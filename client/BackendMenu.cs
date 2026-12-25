@@ -21,6 +21,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private Action<FriendList>? _watch;
     /// <summary>選單鍵要去的地方：上一頁，沒有上一頁就離開。</summary>
     private Action _up = () => { };
+    private const string LostText = "和伺服器斷線了，正在重試……";
+    private int _misses;
+    private (Label Line, string Text, Color Color)? _beforeLost;
     private double _untilPoll;
     /// <summary>除了自己以外還有幾人在線上；還不知道時為 null。</summary>
     private int? _others;
@@ -616,12 +619,32 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         {
             FriendList list = await _backend!.Friends(cancel: _closed.Token, searching: _search != null);
             // 等回覆時可能已經換頁或離開；正在做別的事時留到下一次，免得舊名單蓋掉新的
+            Found();
             _searching = list.Searching;
             _others = list.Online > 0 ? list.Online - 1 : null;
             if (_watch == page && !_busy && !_closed.IsCancellationRequested) page(list);
         }
-        catch (Exception e) when (e is BackendException or OperationCanceledException) { /* 下次再讀；真的斷線時其他動作會說明 */ }
+        catch (BackendException) { Lost(page); }
+        catch (OperationCanceledException) { }
         finally { _polling = false; }
+    }
+
+    /// <summary>連續兩次讀不到才說，偶爾掉一次不打擾。配對中有自己的訊息與結果。</summary>
+    private void Lost(Action<FriendList> page)
+    {
+        if (++_misses < 2 || _beforeLost?.Line == _status || _watch != page || _busy || _search != null || _closed.IsCancellationRequested) return;
+        _beforeLost = (_status, _status.Text, _status.LabelSettings.FontColor);
+        Say(LostText, true);
+    }
+
+    /// <summary>恢復後換回原本那行字；這段時間換過頁或有新訊息就不動。</summary>
+    private void Found()
+    {
+        _misses = 0;
+        if (_beforeLost is not { } before) return;
+        _beforeLost = null;
+        if (_closed.IsCancellationRequested || before.Line != _status || _status.Text != LostText) return;
+        (_status.Text, _status.LabelSettings.FontColor) = (before.Text, before.Color);
     }
 
     private void Connect() => Connect(null);
