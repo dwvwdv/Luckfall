@@ -21,7 +21,7 @@ public class RoomInviteTests
 
     [Fact]
     public void Discord_announcement_can_be_pasted_whole() => // 文字在 backend/nakama/src/main.ts 的 announceRoom
-        Assert.Equal(("PNTH", "play.example.com"), RoomInvite.Parse("甲 在「小廟」開了房，誰都可以加入。把 `PNTH@play.example.com` 貼到「線上配對」的房號欄就能進房"));
+        Assert.Equal(("PNTH", "play.example.com"), RoomInvite.Parse("甲 在「小廟」開了房，誰都可以加入。把 `PNTH@play.example.com` 貼到「線上配對」的房號欄就能進房\n還沒有遊戲就先到 <https://play.example.com>"));
 
     [Theory]
     [InlineData("")]
