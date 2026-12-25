@@ -95,6 +95,8 @@ jobs:
           docker compose up -d --wait nakama https
           sleep 3
           docker compose cp https:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/root.crt"
+          curl -fsS --cacert "$RUNNER_TEMP/root.crt" https://localhost/ | grep '<code id="address">localhost</code>'
+          curl -fsS --cacert "$RUNNER_TEMP/root.crt" -o /dev/null https://localhost/title.png
           NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/root.crt" NAKAMA_URL=https://localhost node --test tests/smoke.mjs
       - if: failure()
         run: |
