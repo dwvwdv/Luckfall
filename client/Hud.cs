@@ -45,7 +45,7 @@ public partial class Hud : CanvasLayer
     public Action<Highlight, Action>? Replay { get; init; }
     private Coach? _coach;
 
-    public event Action? RestartRequested, AgainRequested, MenuRequested, ResumeRequested;
+    public event Action? RestartRequested, AgainRequested, SetupRequested, MenuRequested, ResumeRequested;
 
     public void Setup(ArenaMap map, MatchSnapshot first, int localId)
     {
@@ -407,7 +407,7 @@ public partial class Hud : CanvasLayer
                 row.GetChild<Button>(0).Text = "已準備";
             }), ("離開房間", () => MenuRequested?.Invoke()));
         }
-        else AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()));
+        else AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), ("換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()));
     }
 
     /// <summary>後端算好之後，告訴玩家這場有沒有列入戰績。</summary>

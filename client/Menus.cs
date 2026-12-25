@@ -19,7 +19,7 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
     {
         AddChild(_browser);
         VBoxContainer box = Ui.Screen(this);
-        // 四間房加一行通知時剛好放得進 720
+        // 多一行通知時剛好放得進 720
         box.AddThemeConstantOverride("separation", 10);
         box.AddChild(Ui.Centered("連線對戰", 48, Palette.Cinnabar));
         if (notice != null) box.AddChild(Ui.Centered(notice, 24, Palette.Cinnabar));
@@ -28,31 +28,49 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
         Button host = Ui.Dress(Ui.Button("開房間", () => Go(HostRequested)), Ui.Look.Main);
         Button internet = null!;
         internet = Ui.Small(InternetText(), () => { settings.OpenToInternet = !settings.OpenToInternet; internet.Text = InternetText(); });
-        internet.CustomMinimumSize = new(230, 0);
-        box.AddChild(Ui.Row(Ui.Text("名字", 24, Palette.Ink), name, host, internet));
+        VBoxContainer open = Half("自己開房", 300);
+        Label about = Ui.Text("同一個網路的朋友會直接看到你的房間；在外面的朋友要先打開下面這項", 24, Palette.InkSoft);
+        (about.AutowrapMode, about.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(300, 0));
+        foreach (Control c in (Control[])[Ui.Text("你的名字", 24, Palette.Ink), name, about, internet, new Control { SizeFlagsVertical = SizeFlags.ExpandFill }, host]) open.AddChild(c);
 
-        box.AddChild(_search = Ui.Centered("", 24, Palette.InkSoft));
-        var list = new VBoxContainer();
+        VBoxContainer join = Half("加入朋友", 620);
+        join.AddChild(_search = Ui.Text("", 24, Palette.InkSoft));
+        // 留好四間房的高度，找到房間時版面不會跳動
+        var list = new VBoxContainer { CustomMinimumSize = new(0, 4 * 56 + 3 * 4) };
         list.AddThemeConstantOverride("separation", 4);
-        box.AddChild(list);
+        join.AddChild(Ui.Plate(list, "inset", 10));
         for (int i = 0; i < _slots.Length; i++)
         {
             int slot = i;
             _slots[i].Button = Ui.Small("", () => { settings.Save(); LanRoomPicked?.Invoke(_slots[slot].Address, _slots[slot].Beacon.Port); });
-            _slots[i].Button.CustomMinimumSize = new(600, 0);
-            _slots[i].Button.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
             _slots[i].Button.Visible = false;
             list.AddChild(_slots[i].Button);
         }
-
         LineEdit address = Ui.Field(settings.Address, 64, t => settings.Address = t.Trim());
         address.PlaceholderText = "朋友給你的位址";
+        address.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         LineEdit room = Ui.Field(settings.Room, Wire.MaxRoomLength, t => settings.Room = Wire.CleanRoom(t));
-        room.PlaceholderText = "可不填";
-        room.CustomMinimumSize = new(130, 0);
-        box.AddChild(Ui.Row(Ui.Text("位址", 24, Palette.Ink), address, Ui.Text("房號", 24, Palette.Ink), room, Ui.Button("加入", () => Go(JoinRequested))));
+        room.PlaceholderText = "房號可不填";
+        room.CustomMinimumSize = new(160, 0);
+        Button enter = Ui.Button("加入", () => Go(JoinRequested));
+        enter.CustomMinimumSize = new(140, 0);
+        join.AddChild(Ui.Text("看不到房間時，也可以輸入位址", 24, Palette.InkSoft));
+        join.AddChild(Ui.Row(address, room, enter));
+
+        HBoxContainer body = Ui.Row(open, new VSeparator(), join);
+        body.AddThemeConstantOverride("separation", 28);
+        box.AddChild(body);
         box.AddChild(Ui.Row(Ui.Small("返回", () => Go(BackRequested))));
         host.GrabFocus();
+    }
+
+    /// <summary>左右兩半各自的直排，最上面是小標。</summary>
+    private static VBoxContainer Half(string title, int width)
+    {
+        var half = new VBoxContainer { CustomMinimumSize = new(width, 0) };
+        half.AddThemeConstantOverride("separation", 10);
+        half.AddChild(Ui.Text(title, 24, Palette.Cinnabar));
+        return half;
     }
 
     private string InternetText() => $"外網朋友加入：{(settings.OpenToInternet ? "開" : "關")}";
@@ -216,10 +234,12 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _place.Text = $"場地「{map.Name}」：{MapCard.Blurb(lobby.MapIndex)}";
         _thumb.Show(map);
         Control? focus = GetViewport().GuiGetFocusOwner();
-        for (int i = 0; i < _seats.Length; i++)
+        // 分隊時同隊的排在一起，紅隊在上；平常照進房順序
+        int[] order = [.. Enumerable.Range(0, lobby.Seats.Length).OrderBy(i => lobby.Seats[i].Team)];
+        for (int row = 0; row < _seats.Length; row++)
         {
-            _seats[i].Visible = i < lobby.Seats.Length;
-            if (_seats[i].Visible) _seats[i].Show(lobby.Seats[i], i, i == lobby.HostSeat, i == lobby.LocalSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
+            _seats[row].Visible = row < order.Length;
+            if (row < order.Length && order[row] is var i) _seats[row].Show(lobby.Seats[i], i, i == lobby.HostSeat, i == lobby.LocalSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
         }
         // 焦點所在的請離按鈕跟著座位消失時，手把不能沒有落點
         if (focus is { } f && IsAncestorOf(f) && !f.IsVisibleInTree()) _ready.GrabFocus();
@@ -234,6 +254,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         /// <summary>按過一次，再按才真的請離，免得手滑。</summary>
         private bool _armed;
         private bool _mine;
+        private int _team;
 
         public Seat() : this(_ => { }) { }
 
@@ -268,12 +289,18 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
 
         public override void _Draw()
         {
+            // 整列鋪上隊伍的淡色，左緣一條深色，兩隊一眼就分開
+            if (_team != Teams.None)
+            {
+                DrawRect(new(-6, 0, Size.X + 12, Size.Y), new Color(Palette.Team(_team), .12f));
+                DrawRect(new(-6, 0, 4, Size.Y), Palette.Team(_team));
+            }
             if (_mine) DrawRect(new(-6, 0, Size.X + 12, Size.Y), new Color(Palette.Gold, .4f));
         }
 
         public void Show(LobbySeat s, int index, bool host, bool mine, bool canEvict)
         {
-            if (_mine != mine) { _mine = mine; QueueRedraw(); }
+            if (_mine != mine || _team != s.Team) { (_mine, _team) = (mine, s.Team); QueueRedraw(); }
             // 前面有人離開時整列會換成別人，不能沿用剛才的確認
             if (_armed && _name.Text != s.Name) Arm(false);
             _evict.Visible = canEvict;

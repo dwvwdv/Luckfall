@@ -4,7 +4,7 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>主頁：左邊是展開的紙卷與主要行動，右邊是電腦正在打的一場對局。</summary>
-public partial class MainMenu(Settings settings, string? notice) : Panel
+public partial class MainMenu(Settings settings) : Panel
 {
     /// <summary>紙卷寬度。</summary>
     private const int Scroll = 472;
@@ -14,7 +14,7 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
 
     public event Action? SoloRequested, OnlineRequested, MatchmakingRequested;
 
-    public MainMenu() : this(new(), null) { }
+    public MainMenu() : this(new()) { }
 
     public override void _Ready()
     {
@@ -40,12 +40,6 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
         const string goal = "時間到時，氣運最多的人贏";
         left.AddChild(_about = Slogan(goal));
         _about.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        if (notice != null)
-        {
-            Label warning = Ui.Centered(notice, 24, Palette.Cinnabar);
-            warning.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            left.AddChild(Ui.Plate(warning));
-        }
         Button solo = Entry(Ui.Dress(Ui.Button("單機對戰", () => Go(SoloRequested)), Ui.Look.Main), "選好職業與場地，和電腦打一場");
         left.AddChild(solo);
         left.AddChild(Entry(Ui.Button("線上配對", () => Go(MatchmakingRequested)), "自動找對手，或用房號約朋友"));
