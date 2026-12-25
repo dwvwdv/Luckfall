@@ -21,6 +21,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
         // 右邊留給排行榜；手機、寬螢幕與平板比場地更寬或更高時，其他三邊也看得到
         foreach (Vector2I side in (Vector2I[])[Vector2I.Left, Vector2I.Right, Vector2I.Up, Vector2I.Down]) AddChild(new Outside(map, _tiles, side));
         AddChild(_hung);
+        AddChild(_animals);
         HangDecor();
     }
 
@@ -28,17 +29,26 @@ public partial class ArenaView(ArenaMap map) : Node2D
     public IEnumerable<(Art.Prop, Vector2)> Decor => _hung.Hung.Concat(_standing.Select(p => (p.Prop, p.Foot - new Vector2(0, 16))));
 
     /// <summary>爆炸把附近掛著的東西震得搖晃。</summary>
-    public void Shake(Vector2 at, float force) => _hung.Shake(at, force);
+    public void Shake(Vector2 at, float force)
+    {
+        _hung.Shake(at, force);
+        _animals.Shake(at, force);
+    }
 
     /// <summary>風鈴被碰響。</summary>
     public event Action<Vector2>? Rang { add => _hung.Rang += value; remove => _hung.Rang -= value; }
 
     /// <summary>有人從掛著的東西前面經過。</summary>
-    public void Brush(Vector2 body, Vector2 velocity) => _hung.Brush(body, velocity);
+    public void Brush(Vector2 body, Vector2 velocity)
+    {
+        _hung.Brush(body, velocity);
+        _animals.Brush(body, velocity);
+    }
 
     public override void _Draw()
     {
-        foreach (var (prop, foot) in _standing) Art.DrawProp(this, prop, foot);
+        // 水豚會動，自己畫
+        foreach (var (prop, foot) in _standing) if (prop != Art.Prop.Capybara) Art.DrawProp(this, prop, foot);
         for (int y = 0; y < map.Height; y++)
             for (int x = 0; x < map.Width; x++)
             {
@@ -167,12 +177,18 @@ public partial class ArenaView(ArenaMap map) : Node2D
     }
 
     private readonly List<(Art.Prop Prop, Vector2 Foot)> _standing = [];
+    private readonly CapybaraView _animals = new();
 
     private void Place(Art.Prop[] set, int index, int x, float y, bool hanging)
     {
         Art.Prop prop = set[index % set.Length];
         foreach (float at in (float[])[x + .5f, map.Width - x - .5f])
-            if (hanging) _hung.Hang(prop, new(at * S, y)); else _standing.Add((prop, new(at * S, y)));
+        {
+            var foot = new Vector2(at * S, y);
+            if (hanging) { _hung.Hang(prop, foot); continue; }
+            _standing.Add((prop, foot));
+            if (prop == Art.Prop.Capybara) _animals.Add(foot);
+        }
     }
 }
 
