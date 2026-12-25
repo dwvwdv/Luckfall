@@ -15,6 +15,9 @@ public partial class Showcase : SubViewportContainer
     private MatchView _view = null!;
     private double _accumulator;
     private float _age;
+    private PanelContainer _plate = null!;
+    /// <summary>主頁正在顯示對局；好友邀請的紙牌要讓開左邊的標題。</summary>
+    public static bool OnScreen { get; private set; }
     private int _map = Random.Shared.Next(Maps.All.Count);
 
     public override void _Ready()
@@ -27,12 +30,15 @@ public partial class Showcase : SubViewportContainer
         words.AddThemeConstantOverride("separation", 0);
         words.AddChild(_name);
         words.AddChild(_blurb);
-        PanelContainer plate = Ui.Plate(words, "button", 14);
-        plate.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight, LayoutPresetMode.Minsize, 20);
-        (plate.GrowHorizontal, plate.GrowVertical) = (GrowDirection.Begin, GrowDirection.End);
-        AddChild(plate);
+        _plate = Ui.Plate(words, "button", 14);
+        _plate.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight, LayoutPresetMode.Minsize, 20);
+        (_plate.GrowHorizontal, _plate.GrowVertical) = (GrowDirection.Begin, GrowDirection.End);
+        AddChild(_plate);
         Open();
     }
+
+    public override void _EnterTree() => OnScreen = true;
+    public override void _ExitTree() => OnScreen = false;
 
     private void Open()
     {
@@ -57,6 +63,8 @@ public partial class Showcase : SubViewportContainer
             _map = (_map + 1) % Maps.All.Count;
             Open();
         }
+        // 有邀請時場地名稱往下讓，兩張牌才不會疊在一起
+        _plate.Position = new(_plate.Position.X, FriendWatch.Bottom + (FriendWatch.Bottom > 0 ? 10 : 20));
         _shade.Color = new(Palette.Ink, Mathf.Clamp(Mathf.Max(1 - _age / FadeSeconds, (_age - SceneSeconds) / FadeSeconds + 1), 0, 1));
         _accumulator += step;
         while (_accumulator >= MatchConfig.Dt)

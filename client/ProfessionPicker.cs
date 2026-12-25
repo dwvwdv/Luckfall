@@ -82,6 +82,7 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
         foreach (var (job, name) in _names) name.LabelSettings.FontColor = job == settings.Profession ? Palette.Paper : Palette.Ink;
         _icon.Texture = Ui.SkillTexture(settings.Profession);
         _skill.Text = $"{info.Skill}　冷卻 {info.CooldownTicks / MatchConfig.TickRate} 秒";
-        _summary.Text = info.Summary;
+        // 照句子斷行，才不會最後剩一兩個字自成一行
+        _summary.Text = info.Summary.Replace("；", "；\n");
     }
 }

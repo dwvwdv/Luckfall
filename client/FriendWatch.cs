@@ -39,6 +39,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     private bool _active, _polling, _joining;
 
     public event Action<BackendClient, Handoff>? Joined;
+    /// <summary>紙牌貼著上緣時底部的位置；沒有顯示則為 0。</summary>
+    public static float Bottom { get; private set; }
     /// <summary>有新的邀請或好友申請。</summary>
     public event Action? Called;
 
@@ -86,6 +88,7 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             { Room: "" } => !playing() && _shown < ShowSeconds,
             _ => !playing() || _shown % RepeatSeconds < ShowSeconds,
         });
+        Bottom = 0;
         if (_card.Visible) Fill();
         if (!_active || _polling || _joining || (_untilPoll -= delta) > 0) return;
         _untilPoll = PollSeconds;
@@ -103,7 +106,10 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         _box.Vertical = side;
         Vector2 size = _card.GetCombinedMinimumSize();
         _card.Size = size;
-        _card.Position = side ? new(_card.GetViewportRect().Size.X - size.X - 12, BelowBoard) : new((_card.GetViewportRect().Size.X - size.X) / 2, 8);
+        float wide = _card.GetViewportRect().Size.X;
+        // 主頁左邊是標題，靠右才不會蓋住
+        _card.Position = side ? new(wide - size.X - 12, BelowBoard) : new(Showcase.OnScreen ? wide - size.X - 20 : (wide - size.X) / 2, 8);
+        if (!side) Bottom = _card.Position.Y + size.Y;
     }
 
     private async void Poll()
