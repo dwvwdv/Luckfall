@@ -14,6 +14,7 @@ public partial class Main : Node
     private ServerNode? _server;
     private MatchView? _view;
     private Hud? _hud;
+    private ChatPanel? _chat;
     private Settings _settings = null!;
     private Audio? _audio;
     private readonly Curtain _curtain = new();
@@ -194,6 +195,10 @@ public partial class Main : Node
         _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert) { Seat = seat, RememberSeat = cert != "" && _dev.Online == null };
         AddChild(_session);
         _match = _session;
+        // 開著選單或疊在大廳上的頁面時，Enter 仍是按下按鈕
+        AddChild(_chat = new(_session, () => _menuOpen || _menu?.GetChildren().Any(c => c is ControlsMenu or InvitePanel) == true,
+            () => _menu is LobbyMenu lobby ? lobby.ChatArea : _finished ? _hud?.ChatArea : null));
+        _chat.Heard += line => _view?.Say(line);
         _leaveRoom = ShowOnline;
         _invite = invite;
         _shownMatch = 0;
@@ -205,6 +210,7 @@ public partial class Main : Node
     {
         CloseMatchView();
         var lobby = new LobbyMenu(_session!, _settings, () => _hint(), _invite);
+        lobby.ChatRequested += () => _chat?.Open();
         lobby.LeaveRequested += () => _leaveRoom(null);
         SetMenu(lobby);
     }
@@ -240,8 +246,9 @@ public partial class Main : Node
         CloseMatchView();
         SetMenu(null);
         _session?.QueueFree();
+        _chat?.QueueFree();
         _server?.QueueFree();
-        (_session, _server, _match) = (null, null, null);
+        (_session, _server, _match, _chat) = (null, null, null, null);
     }
 
     private void ToggleMenu()

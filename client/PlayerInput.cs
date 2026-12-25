@@ -29,6 +29,9 @@ public static class PlayerInput
     private static readonly (string Name, JoyAxis Axis, float Side)[] ShoutSticks =
         [("lf_shout1", JoyAxis.RightY, -1), ("lf_shout2", JoyAxis.RightX, 1), ("lf_shout3", JoyAxis.RightY, 1), ("lf_shout4", JoyAxis.RightX, -1)];
 
+    /// <summary>正在打字聊天，鍵盤不操作角色。</summary>
+    public static bool Typing { get; set; }
+
     /// <summary>最近一次操作來自手把。提示文字據此切換。</summary>
     public static bool UsingPad { get; private set; }
 
@@ -166,6 +169,7 @@ public static class PlayerInput
     /// <summary>這一幀要喊的話；沒有則為 null。</summary>
     public static int? Shouted()
     {
+        if (Typing) return null;
         int i = Array.FindIndex(ShoutSticks, k => Input.IsActionJustPressed(k.Name));
         return i < 0 ? null : i;
     }
@@ -177,11 +181,12 @@ public static class PlayerInput
     public static Buttons Tapped() => Collect(name => Input.IsActionJustPressed(name));
 
     /// <summary>這一幀新按下放或拋。另一個還按著時，要先讓爆竹鍵放開一格才算再按一次。</summary>
-    public static bool BombTapped() => Actions.Any(a => a.Button.HasFlag(Buttons.Bomb) && Input.IsActionJustPressed(a.Name));
+    public static bool BombTapped() => !Typing && Actions.Any(a => a.Button.HasFlag(Buttons.Bomb) && Input.IsActionJustPressed(a.Name));
 
     private static Buttons Collect(Func<string, bool> active)
     {
         Buttons result = Buttons.None;
+        if (Typing) return result;
         foreach (var (_, name, button) in Actions)
             if (active(name)) result |= button;
         return result;

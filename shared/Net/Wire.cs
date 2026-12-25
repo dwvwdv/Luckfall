@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Luckfall.Shared;
 
-public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again }
+public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
 
 public enum RejectReason : byte 
 {
@@ -51,7 +51,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 20;
+    public const byte Version = 21;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -192,7 +192,18 @@ public static class Wire
     public static byte[] Evict(string name) => Write(MessageKind.Evict, w => WriteText(w, name));
     public static string ReadEvict(BinaryReader r) => ReadText(r);
 
+    public static byte[] Chat(string text) => Write(MessageKind.Chat, w => WriteText(w, Shared.Chat.Clean(text)));
+    public static string ReadChat(BinaryReader r) => Shared.Chat.Clean(ReadText(r));
+
     // ---- Server → Client ----
+
+    public static byte[] Chatted(ChatLine line) => Write(MessageKind.Chatted, w => { w.Write((byte)line.Seat); WriteText(w, line.Name); WriteText(w, line.Text); });
+    public static ChatLine ReadChatted(BinaryReader r)
+    {
+        int seat = r.ReadByte();
+        // 名字由伺服器給，重名時會加上編號而超過平常的長度，所以不能用 CleanName 截短
+        return new(Shared.Chat.Clean(ReadText(r)), seat < MatchSim.MaxPlayers ? seat : throw new InvalidDataException("座位不合法"), Shared.Chat.Clean(ReadText(r)));
+    }
 
     public static byte[] Welcome(ulong token) => Write(MessageKind.Welcome, w => w.Write(token));
     public static byte[] Reject(RejectReason reason) => Write(MessageKind.Reject, w => w.Write((byte)reason));
