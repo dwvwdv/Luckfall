@@ -418,10 +418,21 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Page("線上配對");
         _box.AddChild(new Runners());
         Button cancel = Ui.Button("取消", search.Cancel);
-        Add(cancel);
+        Friend? host = null;
+        bool accepted = false;
+        Button join = Ui.Dress(Ui.Button("", () => { accepted = true; search.Cancel(); }), Ui.Look.Main);
+        join.Visible = false;
+        Add(join, cancel);
         cancel.GrabFocus();
-        // 等待時也繼續報到，好友看得到你在線上，人數也會更新
-        Watch(_ => { });
+        // 等待時也繼續報到，好友看得到你在線上；這時收到的邀請可以直接改去朋友那裡
+        Watch(list =>
+        {
+            if (accepted) return;
+            host = list.Friends.FirstOrDefault(f => f.Room != "");
+            join.Visible = host != null;
+            if (host != null) join.Text = $"加入 {host.Name} 的房間";
+            else if (GetViewport().GuiGetFocusOwner() == null) cancel.GrabFocus();
+        });
         string? problem = null;
         Handoff? found = null;
         try { found = await _backend!.FindMatch(Patience, search.Token); }
@@ -429,6 +440,11 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         catch (BackendException e) { problem = e.Message; }
         _search = null;
         if (_closed.IsCancellationRequested) return;
+        if (accepted)
+        {
+            Run("進房中……", async () => Matched?.Invoke(_backend!, await _backend!.AcceptInvite(host!.Id, _closed.Token)), ShowHome);
+            return;
+        }
         // 剛好在成局時按下取消，仍以取消為準
         if (found != null && !search.IsCancellationRequested) Matched?.Invoke(_backend!, found);
         else ShowHome(problem);
