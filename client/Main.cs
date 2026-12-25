@@ -60,7 +60,7 @@ public partial class Main : Node
         // 自動測試不連後端
         if (_dev is { Online: null, Connect: null, Demo: false } && DisplayServer.GetName() != "headless")
         {
-            var friends = new FriendWatch(() => _session == null && _menu is not BackendMenu, () => _match != null && !_finished);
+            FriendWatch friends = _friends = new(() => _session == null && _menu is not BackendMenu, () => _match != null && !_finished);
             friends.Joined += EnterRoom;
             friends.Called += Alert;
             AddChild(friends);
@@ -148,7 +148,7 @@ public partial class Main : Node
     private void ShowSolo()
     {
         LeaveEverything();
-        var menu = new SoloMenu(_settings);
+        var menu = new SoloMenu(_settings) { Scores = _friends == null ? null : (map, seconds, level) => _friends.Daily(SoloRecords.Today, map, seconds, level) };
         FreshArena.Prepare();
         FreshArena.Today();
         menu.StartRequested += StartSolo;
@@ -243,6 +243,8 @@ public partial class Main : Node
     }
 
     private bool _awaitingFresh;
+    /// <summary>自動測試時沒有。</summary>
+    private FriendWatch? _friends;
     /// <summary>這一局是今日場地時，成績記在哪一天底下。</summary>
     private string? _daily;
     private Control? _freshFrom;
@@ -360,6 +362,16 @@ public partial class Main : Node
         PlayerView me = s.Players[_match.LocalId];
         bool won = s.Teamed ? s.TeamLuck(me.Team) > s.TeamLuck(Teams.Other(me.Team)) : s.Ranking().First(r => r.PlayerId == me.Id).Rank == 1;
         hud.ShowRecord(SoloRecords.Add(_daily ?? _match.Map.Name, _daily != null ? "今日場地" : _match.Map.Name, _dev.MatchSeconds ?? _settings.MatchSeconds, _dev.Bots ?? _settings.BotLevel, me.Luck, won));
+        if (_daily != null) Compare(hud, _daily, _match.Map, hud.Record);
+    }
+
+    /// <summary>今日場地打完，補上在好友之間排第幾。</summary>
+    private async void Compare(Hud hud, string day, ArenaMap map, string record)
+    {
+        if (_friends == null || await _friends.Daily(day, map, _dev.MatchSeconds ?? _settings.MatchSeconds, _dev.Bots ?? _settings.BotLevel) is not { Length: > 0 } scores || !IsInstanceValid(hud)) return;
+        DailyScore rival = scores.First(s => !s.Me);
+        int me = scores.FirstOrDefault(s => s.Me)?.Luck ?? 0, rank = scores.Count(s => s.Luck > me) + 1;
+        hud.ShowRecord($"{record}\n今天在好友中第 {rank}　{rival.Name} 拿過 {rival.Luck}");
     }
 
     /// <summary>照房間現在的設定打會不列入戰績的原因，會列入就是 null。和 MatchReport.Casual 的條件一致。</summary>

@@ -11,6 +11,11 @@ public partial class SoloMenu(Settings settings) : Panel
 
     /// <summary>以前打出的成績，跟著選的場地、時間與電腦變。</summary>
     private readonly Label _record = Ui.Text("", 24, Palette.Jade);
+    /// <summary>今日場地上好友拿過的最高氣運，選到那格才顯示。</summary>
+    private readonly Label _rivals = Ui.Text("", 24, Palette.InkSoft);
+    private readonly Dictionary<(int Seconds, BotLevel Level), string> _known = [];
+    /// <summary>讀今日場地上自己與好友的成績。</summary>
+    public Func<ArenaMap, int, BotLevel, Task<DailyScore[]>>? Scores { private get; init; }
     private int _shown;
     private readonly ArenaDraft?[] _own = [.. Enumerable.Range(0, ArenaStore.Slots).Select(ArenaStore.Load)];
     private Button _edit = null!, _delete = null!;
@@ -41,6 +46,7 @@ public partial class SoloMenu(Settings settings) : Panel
             Cycle(() => $"電腦：{BotTuning.All[(int)settings.BotLevel].Name}", () => settings.BotLevel = (BotLevel)(((int)settings.BotLevel + 1) % BotTuning.All.Count)));
         left.AddChild(rules);
         left.AddChild(_record);
+        left.AddChild(_rivals);
 
         var right = new VBoxContainer();
         right.AddThemeConstantOverride("separation", 12);
@@ -181,7 +187,25 @@ public partial class SoloMenu(Settings settings) : Panel
         _blurb.Text = map < 0 ? "每一局隨機挑一張場地" : MapCard.Blurb(map);
     }
 
-    private void Recall() => _record.Text = SoloRecords.Tell(_shown == ArenaStore.Daily ? SoloRecords.Today : _shown < 0 ? null : Maps.All[_shown].Name, settings.MatchSeconds, settings.BotLevel);
+    private void Recall()
+    {
+        _record.Text = SoloRecords.Tell(_shown == ArenaStore.Daily ? SoloRecords.Today : _shown < 0 ? null : Maps.All[_shown].Name, settings.MatchSeconds, settings.BotLevel);
+        _rivals.Text = "";
+        if (_shown != ArenaStore.Daily || _today == null || Scores == null) return;
+        var now = (settings.MatchSeconds, settings.BotLevel);
+        if (_known.TryGetValue(now, out string? known)) _rivals.Text = known;
+        else Ask(now);
+    }
+
+    private async void Ask((int Seconds, BotLevel Level) rules)
+    {
+        // 先記著，移來移去時不會重複問
+        _known[rules] = "";
+        DailyScore[] scores = await Scores!(_today!.Build(), rules.Seconds, rules.Level);
+        if (!IsInstanceValid(this) || scores.Length == 0) return;
+        _known[rules] = "今天的好友：" + string.Join("、", scores.Where(s => !s.Me).Take(3).Select(s => $"{s.Name} {s.Luck}"));
+        Recall();
+    }
 
     public override void _UnhandledInput(InputEvent e)
     {

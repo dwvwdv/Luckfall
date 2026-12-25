@@ -44,6 +44,7 @@ public partial class Hud : CanvasLayer
     private Label? _record;
     /// <summary>後端常比結算畫面還早回覆，先留著，翻出來時再放上去。</summary>
     private string _recordText = "";
+    private bool _settled;
     private (int People, Func<Task<string>> Add)? _offer;
     private HBoxContainer? _choices;
     /// <summary>連線結算時這個人要不要再來一局，見 <see cref="NetClient.WantsAgain"/>。</summary>
@@ -474,6 +475,7 @@ public partial class Hud : CanvasLayer
             if (mineToo) _overlay!.AddChild(new Fortune());
             // 對局的曲子到這裡才收，揭曉名次時還要有緊張感
             // 奪運次數會先說出輸贏，揭曉後才寫
+            _settled = true;
             if (!Online && _record != null) _record.Text = _recordText;
             if (debut) fresh.Text = $"新稱號：{own}";
             Audio.Instance?.Home();
@@ -525,10 +527,15 @@ public partial class Hud : CanvasLayer
         else _keepsake = new(box, AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()), ("存成圖片", () => _keepsake!.Save()))) { Hide = extra, Ready = () => shown, Place = Place };
     }
 
+    /// <summary>結算上的那行紀錄。</summary>
+    public string Record => _recordText;
+
     /// <summary>後端算好之後，告訴玩家這場有沒有列入戰績。</summary>
     public void ShowRecord(string text)
     {
         _recordText = text;
+        // 單機補上好友成績時可能已經翻出來了
+        if (_settled && !Online && _record != null) _record.Text = text;
     }
 
     /// <summary>同場的真人還不是好友時，可以當場一起加；剛打完最想加，之後就要到好友頁找。</summary>
