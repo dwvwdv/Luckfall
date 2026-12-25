@@ -44,7 +44,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     private PlayerCard[] _cards = [];
     private readonly BombPrediction _bombs = new();
     private ShoutBox _shouts = new();
-    private bool?[] _again = [];
+    private (bool? Ready, int Wins)[] _again = [];
 
     public required Action<byte[], bool> Send { private get; init; }
     /// <summary>毫秒時鐘，只用來估計延遲。沒給就以步數換算，準度是一個 tick。</summary>
@@ -67,7 +67,9 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     /// </summary>
     public bool Covered { get; private set; }
     /// <summary>結算時這個角色要不要再來一局：true 已準備，false 還沒按，null 是電腦、不在線或還沒結算。</summary>
-    public bool? WantsAgain(int playerId) => playerId < _again.Length ? _again[playerId] : null;
+    public bool? WantsAgain(int playerId) => playerId < _again.Length ? _again[playerId].Ready : null;
+    /// <summary>結算時這個角色在這間房贏過幾局，包含剛打完的這局。</summary>
+    public int Wins(int playerId) => playerId < _again.Length ? _again[playerId].Wins : 0;
     /// <summary>每次開局加一，畫面據此重建。</summary>
     public int MatchNumber { get; private set; }
     /// <summary>最近一次預測與伺服器的差距（像素），供診斷。</summary>

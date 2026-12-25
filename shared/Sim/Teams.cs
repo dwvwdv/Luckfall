@@ -22,6 +22,15 @@ public static class Teams
         return all.Count(t => t == Blue) < all.Count(t => t == Red) ? Blue : Red;
     }
 
+    /// <summary>氣運最多的那一方是哪些人；並列時沒有贏家。</summary>
+    public static int[] Winners(IReadOnlyList<PlayerState> players)
+    {
+        // 個人戰一人一方，用負的編號和隊伍分開
+        var sides = players.GroupBy(p => p.Team == None ? -1 - p.Id : p.Team, (_, side) => side.ToArray()).ToArray();
+        int best = sides.Max(side => side.Sum(p => p.Luck));
+        return sides.Where(side => side.Sum(p => p.Luck) == best).ToArray() is [var only] ? [.. only.Select(p => p.Id)] : [];
+    }
+
     /// <summary>補到至少 <paramref name="wanted"/> 人而且兩隊同樣多，總共要幾人；其中一隊超過上限的一半時只能補滿。</summary>
     public static int Total(IReadOnlyCollection<int> humans, int wanted)
     {

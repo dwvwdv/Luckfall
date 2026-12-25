@@ -52,6 +52,13 @@ public static class Ui
     }
 
     /// <summary>技能圖示，48x48。</summary>
+    /// <summary>這間房裡誰贏過幾局，最多列四人；還沒有人贏過時是空字串。</summary>
+    public static string Tally(IEnumerable<(string Name, int Wins)> players)
+    {
+        string[] won = [.. players.Where(p => p.Wins > 0).OrderByDescending(p => p.Wins).Take(4).Select(p => $"{p.Name} {p.Wins} 勝")];
+        return won.Length == 0 ? "" : "這間房：" + string.Join("、", won);
+    }
+
     public static TextureRect SkillIcon(Profession p) => Picture(SkillTexture(p));
 
     public static AtlasTexture SkillTexture(Profession p) => new() { Atlas = Image("skills"), Region = new((int)p * 48, 0, 48, 48) };

@@ -196,7 +196,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     public override void _Process(double delta)
     {
         // 外網位址要等路由器回應才知道
-        _tip.Text = hint();
+        string tally = Ui.Tally(Lobby?.Seats.Select(s => (s.Name, s.Wins)) ?? []);
+        _tip.Text = string.Join("\n", ((string[])[tally, hint()]).Where(t => t != ""));
         _tip.Visible = _tip.Text != "";
         LobbyInfo? lobby = Lobby;
         _ready.Disabled = lobby == null;

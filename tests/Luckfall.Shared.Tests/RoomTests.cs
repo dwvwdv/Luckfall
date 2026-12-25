@@ -286,11 +286,11 @@ public class RoomTests
     [Fact]
     public void Ready_states_survive_a_round_trip_and_bad_ones_are_rejected()
     {
-        bool?[] players = [true, false, null, null];
+        (bool?, int)[] players = [(true, 3), (false, 0), (null, 255), (null, 1)];
         byte[] packet = Wire.Again(players);
         Assert.Equal(players, Wire.ReadAgain(Wire.Open(packet).Body));
         for (int n = 1; n < packet.Length; n++) Assert.ThrowsAny<IOException>(() => Wire.ReadAgain(Wire.Open(packet[..n]).Body));
-        packet[^1] = 3;
+        packet[^2] = 3;
         Assert.Throws<InvalidDataException>(() => Wire.ReadAgain(Wire.Open(packet).Body));
         packet[1] = 9;
         Assert.Throws<InvalidDataException>(() => Wire.ReadAgain(Wire.Open(packet).Body));

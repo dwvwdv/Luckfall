@@ -113,6 +113,37 @@ public class NoBotsTests
     }
 
     [Fact]
+    public void Room_remembers_who_won_across_matches()
+    {
+        NetClient[] all = Start(2);
+        Tick(60);
+        _host.Sim!.Players[1].Luck += 50;
+        Tick(39 * MatchConfig.TickRate + 10);
+        Assert.Equal(MatchPhase.Finished, _host.Sim.Phase);
+        Assert.Equal([0, 1], ((int[])[0, 1]).Select(all[0].Wins));
+        Tick(80);
+        Assert.Equal([0, 1], all[0].Lobby!.Seats.Select(s => s.Wins));
+        foreach (NetClient c in all) c.SetReady(true);
+        Tick(60);
+        _host.Sim!.Players[1].Luck += 50;
+        Tick(39 * MatchConfig.TickRate + 10);
+        Assert.Equal(2, all[1].Wins(1));
+    }
+
+    [Fact]
+    public void Nobody_wins_a_tie_and_a_team_wins_together()
+    {
+        MatchSim Sim(params int[] teams) => new(Maps.All[0], [.. teams.Select((_, i) => $"{i}")], 1, null, null, teams);
+        MatchSim solo = Sim(0, 0, 0), team = Sim(1, 2, 2, 1);
+        Assert.Empty(Teams.Winners(solo.Players));
+        solo.Players[2].Luck++;
+        Assert.Equal([2], Teams.Winners(solo.Players));
+        Assert.Empty(Teams.Winners(team.Players));
+        team.Players[1].Luck++;
+        Assert.Equal([1, 2], Teams.Winners(team.Players));
+    }
+
+    [Fact]
     public void Latecomer_waits_inside_and_plays_the_next_match()
     {
         NetClient[] all = Start(2);

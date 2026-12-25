@@ -15,7 +15,8 @@ public enum RejectReason : byte
 }
 
 public readonly record struct PlayerCard(string Name, Profession Profession, int Team = Teams.None);
-public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready, int Team = Teams.None);
+/// <param name="Wins">在這間房贏過幾局。</param>
+public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready, int Team = Teams.None, int Wins = 0);
 /// <param name="Room">房號；空字串為快速配對。</param>
 /// <param name="Ticket">後端簽發的票證；沒有後端時為空字串。</param>
 public readonly record struct HelloInfo(byte Version, ulong Token, Profession Profession, string Name, string Room, string Ticket);
@@ -63,7 +64,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 32;
+    public const byte Version = 33;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -245,7 +246,7 @@ public static class Wire
         w.Write((byte)info.HostSeat);
         w.Write((byte)info.LocalSeat);
         w.Write((byte)info.Seats.Length);
-        foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write((byte)s.Profession); w.Write(s.Ready); w.Write((byte)s.Team); }
+        foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write((byte)s.Profession); w.Write(s.Ready); w.Write((byte)s.Team); w.Write((byte)s.Wins); }
     });
 
     public static LobbyInfo ReadLobby(BinaryReader r)
@@ -257,7 +258,7 @@ public static class Wire
         bool mapLocked = r.ReadBoolean(), lengthLocked = r.ReadBoolean(), fillLocked = r.ReadBoolean(), canEvict = r.ReadBoolean();
         int host = r.ReadByte(), local = r.ReadByte();
         var seats = new LobbySeat[ReadCount(r, MatchSim.MaxPlayers)];
-        for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean(), ReadTeam(r));
+        for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean(), ReadTeam(r), r.ReadByte());
         if (host >= seats.Length || local >= seats.Length) throw new InvalidDataException("座位不合法");
         return new(seats, seconds, map, room, settings, host, local, mapLocked, lengthLocked, fillLocked, canEvict);
     }
@@ -280,17 +281,17 @@ public static class Wire
     /// <summary>對局中有人接手電腦座位，名單改變。</summary>
     public static byte[] Roster(PlayerCard[] cards) => Write(MessageKind.Roster, w => WriteCards(w, cards));
 
-    /// <summary>結算時誰要再來一局：每個角色為 true（已準備）、false（還沒按）或 null（電腦或不在線）。</summary>
-    public static byte[] Again(bool?[] players) => Write(MessageKind.Again, w =>
+    /// <summary>結算時誰要再來一局：每個角色為 true（已準備）、false（還沒按）或 null（電腦或不在線），以及各自在這間房贏過幾局。</summary>
+    public static byte[] Again((bool? Ready, int Wins)[] players) => Write(MessageKind.Again, w =>
     {
         w.Write((byte)players.Length);
-        foreach (bool? p in players) w.Write(p switch { null => (byte)0, false => (byte)1, true => (byte)2 });
+        foreach ((bool? ready, int wins) in players) { w.Write(ready switch { null => (byte)0, false => (byte)1, true => (byte)2 }); w.Write((byte)wins); }
     });
-    public static bool?[] ReadAgain(BinaryReader r)
+    public static (bool? Ready, int Wins)[] ReadAgain(BinaryReader r)
     {
-        var players = new bool?[ReadCount(r, MatchSim.MaxPlayers)];
+        var players = new (bool?, int)[ReadCount(r, MatchSim.MaxPlayers)];
         for (int i = 0; i < players.Length; i++)
-            players[i] = r.ReadByte() switch { 0 => null, 1 => false, 2 => true, var x => throw new InvalidDataException($"未知的準備狀態 {x}") };
+            players[i] = (r.ReadByte() switch { 0 => (bool?)null, 1 => false, 2 => true, var x => throw new InvalidDataException($"未知的準備狀態 {x}") }, r.ReadByte());
         return players;
     }
 

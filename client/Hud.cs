@@ -40,6 +40,8 @@ public partial class Hud : CanvasLayer
     private HBoxContainer? _choices;
     /// <summary>連線結算時這個人要不要再來一局，見 <see cref="NetClient.WantsAgain"/>。</summary>
     public Func<int, bool?> WantsAgain { get; init; } = _ => null;
+    /// <summary>連線結算時這個人在這間房贏過幾局。</summary>
+    public Func<int, int> Wins { get; init; } = _ => 0;
     private Action? _refreshAgain;
     public Settings Settings { get; init; } = new();
     /// <summary>結算直接顯示完整結果，供自動截圖使用。</summary>
@@ -390,9 +392,10 @@ public partial class Hud : CanvasLayer
         board.AddThemeConstantOverride("separation", 36);
         box.AddChild(board);
         // 自己或自己這隊贏了才灑，和其他名次的結算分得開
-        Action cheer = () => { if (won) _overlay!.AddChild(new Fortune()); };
+        bool shown = false;
+        Action cheer = () => { shown = true; if (won) _overlay!.AddChild(new Fortune()); };
         if (Instant) cheer(); else Reveal(title, table, podium, cheer);
-        if (Recorded) box.AddChild(_record = Ui.Centered(_recordText, 24, Palette.Jade));
+        if (Recorded || Online) box.AddChild(_record = Ui.Centered("", 24, Palette.Jade));
         if (Online)
         {
             Label wait = Ui.Centered("", 24, Palette.InkSoft);
@@ -406,6 +409,9 @@ public partial class Hud : CanvasLayer
                     cell.Text = wants switch { true => "好", false => "……", null => "" };
                     cell.LabelSettings.FontColor = wants == true ? Palette.Jade : Palette.InkSoft;
                 }
+                // 名次揭曉之後才顯示，不然會先說出是誰贏
+                string tally = shown ? Ui.Tally(again.Select(a => (a.Player.Name, Wins(a.Player.Id)))) : "";
+                _record!.Text = string.Join("　", ((string[])[tally, _recordText]).Where(t => t != ""));
                 string[] Names(bool wants) => [.. again.Where(a => a.Player.Id != _localId && WantsAgain(a.Player.Id) == wants).Select(a => a.Player.Name)];
                 string[] others = Names(!pressed);
                 // 名字太多會把紙牌撐寬，超過兩個就只說人數
@@ -432,7 +438,6 @@ public partial class Hud : CanvasLayer
     public void ShowRecord(string text)
     {
         _recordText = text;
-        if (_record != null) _record.Text = text;
     }
 
     /// <summary>同場的真人還不是好友時，可以當場一起加；剛打完最想加，之後就要到好友頁找。</summary>
