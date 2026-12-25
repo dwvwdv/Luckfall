@@ -232,7 +232,7 @@ public partial class WindView(ArenaMap map) : Node2D
                 if (_bubbles)
                 {
                     float sway = Mathf.Sin(_time * 3 + i) * 2;
-                    Bubble(new Vector2(x + sway, y).Round(), i % 4 == 0 ? 5 : i % 2 == 0 ? 3 : 2, fade);
+                    WaterView.DrawBubble(this, new Vector2(x + sway, y).Round(), i % 4 == 0 ? 5 : i % 2 == 0 ? 3 : 2, fade);
                 }
                 else if (i % 5 == 0)
                 {
@@ -242,18 +242,6 @@ public partial class WindView(ArenaMap map) : Node2D
                 else DrawRect(new Rect2(new Vector2(x, y).Round(), new(i % 3 == 0 ? 2 : 1, Mathf.Min(length, c.End.Y - y))), new Color(1, 1, 1, .85f * fade));
             }
         }
-    }
-
-    /// <summary>空心的圓泡，左上角一點反光；最小的就是一個亮點。</summary>
-    private void Bubble(Vector2 at, int size, float fade)
-    {
-        var edge = new Color(WaterView.Foam, .85f * fade);
-        if (size < 3) { DrawRect(new Rect2(at, new(size, size)), edge); return; }
-        DrawRect(new Rect2(at + new Vector2(1, 0), new(size - 2, 1)), edge);
-        DrawRect(new Rect2(at + new Vector2(1, size - 1), new(size - 2, 1)), edge);
-        DrawRect(new Rect2(at + new Vector2(0, 1), new(1, size - 2)), edge);
-        DrawRect(new Rect2(at + new Vector2(size - 1, 1), new(1, size - 2)), edge);
-        if (size > 3) DrawRect(new Rect2(at + new Vector2(1, 1), new(1, 1)), edge);
     }
 }
 
@@ -373,6 +361,18 @@ public partial class WaterView(ArenaMap map, float alpha) : Node2D
     private float _time;
 
     public WaterView() : this(Maps.Courtyard, 0) { }
+
+    /// <summary>空心的圓泡，左上角一點反光；最小的就是一個亮點。</summary>
+    public static void DrawBubble(CanvasItem c, Vector2 at, int size, float fade)
+    {
+        var edge = new Color(Foam, .85f * fade);
+        if (size < 3) { c.DrawRect(new Rect2(at, new(size, size)), edge); return; }
+        c.DrawRect(new Rect2(at + new Vector2(1, 0), new(size - 2, 1)), edge);
+        c.DrawRect(new Rect2(at + new Vector2(1, size - 1), new(size - 2, 1)), edge);
+        c.DrawRect(new Rect2(at + new Vector2(0, 1), new(1, size - 2)), edge);
+        c.DrawRect(new Rect2(at + new Vector2(size - 1, 1), new(1, size - 2)), edge);
+        if (size > 3) c.DrawRect(new Rect2(at + new Vector2(1, 1), new(1, 1)), edge);
+    }
 
     /// <summary>每一列併成一段；上面不是水的那一列就是水面。</summary>
     private static IEnumerable<Rect2> Pools(ArenaMap map)
