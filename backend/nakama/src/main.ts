@@ -45,7 +45,7 @@ interface JobStats { matches: number; wins: number }
 /** weekWins 只在 week 是本週時有效；jobs 以職業編號為鍵。早期的資料沒有這三欄。 */
 interface Stats { matches: number; wins: number; bestLuck: number; week?: number; weekWins?: number; jobs?: { [profession: string]: JobStats } }
 interface HistoryEntry { matchId: string; time: number; map: number; rank: number; players: number; luck: number; profession: number; ranked: boolean }
-interface GameServer { id: string; host: string; port: number; rooms: number; maxRooms: number; cert: string; version: number; time: number }
+interface GameServer { id: string; host: string; port: number; rooms: number; maxRooms: number; cert: string; version: number; open: number; time: number }
 interface Handoff { host: string; port: number; room: string; ticket: string; cert: string }
 interface ReportedPlayer { userId: string | null; name: string; profession: number; luck: number; rank: number; hits: number; taken: number; left: boolean; idle: boolean }
 /** state：friend 互為好友、asked 我送出的、asking 對方送來的。room 是對方邀請我去的房號，open 表示對方的房間還有空位、可以直接加入。 */
@@ -227,12 +227,17 @@ function emptiestServer(servers: GameServer[]): GameServer | null {
   return servers.filter(hasRoom).sort(function (a, b) { return a.rooms / a.maxRooms - b.rooms / b.maxRooms; })[0] || null;
 }
 
+/** 公開房裡有真人、還能接手電腦的伺服器，人最多的優先。 */
+function busiestServer(servers: GameServer[]): GameServer | null {
+  return servers.filter(function (s) { return s.open > 0; }).sort(function (a, b) { return b.open - a.open; })[0] || null;
+}
+
 /**
- * 自己進場的人：同一個房號一定要到同一台，所以用房號決定；沒有房號就集中到第一台有空房的，
+ * 自己進場的人：同一個房號一定要到同一台，所以用房號決定；沒有房號就去有真人在打的那台，都沒有就集中到第一台有空房的，
  * 人才不會散在各台的公開房。伺服器數量變動的瞬間，同房號的人可能被分到不同台。
  */
 function serverForRoom(nk: nkruntime.Nakama, servers: GameServer[], room: string): GameServer | null {
-  if (room === "") return servers.filter(hasRoom)[0] || servers[0] || null;
+  if (room === "") return busiestServer(servers) || servers.filter(hasRoom)[0] || servers[0] || null;
   let best: GameServer | null = null, bestScore = "";
   servers.forEach(function (s) {
     const score = nk.sha256Hash(room + s.id);
@@ -246,7 +251,7 @@ function rpcServerHeartbeat(ctx: nkruntime.Context, logger: nkruntime.Logger, nk
   if (ctx.userId) throw fail(nkruntime.Codes.PERMISSION_DENIED, "只有遊戲伺服器能登記");
   const s = parse(payload);
   if (typeof s.id !== "string" || !UUID.test(s.id) || typeof s.host !== "string" || !/^[0-9A-Za-z.:-]{1,253}$/.test(s.host) ||
-      !isInt(s.port, 1, 65535) || !isInt(s.rooms, 0, 10000) || !isInt(s.maxRooms, 0, 10000) || typeof s.cert !== "string" || s.cert.length > 4096 || s.version !== undefined && !isInt(s.version, 1, 255) ||
+      !isInt(s.port, 1, 65535) || !isInt(s.rooms, 0, 10000) || !isInt(s.maxRooms, 0, 10000) || typeof s.cert !== "string" || s.cert.length > 4096 || s.version !== undefined && !isInt(s.version, 1, 255) || s.open !== undefined && !isInt(s.open, 0, MAX_PLAYERS) ||
       !Array.isArray(s.players || []) || (s.players || []).length > 1000 || !(s.players || []).every(function (p: any) { return p && typeof p.id === "string" && UUID.test(p.id) && typeof p.room === "string"; }))
     throw fail(nkruntime.Codes.INVALID_ARGUMENT, "伺服器資料格式不合");
   countOnline(nk, (s.players || []).map(function (p: { id: string }) { return p.id; }), PLAYING_SECONDS);
@@ -259,7 +264,7 @@ function rpcServerHeartbeat(ctx: nkruntime.Context, logger: nkruntime.Logger, nk
   const now = Math.floor(Date.now() / 1000);
   const key = { collection: "servers", key: s.id, userId: SYSTEM_USER };
   if (s.maxRooms === 0) { nk.storageDelete([key]); return "{}"; }
-  const value: GameServer = { id: s.id, host: s.host, port: s.port, rooms: s.rooms, maxRooms: s.maxRooms, cert: s.cert, version: s.version || 0, time: now };
+  const value: GameServer = { id: s.id, host: s.host, port: s.port, rooms: s.rooms, maxRooms: s.maxRooms, cert: s.cert, version: s.version || 0, open: s.open || 0, time: now };
   const isNew = nk.storageRead([key]).length === 0;
   nk.storageWrite([{ collection: key.collection, key: key.key, userId: key.userId, value: value, permissionRead: 0, permissionWrite: 0 }]);
   if (isNew) {
@@ -392,7 +397,8 @@ function friendCode(nk: nkruntime.Nakama, id: string): string {
 function rpcFriends(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
   const code = friendCode(nk, id);
-  setPlace(nk, id, parse(payload).inRoom === true ? "game" : "menu");
+  const p = parse(payload), busy = busiestServer(sameVersion(liveServers(nk), clientVersion(p.version)));
+  setPlace(nk, id, p.inRoom === true ? "game" : "menu");
   const states: { [state: number]: string } = { 0: "friend", 1: "asked", 2: "asking" };
   const rows: FriendRow[] = [];
   friendsOf(nk, id).forEach(function (f) {
@@ -406,7 +412,7 @@ function rpcFriends(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
       open: mutual && openRoom(nk, user.userId) !== null,
     });
   });
-  return JSON.stringify({ code: code, friends: rows, online: countOnline(nk, [id], PRESENCE_SECONDS) });
+  return JSON.stringify({ code: code, friends: rows, online: countOnline(nk, [id], PRESENCE_SECONDS), playing: busy ? busy.open : 0 });
 }
 
 /** 最近幾場同場的真人，新的在前，不含自己與已經刪除的帳號。 */

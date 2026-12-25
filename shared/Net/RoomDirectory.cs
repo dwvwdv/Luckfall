@@ -10,6 +10,8 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
     {
         public required string Code;
         public required bool Private;
+        /// <summary>配對成局的房。開局後才讓別人接手電腦，免得占掉還在路上的人的位子。</summary>
+        public required bool Matched;
         public required MatchHost Host;
         /// <summary>開這間房的人的位址；空白表示不知道。</summary>
         public required string Opener;
@@ -57,6 +59,8 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
     public int HumanCount => _rooms.Sum(r => r.Host.HumanCount);
     /// <summary>在線的後端帳號，以及好友能不能去他那間。</summary>
     public IEnumerable<OnlinePlayer> Users => _rooms.SelectMany(r => r.Host.Users.Select(id => new OnlinePlayer(id, r.Host.CanJoin && !Closing ? r.Code : "")));
+    /// <summary>沒填房號的人現在進來會遇到幾個真人；0 表示只有電腦。</summary>
+    public int OpenHumans => Closing ? 0 : QuickMatch()?.Host.HumanCount ?? 0;
     public int BadPackets => _badHellos + _closedBadPackets + _rooms.Sum(r => r.Host.BadPackets);
     public IEnumerable<(string Code, MatchHost Host)> Rooms => _rooms.Select(r => (r.Code, r.Host));
 
@@ -130,9 +134,9 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
             || address != "" && address == b.Address && (hello.Name == b.Name || _now < b.AddressUntil)));
     }
 
-    /// <summary>先找還沒開局的公開房，再找能接手電腦的，都沒有就回 null 另開一間。</summary>
+    /// <summary>先找還沒開局的公開房，再找能接手電腦的，都沒有就回 null 另開一間。好友房不算，配對成局的房開局後才算。</summary>
     private Room? QuickMatch() =>
-        _rooms.Where(r => !r.Private && r.Host.CanJoin).OrderBy(r => r.Host.Sim != null).ThenByDescending(r => r.Host.HumanCount).FirstOrDefault();
+        _rooms.Where(r => !r.Private && (!r.Matched || r.Host.Sim != null) && r.Host.CanJoin).OrderBy(r => r.Host.Sim != null).ThenByDescending(r => r.Host.HumanCount).FirstOrDefault();
 
     private Room? Open(string code, bool matched, string opener)
     {
@@ -151,7 +155,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         Room room = null!;
         room = new()
         {
-            Code = code, Private = isPrivate, Opener = opener,
+            Code = code, Private = isPrivate && !matched, Matched = matched, Opener = opener,
             Host = new(config with { RoomCode = code, LengthLocked = !friends, Start = friends ? LobbyStart.HostReady : matched ? LobbyStart.AnyReady : LobbyStart.Always }, _rng.NextULong(), _navs)
             {
                 Send = Send,

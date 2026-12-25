@@ -24,6 +24,8 @@ public sealed record ServerInfo(Guid Id, string Host, int Port, int Rooms, int M
 {
     /// <summary>後端只把同版本的玩家分配過來。</summary>
     public byte Version { get; init; } = Wire.Version;
+    /// <summary>沒填房號的人現在進來會遇到幾個真人，見 <see cref="RoomDirectory.OpenHumans"/>。</summary>
+    public int Open { get; init; }
 }
 
 /// <summary>遊戲伺服器呼叫後端的入口。</summary>
