@@ -1,0 +1,65 @@
+using Godot;
+using Luckfall.Shared;
+
+namespace Luckfall.Client;
+
+/// <summary>生涯成績：單機與連線打完的每一局都算進來，只存在這台電腦。</summary>
+public static class Career
+{
+    private const string Path = "user://career.cfg", Total = "total", Played = "played", Won = "won";
+
+    /// <summary>打完一局記一次。</summary>
+    public static void Add(PlayerView me, bool won)
+    {
+        ConfigFile file = Open();
+        void Count(string section, string key, int more) => file.SetValue(section, key, file.GetValue(section, key, 0).AsInt32() + more);
+        Count(Total, "matches", 1);
+        Count(Total, "wins", won ? 1 : 0);
+        Count(Total, "hits", me.HitsLanded);
+        Count(Total, "taken", me.HitsTaken);
+        Count(Total, "picked", me.Collected);
+        Count(Played, $"{me.Profession}", 1);
+        Count(Won, $"{me.Profession}", won ? 1 : 0);
+        file.Save(Path);
+    }
+
+    /// <summary>總成績一行，下面是四種職業各打過幾局；一局都沒打過就回傳 null。</summary>
+    public static Control? Card()
+    {
+        ConfigFile file = Open();
+        int Get(string section, string key) => file.GetValue(section, key, 0).AsInt32();
+        if (Get(Total, "matches") == 0) return null;
+        var card = new VBoxContainer();
+        card.AddThemeConstantOverride("separation", 10);
+        card.AddChild(Ui.Centered($"打過 {Get(Total, "matches")} 局　奪運 {Get(Total, "wins")} 次　炸中 {Get(Total, "hits")}　被炸 {Get(Total, "taken")}　撿到 {Get(Total, "picked")} 氣運", 24, Palette.Ink));
+        var jobs = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        jobs.AddThemeConstantOverride("separation", 28);
+        Profession[] all = Enum.GetValues<Profession>();
+        int most = all.Max(p => Get(Played, $"{p}"));
+        foreach (Profession job in all)
+        {
+            int played = Get(Played, $"{job}");
+            var words = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+            words.AddThemeConstantOverride("separation", 0);
+            // 最常用的那一個標成紅字
+            words.AddChild(Ui.Text(job.Info().Name, 24, played == most && most > 0 ? Palette.Cinnabar : Palette.InkSoft));
+            words.AddChild(Ui.Text(played == 0 ? "還沒用過" : $"{played} 局 {Get(Won, $"{job}")} 勝", 24, played == 0 ? Palette.InkSoft : Palette.Ink));
+            HBoxContainer one = Ui.Row(Ui.Picture(Art.Portrait(job), 2), words);
+            one.AddThemeConstantOverride("separation", 10);
+            jobs.AddChild(one);
+        }
+        card.AddChild(jobs);
+        return card;
+    }
+
+    private static ConfigFile Open()
+    {
+        var file = new ConfigFile();
+        if (file.Load(Path) == Error.Ok) return file;
+        // 之前的版本只記了單機的局數與奪運次數，接著往下算
+        (int matches, int wins) = SoloRecords.Totals();
+        file.SetValue(Total, "matches", matches);
+        file.SetValue(Total, "wins", wins);
+        return file;
+    }
+}
