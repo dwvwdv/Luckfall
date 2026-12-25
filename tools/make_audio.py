@@ -173,10 +173,11 @@ def verdicts():
 
 
 def cues():
-    """操作提示：技能好了的一聲輕響，與站在快爆的爆竹旁聽到的引信聲；用自己的亂數。"""
+    """操作提示：技能好了的一聲輕響、選單移動，與站在快爆的爆竹旁聽到的引信聲；用自己的亂數。"""
     own = np.random.default_rng(91)
     env = lambda n, k: np.exp(-seconds(n) * k)
     save("ready", mix(.5, (0, .7, bell(.45, 1175, CHIME, 11)), (.07, 1, bell(.42, 1760, CHIME, 9))), .28)
+    save("move", mix(.06, (0, 1, sweep(.05, 620, 480, 60) * env(.05, 85))), .16)
     # 高頻的嘶聲越來越急，夾著火星的劈啪
     length = .7
     air = own.uniform(-1, 1, int(length * RATE))
