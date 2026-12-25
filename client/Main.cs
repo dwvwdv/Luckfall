@@ -214,11 +214,14 @@ public partial class Main : Node
         SetMenu(menu);
     }
 
-    private void ShowMatchmaking(string? notice)
+    private void ShowMatchmaking(string? notice) => ShowMatchmaking(notice, false);
+
+    /// <param name="rejoin">連上後直接進 settings.Room。</param>
+    private void ShowMatchmaking(string? notice, bool rejoin)
     {
         LeaveEverything();
         AccountFile account = _dev.Online != null ? AccountFile.Temporary(_dev.Online) : AccountFile.Load();
-        var menu = new BackendMenu(_settings, account, notice, autoStart: _dev.Online != null && notice == null);
+        var menu = new BackendMenu(_settings, account, notice, autoStart: _dev.Online != null && notice == null, rejoin);
         menu.Matched += EnterRoom;
         menu.Called += Alert;
         menu.ResumeRequested += (backend, r) =>
@@ -250,6 +253,13 @@ public partial class Main : Node
         _backend = backend;
         _hint = () => Uncounted() is { } why ? $"{why}，這樣打不列入戰績" : "";
         _leaveRoom = ShowMatchmaking;
+    }
+
+    /// <summary>在大廳離開得太久（手機切去聊天、電腦睡眠），伺服器替他留的座位也過期了。好友房用同一個房號再進去一次；配對的房間多半已經開打，不追。</summary>
+    private void ComeBack(LobbyInfo room)
+    {
+        _settings.Room = room.Room;
+        ShowMatchmaking(null, true);
     }
 
     private void SetMenu(Control? menu)
@@ -609,7 +619,7 @@ public partial class Main : Node
         if (_session!.Failure is { } reason)
         {
             if ((_dev.Connect ?? _dev.Online) != null && _dev.QuitOnFinish) { GD.PrintErr($"連線失敗：{reason}"); GetTree().Quit(1); }
-            _leaveRoom(reason);
+            if (_backend != null && _session.Dropped is { CanEvict: true } room) ComeBack(room); else _leaveRoom(reason);
             return false;
         }
         if (_session.Reconnecting) _hud?.Notice($"重新連線中，還會試 {_session.TriesLeft} 秒");

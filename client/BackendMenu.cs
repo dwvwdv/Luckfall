@@ -4,7 +4,7 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>線上配對：登入後端、改名、找對手、好友與同房，以及戰績、排行榜與信箱帳號。</summary>
-public partial class BackendMenu(Settings settings, AccountFile account, string? notice, bool autoStart = false) : Panel
+public partial class BackendMenu(Settings settings, AccountFile account, string? notice, bool autoStart = false, bool rejoin = false) : Panel
 {
     /// <summary>等這麼久還沒湊到人，就進公開房由電腦補位。</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
@@ -775,6 +775,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             notice = null;
             if (then != null) Callable.From(then).CallDeferred();
             else if (autoStart) Callable.From(StartSearch).CallDeferred();
+            else if (rejoin) Callable.From(EnterRoom).CallDeferred();
         }, ShowOffline);
     }
 
