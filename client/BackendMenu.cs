@@ -196,15 +196,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         _box.AddChild(new ProfessionPicker(settings));
         Button start = Ui.Dress(Ui.Button("開始配對", StartSearch), Ui.Look.Main);
 
-        LineEdit room = Ui.Field(settings.Room, Wire.MaxRoomLength, t => settings.Room = Wire.CleanRoom(t));
-        room.PlaceholderText = "和朋友約好";
-        room.CustomMinimumSize = new(170, 0);
-        Add(start, Ui.Text("房號", 24, Palette.Ink), room, Small("進房", () =>
-        {
-            settings.Save();
-            if (settings.Room == "") { Say("先填房號，朋友填一樣的就會同房", true); return; }
-            Run("進房中……", async () => Matched?.Invoke(_backend, await _backend.Play(settings.Room, _closed.Token)));
-        }));
+        var (room, enter) = RoomEntry();
+        Add(start, Ui.Text("房號", 24, Palette.Ink), room, enter);
         Button friends = Small("好友", ShowFriends);
         List<Control> more = [Small("排行榜", () => ShowBoard("week_wins")), Small("戰績", () => ShowHistory()), friends, Small("帳號", () => ShowAccount()), Small("返回", Back)];
         Button? resume = unfinished == null ? null : Small("回到對局", () => ResumeRequested?.Invoke(_backend, unfinished));
@@ -230,6 +223,30 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         });
     }
 
+    /// <summary>房號欄與按鈕。留空就替玩家取一個房號開房，不必先想好。</summary>
+    private (LineEdit Room, Button Enter) RoomEntry()
+    {
+        LineEdit room = null!;
+        Button enter = null!;
+        enter = Small("", () =>
+        {
+            if (settings.Room == "") room.Text = settings.Room = NewRoom();
+            Label();
+            settings.Save();
+            Run("進房中……", async () => Matched?.Invoke(_backend!, await _backend!.Play(settings.Room, _closed.Token)));
+        });
+        void Label() => enter.Text = settings.Room == "" ? "開新房" : "進房";
+        room = Ui.Field(settings.Room, Wire.MaxRoomLength, t => { settings.Room = Wire.CleanRoom(t); Label(); });
+        room.PlaceholderText = "朋友的房號";
+        room.CustomMinimumSize = new(170, 0);
+        room.TextSubmitted += _ => enter.EmitSignal(BaseButton.SignalName.Pressed);
+        Label();
+        return (room, enter);
+    }
+
+    /// <summary>四個字的房號，不用容易唸錯的 0、1、I、O。</summary>
+    private static string NewRoom() => new(Random.Shared.GetItems("23456789ABCDEFGHJKLMNPQRSTUVWXYZ".AsSpan(), 4));
+
     private void ShowFriends() => Run("讀取中……", async () =>
     {
         FriendList now = await _backend!.Friends(cancel: _closed.Token);
@@ -245,10 +262,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         rows.AddThemeConstantOverride("separation", 2);
         var scroll = new ScrollContainer { CustomMinimumSize = new(960, FriendRow * 5 - 2), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
         scroll.AddChild(rows);
-        LineEdit room = Ui.Field(settings.Room, Wire.MaxRoomLength, t => settings.Room = Wire.CleanRoom(t));
-        room.PlaceholderText = "和朋友約好";
-        room.CustomMinimumSize = new(170, 0);
-        Button enter = Small("進房", () => Enter(settings.Room)), back = Small("返回", () => ShowHome());
+        var (room, enter) = RoomEntry();
+        Button back = Small("返回", () => ShowHome());
         Friend[] shown = [];
         string removing = "";
 
@@ -297,7 +312,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             if (f.Room != "") cells.Add(Act("加入", "yes", () => Run("進房中……", async () => Matched?.Invoke(_backend, await _backend.AcceptInvite(f.Id, _closed.Token)))));
             else if (f.State == "asking") cells.Add(Act("答應", "yes", () => Do("處理中……", async () => { await _backend.AcceptFriend(f.Id, _closed.Token); return $"和 {f.Name} 成為好友"; })));
             else if (f.Open) cells.Add(Act("加入", "yes", () => Run("進房中……", async () => Matched?.Invoke(_backend, await _backend.JoinFriend(f.Id, _closed.Token)))));
-            else if (f.Place == "menu") cells.Add(Act("邀請進房", "yes", () => Invite(f)));
+            else if (InvitePanel.CanInvite(f)) cells.Add(Act("邀請進房", "yes", () => Invite(f)));
             cells.Add(Act(f.State switch { "asking" => "拒絕", "asked" => "收回", _ => "移除" }, "no", () =>
             {
                 if (f.State == "friend" && removing != f.Id) { removing = f.Id; Say($"要移除 {f.Name} 的話再按一次", true); return; }
@@ -328,16 +343,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         void Invite(Friend f)
         {
             // 沒約好房號就臨時取一個，朋友按加入就會到，不必自己輸入
-            if (settings.Room == "") { settings.Room = Guid.NewGuid().ToString("N")[..4].ToUpperInvariant(); room.Text = settings.Room; }
+            if (settings.Room == "") { settings.Room = NewRoom(); room.Text = settings.Room; enter.Text = "進房"; }
             string where = settings.Room;
             Do("邀請中……", async () => { await _backend.InviteFriend(f.Id, where, cancel: _closed.Token); enter.GrabFocus(); return $"已邀請 {f.Name} 到房號 {where}，按「進房」等對方"; });
-        }
-
-        void Enter(string where)
-        {
-            if (where == "") { Say("先填房號，或按「邀請進房」", true); return; }
-            settings.Save();
-            Run("進房中……", async () => Matched?.Invoke(_backend, await _backend.Play(where, _closed.Token)));
         }
 
         // 做完就重讀名單，不必等下一次更新
@@ -605,17 +613,28 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
     // ---- 元件 ----
 
-    /// <summary>有事要處理的排前面，再來是在線上的。</summary>
+    /// <summary>有事要處理的排前面，再來是在線上的，離線的以最近上線的在前。</summary>
     internal static IEnumerable<Friend> Sorted(Friend[] friends) => friends.OrderBy(f => (f.Room != "", f.State, f.Place) switch
     {
         (true, _, _) => 0, (_, "asking", _) => 1, (_, _, "menu") => 2, (_, _, "game") => 3, (_, "friend", _) => 4, _ => 5,
-    }).ThenBy(f => f.Name, StringComparer.Ordinal);
+    }).ThenByDescending(f => f.Seen).ThenBy(f => f.Name, StringComparer.Ordinal);
 
     internal static (string Text, Color Color) Whereabouts(Friend f) => f.Place switch
     {
+        "menu" when f.Reply == "skipped" => ("這次不來", Palette.InkSoft),
+        "menu" when f.Reply == "waiting" => ("等對方回覆", Palette.Jade),
         "menu" => ("在線上", Palette.Jade),
         "game" => ("對局中", Palette.Ink),
-        _ => ("離線", Palette.InkSoft),
+        _ => (f.Seen == 0 ? "離線" : $"離線　{Ago(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - f.Seen)}", Palette.InkSoft),
+    };
+
+    private static string Ago(long seconds) => seconds switch
+    {
+        < 600 => "剛剛還在",
+        < 3600 => $"{seconds / 60} 分鐘前",
+        < 86400 => $"{seconds / 3600} 小時前",
+        < 30 * 86400 => $"{seconds / 86400} 天前",
+        _ => "很久以前",
     };
 
     internal static Button Small(string text, Action pressed)
