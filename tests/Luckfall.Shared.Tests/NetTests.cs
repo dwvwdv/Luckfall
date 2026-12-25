@@ -224,8 +224,8 @@ public class NetTests(ITestOutputHelper output)
         int leitai = Maps.All.IndexOf(Maps.Leitai), beacon = Maps.All.IndexOf(Maps.Beacon);
         Assert.Same(Maps.Beacon, Announced(s => s with { Bots = false, MapIndex = beacon }));
         Assert.Same(Maps.Leitai, Announced(s => s with { Bots = true, MapIndex = leitai }));
-        // 改回輪替時擂台裝不下八個人
-        Assert.Same(Maps.Courtyard, Announced(s => s with { MapIndex = null }));
+        // 改回輪替時擂台裝不下八個人，換下一張
+        Assert.Same(Maps.Dyeworks, Announced(s => s with { MapIndex = null }));
     }
 
     [Fact]

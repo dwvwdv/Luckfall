@@ -3,7 +3,7 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>屏風：立著時擋爆炸，被炸到往爆炸的另一側倒下，時間到再立起來。</summary>
+/// <summary>屏風（染坊是曬著的染布）：立著時擋爆炸，被炸到往爆炸的另一側倒下，時間到再立起來。</summary>
 public partial class ScreenView(ArenaMap map) : Node2D
 {
     private const float FallSeconds = .22f, RiseSeconds = .35f;
@@ -56,6 +56,8 @@ public partial class ScreenView(ArenaMap map) : Node2D
 
     public override void _Draw()
     {
+        // 同一列左右對稱的兩塊同色
+        bool cloth = map == Maps.Dyeworks;
         for (int i = 0; i < _tilt.Length; i++)
         {
             float tilt = _tilt[i] * _tilt[i];
@@ -63,7 +65,7 @@ public partial class ScreenView(ArenaMap map) : Node2D
             // 以腳邊為軸轉過去，倒平後貼在地上並壓暗，看得出現在不擋爆炸
             DrawSetTransform(foot, _side[i] * tilt * Mathf.Pi / 2, new(Mathf.Lerp(1, FlatScale, tilt), 1));
             float across = Mathf.Lerp(-size.X / 2, _side[i] > 0 ? -size.X : 0, tilt);
-            DrawTextureRect(Art.Screen, new Rect2(across, -size.Y, size), false, Colors.White.Lerp(new Color(.62f, .6f, .62f, .9f), tilt));
+            DrawTextureRectRegion(cloth ? Art.DyedCloth : Art.Screen, new Rect2(across, -size.Y, size), new Rect2(cloth ? i / 2 % 3 * size.X : 0, 0, size), Colors.White.Lerp(new Color(.62f, .6f, .62f, .9f), tilt));
         }
         DrawSetTransform(Vector2.Zero);
     }

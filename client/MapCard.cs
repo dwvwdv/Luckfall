@@ -20,6 +20,7 @@ public static partial class MapCard
         "江面結冰煞不住腳，爆竹也會一路滑出去",
         "上層的風往內吹、中層往外吹，順風拋得更遠",
         "整張場地都在眼前，兩、三人對打最熱鬧",
+        "曬著的染布擋得住爆炸，踩染缸或乘風上樓",
     ];
 
     public static string Blurb(int index) => Blurbs[index];
