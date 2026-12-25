@@ -12,6 +12,7 @@ public partial class Hud : CanvasLayer
     private Control _root = null!;
     /// <summary>分隊時兩隊的總和，紅隊在前。</summary>
     private Label[] _sides = [];
+    private TugBar? _tug;
     private Panel? _overlay;
     private PanelContainer _strip = null!, _covered = null!;
     private const int PraiseTicks = MatchConfig.TickRate;
@@ -120,6 +121,7 @@ public partial class Hud : CanvasLayer
             HBoxContainer sides = Ui.Row(_sides);
             sides.MouseFilter = Control.MouseFilterEnum.Ignore;
             list.AddChild(sides);
+            list.AddChild(_tug = new TugBar());
         }
         else list.AddChild(Ui.Centered("氣運榜", 24, Palette.Cinnabar));
         _rows = [.. first.Players.Select(_ => new BoardRow())];
@@ -169,6 +171,7 @@ public partial class Hud : CanvasLayer
         RankEntry me = ranking.First(r => r.PlayerId == _localId);
         _own.Text = $"{me.Luck}";
         _place.Text = s.Teamed ? Lead(s) switch { 0 => "平手", > 0 and var ahead => $"領先 {ahead}", var behind => $"落後 {-behind}" } : $"第 {me.Rank} 名";
+        _tug?.Pull(s.TeamLuck(Teams.Red), s.TeamLuck(Teams.Blue));
         for (int i = 0; i < _sides.Length; i++) _sides[i].Text = $"{Teams.Names[i + 1][..1]} {s.TeamLuck(i + 1)}";
 
         // 手上的特殊爆竹。沒有時留著空位，狀態牌才不會忽寬忽窄
@@ -447,6 +450,33 @@ public partial class Hud : CanvasLayer
         PanelContainer line = Ui.Plate(row);
         line.AddThemeStyleboxOverride("panel", Ui.RowBox(mine, 8, 3));
         return line;
+    }
+
+    /// <summary>兩隊氣運的差距，像拔河一樣往贏的那邊推。差距放大一倍畫，小幅領先也看得出來。</summary>
+    private sealed partial class TugBar : Control
+    {
+        private float _share = .5f, _shown = .5f;
+
+        public override void _Ready() => (CustomMinimumSize, MouseFilter) = (new(0, 14), MouseFilterEnum.Ignore);
+
+        public void Pull(int red, int blue) => _share = red + blue == 0 ? .5f : .5f + (float)(red - blue) / (red + blue);
+
+        public override void _Process(double delta)
+        {
+            _shown = Mathf.Lerp(_shown, _share, 1 - Mathf.Exp(-6 * (float)delta));
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            // 介面的像素是兩倍大，位置都取偶數
+            float width = Size.X, split = Mathf.Round(Mathf.Clamp(_shown, .06f, .94f) * width / 2) * 2;
+            DrawRect(new(0, 2, width, 10), Palette.Ink);
+            DrawRect(new(2, 4, split - 2, 6), Palette.Team(Teams.Red));
+            DrawRect(new(split, 4, width - split - 2, 6), Palette.Team(Teams.Blue));
+            DrawRect(new(width / 2 - 1, 2, 2, 10), Palette.Paper);
+            DrawRect(new(split - 2, 0, 4, 14), Palette.Gold);
+        }
     }
 
     /// <summary>氣運榜的一列：名次、頭像、名字、氣運。整張榜寬度固定，MatchView 靠它留出右側空間。</summary>
