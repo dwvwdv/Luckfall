@@ -56,6 +56,8 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
     /// <summary>準備關閉：不開新房，已經開打的打完並看完結算才關房。</summary>
     public bool Closing { get; set; }
     public int RoomCount => _rooms.Count;
+    /// <summary>不能讓給新房間的房數；已經沒人的房開滿時會讓出來，後端分配玩家時不該算進去。</summary>
+    public int BusyRooms => _rooms.Count(r => r.EmptyTicks < ReclaimTicks);
     public int HumanCount => _rooms.Sum(r => r.Host.HumanCount);
     /// <summary>在線的後端帳號，以及好友能不能去他那間。</summary>
     public IEnumerable<OnlinePlayer> Users => _rooms.SelectMany(r => r.Host.Users.Select(id => new OnlinePlayer(id, r.Host.CanJoin && !Closing ? r.Code : "", r.Host.Sim == null, r.Private && r.Host.OpenToStrangers && !Closing, r.Host.EndsAt)));
@@ -201,8 +203,9 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
             room.Host.Tick();
             room.Bars.RemoveAll(b => _now >= b.Until);
             room.EmptyTicks = room.Host.HumanCount > 0 ? 0 : room.EmptyTicks + 1;
-            // 大廳沒人就沒有座位可重連，不必等
-            if (!(Closing && room.Host.Sim == null) && room.EmptyTicks < (room.Host.Sim == null ? RefuseTicks * 2 : KeepEmptyTicks)) continue;
+            // 大廳裡離線的人，座位由 MatchHost 決定留多久；都沒有了就不必等
+            bool keep = room.Host.Sim != null ? room.EmptyTicks < KeepEmptyTicks : !Closing && (room.Host.Expecting || room.EmptyTicks < RefuseTicks * 2);
+            if (keep) continue;
             Close(room);
         }
     }

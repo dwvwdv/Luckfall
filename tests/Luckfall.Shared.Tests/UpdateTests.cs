@@ -50,7 +50,8 @@ public sealed class UpdateTests : IDisposable
     {
         byte[] body = Encoding.UTF8.GetBytes("hello");
         using HttpListener web = Listen(out string url);
-        _ = Task.Run(async () => { while (web.IsListening) { var c = await web.GetContextAsync(); c.Response.OutputStream.Write(body); c.Response.Close(); } });
+        // 自己用一條執行緒，其他測試占滿執行緒池時才不會等到逾時
+        _ = Task.Factory.StartNew(() => { while (web.IsListening) { var c = web.GetContext(); c.Response.OutputStream.Write(body); c.Response.Close(); } }, TaskCreationOptions.LongRunning);
         using var source = new UpdateSource(url);
         string hash = Convert.ToHexStringLower(SHA256.HashData(body)), path = Path.Combine(_root, "package");
         UpdateManifest m = UpdateManifest.Parse(Json());

@@ -610,7 +610,7 @@ public partial class Main : Node
             _leaveRoom(reason);
             return false;
         }
-        if (_session.Reconnecting) _hud?.Notice($"重新連線中 {_session.Attempt}");
+        if (_session.Reconnecting) _hud?.Notice($"重新連線中，還會試 {_session.TriesLeft} 秒");
         NetClient client = _session.Client;
         if (client.State == NetState.Lobby && _view != null) ShowLobby();
         if (client.State == NetState.Playing && client.MatchNumber != _shownMatch)

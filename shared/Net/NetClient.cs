@@ -78,6 +78,8 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     public bool? WantsAgain(int playerId) => playerId < _again.Length ? _again[playerId].Ready : null;
     /// <summary>結算時這個角色在這間房贏過幾局，包含剛打完的這局。</summary>
     public int Wins(int playerId) => playerId < _again.Length ? _again[playerId].Wins : 0;
+    /// <summary>在大廳或對局中，伺服器至少每秒會送一次東西；結算時和等下一局時不會。</summary>
+    public bool ExpectsPackets => State == NetState.Lobby || State == NetState.Playing && (_buffer.Count == 0 || _buffer[^1].State.Phase != MatchPhase.Finished);
     /// <summary>每次開局加一，畫面據此重建。</summary>
     public int MatchNumber { get; private set; }
     /// <summary>最近一次預測與伺服器的差距（像素），供診斷。</summary>
