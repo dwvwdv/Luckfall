@@ -91,7 +91,7 @@ public partial class Main : Node
         try { backend = BackendLink.FromEnvironment(); }
         catch (InvalidOperationException e) { GD.PrintErr(e.Message); GetTree().Quit(1); return; }
         MatchConfig match = Length(_dev.MatchSeconds);
-        if (server.Start(_dev.Port, new() { Match = match, MapIndex = _dev.Map, BotLevel = _dev.Bots ?? BotLevel.Normal }, _dev.Rooms, new() { MaxPerAddress = _dev.PerAddress }, backend) != Error.Ok)
+        if (server.Start(_dev.Port, new() { Match = match, MapIndex = _dev.Map, BotLevel = _dev.Bots ?? BotLevel.Normal, Teamed = _dev.Teams ?? false }, _dev.Rooms, new() { MaxPerAddress = _dev.PerAddress }, backend) != Error.Ok)
         {
             GD.PrintErr($"無法監聽 UDP {_dev.Port}，可能已被占用");
             GetTree().Quit(1);
@@ -164,7 +164,7 @@ public partial class Main : Node
         LeaveEverything();
         Connect(h.Host, h.Room, h.Port, h.Ticket, h.Cert, invite: room => new InvitePanel(backend, room, h.Host, h.Port));
         _backend = backend;
-        _hint = () => _session?.Client.Lobby is { LengthLocked: false } l && l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks ? "改過時間的對局不列入戰績" : "";
+        _hint = () => _session?.Client.Lobby is { LengthLocked: false } l && (l.Settings.Teamed || l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks) ? "分隊或改過時間的對局不列入戰績" : "";
         _leaveRoom = ShowMatchmaking;
     }
 
@@ -184,14 +184,14 @@ public partial class Main : Node
         LeaveEverything();
         int map = _dev.Map ?? (_settings.Map >= 0 ? _settings.Map : Random.Shared.Next(Maps.All.Count));
         _match = new LocalMatch(Maps.All[map], _settings.PlayerCount, _dev.Profession ?? _settings.Profession,
-            _dev.Bots ?? _settings.BotLevel, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, Length(_dev.MatchSeconds ?? _settings.MatchSeconds));
+            _dev.Bots ?? _settings.BotLevel, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, Length(_dev.MatchSeconds ?? _settings.MatchSeconds), _dev.Teams ?? _settings.Teamed);
     }
 
     private void HostRoom()
     {
         LeaveEverything();
         var server = new ServerNode();
-        if (server.Start(_dev.Port, new() { Match = Length(_dev.MatchSeconds ?? _settings.MatchSeconds), MapIndex = _dev.Map, BotLevel = _dev.Bots ?? _settings.BotLevel, FillTo = _settings.PlayerCount }) != Error.Ok) { server.Free(); ShowOnline($"無法開房：UDP {_dev.Port} 已被占用"); return; }
+        if (server.Start(_dev.Port, new() { Match = Length(_dev.MatchSeconds ?? _settings.MatchSeconds), MapIndex = _dev.Map, BotLevel = _dev.Bots ?? _settings.BotLevel, FillTo = _settings.PlayerCount, Teamed = _settings.Teamed }) != Error.Ok) { server.Free(); ShowOnline($"無法開房：UDP {_dev.Port} 已被占用"); return; }
         AddChild(_server = server);
         server.AddChild(new LanAdvertiser(server, _dev.Port, _settings.PlayerName));
         PortMapper? mapper = _settings.OpenToInternet ? new(_dev.Port) : null;
@@ -239,6 +239,7 @@ public partial class Main : Node
     {
         CloseMatchView();
         SetMenu(null);
+        Palette.Assign([.. first.Players.Select(p => p.Team)]);
         _view = new();
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
@@ -260,7 +261,7 @@ public partial class Main : Node
         try
         {
             if (await backend.LatestMatch(before.History.FirstOrDefault()?.MatchId) is not { } match) return;
-            string text = "這場不列入戰績，至少兩名真人、時間沒改過才算";
+            string text = "這場不列入戰績，至少兩名真人、個人戰而且時間沒改過才算";
             if (match.Ranked)
             {
                 PlayerStats now = backend.Profile!.Stats;

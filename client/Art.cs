@@ -29,7 +29,7 @@ public static class Art
     /// <summary>符師的深色外袍和頭髮同色，只有格子內 <see cref="RobeY"/> 以下的才是衣服。</summary>
     private const string Robe = "554648 594b4d 5e5052 4f4044 7c6d6d";
     private const int RobeY = 24;
-    private static readonly Dictionary<(Profession, int), Texture2D> Dyed = [];
+    private static readonly Dictionary<(Profession, Color), Texture2D> Dyed = [];
     public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum"), Awning = Load("tiles/awning");
     private static readonly Texture2D ItemRims = Rim(Items, 16);
     /// <summary>第一格是福袋，其後依 <see cref="Trick"/> 的順序。</summary>
@@ -97,7 +97,8 @@ public static class Art
     /// <summary>這名玩家的角色圖集：衣服換成他在氣運榜上的顏色，同職業的人也分得出來。</summary>
     public static Texture2D Sheet(Profession job, int player)
     {
-        if (Dyed.TryGetValue((job, player), out Texture2D? done)) return done;
+        Color dye = Palette.Players[player];
+        if (Dyed.TryGetValue((job, dye), out Texture2D? done)) return done;
         Image from = Pixels(Skins[(int)job]);
         int w = from.GetWidth(), h = from.GetHeight();
         byte[] data = from.GetData();
@@ -108,9 +109,9 @@ public static class Art
             if (data[i + 3] == 0 || !cloth.TryGetValue(key, out Color c) && !(i / 4 / w % Cell >= RobeY && robe.TryGetValue(key, out c))) continue;
             (data[i], data[i + 1], data[i + 2]) = ((byte)c.R8, (byte)c.G8, (byte)c.B8);
         }
-        return Dyed[(job, player)] = ImageTexture.CreateFromImage(Image.CreateFromData(w, h, false, Image.Format.Rgba8, data));
+        return Dyed[(job, dye)] = ImageTexture.CreateFromImage(Image.CreateFromData(w, h, false, Image.Format.Rgba8, data));
 
-        Dictionary<int, Color> Swatches(string hex) => hex.Split(' ').ToDictionary(s => Convert.ToInt32(s, 16), s => Dye(new(s), Palette.Players[player]));
+        Dictionary<int, Color> Swatches(string hex) => hex.Split(' ').ToDictionary(s => Convert.ToInt32(s, 16), s => Dye(new(s), dye));
     }
 
     /// <summary>保留布料原本的明暗，只換色相；原本偏灰的布染出來也比較素。</summary>

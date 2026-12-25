@@ -10,6 +10,8 @@ public partial class Hud : CanvasLayer
     private TextureRect _skillIcon = null!, _trick = null!;
     private BoardRow[] _rows = [];
     private Control _root = null!;
+    /// <summary>分隊時兩隊的總和，紅隊在前。</summary>
+    private Label[] _sides = [];
     private Panel? _overlay;
     private PanelContainer _strip = null!, _covered = null!;
     private const int PraiseTicks = MatchConfig.TickRate;
@@ -99,7 +101,7 @@ public partial class Hud : CanvasLayer
         _root.AddChild(_center);
 
         int index = Maps.All.IndexOf(map);
-        HBoxContainer title = Ui.Row(Ui.Text(map.Name, 36, Palette.Gold), Ui.Text(MapCard.Blurb(index), 24, Palette.Paper));
+        HBoxContainer title = Ui.Row(Ui.Text(map.Name, 36, Palette.Gold), Ui.Text(first.Teamed ? $"你是{Teams.Names[first.Players[localId].Team]}，比全隊的氣運總和" : MapCard.Blurb(index), 24, Palette.Paper));
         title.AddThemeConstantOverride("separation", 18);
         _intro = Ui.Plate(title, "plate_dark", 16);
         _intro.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 238);
@@ -112,7 +114,14 @@ public partial class Hud : CanvasLayer
         board.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight, Control.LayoutPresetMode.Minsize, 12);
         board.GrowHorizontal = Control.GrowDirection.Begin;
         list.AddThemeConstantOverride("separation", 0);
-        list.AddChild(Ui.Centered("氣運榜", 24, Palette.Cinnabar));
+        if (first.Teamed)
+        {
+            _sides = [Ui.Text("", 24, Palette.Team(Teams.Red)), Ui.Text("", 24, Palette.Team(Teams.Blue))];
+            HBoxContainer sides = Ui.Row(_sides);
+            sides.MouseFilter = Control.MouseFilterEnum.Ignore;
+            list.AddChild(sides);
+        }
+        else list.AddChild(Ui.Centered("氣運榜", 24, Palette.Cinnabar));
         _rows = [.. first.Players.Select(_ => new BoardRow())];
         foreach (BoardRow row in _rows) list.AddChild(row);
         _root.AddChild(board);
@@ -159,7 +168,8 @@ public partial class Hud : CanvasLayer
         for (int i = 0; i < _rows.Length; i++) _rows[i].Show(ranking[i], s.Players[ranking[i].PlayerId].Profession, ranking[i].PlayerId == _localId);
         RankEntry me = ranking.First(r => r.PlayerId == _localId);
         _own.Text = $"{me.Luck}";
-        _place.Text = $"第 {me.Rank} 名";
+        _place.Text = s.Teamed ? Lead(s) switch { 0 => "平手", > 0 and var ahead => $"領先 {ahead}", var behind => $"落後 {-behind}" } : $"第 {me.Rank} 名";
+        for (int i = 0; i < _sides.Length; i++) _sides[i].Text = $"{Teams.Names[i + 1][..1]} {s.TeamLuck(i + 1)}";
 
         // 手上的特殊爆竹。沒有時留著空位，狀態牌才不會忽寬忽窄
         Trick trick = s.Players[_localId].Trick;
@@ -187,6 +197,13 @@ public partial class Hud : CanvasLayer
         // 喝采時還在打，字要小一點，別擋住底下的人
         _center.LabelSettings.FontSize = big != "" && big == _praise ? 60 : 96;
         if (s.Phase != MatchPhase.Countdown && _introLeft == 0 && _intro.Visible) _introLeft = 1;
+    }
+
+    /// <summary>自己這隊比對方多多少。</summary>
+    private int Lead(MatchSnapshot s)
+    {
+        int mine = s.Players[_localId].Team;
+        return s.TeamLuck(mine) - s.TeamLuck(Teams.Other(mine));
     }
 
     /// <summary>倒數每跳一個數字，字就放大再縮回。</summary>
@@ -267,12 +284,23 @@ public partial class Hud : CanvasLayer
     {
         _center.Text = "";
         List<RankEntry> ranking = s.Ranking();
+        List<RankEntry> top = ranking;
         VBoxContainer box = OpenOverlay();
-        int mine = ranking.First(r => r.PlayerId == _localId).Rank;
-        Label title = Ui.Centered(mine == 1 ? "鴻運當頭！" : $"第 {mine} 名", 60, Palette.Cinnabar);
+        int mine = ranking.First(r => r.PlayerId == _localId).Rank, side = s.Players[_localId].Team;
+        bool won = s.Teamed ? Lead(s) > 0 : mine == 1;
+        string verdict = !s.Teamed ? won ? "鴻運當頭！" : $"第 {mine} 名"
+            : Lead(s) == 0 ? "平分秋色" : $"{Teams.Names[won ? side : Teams.Other(side)]}獲勝";
+        if (s.Teamed)
+        {
+            verdict += $"　{s.TeamLuck(Teams.Red)}：{s.TeamLuck(Teams.Blue)}";
+            // 贏的那隊排前面，隊內再依氣運
+            int first = s.TeamLuck(Teams.Blue) > s.TeamLuck(Teams.Red) ? Teams.Blue : Teams.Red;
+            ranking = [.. ranking.OrderBy(r => s.Players[r.PlayerId].Team != first)];
+        }
+        Label title = Ui.Centered(verdict, 60, s.Teamed && Lead(s) != 0 ? Palette.Team(won ? side : Teams.Other(side)) : Palette.Cinnabar);
         box.AddChild(title);
 
-        HBoxContainer podium = Ui.Row([.. ((int[])[1, 0, 2]).Where(i => i < ranking.Count).Select(i => Step(s.Players[ranking[i].PlayerId], ranking[i].Rank))]);
+        HBoxContainer podium = Ui.Row([.. ((int[])[1, 0, 2]).Where(i => i < top.Count).Select(i => Step(s.Players[top[i].PlayerId], top[i].Rank))]);
         podium.AddThemeConstantOverride("separation", 6);
         podium.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
 
@@ -291,8 +319,8 @@ public partial class Hud : CanvasLayer
         HBoxContainer board = Ui.Row(podium, table);
         board.AddThemeConstantOverride("separation", 36);
         box.AddChild(board);
-        // 自己奪冠才灑，和其他名次的結算分得開
-        Action cheer = () => { if (mine == 1) _overlay!.AddChild(new Fortune()); };
+        // 自己或自己這隊贏了才灑，和其他名次的結算分得開
+        Action cheer = () => { if (won) _overlay!.AddChild(new Fortune()); };
         if (Instant) cheer(); else Reveal(title, table, podium, cheer);
         if (Recorded) box.AddChild(_record = Ui.Centered("", 24, Palette.Jade));
         if (Online)

@@ -7,6 +7,8 @@ public sealed class PlayerState
     public MotionState Motion;
     public int Luck;
     public Profession Profession { get => Motion.Profession; set => Motion.Profession = value; }
+    /// <summary>隊伍，見 <see cref="Teams"/>；個人戰一律是 0。</summary>
+    public int Team { get; init; }
     public int Protect;
     /// <summary>算命師避劫的剩餘時間。</summary>
     public int Ward;

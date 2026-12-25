@@ -87,7 +87,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         // 撤退路上的下一步若是安全的就繼續走，不必先停下來閃
         bool escaping = _retreat > 0 && _goal >= 0 && nav.Next(here, _goal) is { } next && !InDanger(sim, nav.Feet(next.To));
         if (danger && !escaping) { _goal = SafestNear(sim, here); _rethink = 6; _dodging = true; }
-        else if (_retreat > 0 && _goal >= 0 && (_goal != here || Others(sim, me.Motion.Pos, 110) == 0)) { }
+        else if (_retreat > 0 && _goal >= 0 && (_goal != here || Others(sim, me.Motion.Pos, 110, true) == 0)) { }
         else if (--_rethink <= 0 || _goal == here || _goal < 0)
         {
             _retreat = 0;
@@ -120,7 +120,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
     private bool InDanger(MatchSim sim, Vec2 feet)
     {
         foreach (BombState b in sim.Bombs)
-            if (b.Fuse <= _tuning.NoticeFuse && (b.Trick == Trick.Rocket ? InFlightPath(sim, b, feet)
+            if (b.Fuse <= _tuning.NoticeFuse && Harms(sim, b) && (b.Trick == Trick.Rocket ? InFlightPath(sim, b, feet)
                 : MatchSim.BlastReaches(sim.Map, b.Body.Pos, feet, sim.Config.Blast(b.Trick) + 8))) return true;
         return false;
     }
@@ -219,11 +219,11 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
             // 凡人爆竹多、僵直短，最敢追人
             float chase = sim.Config.DropPercent / 100f * (me.Profession == Profession.Commoner ? 4 : 1);
             foreach (PlayerState p in sim.Players)
-                if (p != me && p.CanBeHit)
+                if (!Friendly(me, p) && p.CanBeHit)
                     Consider(nav.NodeBelow(p.Motion.Pos with { Y = p.Motion.Pos.Y - 1 }), p.Luck * chase / (Crowded(p.Motion.Pos) - .4f));
         }
 
-        int pressure = Others(sim, me.Motion.Pos, 110);
+        int pressure = Others(sim, me.Motion.Pos, 110, true);
         if (pressure >= 2 && me.Luck > average)
         {
             // 氣運高於平均又被圍住：找高處沒人的地方躲，逼別人追上來
@@ -233,7 +233,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
             {
                 int n = _rng.Range(0, nav.Count - 1);
                 Vec2 feet = nav.Feet(n);
-                if (feet.Y > me.Motion.Pos.Y - 60 || Others(sim, feet, 110) > 0) continue;
+                if (feet.Y > me.Motion.Pos.Y - 60 || Others(sim, feet, 110, true) > 0) continue;
                 Consider(n, me.Luck * sim.Config.DropPercent / 100f * pressure);
                 if (bestScore > before) (refuge, before) = (best, bestScore);
             }
@@ -255,11 +255,18 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         }
     }
 
-    private int Others(MatchSim sim, Vec2 at, float radius)
+    /// <summary>自己或隊友，不必炸。</summary>
+    private static bool Friendly(PlayerState me, PlayerState p) => p == me || Teams.Allied(me, p);
+
+    /// <summary>會炸到自己的爆竹：隊友的不會。</summary>
+    private bool Harms(MatchSim sim, BombState b) => !Teams.Allied(sim.Players[b.OwnerId], sim.Players[playerId]);
+
+    /// <param name="foes">只算會威脅自己的人，不算隊友。</param>
+    private int Others(MatchSim sim, Vec2 at, float radius, bool foes = false)
     {
         int count = 0;
         foreach (PlayerState p in sim.Players)
-            if (p.Id != playerId && p.Motion.Pos.DistanceTo(at) < radius) count++;
+            if (p.Id != playerId && !(foes && Teams.Allied(p, sim.Players[playerId])) && p.Motion.Pos.DistanceTo(at) < radius) count++;
         return count;
     }
 }

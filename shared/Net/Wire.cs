@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Luckfall.Shared;
 
-public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
+public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Side, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
 
 public enum RejectReason : byte 
 {
@@ -14,22 +14,29 @@ public enum RejectReason : byte
     Barred,
 }
 
-public readonly record struct PlayerCard(string Name, Profession Profession);
-public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready);
+public readonly record struct PlayerCard(string Name, Profession Profession, int Team = Teams.None);
+public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready, int Team = Teams.None);
 /// <param name="Room">房號；空字串為快速配對。</param>
 /// <param name="Ticket">後端簽發的票證；沒有後端時為空字串。</param>
 public readonly record struct HelloInfo(byte Version, ulong Token, Profession Profession, string Name, string Room, string Ticket);
 /// <summary>房主可以改的對局設定。</summary>
 /// <param name="MapIndex">固定的地圖；null 為每局輪替。</param>
 /// <param name="FillTo">開局時用電腦補到這個人數；真人比這個多時就不補。</param>
-public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int MatchSeconds, int FillTo = MatchSim.MaxPlayers)
+/// <param name="Teamed">分隊對戰，見 <see cref="Teams"/>。</param>
+public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int MatchSeconds, int FillTo = MatchSim.MaxPlayers, bool Teamed = false)
 {
     /// <summary>可選的對局秒數，預設見 <see cref="MatchConfig.MatchTicks"/>。</summary>
     public static readonly IReadOnlyList<int> Lengths = [3 * 60, 5 * 60, 8 * 60, 10 * 60];
 
     /// <summary>設定按鈕每按一次換到的下一個長度。</summary>
     public static int NextLength(int seconds) => Lengths.FirstOrDefault(l => l > seconds, Lengths[0]);
-    public static int NextFill(int players) => players is >= MatchSim.MinPlayers and < MatchSim.MaxPlayers ? players + 1 : MatchSim.MinPlayers;
+
+    /// <summary>人數按鈕每按一次的下一個選項：個人戰 4 到 8 人，接著是分隊 2 對 2 到 4 對 4，再繞回來。</summary>
+    public static (int Players, bool Teamed) NextFill(int players, bool teamed)
+    {
+        int next = players + (teamed ? 2 : 1);
+        return next is >= MatchSim.MinPlayers and <= MatchSim.MaxPlayers ? (next, teamed) : (MatchSim.MinPlayers, players == MatchSim.MaxPlayers && !teamed);
+    }
 }
 /// <param name="MapIndex">這一局的地圖；輪替時也會先公布。</param>
 /// <param name="SecondsLeft">0 表示還沒開始倒數。</param>
@@ -179,14 +186,25 @@ public static class Wire
         w.Write((byte)s.BotLevel);
         w.Write((ushort)s.MatchSeconds);
         w.Write((byte)s.FillTo);
+        w.Write(s.Teamed);
     }
 
     private static RoomSettings ReadSettings(BinaryReader r)
     {
         byte map = r.ReadByte(), level = r.ReadByte();
         if (map != RotateMaps && map >= Maps.All.Count || level >= BotTuning.All.Count) throw new InvalidDataException("房間設定不合法");
-        return new(map == RotateMaps ? null : map, (BotLevel)level, r.ReadUInt16(), r.ReadByte());
+        return new(map == RotateMaps ? null : map, (BotLevel)level, r.ReadUInt16(), r.ReadByte(), r.ReadBoolean());
     }
+
+    private static int ReadTeam(BinaryReader r)
+    {
+        byte team = r.ReadByte();
+        return team < Teams.Names.Count ? team : throw new InvalidDataException($"未知隊伍 {team}");
+    }
+
+    /// <summary>分隊對戰時換隊。</summary>
+    public static byte[] Side(int team) => Write(MessageKind.Side, w => w.Write((byte)team));
+    public static int ReadSide(BinaryReader r) => ReadTeam(r) is not Teams.None and var team ? team : throw new InvalidDataException("沒有選隊伍");
 
     /// <summary>用名字指定，同一間房裡不會重複；座位編號在送達前可能已經有人離開而改變。</summary>
     public static byte[] Evict(string name) => Write(MessageKind.Evict, w => WriteText(w, name));
@@ -221,7 +239,7 @@ public static class Wire
         w.Write((byte)info.HostSeat);
         w.Write((byte)info.LocalSeat);
         w.Write((byte)info.Seats.Length);
-        foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write((byte)s.Profession); w.Write(s.Ready); }
+        foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write((byte)s.Profession); w.Write(s.Ready); w.Write((byte)s.Team); }
     });
 
     public static LobbyInfo ReadLobby(BinaryReader r)
@@ -233,7 +251,7 @@ public static class Wire
         bool mapLocked = r.ReadBoolean(), lengthLocked = r.ReadBoolean(), fillLocked = r.ReadBoolean(), canEvict = r.ReadBoolean();
         int host = r.ReadByte(), local = r.ReadByte();
         var seats = new LobbySeat[ReadCount(r, MatchSim.MaxPlayers)];
-        for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean());
+        for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean(), ReadTeam(r));
         if (host >= seats.Length || local >= seats.Length) throw new InvalidDataException("座位不合法");
         return new(seats, seconds, map, room, settings, host, local, mapLocked, lengthLocked, fillLocked, canEvict);
     }
@@ -276,13 +294,13 @@ public static class Wire
     private static void WriteCards(BinaryWriter w, PlayerCard[] cards)
     {
         w.Write((byte)cards.Length);
-        foreach (PlayerCard c in cards) { WriteText(w, c.Name); w.Write((byte)c.Profession); }
+        foreach (PlayerCard c in cards) { WriteText(w, c.Name); w.Write((byte)c.Profession); w.Write((byte)c.Team); }
     }
 
     public static PlayerCard[] ReadRoster(BinaryReader r)
     {
         var cards = new PlayerCard[ReadCount(r, MatchSim.MaxPlayers)];
-        for (int i = 0; i < cards.Length; i++) cards[i] = new(ReadText(r), ReadProfession(r));
+        for (int i = 0; i < cards.Length; i++) cards[i] = new(ReadText(r), ReadProfession(r), ReadTeam(r));
         return cards;
     }
 
@@ -358,7 +376,7 @@ public static class Wire
             Vec2 pos = ReadPos(r), vel = ReadVel(r);
             byte f = r.ReadByte();
             players[i] = new(i, cards[i].Name, pos, vel, (sbyte)((f & 1) != 0 ? 1 : -1), (f & 2) != 0, (f & 4) != 0, (f & 8) != 0, (f & 16) != 0, (f & 32) != 0, cards[i].Profession,
-                r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16(), (Trick)(f >> 6));
+                r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16(), (Trick)(f >> 6), cards[i].Team);
         }
         var bombs = new BombView[r.ReadByte()];
         for (int i = 0; i < bombs.Length; i++)
