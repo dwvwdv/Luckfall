@@ -4,6 +4,8 @@ namespace Luckfall.Shared;
 public static class Titles
 {
     public const string Peaceful = "悶聲發財", Lucky = "福大命大", Bomber = "爆竹大王", Unlucky = "散財童子", Passing = "過路財神", Collector = "財源廣進", Tourist = "遊山玩水";
+    /// <summary>順序即網路上的編號，只能往後加；0 是沒戴。</summary>
+    public static readonly IReadOnlyList<string> Worn = ["", Peaceful, Lucky, Bomber, Unlucky, Passing, Collector, Tourist];
     /// <summary>炸中或被炸至少要這麼多次才值得一提。</summary>
     private const int Notable = 4;
 

@@ -353,7 +353,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     private partial class Seat(Action<string> evict) : HBoxContainer
     {
         private readonly AtlasTexture _head = Art.Head(Profession.Commoner);
-        private readonly Label _name = Ui.Text("", 24, Palette.Ink), _state = Ui.Text("", 24, Palette.Ink);
+        private readonly Label _name = Ui.Text("", 24, Palette.Ink), _title = Ui.Text("", 24, Palette.Cinnabar), _state = Ui.Text("", 24, Palette.Ink);
+        private const int Gap = 6;
         private Button _evict = null!;
         /// <summary>按過一次，再按才真的請離，免得手滑。</summary>
         private bool _armed;
@@ -386,9 +387,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             _evict.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             _evict.FocusExited += () => Arm(false);
             Arm(false);
-            AddThemeConstantOverride("separation", 10);
-            _name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            foreach (Control c in (Control[])[Ui.Picture(_head, 2), _name, _state, _evict]) AddChild(c);
+            AddThemeConstantOverride("separation", Gap);
+            _title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            foreach (Control c in (Control[])[Ui.Picture(_head, 2), _name, _title, _state, _evict]) AddChild(c);
         }
 
         public override void _Draw()
@@ -413,6 +414,11 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             _head.Atlas = Art.Sheet(s.Profession, index);
             (_name.Text, _state.Text) = (s.Name, (host ? "房主・" : "") + (s.Ready ? "已準備" : "等待中"));
             _state.LabelSettings.FontColor = s.Ready ? Palette.Jade : Palette.InkSoft;
+            // 名字長、又有「請離」時放不下就不寫，整列不能變寬
+            _title.Text = "";
+            float used = GetChildren().OfType<Control>().Where(c => c.Visible).Sum(c => c.GetCombinedMinimumSize().X + Gap) - Gap;
+            string title = Titles.Worn[s.Title];
+            if (used + _title.GetThemeDefaultFont().GetStringSize(title, fontSize: 24).X <= Size.X) _title.Text = title;
         }
     }
 }

@@ -265,4 +265,34 @@ public class NoBotsTests
         Assert.Equal([(BotLevel.Normal, true), (BotLevel.Hard, true), (BotLevel.Hard, false), (BotLevel.Easy, true)],
             Enumerable.Range(0, 4).Select(_ => { s = s.NextBots(); return (s.BotLevel, s.Bots); }));
     }
+
+    [Fact]
+    public void Everyone_sees_the_title_a_friend_wears_in_the_lobby_and_the_match()
+    {
+        NetClient host = Join();
+        int bomber = Titles.Worn.ToList().IndexOf(Titles.Bomber);
+        var friend = new NetClient("客2", 0, Profession.Commoner, title: bomber) { Send = (p, _) => _host.Receive(2, p) };
+        _clients[2] = friend;
+        _host.Connected(2);
+        friend.Connected();
+        Assert.Equal([0, bomber], host.Lobby!.Seats.Select(s => s.Title));
+        host.SetRoom(host.Lobby.Settings with { FillTo = 4 });
+        host.SetReady(true);
+        friend.SetReady(true);
+        Tick(10);
+        // 電腦不戴稱號
+        Assert.Equal(["", Titles.Bomber, "", ""], Enumerable.Range(0, 4).Select(host.TitleOf));
+        // 快照名單重送之後還在
+        _host.Disconnected(2);
+        Tick(5);
+        Assert.Equal(Titles.Bomber, host.TitleOf(1));
+    }
+
+    [Fact]
+    public void Unknown_title_is_refused()
+    {
+        _host.Connected(9);
+        _host.Receive(9, Wire.Hello("客", 0, Profession.Commoner, title: Titles.Worn.Count));
+        Assert.Equal(0, _host.HumanCount);
+    }
 }
