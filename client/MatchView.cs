@@ -82,6 +82,7 @@ public partial class MatchView : Node2D
         AddChild(_backdrop);
         AddChild(new AirView(map) { ZIndex = -15 });
         AddChild(_arena = new ArenaView(map) { ZIndex = -10 });
+        if (Art.ThemeOf(map).Dim) AddChild(_glow = new GlowView(_arena.Decor) { ZIndex = -9 });
         AddChild(_scraps = new ScrapView(map) { ZIndex = -8 });
         AddChild(_screens = new ScreenView(map) { ZIndex = -7 });
         _screens.Begin(first.Fallen);
@@ -119,6 +120,7 @@ public partial class MatchView : Node2D
 
     private ArenaView _arena = null!;
     private ScrapView _scraps = null!;
+    private GlowView? _glow;
 
     /// <summary>重播結束後把鏡頭拿回來。</summary>
     public void Focus() => _camera.MakeCurrent();
@@ -147,6 +149,8 @@ public partial class MatchView : Node2D
             bool big = (Trick)e.Amount == Trick.Big;
             _arena.Shake(V(e.Pos), big ? 1.5f : 1);
             _scraps.Scatter(V(e.Pos), big);
+            // 關掉畫面震動的人多半也不想看到閃光
+            if (ShakeOn) _glow?.Burst(V(e.Pos), big ? 1.5f : 1);
         }
         FindMoves();
         FindLeader();
