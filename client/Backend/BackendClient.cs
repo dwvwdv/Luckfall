@@ -48,6 +48,8 @@ public sealed record FriendRecord(string Id, int Matches, int Ahead);
 /// <param name="Searching">除了自己，現在有幾人正在找對手。</param>
 /// <param name="Rooms">none 是沒有遊戲主機在線上，full 是房間都開滿了，平常是空白。</param>
 public sealed record FriendList(string Code, Friend[] Friends, int Online = 0, int Playing = 0, int Searching = 0, string Rooms = "");
+/// <summary>好友或自己在今日場地拿過的最高氣運。</summary>
+public sealed record DailyScore(string Name, int Luck, bool Me);
 /// <summary>最近同場過的真人。</summary>
 public sealed record Acquaintance(string Id, string Name);
 /// <summary>配對結果：要連到哪台遊戲伺服器、哪個房間、入場票證，以及那台伺服器的憑證。</summary>
@@ -179,6 +181,11 @@ public sealed class BackendClient
     /// <param name="matchId">只看這一場。</param>
     public Task<Acquaintance[]> RecentPlayers(string? matchId = null, CancellationToken cancel = default) =>
         Guard(async () => (await Call<Dictionary<string, Acquaintance[]>>("recent_players", new { matchId }, cancel))["players"]);
+
+    /// <summary>送出自己今天的最高氣運，讀回自己與好友的，高的在前；還沒打的人不在裡面。</summary>
+    /// <param name="key">場地與設定；一樣的才放在一起比。</param>
+    public Task<DailyScore[]> Daily(string day, string key, int luck, CancellationToken cancel = default) =>
+        Guard(async () => (await Call<Dictionary<string, DailyScore[]>>("daily", new { day, key, luck }, cancel))["scores"]);
 
     /// <summary>和好友一起打過的戰績；沒有同場過的好友不在裡面。</summary>
     public Task<FriendRecord[]> FriendRecords(CancellationToken cancel = default) =>

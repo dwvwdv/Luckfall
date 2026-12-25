@@ -22,6 +22,8 @@ const HISTORY_KEEP = 20;
 /** 最近幾場同場過的人可以直接加好友。 */
 const RECENT_MATCHES = 10;
 const BOARD_SIZE = 20;
+/** 今日場地：單局氣運的合理上限，以及每人一天最多記幾種設定。 */
+const DAILY_MAX = 9999, DAILY_KEYS = 40;
 /** 至少這麼多名有帳號、而且沒有掛機的玩家才列入戰績與排行榜，避免獨自打電腦或掛著第二個帳號刷分。 */
 const RANKED_MIN = 2;
 /** 票證只用來進場，之後靠遊戲伺服器的重連憑證。 */
@@ -81,6 +83,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerRpc("friends", rpcFriends);
   initializer.registerRpc("recent_players", rpcRecentPlayers);
   initializer.registerRpc("friend_records", rpcFriendRecords);
+  initializer.registerRpc("daily", rpcDaily);
   initializer.registerRpc("friend_add", rpcFriendAdd);
   initializer.registerRpc("friend_accept", rpcFriendAccept);
   initializer.registerRpc("friend_remove", rpcFriendRemove);
@@ -544,6 +547,42 @@ function rpcFriendRecords(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: 
        AND NOT coalesce((m->>'left')::boolean, false) AND NOT coalesce((f->>'left')::boolean, false)
      GROUP BY 1`, [id, JSON.stringify(ids)]);
   return JSON.stringify({ records: rows.map(function (r) { return { id: r.id, matches: Number(r.matches), ahead: Number(r.ahead) }; }) });
+}
+
+interface Daily { day: string; best: { [key: string]: number } }
+
+/**
+ * 今日場地的成績，只和好友比。單機的結果由玩家自己的電腦送來，無法查證，所以不進公開的排行榜與戰績。
+ * key 由遊戲決定，含場地、時間與電腦強弱；設定不同或版本不同排出別張場地時不會混在一起。每人只留最近一天。
+ */
+function rpcDaily(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx);
+  limit(nk, "daily:" + id, 60, 60);
+  const p = parse(payload), day = p.day, key = p.key, luck = p.luck;
+  if (typeof day !== "string" || !/^\d{8}$/.test(day) || typeof key !== "string" || !/^\w{1,40}$/.test(key)) throw fail(nkruntime.Codes.INVALID_ARGUMENT, "日期或場地格式不對");
+  if (typeof luck !== "number" || Math.floor(luck) !== luck || luck < 0 || luck > DAILY_MAX) throw fail(nkruntime.Codes.INVALID_ARGUMENT, "氣運不合理");
+  // 玩家的時區可能比這裡早或晚一天，差更多就是時鐘不對
+  const time = Date.UTC(Number(day.slice(0, 4)), Number(day.slice(4, 6)) - 1, Number(day.slice(6)));
+  if (Math.abs(time + 43200000 - Date.now()) > 36 * 3600000) throw fail(nkruntime.Codes.INVALID_ARGUMENT, "日期不對");
+
+  const ids = friendsOf(nk, id).filter(function (f) { return (f.state || 0) === 0 && f.user; }).map(function (f) { return f.user!.userId; }).concat(id);
+  const best: { [id: string]: number } = {};
+  let mine: Daily = { day: day, best: {} };
+  nk.storageRead(ids.map(function (i) { return { collection: "player", key: "daily", userId: i }; })).forEach(function (o) {
+    const saved = o.value as Daily;
+    if (saved.day !== day) return;
+    if (o.userId === id) mine = saved;
+    if (saved.best[key] > 0) best[o.userId] = saved.best[key];
+  });
+  if (luck > (best[id] || 0) && (mine.best[key] !== undefined || Object.keys(mine.best).length < DAILY_KEYS)) {
+    mine.best[key] = best[id] = luck;
+    nk.storageWrite([{ collection: "player", key: "daily", userId: id, permissionRead: 0, permissionWrite: 0, value: mine }]);
+  }
+  const names = displayNames(nk, Object.keys(best));
+  return JSON.stringify({
+    scores: Object.keys(best).map(function (i) { return { name: names[i] || DEFAULT_NAME, luck: best[i], me: i === id }; })
+      .sort(function (a, b) { return b.luck - a.luck || Number(b.me) - Number(a.me); }),
+  });
 }
 
 /** 用代碼送出好友邀請，或用編號加最近同場過的人；對方已經邀過我就直接成為好友。 */

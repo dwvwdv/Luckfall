@@ -178,6 +178,26 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         return true;
     }
 
+    /// <summary>
+    /// 今日場地上自己與好友的最高氣運，順便送出自己的。每次都送最高的，之前沒連上也會補到。
+    /// 沒有線上帳號、連不上或沒有好友打過時是空的。
+    /// </summary>
+    /// <param name="place">哪一天的今日場地，見 <see cref="SoloRecords.Today"/>。</param>
+    public async Task<DailyScore[]> Daily(string place, ArenaMap map, int seconds, BotLevel level)
+    {
+        try
+        {
+            if (!await SignedIn()) return [];
+            // 遊戲版本不同時，同一天可能排出不同的場地，不能放在一起比
+            uint shape = 2166136261;
+            foreach (char c in string.Concat(map.Rows)) shape = (shape ^ c) * 16777619;
+            DailyScore[] scores = await _backend!.Daily(place[^8..], $"{shape:x8}_{seconds}_{(int)level}", SoloRecords.BestOf(place, seconds, level), _closed.Token);
+            return scores.All(s => s.Me) ? [] : scores;
+        }
+        // 只是附帶的資訊，後端還沒更新或連不上就不顯示
+        catch (Exception e) when (e is BackendException or OperationCanceledException) { return []; }
+    }
+
     private async void Join()
     {
         if (_joining || _host is not { } host || _backend is not { } backend) return;

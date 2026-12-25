@@ -394,6 +394,24 @@ test("和好友的同場紀錄只算列入戰績、雙方都打完的對局", as
   assert.deepEqual(await records(b), [{ id: a.id, matches: 3, ahead: 1 }]);
 });
 
+test("今日場地只和好友比，留最高的，換一天或換設定就重新算", async () => {
+  const [a, b, c] = await Promise.all(["甲", "乙", "丙"].map(login));
+  const day = (shift = 0) => new Date(Date.now() + shift * 86400000).toISOString().slice(0, 10).replaceAll("-", "");
+  const daily = (u, luck, extra = {}) => u.rpc("daily", { day: day(), key: "ab12_300_1", luck, ...extra });
+  const scores = async (...x) => (await daily(...x)).body.scores;
+  await a.rpc("friend_add", { code: (await b.rpc("friends")).body.code });
+  assert.deepEqual(await scores(b, 0), [], "還沒打不算");
+  await daily(c, 99);
+  await daily(b, 40);
+  assert.deepEqual(await scores(a, 30), [{ name: "甲", luck: 30, me: true }], "對方還沒答應就看不到");
+  await b.rpc("friend_accept", { id: a.id });
+  assert.deepEqual(await scores(a, 20), [{ name: "乙", luck: 40, me: false }, { name: "甲", luck: 30, me: true }], "較低的不會蓋掉");
+  assert.deepEqual(await scores(a, 0, { key: "ab12_180_1" }), [], "不同設定分開");
+  assert.deepEqual(await scores(a, 40), [{ name: "甲", luck: 40, me: true }, { name: "乙", luck: 40, me: false }]);
+  for (const bad of [{ day: day(3) }, { day: "今天" }, { key: "a b" }, { key: "" }, { luck: -1 }, { luck: 1.5 }, { luck: 10000 }, { luck: "9" }]) assert.equal((await daily(a, 1, bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await a.rpc("profile")).body.stats.matches, 0, "不進戰績");
+});
+
 test("伺服器名稱與公告照 .env，太長會截斷", async () => {
   const cut = (text, max) => [...(text || "").trim()].slice(0, max).join("").trim();
   assert.deepEqual((await (await login("甲")).rpc("profile")).body.server, { name: cut(env.SERVER_NAME, 12), notice: cut(env.SERVER_NOTICE, 40) });

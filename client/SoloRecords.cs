@@ -13,6 +13,13 @@ public static class SoloRecords
     /// <summary>今日場地每天分開記。</summary>
     public static string Today => $"今日{DateTime.Today:yyyyMMdd}";
 
+    /// <summary>這樣的設定拿過的最高氣運，沒打過是 0。</summary>
+    public static int BestOf(string place, int seconds, BotLevel level)
+    {
+        var file = new ConfigFile();
+        return file.Load(Path) == Error.Ok ? file.GetValue(Best, Key(place, seconds, level), 0).AsInt32() : 0;
+    }
+
     /// <summary>選場地時看得到要超過多少；沒選定場地就說總成績，從沒打過則為空字串。</summary>
     public static string Tell(string? place, int seconds, BotLevel level)
     {
