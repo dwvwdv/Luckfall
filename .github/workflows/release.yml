@@ -1,32 +1,69 @@
-name: 準備發布
-# 手動執行：把 master 最新一次通過 CI 的匯出檔包成草稿 Release。草稿不公開，要到 Releases 頁按 Publish 才會公開。
+name: 發布
+# 改版本號的 PR 合併、同版本的伺服器映像也放上 GHCR 之後，把那個 commit 通過 CI 的匯出檔公開到 Releases。
+# 遊戲會從最新的 Release 自動更新，所以一發布，玩家下次開遊戲就會換版。已經發布過的版本不會重做。
 on:
+  workflow_run:
+    workflows: [映像]
+    types: [completed]
+    branches: [master]
   workflow_dispatch:
 
 permissions:
   actions: read
   contents: write
 
+concurrency: release
+
 jobs:
-  draft:
-    if: github.ref == 'refs/heads/master'
+  publish:
+    if: >-
+      github.ref == 'refs/heads/master' && (github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - name: 取得這個版本通過 CI 的匯出檔
-        run: |
-          run=$(gh run list --workflow=ci.yml --commit="$GITHUB_SHA" --status=success --limit=1 --json databaseId --jq '.[0].databaseId // empty')
-          test -n "$run" || { echo "這個 commit 還沒有通過 CI"; exit 1; }
-          gh run download "$run" --dir dist
-      - name: 建立草稿
+        with: { ref: master, fetch-depth: 0 }
+      - name: 找出版本，以及改成這個版本的 commit
+        id: v
         run: |
           version=$(sed -n 's#^config/version="\(.*\)"#\1#p' project.godot)
-          test -n "$version"
-          mv dist/Luckfall-windows "dist/Luckfall-$version"
-          (cd dist && zip -qr "Luckfall-$version-windows.zip" "Luckfall-$version")
-          mv dist/Luckfall-linux/Luckfall-linux.tar.gz "dist/Luckfall-$version-linux.tar.gz"
-          gh release create "v$version" --draft --target "$GITHUB_SHA" --title "奪運 Luckfall $version" \
-            --notes-file docs/試玩說明.txt "dist/Luckfall-$version-windows.zip" "dist/Luckfall-$version-linux.tar.gz"
+          commit=$(git log -1 -G'^config/version=' --format=%H -- project.godot)
+          test -n "$version" && test -n "$commit"
+          echo "$version 是 $commit"
+          printf 'VERSION=%s\nCOMMIT=%s\n' "$version" "$commit" >> "$GITHUB_ENV"
+          git checkout -q "$commit"
+          if gh release view "v$version" > /dev/null 2>&1; then echo "$version 已經發布過"
+          elif [ ! -e tools/make_update_json.sh ]; then echo "$version 還沒有自動更新，不發布"
+          else echo "build=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: 等這個 commit 通過 CI，取得匯出檔
+        if: steps.v.outputs.build
+        run: |
+          run=$(gh run list --workflow=ci.yml --commit="$COMMIT" --branch=master --event=push --limit=1 --json databaseId --jq '.[0].databaseId // empty')
+          test -n "$run" || { echo "找不到這個 commit 的 CI"; exit 1; }
+          gh run watch "$run" --exit-status --interval 30 > /dev/null || { echo "這個 commit 沒有通過 CI"; exit 1; }
+          gh run download "$run" --name Luckfall-windows --dir "dist/Luckfall-$VERSION"
+          gh run download "$run" --name Luckfall-linux --dir dist
+      - name: 發布
+        if: steps.v.outputs.build
+        run: |
+          (cd dist && zip -qr "Luckfall-$VERSION-windows.zip" "Luckfall-$VERSION")
+          mv dist/Luckfall-linux.tar.gz "dist/Luckfall-$VERSION-linux.tar.gz"
+          tools/make_update_json.sh "$VERSION" dist
+          # 先傳完檔案才公開，玩家不會拿到缺檔的版本
+          gh release create "v$VERSION" --latest --target "$COMMIT" --title "奪運 Luckfall $VERSION" --notes-file docs/試玩說明.txt \
+            "dist/Luckfall-$VERSION-windows.zip" "dist/Luckfall-$VERSION-linux.tar.gz" dist/update.json
+      - name: 不登入，照遊戲的方式下載一次
+        if: steps.v.outputs.build
+        run: |
+          base="https://github.com/$GITHUB_REPOSITORY/releases"
+          for i in 1 2 3 4 5; do
+            curl -sSfL -o got.json "$base/latest/download/update.json" && cmp got.json dist/update.json && break
+            [ "$i" != 5 ] || exit 1
+            sleep 20
+          done
+          for f in windows.zip linux.tar.gz; do
+            curl -sSfL "$base/download/v$VERSION/Luckfall-$VERSION-$f" | cmp - "dist/Luckfall-$VERSION-$f"
+          done

@@ -43,6 +43,14 @@ public class BackendClientTests : IAsyncLifetime
     }
 
     [BackendFact]
+    public async Task Knows_whether_the_servers_accept_another_version()
+    {
+        BackendClient client = await SignIn("甲");
+        Assert.True(await client.Accepts(Wire.Version));
+        Assert.False(await client.Accepts(Wire.Version + 1));
+    }
+
+    [BackendFact]
     public async Task Device_account_keeps_its_name()
     {
         string device = NewId();

@@ -12,7 +12,21 @@
 
 每次合併到 master，CI 都會匯出 Windows 與 Linux 版。到 [Actions](https://github.com/dwvwdv/luckfall/actions/workflows/ci.yml?query=branch%3Amaster) 點最新一次成功的執行，在頁面底部的 Artifacts 下載（需登入 GitHub，保留 30 天）。執行檔與 `data_` 資料夾要放在一起。
 
-給朋友看的說明在 [docs/試玩說明.txt](docs/試玩說明.txt)，下載檔裡也有一份。要發布新版本時，先改 `project.godot` 的 `config/version`，合併後在 Actions 執行「準備發布」，它會建立一份不公開的草稿 Release。
+給朋友看的說明在 [docs/試玩說明.txt](docs/試玩說明.txt)，下載檔裡也有一份。
+
+## 發布與自動更新
+
+改 `project.godot` 的 `config/version` 並合併到 master，就會自動發布：先由「映像」把同版本的伺服器放上 GHCR，再由「發布」把那個 commit 通過 CI 的 Windows 與 Linux 版公開到 [Releases](https://github.com/dwvwdv/Luckfall/releases)。中途失敗時，修好後在 Actions 手動執行「發布」。
+
+遊戲回到主選單時會查最新的 Release（最多每 10 分鐘一次），有新版就下載、核對 SHA-256、替換並重新開啟，`server.cfg` 等自己放的檔案會留著。1.0.5 以前的版本沒有這個功能，要手動換最後一次。
+
+- 按「這次先不更新」可以略過；沒有網路時直接照常玩。
+- 新版的連線協定不同，而玩家用的線上伺服器還沒換版時，會先不更新，等伺服器換好；想先換的人可以按「現在更新」。
+- 替換由下載好的新版執行，它在這台電腦上跑不起來就不會動到舊版；替換到一半失敗，或新版一開就異常結束，會還原並重開舊版。
+- 更新只信任這個 repo 的 Release。能發布 Release 的人就能把程式送到所有玩家的電腦，GitHub 帳號請開啟兩步驟驗證。
+- 遊戲不會自動換回舊版。發布了有問題的版本時，把它改成 pre-release 就不會再有人更新到它，再發布一個版本號更高的修正版。
+
+實作在 `client/Update/`；`tests/update.sh` 用匯出的遊戲實際更新一次，CI 在 Linux 與 Windows 都會跑。
 
 ## 從原始碼執行
 

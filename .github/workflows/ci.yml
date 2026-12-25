@@ -56,7 +56,7 @@ jobs:
 
   export:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       GODOT: 4.8-stable
     steps:
@@ -98,6 +98,22 @@ jobs:
       - if: github.ref == 'refs/heads/master'
         uses: actions/upload-artifact@v4
         with: { name: Luckfall-linux, path: build/Luckfall-linux.tar.gz, retention-days: 30 }
+      # 只供測試自動更新，和真正的發布檔用同樣的包法
+      - name: 再匯出一個假的下一版
+        run: |
+          mkdir feed
+          cp -r build/linux old
+          sed -i 's/^config\/version=.*/config\/version="99.0.0"/' project.godot
+          godot --headless --export-release Windows
+          godot --headless --export-release Linux
+          tar czf feed/Luckfall-99.0.0-linux.tar.gz -C build/linux .
+          mv build/windows "build/Luckfall-99.0.0"
+          (cd build && zip -qr ../feed/Luckfall-99.0.0-windows.zip Luckfall-99.0.0)
+          tools/make_update_json.sh 99.0.0 feed
+      - uses: actions/upload-artifact@v4
+        with: { name: update-feed, path: feed, retention-days: 1, compression-level: 0 }
+      - name: 從這一版自動更新到下一版
+        run: tests/update.sh old feed
 
   windows:
     needs: export
@@ -106,8 +122,11 @@ jobs:
     defaults:
       run: { shell: bash }
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: Luckfall-windows, path: game }
+      - uses: actions/download-artifact@v4
+        with: { name: update-feed, path: feed }
       - name: 在 Windows 上跑完一整場
         run: |
           ./game/Luckfall.exe --headless -- --demo --seed=5 --speed=200 --quit-on-finish 2>&1 | tee run.log
@@ -125,6 +144,8 @@ jobs:
           cat server.log client*.log
           test "$(grep -l MATCH_FINISHED client*.log | wc -l)" = 4
           ! grep -E "ERROR|Exception" server.log client*.log
+      - name: 在 Windows 上自動更新到下一版
+        run: tests/update.sh game feed
 
   docker:
     runs-on: ubuntu-latest

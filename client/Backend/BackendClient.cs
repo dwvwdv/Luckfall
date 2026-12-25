@@ -35,7 +35,7 @@ public sealed class BackendClient
     /// <summary>內建的公開識別，要和後端的 NAKAMA_SERVER_KEY 相同。</summary>
     public const string ServerKey = "luckfall";
     private const int MatchedCode = 100, NoServerCode = 101;
-    public const string WrongVersion = "遊戲版本和線上伺服器不同，請更新到最新版";
+    public const string WrongVersion = "遊戲版本和線上伺服器不同。回主選單會自動更新；已是最新版就要等伺服器換版";
     private const string NoServer = "目前沒有可用的遊戲伺服器";
     private readonly Nakama.Client _client;
     private ISession? _session;
@@ -65,6 +65,9 @@ public sealed class BackendClient
         await Load(cancel);
         return true;
     });
+
+    /// <summary>現在的遊戲伺服器收不收這個版本的連線格式。</summary>
+    public Task<bool> Accepts(int version, CancellationToken cancel = default) => Guard(async () => !(await Call<Profile>("profile", new { version }, cancel)).Outdated);
 
     public Task Refresh(CancellationToken cancel = default) => Guard(() => Load(cancel));
 
