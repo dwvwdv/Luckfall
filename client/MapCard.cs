@@ -22,6 +22,7 @@ public static partial class MapCard
         "整張場地都在眼前，兩、三人對打最熱鬧",
         "曬著的染布擋得住爆炸，踩染缸或乘風上樓",
         "竹台高低錯落，踩竹床上樓，林梢有橫風",
+        "街門相通，爆竹往牌樓下滾，兩、三人對打最熱鬧",
     ];
 
     public static string Blurb(int index) => Blurbs[index];
