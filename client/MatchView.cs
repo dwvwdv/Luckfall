@@ -26,6 +26,16 @@ public partial class MatchView : Node2D
     private float _alpha, _time, _hurt;
     /// <summary>自己的技能最近一次冷卻完成的時間。</summary>
     private float _ready = float.NegativeInfinity;
+    /// <summary>皇冠飛到新榜首頭上要花的秒數。</summary>
+    private const float CrownFlight = .5f;
+    /// <summary>自己奪下榜首時，氣運有這麼多、而且離上次夠久才喝采。</summary>
+    private const int LeadWorthCheering = 130;
+    private const float CheerEvery = 10;
+    /// <summary>目前的榜首與上一位榜首，沒有則為 -1。並列時前者是 -1，後者不變。</summary>
+    private int _leader = -1, _lastLeader = -1;
+    private Vector2 _crownFrom;
+    private float _crowned = float.NegativeInfinity, _cheerAfter = CheerEvery;
+    private bool _landed = true, _tookLead;
     private Camera2D _camera = null!;
     private Backdrop _backdrop = null!;
     private GimmickHint _hint = null!;
@@ -70,6 +80,7 @@ public partial class MatchView : Node2D
         foreach (GameEvent e in events)
             if (e.Kind == EventKind.SkillUsed && (Profession)e.Amount != Profession.Commoner) _poses[e.PlayerId] = (Art.Pose.Cast, _time);
         foreach (GameEvent e in events) if (e.Kind == EventKind.PlayerHit) _struck[e.PlayerId] = _time;
+        FindLeader();
         _fx.Advance(_prev, next, events, _localId);
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
         if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0) _ready = _time;
@@ -79,11 +90,12 @@ public partial class MatchView : Node2D
             PlaySounds(events, _audio);
             // 炸到越多人鼓聲越高
             if (_fx.ChainGrew > 0) _audio.Play(Audio.Sound.Drum, default, .9f + _fx.ChainGrew * .15f);
+            else if (_tookLead) _audio.Play(Audio.Sound.Drum, default, 1.4f);
         }
     }
 
-    /// <summary>自己剛炸到好幾個人時的喝采，沒有就是 null。</summary>
-    public string? Praise => _fx.ChainGrew > 0 ? Effects.Praise(_fx.ChainGrew) : null;
+    /// <summary>自己剛炸到好幾個人或剛奪下榜首時的喝采，沒有就是 null。</summary>
+    public string? Praise => _fx.ChainGrew > 0 ? Effects.Praise(_fx.ChainGrew) : _tookLead ? "登上榜首！" : null;
 
     public void Say(IReadOnlyList<Shout> shouts)
     {
@@ -175,18 +187,16 @@ public partial class MatchView : Node2D
             Art.DrawItem(this, o.Value >= 5 ? Art.Item.Ingot : Art.Item.Coin, at + new Vector2(0, -4));
         }
         foreach (BombView b in _now.Bombs) Effects.DrawBomb(this, BombPos(b), b.Fuse, _time);
-        List<RankEntry> ranking = _now.Ranking();
-        // 並列第一時不標榜首
-        int leader = ranking.Count > 1 && ranking[1].Rank == 1 ? -1 : ranking[0].PlayerId;
+        if (_leader >= 0) Effects.DrawAura(this, PlayerPos(_leader), _time);
         foreach (PlayerView p in _now.Players) if (p.Id != _localId) DrawPlayer(p);
         DrawPlayer(_now.Players[_localId]);
         Effects.DrawReady(this, PlayerPos(_localId), _now.Players[_localId].Profession, _time - _ready);
-        DrawNames(leader);
+        DrawNames();
         _fx.DrawAbove(this, _font);
         Vector2 view = GetViewportRect().Size / Zoom;
         var frame = new Rect2(_camera.GetScreenCenterPosition() - view / 2, view);
         _bubbles.Draw(this, _font, frame, _time);
-        DrawPointers(leader);
+        DrawPointers();
         if (_hurt <= 0) return;
         // 自己被炸時畫面邊緣閃紅
         for (int i = 0; i < 6; i++) DrawRect(frame.Grow(-i * 4 - 2), new Color(Palette.Cinnabar, _hurt * (.5f - i * .08f)), false, 4);
@@ -214,14 +224,14 @@ public partial class MatchView : Node2D
     }
 
     /// <summary>名字畫在所有角色之上。自己的先占位，擠在一起時其他人依高低往上疊，不互相蓋住。</summary>
-    private void DrawNames(int leader)
+    private void DrawNames()
     {
         _names.Clear();
         foreach (PlayerView p in _now.Players.OrderByDescending(p => p.Id == _localId).ThenByDescending(p => p.Pos.Y).ThenBy(p => p.Id))
         {
             Vector2 feet = PlayerPos(p.Id), size = _font.GetStringSize(p.Name, HorizontalAlignment.Left, -1, NameSize);
             // 榜首連同皇冠、自己連同箭頭一起占位
-            float crown = p.Id == leader ? 16 : p.Id == _localId ? 9 : 0;
+            float crown = p.Id == _leader ? 16 : p.Id == _localId ? 9 : 0;
             var box = new Rect2(Mathf.Round(feet.X - size.X / 2), Mathf.Round(feet.Y - 45) - crown, size.X, NameSize + crown);
             for (int i = 0; i < _names.Count; i++)
             {
@@ -235,19 +245,59 @@ public partial class MatchView : Node2D
             DrawStringOutline(_font, at, p.Name, HorizontalAlignment.Left, -1, NameSize, 4, Palette.Paper);
             DrawString(_font, at, p.Name, HorizontalAlignment.Left, -1, NameSize, Palette.Players[p.Id].Darkened(.3f));
             // 名字用氣運榜的顏色；自己另有箭頭，當上榜首時換成皇冠
-            if (p.Id == _localId && p.Id != leader) Effects.DrawMarker(this, new(feet.X, at.Y - 13), Palette.Players[p.Id]);
+            if (p.Id == _localId && p.Id != _leader) Effects.DrawMarker(this, new(feet.X, at.Y - 13), Palette.Players[p.Id]);
             // 榜首標記：告訴所有人現在炸誰最值得
-            if (p.Id == leader) Effects.DrawCrown(this, new(feet.X, at.Y - 18 + Mathf.Sin(_time * 4) * 2));
+            if (p.Id == _leader) DrawCrown(new(feet.X, at.Y - 18 + Mathf.Sin(_time * 4) * 2));
         }
     }
 
+    /// <summary>換人當榜首時，皇冠從原本那人頭上劃一道弧飛過來。</summary>
+    private void DrawCrown(Vector2 at)
+    {
+        float t = (_time - _crowned) / CrownFlight;
+        if (t < 1)
+        {
+            // 原本那人可能在很遠的地方，太遠就從半路出現
+            Vector2 from = at + (_crownFrom - at).LimitLength(260);
+            Vector2 Along(float k) => from.Lerp(at, k * k * (3 - 2 * k)) + new Vector2(0, -36 * Mathf.Sin(k * Mathf.Pi));
+            for (int i = 4; i > 0; i--)
+                if (t - i * .05f is > 0 and var k) DrawRect(new((Along(k) - Vector2.One).Round(), new(3, 3)), new Color(Palette.Gold, 1 - i * .2f));
+            at = Along(t);
+        }
+        else
+        {
+            if (!_landed) _fx.Crowned(at);
+            (_landed, _crownFrom) = (true, at);
+        }
+        Effects.DrawCrown(this, at.Round());
+    }
+
+    /// <summary>並列第一時沒有榜首。</summary>
+    private void FindLeader()
+    {
+        List<RankEntry> ranking = _now.Ranking();
+        int leader = ranking.Count > 1 && ranking[1].Rank == 1 ? -1 : ranking[0].PlayerId;
+        _tookLead = false;
+        if (leader == _leader) return;
+        if (leader >= 0 && leader != _lastLeader)
+        {
+            if (_lastLeader < 0) _crownFrom = V(_now.Players[leader].Pos) + new Vector2(0, -120);
+            (_crowned, _landed) = (_time, false);
+            // 開局大家差不多時換得很快，不必每次都喊
+            if (leader == _localId && _now.Phase == MatchPhase.Playing && _time > _cheerAfter && _now.Players[leader].Luck >= LeadWorthCheering)
+                (_tookLead, _cheerAfter) = (true, _time + CheerEvery);
+            _lastLeader = leader;
+        }
+        _leader = leader;
+    }
+
     /// <summary>畫面外的榜首與自然氣運，在畫面邊緣指出方向。只用快照裡本來就有的資訊。</summary>
-    private void DrawPointers(int leader)
+    private void DrawPointers()
     {
         if (_now.Phase != MatchPhase.Playing) return;
         Vector2 size = GetViewportRect().Size / Zoom;
         var view = new Rect2(_camera.GetScreenCenterPosition() - size / 2, size);
-        if (leader >= 0 && leader != _localId) Point(view, PlayerPos(leader) + new Vector2(0, -12), at => Effects.DrawCrown(this, at));
+        if (_leader >= 0 && _leader != _localId) Point(view, PlayerPos(_leader) + new Vector2(0, -12), at => Effects.DrawCrown(this, at));
         Vector2 me = PlayerPos(_localId);
         Vector2[] natural = _now.PendingNatural is { } soon ? [V(soon)] : [.. _now.Orbs.Where(o => o.Natural).Select(o => V(o.Pos))];
         if (natural.Length > 0 && !natural.Any(view.HasPoint))
