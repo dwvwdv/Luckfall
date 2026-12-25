@@ -25,7 +25,7 @@ public sealed partial class BotBrain
         if (_tuning.Fumble > 0 && _rng.NextFloat() < _tuning.Fumble) choice = free ? _rng.Range(-1, 1) : 0;
         // 催符快好時，符師會很快補上第二顆，一次引爆兩顆
         bool pairs = me.Profession == Profession.TalismanAdept && me.ActiveBombs == 0 && me.Motion.SkillCooldown < 30;
-        _attackPause = (int)((pairs ? _rng.Range(14, 26) : _rng.Range(32, 112)) * _tuning.PauseScale * _trait.Pause * SparsePause(sim));
+        _attackPause = (int)((pairs ? _rng.Range(14, 26) : _rng.Range(32, 112)) * _tuning.PauseScale * _trait.Pause * SparsePause(sim) * PlentyPause(sim));
         _rethink = 0;
         if (choice == 0)
         {
@@ -48,6 +48,11 @@ public sealed partial class BotBrain
         float missing = Math.Clamp((MatchSim.MaxPlayers - sim.Players.Count) / 4f, 0, 1);
         return 1 + (_tuning.SparsePause - 1) * missing;
     }
+
+    /// <summary>場上能多放幾顆時（「爆竹滿手」），出手也照比例變快，不然多出來的額度用不到。</summary>
+    private static float PlentyPause(MatchSim sim) => Math.Min(1, (float)Usual.MaxActiveBombs / sim.Config.MaxActiveBombs);
+
+    private static readonly MatchConfig Usual = new();
 
     private float ThrowValue(MatchSim sim, PlayerState me, int dir)
     {

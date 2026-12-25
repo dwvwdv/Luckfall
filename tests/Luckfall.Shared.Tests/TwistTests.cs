@@ -1,0 +1,43 @@
+namespace Luckfall.Shared.Tests;
+
+/// <summary>特別玩法要讓人感覺得到差別，但不能把電腦的強弱打亂。</summary>
+public class TwistTests
+{
+    [Theory]
+    [InlineData(Twist.Bags, 1.05)]
+    [InlineData(Twist.Bombs, 1.15)] // 電腦要用到多出來的爆竹，不然和一般玩法一樣
+    [InlineData(Twist.Both, 1.25)]
+    public void Twists_make_matches_livelier_and_keep_the_levels_in_order(Twist twist, double livelier)
+    {
+        var (usual, _) = Play(Twist.None);
+        var (hits, luck) = Play(twist);
+        Assert.True(hits > usual * livelier, $"命中 {hits}，一般 {usual}");
+        Assert.True(luck[0] < luck[1] && luck[1] < luck[2], string.Join("、", luck));
+    }
+
+    /// <summary>六個電腦、三種難度各兩個，數命中與各難度的氣運。</summary>
+    private static (int Hits, int[] Luck) Play(Twist twist)
+    {
+        const int matches = 60, players = 6;
+        var nav = new NavGraph(Maps.Courtyard);
+        // 尋路快取不是執行緒安全的，先填滿
+        for (int n = 0; n < nav.Count; n++) nav.CostTo(0, n);
+        int hits = 0;
+        var luck = new int[3];
+        Parallel.For(0, matches, m =>
+        {
+            var sim = new MatchSim(Maps.Courtyard, [.. Enumerable.Range(0, players).Select(i => $"{i}")], (ulong)m + 52000,
+                twist.Apply(new() { MatchTicks = 180 * MatchConfig.TickRate }), [.. Enumerable.Range(0, players).Select(i => (Profession)((i + m) % 4))]);
+            BotBrain[] bots = [.. Enumerable.Range(0, players).Select(i => new BotBrain(i, nav, (ulong)(m * 91 + i), (BotLevel)((i + m) % 3)))];
+            var inputs = new Buttons[players];
+            while (sim.Phase != MatchPhase.Finished)
+            {
+                for (int i = 0; i < players; i++) inputs[i] = bots[i].Think(sim);
+                sim.Step(inputs);
+                Interlocked.Add(ref hits, sim.Events.Count(e => e.Kind == EventKind.PlayerHit));
+            }
+            for (int i = 0; i < players; i++) Interlocked.Add(ref luck[(i + m) % 3], sim.Players[i].Luck);
+        });
+        return (hits, luck);
+    }
+}
