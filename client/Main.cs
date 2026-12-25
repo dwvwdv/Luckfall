@@ -269,7 +269,7 @@ public partial class Main : Node
         SetMenu(null);
         if (_session != null) Alert();
         Palette.Assign([.. first.Players.Select(p => p.Team)]);
-        _view = new();
+        _view = new() { Teaching = () => _hud?.Teaching == true };
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
         _audio?.Battle(Art.ThemeOf(_match.Map));
