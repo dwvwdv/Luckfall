@@ -11,14 +11,14 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     private const int LearnTicks = 8;
     /// <summary>離福袋多近才提示，像素。</summary>
     private const float BagReach = 90;
-    /// <summary>在滾貨道、冰面或水裡待滿這麼久就看得懂了，不必一直提醒。</summary>
+    /// <summary>在滾貨道、冰面、水裡或橫風中待滿這麼久就看得懂了，不必一直提醒。</summary>
     private const int BeltLearnTicks = 90;
-    private bool _drumKnown, _windKnown, _beltKnown, _passageKnown, _iceKnown, _waterKnown;
+    private bool _drumKnown, _windKnown, _beltKnown, _passageKnown, _iceKnown, _waterKnown, _gustKnown;
     /// <summary>這一局用過的特殊爆竹；<see cref="Trick.None"/> 代表撿過福袋。</summary>
     private readonly HashSet<Trick> _tricksKnown = [];
     private Trick _held;
     private Vec2 _last;
-    private int _riding, _rolling, _sliding, _wading;
+    private int _riding, _rolling, _sliding, _wading, _blown;
     private Vector2 _at;
     private string _text = "";
     private bool _below;
@@ -44,6 +44,8 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         _iceKnown |= _sliding >= BeltLearnTicks;
 
         if (InWater(me.Pos)) _wading++;
+        if (InGust(me.Pos)) _blown++;
+        _gustKnown |= _blown >= BeltLearnTicks;
         _waterKnown |= _wading >= BeltLearnTicks;
 
         // 開局第一次呼叫時還沒有上一個位置
@@ -62,6 +64,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
                 : map.BeltAt(spot.X, spot.Y) != 0 ? "地面會滾，帶著人和爆竹走"
                 : map.IceAt(spot.X, spot.Y) ? "冰上煞不住，爆竹也會滑走"
                 : map.WaterAt(spot.X, spot.Y) ? "水裡走得慢，但跳得更高"
+                : map.GustAt(spot.X, spot.Y) != 0 ? "風會推著人走，順風拋得更遠"
                 : map.PassageAt(spot.X, spot.Y) ? "走進洞口，從對面出來" : map == Maps.Market ? "踩上布棚會彈起" : "踩上大鼓會彈起";
             // 洞口貼著場地邊緣，字往場內移才不會被切掉
             // 高度要讓過頭上的名字與箭頭
@@ -114,11 +117,13 @@ public partial class GimmickHint(ArenaMap map) : Node2D
                 if (!_beltKnown && map.BeltAt(x, floor) != 0) return new(x, floor);
                 if (!_iceKnown && map.IceAt(x, floor)) return new(x, floor);
             }
-        // 整片底層都是水，排在最後才不會蓋過同一層的其他機關
-        return !_waterKnown && InWater(feet) ? new(cx, floor - 1) : null;
+        // 水和橫風都是一整片，排在最後才不會蓋過同一層的其他機關
+        return !_waterKnown && InWater(feet) || !_gustKnown && InGust(feet) ? new(cx, floor - 1) : null;
     }
 
     private bool InWater(Vec2 feet) => map.WaterAt(ArenaMap.ToTile(feet.X), ArenaMap.ToTile(feet.Y - PlayerMotion.Height / 2));
+
+    private bool InGust(Vec2 feet) => map.GustAt(ArenaMap.ToTile(feet.X), ArenaMap.ToTile(feet.Y - PlayerMotion.Height / 2)) != 0;
 
     public override void _Draw()
     {

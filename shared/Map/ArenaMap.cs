@@ -7,7 +7,7 @@ public enum Tile : byte
     Drum,
 }
 
-/// <summary>以字元圖描述的格子地圖。# 實心、= 可穿越平台、O 大鼓、^ 上升氣流、&gt; 與 &lt; 滾貨道（實心）、@ 密道（實心）、~ 冰面（實心）、w 水、P 出生點、L 氣運生成點、. 空。</summary>
+/// <summary>以字元圖描述的格子地圖。# 實心、= 可穿越平台、O 大鼓、^ 上升氣流、&gt; 與 &lt; 滾貨道（實心）、@ 密道（實心）、~ 冰面（實心）、w 水、} 與 { 往右與往左的橫風、P 出生點、L 氣運生成點、. 空。</summary>
 public sealed class ArenaMap
 {
     public const int TileSize = 16;
@@ -19,6 +19,7 @@ public sealed class ArenaMap
     private readonly bool[] _passage;
     private readonly bool[] _ice;
     private readonly bool[] _water;
+    private readonly sbyte[] _gust;
 
     public string Name { get; }
     public int Width { get; }
@@ -41,6 +42,7 @@ public sealed class ArenaMap
         _passage = new bool[_tiles.Length];
         _ice = new bool[_tiles.Length];
         _water = new bool[_tiles.Length];
+        _gust = new sbyte[_tiles.Length];
         var players = new List<Vec2>();
         var luck = new List<Vec2>();
         for (int y = 0; y < Height; y++)
@@ -59,6 +61,8 @@ public sealed class ArenaMap
                     case '@': _tiles[y * Width + x] = Tile.Solid; _passage[y * Width + x] = true; break;
                     case '~': _tiles[y * Width + x] = Tile.Solid; _ice[y * Width + x] = true; break;
                     case '^': _wind[y * Width + x] = true; break;
+                    case '}': _gust[y * Width + x] = 1; break;
+                    case '{': _gust[y * Width + x] = -1; break;
                     case 'w': _water[y * Width + x] = true; break;
                     case 'P': players.Add(new((x + .5f) * TileSize, (y + 1) * TileSize)); break;
                     case 'L': luck.Add(new((x + .5f) * TileSize, (y + .5f) * TileSize)); break;
@@ -67,16 +71,20 @@ public sealed class ArenaMap
                 }
             }
         }
-        // 水裡的出生點與氣運點也算水
+        // 夾在水或橫風裡的出生點與氣運點也算在內
         for (int i = 1; i < _tiles.Length - 1; i++)
-            if (rows[i / Width][i % Width] is 'P' or 'L' && _water[i - 1] && _water[i + 1]) _water[i] = true;
+            if (rows[i / Width][i % Width] is 'P' or 'L')
+            {
+                _water[i] = _water[i - 1] && _water[i + 1];
+                if (_gust[i - 1] == _gust[i + 1]) _gust[i] = _gust[i - 1];
+            }
         PlayerSpawns = players;
         LuckSpawns = luck;
     }
 
     /// <summary>只寫左半邊，右半邊鏡射，保證兩側公平。</summary>
     public static ArenaMap Mirrored(string name, params string[] leftHalf) =>
-        new(name, leftHalf.Select(r => r + new string(r.Reverse().Select(c => c switch { '>' => '<', '<' => '>', _ => c }).ToArray())).ToArray());
+        new(name, leftHalf.Select(r => r + new string(r.Reverse().Select(c => c switch { '>' => '<', '<' => '>', '}' => '{', '{' => '}', _ => c }).ToArray())).ToArray());
 
     /// <summary>地圖外一律視為實心，任何實體都離不開場地。</summary>
     public Tile At(int x, int y) =>
@@ -96,6 +104,9 @@ public sealed class ArenaMap
 
     /// <summary>水中：人跑得慢、落得慢，但跳得更高。爆竹與氣運不受影響。</summary>
     public bool WaterAt(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height && _water[y * Width + x];
+
+    /// <summary>橫風的方向：1 往右、-1 往左、0 沒有風。人與爆竹在風裡會被吹著走，不論在不在地上。</summary>
+    public int GustAt(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height ? _gust[y * Width + x] : 0;
 
     public static int ToTile(float p) => (int)MathF.Floor(p / TileSize);
 
