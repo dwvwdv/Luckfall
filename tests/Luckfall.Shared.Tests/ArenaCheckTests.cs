@@ -116,6 +116,28 @@ public class ArenaCheckTests(ITestOutputHelper output)
         output.WriteLine($"空場地 {blank.Hits:F2}");
     }
 
+    [Fact]
+    public void Water_flows_around_platforms_and_back_into_erased_cells()
+    {
+        ArenaDraft d = ArenaDraft.From(Maps.Courtyard);
+        string dry = string.Concat(d.Rows);
+        Assert.True(d.Paint(1, 1, d.Width - 2, d.Height - 2, 'w'));
+        // 平台、氣運點都還在，只有空格與氣流換成水
+        Assert.Equal(dry.Replace('.', 'w').Replace('^', 'w'), string.Concat(d.Rows));
+        Assert.True(d.Build().Sunken);
+
+        (int x, int y) = Enumerable.Range(1, d.Height - 2).SelectMany(y => Enumerable.Range(2, d.Width / 2 - 4).Select(x => (x, y))).First(c => d[c.x, c.y] == '=');
+        Assert.True(d.Paint(x, y, x, y, '.'));
+        Assert.Equal('w', d[x, y]);
+        Assert.True(d.Resize(ArenaDraft.MaxWidth, ArenaDraft.MaxHeight).Build().Sunken);
+        // 只圈到水就是要抽乾
+        Assert.True(d.Paint(x, y, x, y, '.'));
+        Assert.Equal('.', d[x, y]);
+        // 只點一格時照樣蓋掉
+        Assert.True(d.Paint(x + 1, y, x + 1, y, 'w'));
+        Assert.Equal('w', d[x + 1, y]);
+    }
+
     /// <summary>龍宮的外觀是海底，只給整張在水裡的場地用。</summary>
     [Fact]
     public void Only_sunken_arenas_look_like_the_sea_bed()

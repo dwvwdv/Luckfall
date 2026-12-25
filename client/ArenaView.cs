@@ -403,6 +403,14 @@ public partial class WaterView(ArenaMap map, float alpha) : Node2D
             if (map.Sunken) DrawRect(pool.Grow(1000), new Color(Water, alpha));
             else for (float x = pool.Position.X; x < pool.End.X; x += Step)
             {
+                int column = ArenaMap.ToTile(x), row = ArenaMap.ToTile(pool.Position.Y);
+                if (map.At(column, row - 1) != Tile.Empty)
+                {
+                    // 平台底下不是水面；平台上面也是水的話連那一格一起染
+                    float from = pool.Position.Y - (map.WaterAt(column, row - 2) ? S : 0);
+                    DrawRect(new Rect2(x, from, Step, pool.End.Y - from), new Color(Water, alpha));
+                    continue;
+                }
                 float top = pool.Position.Y + Mathf.Round(Mathf.Sin(x * .045f + _time * 1.8f) * 1.5f + Mathf.Sin(x * .11f - _time * 1.1f)) + 2;
                 DrawRect(new Rect2(x, top, Step, pool.End.Y - top), new Color(Water, alpha));
                 DrawRect(new Rect2(x, top, Step, 1), new Color(Foam, Mathf.Min(1, alpha * 2.4f)));

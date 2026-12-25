@@ -346,7 +346,7 @@ public partial class Main : Node
         SetMenu(null);
         if (_session != null) Alert();
         Palette.Assign([.. first.Players.Select(p => p.Team)]);
-        _view = new() { Whole = _session?.Client.Watching == true && _whole, Teaching = () => _hud?.Teaching == true || _session?.Client.Watching == true, Playing = !_dev.Demo && _session?.Client.Watching != true };
+        _view = new() { Whole = _session?.Client.Watching == true && _whole, Teaching = () => _hud?.Teaching == true || _session?.Client.Watching == true, TitleOf = id => _session?.Client.TitleOf(id) ?? (id == _match!.LocalId ? _settings.Title : ""), Playing = !_dev.Demo && _session?.Client.Watching != true };
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
         _audio?.Battle(Art.ThemeOf(_match.Map));

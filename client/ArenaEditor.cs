@@ -22,7 +22,7 @@ public partial class ArenaEditor(int slot) : Panel
         ('}', "往右吹", "橫風，推著人和爆竹走"),
         ('{', "往左吹", "橫風，推著人和爆竹走"),
         ('~', "冰面", "站在上面煞不住"),
-        ('w', "水", "走得慢，但跳得更高"),
+        ('w', "水", "走得慢，但跳得更高；拉出一片會避開平台"),
         ('@', "密道", "畫在最左或最右的牆上，通到對面"),
     ];
 
@@ -324,7 +324,7 @@ public partial class ArenaEditor(int slot) : Panel
             _world.AddChild(new WindView(map) { ZIndex = -9 });
             _world.AddChild(new BeltView(map) { ZIndex = -9 });
             _world.AddChild(new GustView(map) { ZIndex = -8 });
-            _world.AddChild(new WaterView(map, .5f) { ZIndex = -8 });
+            _world.AddChild(new WaterView(map, .5f) { ZIndex = map.Sunken ? -11 : -8 });
             _world.AddChild(new ScreenView(map) { ZIndex = -7 });
             _frame.AddChild(_world);
             _frame.Size = new(map.PixelWidth, map.PixelHeight);

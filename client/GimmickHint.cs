@@ -30,6 +30,8 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     private Vec2 _last;
     private int _riding, _rolling, _sliding, _wading, _blown, _covered;
     private Vector2 _at;
+    /// <summary>頭上多寫了東西時，提示再往上讓。</summary>
+    public float Lift { private get; set; }
     private string _text = "";
     private bool _below;
 
@@ -97,7 +99,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         // 站著才找，跳躍途中不讓字跟著跳動
         if (!me.OnGround) text = _text;
         else if (Usage(me, bags) is { } usage)
-            (_topic, text, at) = (usage.Topic, usage.Text, new(me.Pos.X, me.Pos.Y - 60));
+            (_topic, text, at) = (usage.Topic, usage.Text, new(me.Pos.X, me.Pos.Y - 60 - Lift));
         else if (Nearest(me.Pos) is { } spot)
         {
             (_topic, text) = !_known.Contains(Topic.Screen) && ScreenBeside(me.Pos) >= 0 ? (Topic.Screen, $"{(map.Look == Maps.Dyeworks ? "染布" : "屏風")}擋得住爆炸，炸到會倒")
@@ -109,7 +111,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
                 : map.PassageAt(spot.X, spot.Y) ? (Topic.Passage, "走進洞口，從對面出來")
                 : (Topic.Drum, map.Look == Maps.Market ? "踩上布棚會彈起" : map.Look == Maps.Dyeworks ? "踩上染缸會彈起" : map.Look == Maps.BambooGrove ? "踩上竹床會彈起" : "踩上大鼓會彈起");
             // 高度要讓過頭上的名字與箭頭
-            at = new Vector2((spot.X + .5f) * S, me.Pos.Y - 60);
+            at = new Vector2((spot.X + .5f) * S, me.Pos.Y - 60 - Lift);
         }
         // 特殊爆竹拿在手上時要一直看得到怎麼用，其他的看夠久就收起來
         if (text != "" && Visible && _topic < Topic.Big)

@@ -423,14 +423,15 @@ public sealed class Effects
     }
 
     /// <summary>聚運陣：玩家色的八卦外圈，中央太極旋轉。最後一秒閃爍，提醒陣法將散。</summary>
-    public static void DrawZone(CanvasItem c, ZoneView z, float time)
+    /// <param name="dim">背景偏暗，深色的陣要提亮才看得到範圍。</param>
+    public static void DrawZone(CanvasItem c, ZoneView z, float time, bool dim)
     {
         int age = Professions.ZoneTicks - z.TicksLeft;
         float alpha = Mathf.Min(1, (age + 1) / 6f);
         if (z.TicksLeft < MatchConfig.TickRate && z.TicksLeft % 8 < 3) alpha *= .35f;
         // 剛布陣時鮮明，之後淡下來，幾個陣重疊時才不會蓋過角色與爆竹
         float ring = Mathf.Lerp(.9f, .62f, Mathf.Clamp((age - 10) / 20f, 0, 1));
-        Sprite(c, Zone, 1, 0, V(z.Pos), new Color(Palette.Players[z.OwnerId], ring * alpha));
+        Sprite(c, Zone, 1, 0, V(z.Pos), new Color(Palette.Players[z.OwnerId].Lightened(dim ? .55f : 0), (dim ? Mathf.Max(ring, .8f) : ring) * alpha));
         Sprite(c, Taiji, TaijiFrames, (int)(time * 14) % TaijiFrames, V(z.Pos), new Color(1, 1, 1, .45f * alpha));
     }
 

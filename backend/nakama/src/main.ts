@@ -19,6 +19,7 @@ const DEFAULT_NAME = "無名氏";
 const MAX_SERVER_NAME = 12;
 const MAX_NOTICE = 40;
 const HISTORY_KEEP = 20;
+const VERSUS_KEEP = 5;
 /** 最近幾場同場過的人可以直接加好友。 */
 const RECENT_MATCHES = 10;
 const BOARD_SIZE = 20;
@@ -591,7 +592,13 @@ function rpcRecentPlayers(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: 
   return JSON.stringify({ players: recentPlayers(nk, requireUser(ctx), parse(payload).matchId) });
 }
 
-/** 和每位好友同場的場數，以及我名次在前的場數。只算列入戰績、雙方都打完的對局。 */
+/** 我（m）和名單上的人（f）同場的對局。只算列入戰績、雙方都打完的。 */
+const TOGETHER = `FROM storage s, jsonb_array_elements(s.value->'players') m, jsonb_array_elements(s.value->'players') f
+     WHERE s.collection = 'matches' AND s.value @> jsonb_build_object('ranked', true, 'players', jsonb_build_array(jsonb_build_object('userId', $1::text)))
+       AND m->>'userId' = $1 AND f->>'userId' IN (SELECT jsonb_array_elements_text($2::jsonb))
+       AND NOT coalesce((m->>'left')::boolean, false) AND NOT coalesce((f->>'left')::boolean, false)`;
+
+/** 和每位好友同場的場數，以及我名次在前的場數。 */
 function rpcFriendRecords(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
   // 要掃過所有對局，只在打開好友頁時讀一次
@@ -600,11 +607,7 @@ function rpcFriendRecords(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: 
   if (ids.length === 0) return JSON.stringify({ records: [] });
   const rows = nk.sqlQuery(
     `SELECT f->>'userId' AS id, count(*) AS matches, count(*) FILTER (WHERE (m->>'rank')::int < (f->>'rank')::int) AS ahead
-     FROM storage s, jsonb_array_elements(s.value->'players') m, jsonb_array_elements(s.value->'players') f
-     WHERE s.collection = 'matches' AND s.value @> jsonb_build_object('ranked', true, 'players', jsonb_build_array(jsonb_build_object('userId', $1::text)))
-       AND m->>'userId' = $1 AND f->>'userId' IN (SELECT jsonb_array_elements_text($2::jsonb))
-       AND NOT coalesce((m->>'left')::boolean, false) AND NOT coalesce((f->>'left')::boolean, false)
-     GROUP BY 1`, [id, JSON.stringify(ids)]);
+     ${TOGETHER} GROUP BY 1`, [id, JSON.stringify(ids)]);
   return JSON.stringify({ records: rows.map(function (r) { return { id: r.id, matches: Number(r.matches), ahead: Number(r.ahead) }; }) });
 }
 
@@ -742,12 +745,18 @@ function jobList(s: Stats): { profession: number; matches: number; wins: number 
   return Object.keys(s.jobs || {}).sort().map(function (k) { const j = s.jobs![k]; return { profession: Number(k), matches: j.matches, wins: j.wins }; });
 }
 
-/** 好友的戰績，只給互為好友的人看。 */
+/** 好友的戰績，與最近幾次和我同場的名次，新的在前。只給互為好友的人看。 */
 function rpcFriendProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx), target = friendId(payload);
   if (!hasFriend(nk, id, target, 0)) throw fail(nkruntime.Codes.PERMISSION_DENIED, "只能看好友的戰績");
+  // 要掃過所有對局
+  limit(nk, "versus:" + id, 30, 60);
   const s = readPlayers(nk, [target])[target].stats;
-  return JSON.stringify({ stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, jobs: jobList(s) });
+  const recent = nk.sqlQuery(
+    `SELECT (s.value->>'time')::bigint AS time, (s.value->>'map')::int AS map, (m->>'rank')::int AS mine, (f->>'rank')::int AS his
+     ${TOGETHER} ORDER BY 1 DESC LIMIT ${VERSUS_KEEP}`, [id, JSON.stringify([target])]);
+  return JSON.stringify({ stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, jobs: jobList(s),
+    recent: recent.map(function (r) { return { time: Number(r.time), map: Number(r.map), mine: Number(r.mine), his: Number(r.his) }; }) });
 }
 
 function rpcProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {

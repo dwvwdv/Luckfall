@@ -54,7 +54,7 @@ public partial class MainMenu(Settings settings) : Panel
         foreach (Button page in pages) page.Pressed += () => _last = page.Text;
         HBoxContainer more = Ui.Row(
             Entry(Ui.Small("設定", () => AddChild(new OptionsMenu(settings))), "音量、自訂按鍵與玩法說明"),
-            Entry(Ui.Small("稱號簿", () => AddChild(new TitleBook())), "生涯成績，與得過哪些稱號"),
+            Entry(Ui.Small("稱號簿", () => AddChild(new TitleBook(settings))), "生涯成績，與得過哪些稱號"),
             Entry(Ui.Small("離開", () => GetTree().Quit()), goal));
         foreach (Control b in more.GetChildren().Cast<Control>()) b.CustomMinimumSize = new((ButtonWidth - 32) / 3, 0);
         left.AddChild(more);

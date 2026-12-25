@@ -4,7 +4,7 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>稱號簿：結算時得過哪些稱號、各得過幾次，單機與連線都算，只存在這台電腦。疊在主頁上。</summary>
-public partial class TitleBook : Panel
+public partial class TitleBook(Settings settings) : Panel
 {
     private const string Path = "user://titles.cfg", Section = "earned";
 
@@ -21,6 +21,9 @@ public partial class TitleBook : Panel
     ];
 
     private Action _close = null!;
+    private readonly List<(string Name, int Times, Label Count)> _earned = [];
+
+    public TitleBook() : this(new()) { }
 
     /// <summary>記下這一局得到的稱號，回傳是不是第一次得到。</summary>
     public static bool Keep(string title)
@@ -50,17 +53,41 @@ public partial class TitleBook : Panel
         {
             int times = file.GetValue(Section, name, 0).AsInt32();
             if (times > 0) have++;
-            table.AddChild(Ui.Text(name, 24, times > 0 ? Palette.Cinnabar : Palette.InkSoft));
             Label way = Ui.Text(how, 24, times > 0 ? Palette.Ink : Palette.InkSoft), count = Ui.Text(times > 0 ? $"{times} 次" : "還沒得過", 24, times > 0 ? Palette.Jade : Palette.InkSoft);
             way.SizeFlagsVertical = count.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            table.AddChild(times > 0 ? Pick(name) : Ui.Text(name, 24, Palette.InkSoft));
+            if (times > 0) _earned.Add((name, times, count));
             table.AddChild(way);
             table.AddChild(count);
         }
         box.AddChild(table);
-        box.AddChild(Ui.Centered(have == All.Length ? "全部收齊了" : $"收集了 {have} / {All.Length}，打完一局在結算頒發", 24, Palette.Jade));
+        Refresh();
+        box.AddChild(Ui.Centered(have == 0 ? "打完一局在結算頒發" : $"收集了 {have} / {All.Length}，點稱號可以戴上，連線時朋友看得到", 24, Palette.Jade));
         Button done = Ui.Button("完成", () => _close());
         box.AddChild(Ui.Row(done));
         done.GrabFocus();
+    }
+
+    /// <summary>得過的稱號，再按一次就拿下來。平常只有字，指到才出現底色。</summary>
+    private Button Pick(string name)
+    {
+        Button pick = Ui.Small(name, () =>
+        {
+            settings.Title = settings.Title == name ? "" : name;
+            settings.Save();
+            Refresh();
+        });
+        // 上下不留白，和還沒得過的那幾列一樣高
+        pick.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
+        foreach (string state in (string[])["hover", "pressed"]) pick.AddThemeStyleboxOverride(state, Ui.Skin($"quiet_{state}", 0, 0));
+        foreach (string color in (string[])["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]) pick.AddThemeColorOverride(color, Palette.Cinnabar);
+        pick.CustomMinimumSize = Vector2.Zero;
+        return pick;
+    }
+
+    private void Refresh()
+    {
+        foreach (var (name, times, count) in _earned) count.Text = settings.Title == name ? "戴著" : $"{times} 次";
     }
 
     public override void _UnhandledInput(InputEvent e)
