@@ -175,7 +175,13 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _tip = Ui.Centered("", 24, Palette.InkSoft);
         (_tip.AutowrapMode, _tip.CustomMinimumSize) = (TextServer.AutowrapMode.WordSmart, new(1000, 0));
         box.AddChild(_tip);
-        _ready = Ui.Dress(Ui.Button("準備", () => { if (Lobby is { } l) session.Client.SetReady(!l.Seats[l.LocalSeat].Ready); }), Ui.Look.Main);
+        _ready = Ui.Dress(Ui.Button("準備", () =>
+        {
+            if (Lobby is not { } l) return;
+            bool ready = !l.Seats[l.LocalSeat].Ready;
+            (_agreed, _undone) = (_agreed && ready, false);
+            session.Client.SetReady(ready);
+        }), Ui.Look.Main);
         HBoxContainer actions = Ui.Row(_ready, Ui.Button("聊天（Enter）", () => ChatRequested?.Invoke()), Ui.Button("離開", () => LeaveRequested?.Invoke()));
         if (invite != null)
         {
@@ -185,6 +191,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         box.AddChild(actions);
         _ready.GrabFocus();
     }
+
+    /// <summary>伺服器記著我準備好了；以及不是我按的卻被取消，要再按一次。</summary>
+    private bool _agreed, _undone;
 
     /// <summary>伺服器同一間房兩秒內只收一次自己做的場地，多等一點才不會被忽略。</summary>
     private const double ArenaWait = 2.3;
@@ -239,7 +248,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     {
         // 外網位址要等路由器回應才知道
         string tally = Ui.Tally(Lobby?.Seats.Select(s => (s.Name, s.Wins)) ?? []);
-        _tip.Text = string.Join("\n", ((string[])[tally, hint()]).Where(t => t != ""));
+        _tip.Text = string.Join("\n", ((string[])[tally, _undone ? "剛才改了設定，請再按一次「準備」" : hint()]).Where(t => t != ""));
         _tip.Visible = _tip.Text != "";
         LobbyInfo? lobby = Lobby;
         int people = lobby?.Seats.Length ?? int.MaxValue;
@@ -254,7 +263,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             return;
         }
         // 改設定會取消所有人的準備，所以以伺服器的狀態為準
-        _ready.Text = lobby.Seats[lobby.LocalSeat].Ready ? "取消準備" : "準備";
+        bool ready = lobby.Seats[lobby.LocalSeat].Ready;
+        _undone = !ready && (_undone || _agreed);
+        _agreed = ready;
         RoomSettings room = lobby.Settings;
         _sinceArena += delta;
         bool fresh = lobby.Arena != "" && lobby.Arena == session.FreshArena;
@@ -264,7 +275,11 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             Ask(session.FreshArena = draft.ToCode());
         }
         if (_arena.Code != lobby.Arena) _arena = (lobby.Arena, ArenaDraft.FromCode(lobby.Arena)?.Build());
-        _map.Text = _wantFresh || _sinceArena < ArenaWait && _asked != lobby.Arena ? "場地：準備中"
+        // 場地送到時會取消所有人的準備，這時按了也是白按
+        bool preparing = _wantFresh || _sinceArena < ArenaWait && _asked != lobby.Arena;
+        _ready.Disabled = preparing;
+        _ready.Text = preparing ? "場地準備中" : ready ? "取消準備" : "準備";
+        _map.Text = preparing ? "場地：準備中"
             : $"場地：{(fresh ? "全新" : _arena.Map != null ? _arena.Map.Name : room.MapIndex is { } m ? Maps.All[m].Name : "輪替")}";
         _level.Text = room.Bots ? $"電腦：{BotTuning.All[(int)room.BotLevel].Name}" : "電腦：不加入";
         _length.Text = Ui.LengthText(room.MatchSeconds);
