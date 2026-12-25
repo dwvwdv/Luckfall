@@ -143,4 +143,25 @@ public class BagTests
         var (_, body) = Wire.Open(Wire.Snapshot(s, 1, sim.Players[0].Motion));
         Assert.Throws<InvalidDataException>(() => Wire.ReadSnapshot(body, [new("甲", Profession.TalismanAdept)]));
     }
+
+    /// <summary>八人混戰時滿地都是氣運，快照仍要裝得進單一封包，否則切成兩片後更容易掉。</summary>
+    [Fact]
+    public void Crowded_snapshot_fits_one_packet_and_keeps_every_orb()
+    {
+        var sim = new MatchSim(Maps.All[0], [.. Enumerable.Range(0, 8).Select(i => $"{i}")], 1);
+        var rng = new DetRandom(3);
+        MatchSnapshot now = MatchSnapshot.Capture(sim, 0);
+        OrbView[] orbs = [.. Enumerable.Range(0, 150).Select(i => new OrbView(4000 + i * 3, new(rng.Range(0f, 1000f), rng.Range(0f, 1000f)), 1 + i * 7 % 130, i % 5 == 0, 900 - i * 6))];
+        var s = new MatchSnapshot
+        {
+            Tick = 1, Phase = MatchPhase.Playing, CountdownLeft = 0, TicksLeft = 1, PendingNatural = null, Players = now.Players, Orbs = orbs, Fallen = 0,
+            Bombs = [.. Enumerable.Range(0, 10).Select(i => new BombView(i, i % 8, new(i, i), 9, Trick.None))], Zones = [], Bags = [], SkillCooldown = 0,
+        };
+        byte[] packet = Wire.Snapshot(s, 1, sim.Players[0].Motion);
+        Assert.InRange(packet.Length, 1, 1200);
+        OrbView[] got = Wire.ReadSnapshot(Wire.Open(packet).Body, [.. sim.Players.Select(p => new PlayerCard(p.Name, p.Profession))]).State.Orbs;
+        Assert.Equal(orbs.Select(o => (o.Id, o.Value, o.Natural, Math.Min(o.Life, 127))), got.Select(o => (o.Id, o.Value, o.Natural, o.Life)));
+        Assert.All(orbs.Zip(got), o => Assert.True(o.First.Pos.DistanceTo(o.Second.Pos) < .2f));
+        Assert.All(Maps.All, m => Assert.True(Math.Max(m.PixelWidth, m.PixelHeight) < 1024, $"{m.Name} 太大，氣運的位置裝不下"));
+    }
 }

@@ -352,11 +352,16 @@ public static class Wire
                 w.Write((byte)Math.Clamp(b.Fuse, 0, 255));
             }
             w.Write((ushort)s.Orbs.Length);
+            // 混戰時地上會有上百顆，佔快照的大半。編號由小到大，只記差距；位置精確到四分之一像素
+            int last = 0;
             foreach (OrbView v in s.Orbs)
             {
-                w.Write((ushort)v.Id);
-                WritePos(w, v.Pos);
-                w.Write((ushort)Math.Min(v.Value, short.MaxValue));
+                w.Write7BitEncodedInt(v.Id - last);
+                last = v.Id;
+                int at = Quarter(v.Pos.X) | Quarter(v.Pos.Y) << 12;
+                w.Write((ushort)at);
+                w.Write((byte)(at >> 16));
+                w.Write7BitEncodedInt(v.Value);
                 // 只有快消失時的閃爍需要剩餘時間
                 w.Write((byte)(Math.Min(v.Life, 127) | (v.Natural ? 128 : 0)));
             }
@@ -405,13 +410,13 @@ public static class Wire
             bombs[i] = new(id, from & 15, ReadPos(r), r.ReadByte(), (Trick)(from >> 4));
         }
         var orbs = new OrbView[r.ReadUInt16()];
-        for (int i = 0; i < orbs.Length; i++)
+        for (int i = 0, id = 0; i < orbs.Length; i++)
         {
-            int id = r.ReadUInt16();
-            Vec2 pos = ReadPos(r);
-            int value = r.ReadUInt16();
+            id += ReadPacked(r);
+            int at = r.ReadUInt16() | r.ReadByte() << 16;
+            int value = ReadPacked(r);
             byte f = r.ReadByte();
-            orbs[i] = new(id, pos, value, (f & 128) != 0, f & 127);
+            orbs[i] = new(id, new((at & 4095) / 4f, (at >> 12) / 4f), value, (f & 128) != 0, f & 127);
         }
         var zones = new ZoneView[r.ReadByte()];
         for (int i = 0; i < zones.Length; i++) zones[i] = new(r.ReadUInt16(), r.ReadByte(), ReadPos(r), r.ReadByte());
@@ -457,6 +462,15 @@ public static class Wire
             events[i] = new((EventKind)r.ReadByte(), ReadPos(r), r.ReadSByte(), r.ReadSByte(), r.ReadUInt16());
         return (tick, events);
     }
+
+    private static int ReadPacked(BinaryReader r)
+    {
+        try { return r.Read7BitEncodedInt(); }
+        catch (FormatException e) { throw new InvalidDataException("數字太長", e); }
+    }
+
+    /// <summary>12 位元，最大 1023.75 像素，比任何場地都大。</summary>
+    private static int Quarter(float v) => Math.Clamp((int)MathF.Round(v * 4), 0, 4095);
 
     private static void WritePos(BinaryWriter w, Vec2 p)
     {
