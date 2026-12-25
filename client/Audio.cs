@@ -14,10 +14,16 @@ public partial class Audio(Settings settings) : Node
     private const int Voices = 16;
     /// <summary>超過這個距離（像素）就聽不見。</summary>
     private const float Range = 620;
+    private const float Silent = -80;
+    /// <summary>戰鼓比配樂響，壓低一半才不會蓋過音效。</summary>
+    private const float DrumLevel = .5f;
 
     private readonly AudioStream[] _streams = [.. Files.Select(f => GD.Load<AudioStream>($"res://assets/audio/{f}.wav"))];
     private readonly AudioStreamPlayer[] _voices = new AudioStreamPlayer[Voices];
     private readonly AudioStreamPlayer _music = new();
+    /// <summary>配樂與戰鼓同步播放，戰鼓平時靜音。</summary>
+    private readonly AudioStreamSynchronized _score = new() { StreamCount = 2 };
+    private float _drums;
     private int _next, _combo;
     private float _lastCoin = -1;
 
@@ -31,16 +37,32 @@ public partial class Audio(Settings settings) : Node
         // 多個爆炸同時響也不會破音
         AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = -1 });
         for (int i = 0; i < Voices; i++) AddChild(_voices[i] = new());
-        var track = GD.Load<AudioStreamOggVorbis>("res://assets/audio/music.ogg");
-        track.Loop = true;
-        _music.Stream = track;
+        foreach (string name in (string[])["music", "rush"])
+        {
+            var track = GD.Load<AudioStreamOggVorbis>($"res://assets/audio/{name}.ogg");
+            track.Loop = true;
+            _score.SetSyncStream(name == "rush" ? 1 : 0, track);
+        }
+        _score.SetSyncStreamVolume(1, Silent);
+        _music.Stream = _score;
         AddChild(_music);
         _music.Play();
     }
 
     public override void _ExitTree() => Instance = null;
 
-    public override void _Process(double delta) => _music.VolumeLinear = settings.MusicVolume;
+    /// <summary>最後衝刺：戰鼓加入，配樂稍微加快。</summary>
+    public bool Rush { get; set; }
+
+    public override void _Process(double delta)
+    {
+        _music.VolumeLinear = settings.MusicVolume;
+        float drums = Mathf.MoveToward(_drums, Rush ? 1 : 0, (float)delta / 1.5f);
+        if (drums == _drums) return;
+        _drums = drums;
+        _score.SetSyncStreamVolume(1, Mathf.Max(Silent, Mathf.LinearToDb(drums * DrumLevel)));
+        _music.PitchScale = 1 + drums * .08f;
+    }
 
     /// <param name="offset">聲源相對於自己角色的位置；越遠越小聲。</param>
     public void Play(Sound sound, Vector2 offset = default, float pitch = 1)

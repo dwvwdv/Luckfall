@@ -154,13 +154,41 @@ def music():
             layers.append((at + b * beat, .16, bell(.12, 620, [(1, 1), (2.3, .3)], 45)))
         if bar % 8 == 0:
             layers.append((at, .25, bell(3, 131, GONG, 1.8)))
+    loop("music", length, layers, 3)
+
+
+def rush():
+    """最後衝刺疊在配樂上的戰鼓，長度與速度必須和 music 相同。用自己的亂數，單獨重做時結果也一樣。"""
+    beat, bars = 60 / 104, 16
+    own = np.random.default_rng(34)
+
+    def taiko(high, decay):
+        skin = lowpass(own.uniform(-1, 1, int(.05 * RATE)), 1800) * np.exp(-seconds(.05) * 90)
+        return mix(.5, (0, 1, sweep(.5, high * 2.2, high, 38) * np.exp(-seconds(.5) * decay)), (0, .9, skin))
+
+    layers = []
+    for bar in range(bars):
+        at = bar * 4 * beat
+        # 低鼓撐重拍，中鼓連打；每四小節最後一拍滾奏帶進下一段
+        for b, gain in ((0, 1), (1.5, .7), (2, .9), (3.5, .6)):
+            layers.append((at + b * beat, gain, taiko(62, 9)))
+        for step in range(8):
+            layers.append((at + step * .5 * beat, .42 if step % 2 else .22, taiko(135, 18)))
+        if bar % 4 == 3:
+            for i in range(8):
+                layers.append((at + (3 + i / 8) * beat, .2 + i * .06, taiko(170, 22)))
+    loop("rush", beat * 4 * bars, layers, 2)
+
+
+def loop(name, length, layers, quality):
+    """混成無縫循環：超出結尾的尾音疊回開頭。"""
     x = mix(length + 4, *layers)
     n = int(length * RATE)
     x[:len(x) - n] += x[n:]
     x = x[:n]
-    tmp = OUT / "music.tmp.wav"
+    tmp = OUT / f"{name}.tmp.wav"
     write(tmp, x, .7)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp, "-c:a", "libvorbis", "-q:a", "3", OUT / "music.ogg"], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp, "-c:a", "libvorbis", "-q:a", str(quality), OUT / f"{name}.ogg"], check=True)
     tmp.unlink()
 
 
@@ -170,3 +198,4 @@ if __name__ == "__main__":
     music()
     shouts()
     splash()
+    rush()
