@@ -5,7 +5,8 @@ namespace Luckfall.Client;
 /// <summary>
 /// 線上配對中還沒打完的那一場。遊戲閃退或不小心離開後，靠座位憑證回到原本的位置，不必重新配對。
 /// </summary>
-public sealed record ResumeFile(string Host, int Port, ulong Token, string Cert)
+/// <param name="Home">當時登入的線上伺服器；1.0.7 以前存的沒有，是空白。</param>
+public sealed record ResumeFile(string Host, int Port, ulong Token, string Cert, string Home = "")
 {
     private const string Path = "user://resume.cfg";
     /// <summary>一場最長 10 分鐘，超過這麼久一定打完了。</summary>
@@ -17,7 +18,7 @@ public sealed record ResumeFile(string Host, int Port, ulong Token, string Cert)
         if (!Godot.FileAccess.FileExists(Path) || file.Load(Path) != Error.Ok) return null;
         double age = Time.GetUnixTimeFromSystem() - file.GetValue("seat", "time", 0).AsDouble();
         if (age is < 0 or > KeepSeconds || !ulong.TryParse(file.GetValue("seat", "token", "").AsString(), out ulong token)) { Delete(); return null; }
-        return new(file.GetValue("seat", "host", "").AsString(), file.GetValue("seat", "port", 0).AsInt32(), token, file.GetValue("seat", "cert", "").AsString());
+        return new(file.GetValue("seat", "host", "").AsString(), file.GetValue("seat", "port", 0).AsInt32(), token, file.GetValue("seat", "cert", "").AsString(), file.GetValue("seat", "home", "").AsString());
     }
 
     public void Save()
@@ -28,6 +29,7 @@ public sealed record ResumeFile(string Host, int Port, ulong Token, string Cert)
         // ConfigFile 只有有號整數，憑證用滿 64 位元
         file.SetValue("seat", "token", Token.ToString());
         file.SetValue("seat", "cert", Cert);
+        file.SetValue("seat", "home", Home);
         file.SetValue("seat", "time", Time.GetUnixTimeFromSystem());
         file.Save(Path);
     }

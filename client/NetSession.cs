@@ -23,6 +23,8 @@ public partial class NetSession(string host, int port, Settings settings, string
     public ulong Seat { private get; init; }
     /// <summary>對局中把座位記在本機，遊戲關掉後還回得來。</summary>
     public bool RememberSeat { private get; init; }
+    /// <summary>記座位時一起記下登入的是哪台線上伺服器。</summary>
+    public string Home { private get; init; } = "";
 
     public NetClient Client => _client;
     public ArenaMap Map => _client.Map;
@@ -108,7 +110,7 @@ public partial class NetSession(string host, int port, Settings settings, string
         if (finished) { if (_remembered || Seat != 0) ResumeFile.Delete(); _remembered = false; }
         else if (_client.State == NetState.Playing && !_remembered)
         {
-            new ResumeFile(host, port, _client.Token, cert).Save();
+            new ResumeFile(host, port, _client.Token, cert, Home).Save();
             _remembered = true;
         }
     }

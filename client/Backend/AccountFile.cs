@@ -3,40 +3,87 @@ using Godot;
 namespace Luckfall.Client;
 
 /// <summary>
-/// 存在本機的後端位址與裝置編號。編號等同密碼，和一般設定分開放，玩家分享設定檔時才不會連帳號一起給人。
+/// 存在本機的線上伺服器與各自的裝置編號。編號等同密碼，和一般設定分開放，玩家分享設定檔時才不會連帳號一起給人。
+/// 每台伺服器各用一組編號，否則一台的主人能拿它登入你在別台的帳號。
 /// </summary>
 public sealed class AccountFile
 {
     private const string Path = "user://account.cfg";
     private const string LocalUrl = "http://127.0.0.1:7350";
     public string Url { get; private set; } = LocalUrl;
-    /// <summary>沒有人指定過後端在哪裡。</summary>
-    public bool Unconfigured => Url == LocalUrl;
-    public string DeviceId { get; set; } = NewDeviceId();
+    public string DeviceId { get; private set; } = NewDeviceId();
+    /// <summary>沒有人指定過伺服器在哪裡。</summary>
+    public bool Unconfigured => Url == LocalUrl && !_known.ContainsKey(LocalUrl);
     private bool _temporary;
+    /// <summary>登入過的伺服器與那裡的裝置編號。連不上的網址不會留在這裡。</summary>
+    private Godot.Collections.Dictionary<string, string> _known = [];
+    /// <summary>執行檔旁的 server.cfg 指定的伺服器，沒有就是 null。</summary>
+    private static readonly string? Bundled = ReadBundled();
     /// <summary>上次提醒綁定信箱時打了幾場。</summary>
     private int _reminded;
-    /// <summary>用過的其他伺服器各自的裝置編號，換回去時帳號還在。</summary>
-    private Godot.Collections.Dictionary<string, string> _others = [];
 
     public static string NewDeviceId() => Guid.NewGuid().ToString();
 
     /// <summary>不讀也不存檔的一次性帳號，供自動測試在同一台電腦開多個客戶端。</summary>
     public static AccountFile Temporary(string url) => new() { Url = url, _temporary = true };
 
-    /// <summary>改連另一台伺服器。每台各用自己的裝置編號，否則別台的主人能拿它登入你原本的帳號。</summary>
-    /// <param name="typed">可以只填網域，會補上 https://。</param>
-    public void MoveTo(string typed)
+    /// <summary>可以選的伺服器：登入過的、server.cfg 指定的，以及現在這台。順序固定，換來換去時位置不會跳。</summary>
+    public IEnumerable<string> Servers => _known.Keys.Concat(Bundled is { } b ? [b] : (string[])[]).Concat(Unconfigured ? (string[])[] : [Url]).Distinct().Order(StringComparer.Ordinal);
+
+    /// <summary>整理成固定寫法，同一台才不會因為大小寫或結尾的斜線被當成兩台；只填網域會補上 https://。看不懂時是 null。</summary>
+    public static string? Clean(string typed)
     {
-        string url = typed.Trim().TrimEnd('/');
-        if (url == "") return;
-        if (!url.Contains("://")) url = "https://" + url;
+        string text = typed.Trim();
+        if (!text.Contains("://")) text = "https://" + text;
+        if (!Uri.TryCreate(text, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https") || uri.Host == "") return null;
+        return $"{uri.Scheme}://{uri.Host}{(uri.IsDefaultPort ? "" : $":{uri.Port}")}";
+    }
+
+    /// <summary>給人看的寫法：https 是常態，不必寫出來。</summary>
+    public static string Show(string url) => url.StartsWith("https://") ? url["https://".Length..] : url;
+
+    /// <summary>登入資料會不會在網路上被看到；自己這台電腦不算。</summary>
+    public static bool IsExposed(string url) => new Uri(url) is { Scheme: "http", IsLoopback: false };
+
+    /// <summary>改用另一台。登入成功後由 <see cref="Confirm"/> 記住，打錯或暫時連不上的網址不會取代原本的。</summary>
+    public void MoveTo(string url)
+    {
         if (url == Url) return;
-        _others[Url] = DeviceId;
-        DeviceId = _others.TryGetValue(url, out string? known) ? known : NewDeviceId();
-        _others.Remove(url);
-        Url = url;
-        _reminded = 0;
+        bool first = Unconfigured;
+        (Url, DeviceId, _reminded) = (url, _known.TryGetValue(url, out string? known) ? known : NewDeviceId(), 0);
+        // 原本就沒有伺服器可用，先記下來，下次不必重打
+        if (first) Save();
+    }
+
+    /// <summary>登入成功，記住這台與這組編號。</summary>
+    public void Confirm()
+    {
+        if (_known.TryGetValue(Url, out string? id) && id == DeviceId && _saved == Url) return;
+        _known[Url] = DeviceId;
+        Save();
+    }
+
+    /// <summary>這台改用另一個帳號。</summary>
+    public void ChangeAccount(string deviceId)
+    {
+        (DeviceId, _known[Url]) = (deviceId, deviceId);
+        Save();
+    }
+
+    /// <summary>server.cfg 指定的會一直在清單上，現在這台要先換走。</summary>
+    public bool CanForget(string url) => url != Url && url != Bundled;
+
+    /// <summary>忘掉一台伺服器。那裡的帳號沒綁信箱的話就登不回去了。</summary>
+    public void Forget(string url)
+    {
+        _known.Remove(url);
+        // 還沒登入成功的伺服器不能因此變成預設
+        if (_temporary) return;
+        var file = new ConfigFile();
+        file.Load(Path);
+        if (file.GetValue("backend", "url", "").AsString() == url) { Save(); return; }
+        file.SetValue("backend", "others", _known);
+        file.Save(Path);
     }
 
     /// <summary>沒綁信箱的帳號累積了戰績就該提醒，但不要每次都說：第 5 場一次，之後場數變成四倍才再說。</summary>
@@ -48,35 +95,48 @@ public sealed class AccountFile
         return true;
     }
 
+    private string _saved = "";
+
     public static AccountFile Load()
     {
         var file = new ConfigFile();
         var a = new AccountFile();
-        if (file.Load(Path) != Error.Ok) { a.Url = Bundled(); a.Save(); return a; }
-        a.Url = file.GetValue("backend", "url", a.Url).AsString();
-        if (a.Unconfigured) a.Url = Bundled();
-        a._others = file.GetValue("backend", "others", a._others).AsGodotDictionary<string, string>();
+        if (file.Load(Path) != Error.Ok) { a.Url = Bundled ?? LocalUrl; a.Save(); return a; }
+        foreach (var (url, saved) in file.GetValue("backend", "others", a._known).AsGodotDictionary<string, string>())
+            if (Clean(url) is { } known && Guid.TryParse(saved, out _)) a._known[known] = saved;
+        a.Url = a._saved = Clean(file.GetValue("backend", "url", LocalUrl).AsString()) ?? LocalUrl;
         a._reminded = file.GetValue("backend", "reminded", 0).AsInt32();
         string id = file.GetValue("backend", "device", "").AsString();
-        if (Guid.TryParse(id, out _)) a.DeviceId = id; else a.Save();
+        bool usable = Guid.TryParse(id, out _);
+        if (usable) a.DeviceId = id;
+        // 還沒選過伺服器的人，之後拿到 server.cfg 也會用上。1.0.7 以前在那裡用的就是檔案裡這組編號
+        if (a.Unconfigured && Bundled != null)
+        {
+            a.Url = Bundled;
+            if (a._known.TryGetValue(Bundled, out string? device)) a.DeviceId = device;
+            a.Save();
+        }
+        else if (!usable) a.Save();
+        // 1.0.7 以前沒把現在這台放進清單；不補上的話，換走後就找不回這個帳號
+        if (!a.Unconfigured) a._known.TryAdd(a.Url, a.DeviceId);
         return a;
     }
 
-    /// <summary>執行檔旁的 server.cfg 可以指定預設後端，發給朋友的版本就不用各自輸入。</summary>
-    private static string Bundled()
+    /// <summary>執行檔旁的 server.cfg 可以指定預設的伺服器，發給朋友的版本就不用各自輸入。</summary>
+    private static string? ReadBundled()
     {
         var file = new ConfigFile();
-        return file.Load(OS.GetExecutablePath().GetBaseDir().PathJoin("server.cfg")) == Error.Ok ? file.GetValue("backend", "url", LocalUrl).AsString() : LocalUrl;
+        return file.Load(OS.GetExecutablePath().GetBaseDir().PathJoin("server.cfg")) == Error.Ok ? Clean(file.GetValue("backend", "url", "").AsString()) : null;
     }
 
-    public void Save()
+    private void Save()
     {
         if (_temporary) return;
         var file = new ConfigFile();
-        file.SetValue("backend", "url", Url);
+        file.SetValue("backend", "url", _saved = Url);
         file.SetValue("backend", "device", DeviceId);
         if (_reminded > 0) file.SetValue("backend", "reminded", _reminded);
-        if (_others.Count > 0) file.SetValue("backend", "others", _others);
+        if (_known.Count > 0) file.SetValue("backend", "others", _known);
         file.Save(Path);
     }
 }

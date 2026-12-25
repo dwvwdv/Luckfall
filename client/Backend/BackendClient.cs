@@ -55,10 +55,12 @@ public sealed class BackendClient
     private ISession? _session;
 
     public Profile? Profile { get; private set; }
+    public string Url { get; }
 
     public BackendClient(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https")) throw new BackendException("後端位址要像 http://127.0.0.1:7350");
+        Url = url;
         _client = new(uri.Scheme, uri.Host, uri.Port, ServerKey) { Timeout = 8, GlobalRetryConfiguration = new(300, 1) };
     }
 
