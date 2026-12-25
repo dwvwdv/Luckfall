@@ -95,7 +95,9 @@ public class IdleTests
         Run(net, me, Buttons.None, Idle + 20);
         PlayerState p = net.Host.Sim!.Players[0];
         Assert.True(me.Covered);
-        net.Host.Receive(c, Wire.Input(1000, [Buttons.None, Buttons.Skill, Buttons.None, Buttons.None, Buttons.None, Buttons.None, Buttons.None]));
+        // 序號要接近目前進度，離太遠的封包會被伺服器忽略；先確認電腦沒有剛好按著同一個鍵
+        Assert.False(p.Motion.Prev.HasFlag(Buttons.Skill));
+        net.Host.Receive(c, Wire.Input(300, [Buttons.None, Buttons.Skill, Buttons.None, Buttons.None, Buttons.None, Buttons.None, Buttons.None]));
         for (int i = 0; i < 5 && !p.Motion.Prev.HasFlag(Buttons.Skill); i++) net.Tick();
         Assert.True(p.Motion.Prev.HasFlag(Buttons.Skill));
     }

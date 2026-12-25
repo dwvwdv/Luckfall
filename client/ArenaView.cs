@@ -131,6 +131,8 @@ public partial class ArenaView(ArenaMap map) : Node2D
                 }
             }
         }
+        // 廟埕正中央的氣流是香爐冒出來的煙
+        if (map == Maps.Courtyard) Art.DrawProp(this, Art.Prop.Censer, new(map.PixelWidth / 2, (map.Height - 2) * S), false);
     }
 
     private bool Flat(int x, int y, int side)

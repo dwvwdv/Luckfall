@@ -9,7 +9,7 @@ public partial class MapCard : HBoxContainer
     // 順序與 Maps.All 相同
     private static readonly string[] Blurbs =
     [
-        "平台分布平均，適合熟悉操作",
+        "平台分布平均，中央香煙可直上頂層",
         "地面會滾，把爆竹送進人堆",
         "九層高塔，人和爆竹都能乘風而上",
         "兩側岩壁有密道相通",
