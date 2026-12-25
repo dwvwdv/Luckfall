@@ -150,6 +150,7 @@ public partial class Main : Node
         LeaveEverything();
         var menu = new SoloMenu(_settings);
         FreshArena.Prepare();
+        FreshArena.Today();
         menu.StartRequested += StartSolo;
         menu.EditRequested += ShowEditor;
         menu.BackRequested += ShowMenu;
@@ -229,7 +230,7 @@ public partial class Main : Node
 
     private void StartSolo()
     {
-        if (_dev.Map == null && _settings.Map == ArenaStore.Fresh) { StartFresh(); return; }
+        if (_dev.Map == null && _settings.Map is ArenaStore.Fresh or ArenaStore.Daily) { StartFresh(_settings.Map == ArenaStore.Daily); return; }
         ArenaMap? own = null;
         if (_dev.Map == null && ArenaStore.Slot(_settings.Map) is { } slot)
         {
@@ -242,24 +243,30 @@ public partial class Main : Node
     }
 
     private bool _awaitingFresh;
+    /// <summary>這一局是今日場地時，成績記在哪一天底下。</summary>
+    private string? _daily;
     private Control? _freshFrom;
 
-    private async void StartFresh()
+    private async void StartFresh(bool daily)
     {
         _freshFrom = _menu;
         if (_awaitingFresh) return;
         _awaitingFresh = true;
-        while (IsInstanceValid(this) && !FreshArena.Prepare().IsCompletedSuccessfully) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        // 失敗時會重新排，所以每格都再問一次
+        Task<ArenaDraft> draft;
+        while (!(draft = daily ? FreshArena.Today() : FreshArena.Prepare()).IsCompletedSuccessfully && IsInstanceValid(this)) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         _awaitingFresh = false;
         // 等的時候已經離開這一頁，就留給下一次用
         if (!IsInstanceValid(this) || _menu != _freshFrom) return;
-        StartSolo(FreshArena.TryTake()!.Build());
+        StartSolo((daily ? draft.Result : FreshArena.TryTake()!).Build());
+        _daily = daily ? SoloRecords.Today : null;
         (_setup, _again, _drafting) = (ShowSolo, StartSolo, false);
     }
 
     private void StartSolo(ArenaMap map)
     {
         LeaveEverything();
+        _daily = null;
         _match = new LocalMatch(map, _settings.PlayerCount, _dev.Profession ?? _settings.Profession,
             _dev.Bots ?? _settings.BotLevel, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, Length(_dev.MatchSeconds ?? _settings.MatchSeconds), _dev.Teams ?? _settings.Teamed);
     }
@@ -338,10 +345,10 @@ public partial class Main : Node
     /// <summary>記下單機的成績；展示與自己做的場地不算：場地隨時會改，名字也可能和內建的一樣。</summary>
     private void KeepSolo(Hud hud, MatchSnapshot s)
     {
-        if (_session != null || _dev.Demo || _match!.Map.Look != _match.Map) return;
+        if (_session != null || _dev.Demo || _match!.Map.Look != _match.Map && _daily == null) return;
         PlayerView me = s.Players[_match.LocalId];
         bool won = s.Teamed ? s.TeamLuck(me.Team) > s.TeamLuck(Teams.Other(me.Team)) : s.Ranking().First(r => r.PlayerId == me.Id).Rank == 1;
-        hud.ShowRecord(SoloRecords.Add(_match.Map, _dev.MatchSeconds ?? _settings.MatchSeconds, _dev.Bots ?? _settings.BotLevel, me.Luck, won));
+        hud.ShowRecord(SoloRecords.Add(_daily ?? _match.Map.Name, _daily != null ? "今日場地" : _match.Map.Name, _dev.MatchSeconds ?? _settings.MatchSeconds, _dev.Bots ?? _settings.BotLevel, me.Luck, won));
     }
 
     /// <summary>照房間現在的設定打會不列入戰績的原因，會列入就是 null。和 MatchReport.Casual 的條件一致。</summary>

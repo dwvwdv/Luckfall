@@ -21,7 +21,7 @@ public sealed class Settings
 
     public Profession Profession { get; set; } = Profession.Commoner;
 
-    /// <summary>單機使用的地圖編號；-1 為隨機，-2 起是自己做的場地，見 <see cref="ArenaStore.Slot"/>；<see cref="ArenaStore.Fresh"/> 是每局現排。</summary>
+    /// <summary>單機使用的地圖編號；-1 為隨機，-2 起是自己做的場地，見 <see cref="ArenaStore.Slot"/>；<see cref="ArenaStore.Fresh"/> 是每局現排，<see cref="ArenaStore.Daily"/> 是今日場地。</summary>
     public int Map { get; set; } = -1;
     public BotLevel BotLevel { get; set; } = BotLevel.Easy;
     /// <summary>單機的對局秒數，也是自己開房時的初始值。</summary>
@@ -57,7 +57,7 @@ public sealed class Settings
         s.SoundVolume = Math.Clamp(file.GetValue("audio", "sound", s.SoundVolume).AsSingle(), 0, 1);
         s.MusicVolume = Math.Clamp(file.GetValue("audio", "music", s.MusicVolume).AsSingle(), 0, 1);
         s.Fullscreen = file.GetValue("video", "fullscreen", false).AsBool();
-        s.Map = Math.Clamp(file.GetValue("solo", "map", s.Map).AsInt32(), ArenaStore.Fresh, Maps.All.Count - 1);
+        s.Map = Math.Clamp(file.GetValue("solo", "map", s.Map).AsInt32(), ArenaStore.Daily, Maps.All.Count - 1);
         s.BotLevel = (BotLevel)Math.Clamp(file.GetValue("solo", "level", (int)s.BotLevel).AsInt32(), 0, BotTuning.All.Count - 1);
         int seconds = file.GetValue("solo", "seconds", s.MatchSeconds).AsInt32();
         if (RoomSettings.Lengths.Contains(seconds)) s.MatchSeconds = seconds;
