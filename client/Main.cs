@@ -149,7 +149,7 @@ public partial class Main : Node
         menu.ResumeRequested += (backend, r) =>
         {
             LeaveEverything();
-            Connect(r.Host, "", r.Port, "", r.Cert, r.Token, room => new InvitePanel(backend, room, r.Host, r.Port));
+            Connect(r.Host, "", r.Port, "", r.Cert, r.Token, room => new InvitePanel(backend, room, r.Host, r.Port), home: backend.Url);
             _leaveRoom = ShowMatchmaking;
             _backend = backend;
         };
@@ -162,7 +162,7 @@ public partial class Main : Node
     private void EnterRoom(BackendClient backend, Handoff h)
     {
         LeaveEverything();
-        Connect(h.Host, h.Room, h.Port, h.Ticket, h.Cert, invite: room => new InvitePanel(backend, room, h.Host, h.Port));
+        Connect(h.Host, h.Room, h.Port, h.Ticket, h.Cert, invite: room => new InvitePanel(backend, room, h.Host, h.Port), home: backend.Url);
         _backend = backend;
         _hint = () => _session?.Client.Lobby is { LengthLocked: false } l && (l.Settings.Teamed || l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks) ? "分隊或改過時間的對局不列入戰績" : "";
         _leaveRoom = ShowMatchmaking;
@@ -210,9 +210,9 @@ public partial class Main : Node
         Connect(address, room, port);
     }
 
-    private void Connect(string address, string room = "", int? port = null, string? ticket = null, string cert = "", ulong seat = 0, Func<string, Control>? invite = null)
+    private void Connect(string address, string room = "", int? port = null, string? ticket = null, string cert = "", ulong seat = 0, Func<string, Control>? invite = null, string home = "")
     {
-        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert) { Seat = seat, RememberSeat = cert != "" && _dev.Online == null };
+        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert) { Seat = seat, RememberSeat = cert != "" && _dev.Online == null, Home = home };
         AddChild(_session);
         _match = _session;
         // 開著選單或疊在大廳上的頁面時，Enter 仍是按下按鈕

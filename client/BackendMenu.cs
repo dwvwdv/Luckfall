@@ -22,6 +22,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private double _untilPoll;
     /// <summary>除了自己以外還有幾人在線上；還不知道時為 null。</summary>
     private int? _others;
+    /// <summary>連不上現在這台的原因；連上時是 null。</summary>
+    private string? _offline;
     private bool _polling;
 
     public event Action<BackendClient, Handoff>? Matched;
@@ -65,40 +67,91 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
     private void ShowOffline(string reason)
     {
-        Page(account.Unconfigured ? "線上配對目前沒有開放" : "線上配對", account.Unconfigured ? "想和朋友一起玩，可以在「連線對戰」開房間，或加入朋友的房間" : reason, !account.Unconfigured);
-        Button direct = Ui.Button("連線對戰", () => DirectRequested?.Invoke());
-        Button retry = ServerRow("重試");
-        Button main = Ui.Dress(account.Unconfigured ? direct : retry, Ui.Look.Main);
-        Add(main, main == direct ? retry : direct, Ui.Button("返回", Back));
+        _offline = reason;
+        bool none = account.Unconfigured;
+        Page(none ? "線上配對目前沒有開放" : "線上配對", none ? "想和朋友一起玩，可以在「連線對戰」開房間，或加入朋友的房間" : $"{Short(account.Url)}：{reason}", !none);
+        Button direct = Ui.Button("連線對戰", () => DirectRequested?.Invoke()), retry = Ui.Button("重試", Connect);
+        Button servers = Ui.Button(none ? "填伺服器網址" : "換伺服器", ShowServers);
+        Button main = Ui.Dress(none ? direct : retry, Ui.Look.Main);
+        Add(none ? [direct, servers, Ui.Button("返回", Back)] : [retry, servers, direct, Ui.Button("返回", Back)]);
         main.GrabFocus();
     }
 
-    private void ShowServer()
+    /// <summary>選一台用過的，或填網址連到新的。</summary>
+    private void ShowServers()
     {
-        Page("換伺服器", "每台伺服器的帳號、好友與戰績分開。換回來時原本的帳號還在");
-        Button go = Ui.Dress(ServerRow("連線"), Ui.Look.Main);
-        Add(go, Ui.Button("返回", () => ShowAccount()));
-        go.GrabFocus();
+        string[] servers = [.. account.Servers];
+        const string Hint = "每台伺服器的帳號、好友與戰績分開，換回來時原本的帳號還在";
+        Page("選擇伺服器", Hint);
+        Button back = Ui.Button("返回", () => { if (_offline is { } reason) ShowOffline(reason); else ShowHome(); });
+        Control first = back;
+        if (servers.Length > 0)
+        {
+            var rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            rows.AddThemeConstantOverride("separation", 2);
+            var scroll = new ScrollContainer { CustomMinimumSize = new(860, FriendRow * Math.Min(servers.Length, 5) - 2), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
+            scroll.AddChild(rows);
+            foreach (string url in servers) rows.AddChild(Row(url));
+            _box.AddChild(Ui.Row(Ui.Plate(scroll, "inset", 8)));
+        }
+
+        string typed = "";
+        LineEdit field = Ui.Field("", 100, t => typed = t);
+        field.PlaceholderText = "play.example.com";
+        field.CustomMinimumSize = new(420, 0);
+        field.TextSubmitted += _ => GoTyped();
+        Add(Ui.Text("新的伺服器", 24, Palette.Ink), field, Small("連線", GoTyped));
+        Add(back);
+        (servers.Length > 0 ? first : field).GrabFocus();
+
+        void GoTyped()
+        {
+            if (AccountFile.Clean(typed) is { } url) Go(url);
+            else Say("網址看不懂，填網域就可以，例如 play.example.com", true);
+        }
+
+        void Go(string url)
+        {
+            if (_busy) return;
+            account.MoveTo(url);
+            Connect();
+        }
+
+        PanelContainer Row(string url)
+        {
+            bool now = url == account.Url;
+            string note = now ? _offline == null ? "使用中" : "連不上" : AccountFile.IsExposed(url) ? "沒有加密" : "";
+            List<Control> cells = [Cell(AccountFile.Show(url), 420), Cell(note, 120, now && _offline == null ? Palette.Jade : Palette.Cinnabar), new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill }];
+            if (account.CanForget(url))
+            {
+                bool sure = false;
+                cells.Add(Small("移除", () =>
+                {
+                    if (!sure) { sure = true; Say("那台的帳號沒綁信箱的話，移除後就登不回去。確定的話再按一次", true); return; }
+                    account.Forget(url);
+                    ShowServers();
+                }));
+            }
+            // 正在用的那台不必再選；連不上時可以再試
+            if (!now || _offline != null)
+            {
+                Button use = Ui.Dress(Small(now ? "重試" : "使用", () => Go(url)), Ui.Look.Dark);
+                cells.Add(use);
+                if (now) first = use;
+            }
+            return Line(now, [.. cells]);
+        }
     }
 
-    /// <summary>放上網址欄位，回傳連過去的按鈕；在欄位裡按 Enter 也一樣。</summary>
-    private Button ServerRow(string label)
-    {
-        string typed = account.Unconfigured ? "" : account.Url;
-        void Go() { account.MoveTo(typed); account.Save(); Connect(); }
-        LineEdit url = Ui.Field(typed, 100, t => typed = t);
-        url.PlaceholderText = "play.example.com";
-        url.CustomMinimumSize = new(480, 0);
-        url.TextSubmitted += _ => Go();
-        Add(Ui.Text("自架伺服器的網址", 24, Palette.InkSoft), url);
-        return Ui.Button(label, Go);
-    }
+    /// <summary>放得進按鈕與一行訊息的伺服器名稱。</summary>
+    private static string Short(string url) => AccountFile.Show(url) is { Length: > 24 } name ? name[..23] + "…" : AccountFile.Show(url);
 
     private void ShowHome(string? message = null)
     {
         Profile me = _backend!.Profile!;
         PlayerStats s = me.Stats;
-        ResumeFile? unfinished = ResumeFile.Load();
+        // 座位屬於當時那台伺服器，換到別台就先不提
+        ResumeFile? unfinished = ResumeFile.Load() is { } seat && (seat.Home == "" || seat.Home == account.Url) ? seat : null;
         if (unfinished != null) message ??= "剛才的對局可能還沒打完，現在由電腦代打";
         if (me.Outdated) message ??= BackendClient.WrongVersion;
         if (message == null && me.Email == "" && account.ShouldRemind(s.Matches)) message = $"已經打了 {s.Matches} 場，帳號還只存在這台電腦。到「帳號」綁定信箱，換電腦才找得回來";
@@ -114,7 +167,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             settings.PlayerName = _backend.Profile!.Name;
             settings.Save();
             ShowHome();
-        })));
+        })), Small($"伺服器：{Short(account.Url)}", ShowServers));
 
         _box.AddChild(new ProfessionPicker(settings));
         Button start = Ui.Dress(Ui.Button("開始配對", StartSearch), Ui.Look.Main);
@@ -383,8 +436,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             {
                 string device = AccountFile.NewDeviceId();
                 await _backend.SwitchToEmail(address, password, device, _closed.Token);
-                account.DeviceId = device;
-                account.Save();
+                account.ChangeAccount(device);
                 settings.PlayerName = _backend.Profile!.Name;
                 settings.Save();
                 ShowHome();
@@ -399,7 +451,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             // 刪完離開這一頁；留著會馬上又建立新帳號
             Run("刪除中……", async () => { await _backend.DeleteAccount(_closed.Token); Back(); });
         }), back = Small("返回", () => ShowHome());
-        Add(Small("換伺服器", ShowServer), delete, back);
+        Add(delete, back);
         // 上一排的按鈕離得更近，方向鍵會跳過「返回」，所以直接指定
         delete.FocusNeighborRight = delete.GetPathTo(back);
         mail.GrabFocus();
@@ -429,10 +481,12 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     {
         Page("線上配對");
         Add(Ui.Button("返回", Back));
-        Run("連線到後端……", async () =>
+        Run($"連線到 {(account.Unconfigured ? "伺服器" : Short(account.Url))}……", async () =>
         {
             _backend = new(account.Url);
             await _backend.SignIn(account.DeviceId, settings.PlayerName, _closed.Token);
+            account.Confirm();
+            _offline = null;
             ShowHome(notice);
             notice = null;
             if (autoStart) Callable.From(StartSearch).CallDeferred();
