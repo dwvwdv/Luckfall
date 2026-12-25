@@ -32,6 +32,11 @@ public sealed record HostConfig
     public int HelloTimeoutTicks { get; init; } = 5 * MatchConfig.TickRate;
     /// <summary>連著線但按鍵這麼久都沒有變化，就由電腦代打。</summary>
     public int IdleTicks { get; init; } = 20 * MatchConfig.TickRate;
+    /// <summary>
+    /// 大廳裡離線的人，座位替他留多久。手機切去別的程式傳邀請碼，幾秒就會斷線；
+    /// 留到他回來，房間和邀請碼才不會失效。
+    /// </summary>
+    public int LobbyKeepTicks { get; init; } = 5 * 60 * MatchConfig.TickRate;
     /// <summary>沒有電腦的對局，對手全都離線這麼久就提前收尾；要夠長，讓短暫斷線的人回得來。</summary>
     public int AloneTicks { get; init; } = 20 * MatchConfig.TickRate;
     /// <summary>提前收尾時還留給最後一人的時間。</summary>
@@ -67,6 +72,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         /// <summary>後端帳號；沒有後端時為 null。</summary>
         public Guid? UserId;
         public int? Connection;
+        /// <summary>第幾個進房的；離線的人回來時排回原位，房主才還是房主。</summary>
+        public int Order;
+        /// <summary>沒在場上時離線，座位留到這個 tick。</summary>
+        public int KeepUntil;
         public Profession Profession;
         /// <summary>戴著的稱號，見 <see cref="Titles.Worn"/>。</summary>
         public int Title;
@@ -95,6 +104,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
 
     private readonly DetRandom _rng = new(seed);
     private readonly List<Seat> _seats = [];
+    /// <summary>在大廳離線、可能會回來的人。不在名單上，也不算人數，別人不必等他。</summary>
+    private readonly List<Seat> _away = [];
+    private int _joined;
     private readonly Dictionary<int, int> _pending = [];
     private readonly Dictionary<int, NavGraph> _navs = sharedNavs ?? [];
     private RoomSettings _settings = new(config.MapIndex, config.BotLevel, config.Match.MatchTicks / MatchConfig.TickRate, config.FillTo, config.Teamed, config.Bots);
@@ -152,7 +164,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private long _endsAt;
     /// <summary>在線的人的後端帳號。</summary>
     public IEnumerable<Guid> Users => _seats.Where(s => s.Connection != null).Select(s => s.UserId).OfType<Guid>();
-    public bool HasSeat(ulong token) => _seats.Exists(s => s.Token == token);
+    public bool HasSeat(ulong token) => _seats.Exists(s => s.Token == token) || _away.Exists(s => s.Token == token);
+    /// <summary>有人在大廳離線，座位還替他留著。</summary>
+    public bool Expecting => _away.Count > 0;
     /// <summary>新玩家現在進得來。對局中沒有電腦座位可接手的話，先觀戰，下一局一起玩。</summary>
     public bool CanJoin => _seats.Count < MatchSim.MaxPlayers;
     /// <summary>現在進來不必先觀戰整局。快速配對只找這種房間；沒有電腦的房間由 <see cref="OpenToStrangers"/> 另外排除。</summary>
@@ -170,15 +184,34 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         seat.Inputs.Clear();
         seat.Last = Buttons.None;
         Log?.Invoke($"{seat.Name} 離線{(Sim != null ? "，可重連" : "")}");
-        if (Sim == null) { _seats.Remove(seat); SendLobby(); }
+        if (Sim == null) { SetAside(seat); SendLobby(); }
         else
         {
-            if (seat.PlayerId < 0) _seats.Remove(seat);
+            if (seat.PlayerId < 0) SetAside(seat);
             _againStale = true;
             Mark(seat, away: true);
             // 觀戰的人改跟還在場的
             foreach (Seat s in _seats) if (s.PlayerId < 0 && s.Watches == seat.PlayerId) SendStart(s);
         }
+    }
+
+    private void SetAside(Seat seat)
+    {
+        _seats.Remove(seat);
+        (seat.PlayerId, seat.Watches, seat.Ready, seat.Vote, seat.KeepUntil) = (-1, -1, false, -1, _ticks + config.LobbyKeepTicks);
+        // 一直進進出出也不會越積越多
+        if (_away.Count == MatchSim.MaxPlayers) _away.RemoveAt(0);
+        _away.Add(seat);
+    }
+
+    /// <summary>先前在大廳離線的人回來了，拿回原本的座位；不是的話回 null。</summary>
+    private Seat? Return(ulong token, Guid? user)
+    {
+        if (_away.Find(s => token != 0 && s.Token == token || user != null && s.UserId == user) is not { } seat) return null;
+        _away.Remove(seat);
+        // 名字可能已經被後來的人用了
+        seat.Name = UniqueName(seat.GivenName);
+        return seat;
     }
 
     public void Receive(int connection, byte[] packet)
@@ -386,9 +419,14 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         else if (!CanJoin) { Refuse(connection, RejectReason.Full); return; }
         else
         {
-            seat = new() { Name = UniqueName(hello.Name), GivenName = hello.Name, Token = BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8)) | 1, UserId = user };
-            (seat.Profession, seat.Title, seat.Team) = (hello.Profession, hello.Title, Teams.Smaller(_seats.Select(s => s.Team)));
-            _seats.Add(seat);
+            seat = Return(hello.Token, user);
+            if (seat == null)
+            {
+                seat = new() { Name = UniqueName(hello.Name), GivenName = hello.Name, Token = BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8)) | 1, UserId = user, Order = _joined++ };
+                (seat.Profession, seat.Title, seat.Team) = (hello.Profession, hello.Title, Teams.Smaller(_seats.Select(s => s.Team)));
+            }
+            int at = _seats.FindIndex(s => s.Order > seat.Order);
+            _seats.Insert(at < 0 ? _seats.Count : at, seat);
             if (Sim == null && _seats.Count == 1) _timer = config.LobbyTicks;
             // 對局中加入：接手目前氣運最少的電腦。結算畫面時加入則等下一局
             // 沒有電腦座位可接手，也是等下一局
@@ -444,6 +482,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     public void Tick()
     {
         _ticks++;
+        _away.RemoveAll(s => _ticks >= s.KeepUntil);
         foreach (Seat s in _seats) s.Chat.Advance(MatchConfig.Dt);
         foreach (int c in _pending.Keys.ToArray())
             if (--_pending[c] <= 0) { _pending.Remove(c); Kick(c); }
@@ -680,7 +719,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void EndMatch()
     {
         Sim = null;
-        _seats.RemoveAll(s => s.Connection == null);
+        foreach (Seat s in _seats.Where(s => s.Connection == null).ToArray()) SetAside(s);
         // 結算時按過「再來一局」的人維持準備
         foreach (Seat s in _seats) s.PlayerId = s.Watches = -1;
         // 結算時人數變了，選中的可能不再適合，由 SendLobby 換掉
