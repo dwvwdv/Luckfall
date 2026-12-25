@@ -3,7 +3,7 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>自訂場地：用滑鼠擺平台與機關，另一邊自動對稱。每畫一筆就檢查一次並存檔，沒有問題才能開打。</summary>
+/// <summary>自訂場地：用滑鼠、鍵盤或手把擺平台與機關，另一邊自動對稱。每畫一筆就檢查一次並存檔，沒有問題才能開打。</summary>
 public partial class ArenaEditor(int slot) : Panel
 {
     private const int Undos = 100, SideWidth = 284;
@@ -11,7 +11,7 @@ public partial class ArenaEditor(int slot) : Panel
     [
         ('=', "平台", "可以從下面跳上去，按下加跳躍會穿過"),
         ('#', "磚牆", "擋人也擋爆炸"),
-        ('.', "擦掉", "按滑鼠右鍵拖曳也能擦"),
+        ('.', "擦掉", "滑鼠右鍵、Delete、手把 X 也能擦"),
         ('P', "出生點", "放在地面或平台正上方，左右共八個"),
         ('L', "氣運", "氣運會掉在這裡，至少四個"),
         ('O', "大鼓", "踩上去彈得很高，兩格一面"),
@@ -30,6 +30,8 @@ public partial class ArenaEditor(int slot) : Panel
 
     private readonly Label _help = Ui.Text("", 24, Palette.InkSoft), _status = Ui.Text("", 24, Palette.Ink);
     private readonly List<string> _undo = [];
+    private readonly Button[] _tools = new Button[Tools.Length];
+    private int _tool;
     private ArenaDraft _draft = null!;
     private Stage _stage = null!;
     private LineEdit _name = null!;
@@ -60,6 +62,10 @@ public partial class ArenaEditor(int slot) : Panel
 
         _stage = new Stage { Tile = Tools[0].Tile };
         _stage.Painted += (from, to, tile) => Change(() => _draft.Paint(from.X, from.Y, to.X, to.Y, tile));
+        _stage.Entered += () => Say(PlayerInput.UsingPad
+            ? "方向鍵移動，按住 A 拉出一塊，X 擦掉，LB／RB 換工具，Y 復原，B 回工具列"
+            : "方向鍵移動，按住 Enter 拉出一塊，Delete 擦掉，PageUp／PageDown 換工具，Ctrl+Z 復原，Esc 回工具列");
+        _stage.Left += () => _tools[_tool].GrabFocus();
         HBoxContainer top = Ui.Row(_stage, Side());
         top.AddThemeConstantOverride("separation", 10);
         page.AddChild(top);
@@ -78,6 +84,7 @@ public partial class ArenaEditor(int slot) : Panel
         foreach (Control b in _play.GetParent().GetChildren().Cast<Control>()) b.CustomMinimumSize = new(164, 0);
         Pick(0);
         Refresh();
+        _tools[0].GrabFocus();
     }
 
     private VBoxContainer Side()
@@ -94,7 +101,12 @@ public partial class ArenaEditor(int slot) : Panel
         for (int i = 0; i < Tools.Length; i++)
         {
             int tool = i;
-            Button b = Ui.Small(Tools[i].Name, () => Pick(tool));
+            Button b = _tools[i] = Ui.Small(Tools[i].Name, () =>
+            {
+                Pick(tool);
+                // 用鍵盤或手把選的，直接到場地上去畫；用滑鼠的自己會移過去
+                if (Input.IsActionJustReleased("ui_accept") || Input.IsActionJustPressed("ui_accept")) _stage.GrabFocus();
+            });
             b.CustomMinimumSize = new((SideWidth - 6) / 2, 0);
             (b.ToggleMode, b.ButtonGroup, b.ButtonPressed) = (true, group, i == 0);
             foreach (string state in (string[])["pressed", "hover_pressed"]) b.AddThemeStyleboxOverride(state, Ui.Skin("main", 16, 8));
@@ -124,6 +136,7 @@ public partial class ArenaEditor(int slot) : Panel
 
     private void Pick(int tool)
     {
+        _tool = tool;
         _stage.Tile = Tools[tool].Tile;
         _help.Text = Tools[tool].Help;
     }
@@ -215,10 +228,23 @@ public partial class ArenaEditor(int slot) : Panel
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e.IsActionPressed(PlayerInput.Menu)) BackRequested?.Invoke();
-        else if (e is InputEventKey { Pressed: true, Keycode: Key.Z } key && key.IsCommandOrControlPressed()) Undo();
+        if (PlayerInput.IsBack(e)) BackRequested?.Invoke();
+        else if (e is InputEventKey { Pressed: true, Keycode: Key.Z } key && key.IsCommandOrControlPressed() || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.Y }) Undo();
+        else if (e is InputEventKey { Pressed: true, Keycode: Key.Pagedown } or InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.RightShoulder }) Turn(1);
+        else if (e is InputEventKey { Pressed: true, Keycode: Key.Pageup } or InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.LeftShoulder }) Turn(-1);
+        // 滑鼠畫過之後沒有東西在等按鍵，按方向鍵就接著用鍵盤畫
+        else if (GetViewport().GuiGetFocusOwner() == null && Stage.Directions.Any(d => e.IsActionPressed(d.Action))) _stage.GrabFocus();
         else return;
         GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>不離開場地就換到前後一個工具。</summary>
+    private void Turn(int by)
+    {
+        int tool = (_tool + by + Tools.Length) % Tools.Length;
+        _tools[tool].ButtonPressed = true;
+        if (!_stage.HasFocus()) _tools[tool].GrabFocus();
+        Pick(tool);
     }
 
     /// <summary>實際大小的場地，和對局裡看到的一樣；按住拖曳畫出一塊。</summary>
@@ -235,6 +261,17 @@ public partial class ArenaEditor(int slot) : Panel
         private Vector2I? _from;
         private Vector2I _at = new(-1, -1);
         private bool _erasing;
+        /// <summary>這一塊是用按鍵拉的，離開場地就作廢。</summary>
+        private bool _keyed;
+        private float _repeat;
+
+        public static readonly (string Action, Vector2I Step)[] Directions =
+            [("ui_left", new(-1, 0)), ("ui_right", new(1, 0)), ("ui_up", new(0, -1)), ("ui_down", new(0, 1))];
+
+        /// <summary>輪到按鍵操作場地。</summary>
+        public event Action? Entered;
+        /// <summary>按了返回，不再操作場地。</summary>
+        public event Action? Left;
 
         public char Tile { get; set; }
         public event Action<Vector2I, Vector2I, char>? Painted;
@@ -248,6 +285,21 @@ public partial class ArenaEditor(int slot) : Panel
             AddChild(_frame);
             AddChild(_overlay = new Overlay(this) { ZIndex = 40 });
             Resized += Place;
+            FocusMode = FocusModeEnum.All;
+            FocusEntered += () =>
+            {
+                // 點一下也會拿到焦點，那是滑鼠在畫
+                if (Clicking) return;
+                if (_at.X < 0) _at = new(_draft!.Width / 4, _draft.Height / 2);
+                Entered?.Invoke();
+                _overlay.QueueRedraw();
+            };
+            FocusExited += () =>
+            {
+                if (_keyed) (_from, _keyed, _erasing) = (null, false, false);
+                if (!Clicking) _at = new(-1, -1);
+                _overlay.QueueRedraw();
+            };
         }
 
         /// <summary>框出有問題或值得注意的格子。</summary>
@@ -260,6 +312,7 @@ public partial class ArenaEditor(int slot) : Panel
         public void Show(ArenaDraft draft)
         {
             _draft = draft;
+            if (_at.X >= 0) _at = _at.Clamp(Vector2I.Zero, new(draft.Width - 1, draft.Height - 1));
             _world?.QueueFree();
             ArenaMap map = draft.Build();
             // 和 MatchView 同樣的疊法；整組墊高，才不會被紙底蓋住
@@ -283,6 +336,53 @@ public partial class ArenaEditor(int slot) : Panel
             if (_draft == null) return;
             _frame.Position = _overlay.Position = Origin;
             _overlay.QueueRedraw();
+        }
+
+        private static bool Clicking => Input.IsMouseButtonPressed(MouseButton.Left) || Input.IsMouseButtonPressed(MouseButton.Right);
+
+        /// <summary>按住方向鍵連續移動。手把不會自己重複送出按鍵，所以鍵盤也一起在這裡算。</summary>
+        public override void _Process(double delta)
+        {
+            if (!HasFocus()) return;
+            Vector2I step = Vector2I.Zero;
+            foreach (var (action, by) in Directions)
+                if (Input.IsActionJustPressed(action)) (step, _repeat) = (step + by, .3f);
+            if (step == Vector2I.Zero && (_repeat -= (float)delta) <= 0)
+            {
+                foreach (var (action, by) in Directions)
+                    if (Input.IsActionPressed(action)) step += by;
+                _repeat = .05f;
+            }
+            if (step == Vector2I.Zero) return;
+            _at = (_at + step).Clamp(Vector2I.Zero, new(_draft!.Width - 1, _draft.Height - 1));
+            _overlay.QueueRedraw();
+        }
+
+        /// <summary>按下定住一角，放開就畫到游標所在的格子，和滑鼠拖曳一樣。</summary>
+        private bool Press(InputEvent e)
+        {
+            // 方向在 _Process 處理，這裡只是不讓焦點跑掉
+            if (Directions.Any(d => e.IsAction(d.Action))) return true;
+            if (PlayerInput.IsBack(e))
+            {
+                if (_from != null) (_from, _keyed, _erasing) = (null, false, false);
+                else Left?.Invoke();
+                return true;
+            }
+            bool erase = e is InputEventKey { Keycode: Key.Delete or Key.Backspace } or InputEventJoypadButton { ButtonIndex: JoyButton.X };
+            if (!erase && !e.IsAction("ui_accept")) return false;
+            if (e.IsEcho()) return true;
+            if (e.IsPressed())
+            {
+                if (_from == null) (_from, _erasing, _keyed) = (_at, erase, true);
+            }
+            else if (_from is { } from && _keyed && _erasing == erase)
+            {
+                char tile = Brush;
+                (_from, _erasing, _keyed) = (null, false, false);
+                Painted?.Invoke(from, _at, tile);
+            }
+            return true;
         }
 
         private Vector2I Cell(Vector2 at)
@@ -312,14 +412,14 @@ public partial class ArenaEditor(int slot) : Panel
                 // 名字欄還有焦點的話，快速鍵會打進去
                 GetViewport().GuiReleaseFocus();
             }
-            else return;
+            else if (!Press(e)) return;
             AcceptEvent();
             _overlay.QueueRedraw();
         }
 
         public override void _Notification(int what)
         {
-            if (what != NotificationMouseExit || _from != null) return;
+            if (what != NotificationMouseExit || _from != null || HasFocus()) return;
             _at = new(-1, -1);
             _overlay.QueueRedraw();
         }
@@ -400,7 +500,7 @@ public partial class ArenaEditor(int slot) : Panel
 
         public override void _UnhandledInput(InputEvent e)
         {
-            if (!e.IsActionPressed(PlayerInput.Menu)) return;
+            if (!PlayerInput.IsBack(e)) return;
             GetViewport().SetInputAsHandled();
             _close();
         }
