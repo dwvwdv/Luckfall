@@ -412,7 +412,7 @@ public partial class Hud : CanvasLayer
         {
             PlayerView p = s.Players[r.PlayerId];
             PanelContainer line = Line([$"{r.Rank}", p.Name, p.Profession.Info().Name, $"{r.Luck}", $"{p.HitsLanded}", $"{p.HitsTaken}", $"{p.Collected}", $" {titles[p.Id]}", .. Online ? [""] : (string[])[]],
-                Palette.Players[p.Id], p.Id == _localId && !Watching);
+                Palette.Players[p.Id], p.Id == _localId && !Watching, p.Team);
             table.AddChild(line);
             if (Online) again.Add((p, line.GetChild(0).GetChild<Label>(-1)));
         }
@@ -620,8 +620,8 @@ public partial class Hud : CanvasLayer
 
     private static readonly int[] ColumnWidths = [30, 130, 80, 60, 60, 60, 64, 112, 60];
 
-    /// <summary>成績表的一列；自己那列襯底色。</summary>
-    private static PanelContainer Line(string[] cells, Color color, bool mine)
+    /// <summary>成績表的一列；自己那列襯底色，分隊時左緣畫上隊伍的顏色。</summary>
+    private static PanelContainer Line(string[] cells, Color color, bool mine, int team = Teams.None)
     {
         var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         row.AddThemeConstantOverride("separation", 10);
@@ -635,7 +635,9 @@ public partial class Hud : CanvasLayer
             row.AddChild(cell);
         }
         PanelContainer line = Ui.Plate(row);
-        line.AddThemeStyleboxOverride("panel", Ui.RowBox(mine, 8, 3));
+        StyleBoxFlat box = Ui.RowBox(mine, 8, 3);
+        if (team != Teams.None) (box.BorderWidthLeft, box.BorderColor) = (6, Palette.Team(team));
+        line.AddThemeStyleboxOverride("panel", box);
         return line;
     }
 

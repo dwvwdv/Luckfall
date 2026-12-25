@@ -58,6 +58,7 @@ public sealed class Effects
         public string? Text;
         public int Amount;
         public float Age;
+        public string Shown => Text ?? (Amount > 0 ? $"+{Amount}" : $"{Amount}");
     }
 
     /// <summary>一名玩家接連炸到的人，相隔太久就重新算。</summary>
@@ -129,7 +130,7 @@ public sealed class Effects
         if (chain.Praise is { } open) { (open.Text, open.Age) = (text, 0); return; }
         Vector2 at = V(e.Pos) + new Vector2(0, -44);
         if (at.DistanceTo(ear) > OthersRange) return;
-        chain.Praise = new() { PlayerId = -1, Pos = Free(at, 12), Size = 12, Color = Palette.Players[e.OtherId], Life = 1, Text = text };
+        chain.Praise = new() { PlayerId = -1, Pos = Free(at, 12, text), Size = 12, Color = Palette.Players[e.OtherId], Life = 1, Text = text };
         _numbers.Add(chain.Praise);
     }
 
@@ -261,19 +262,22 @@ public sealed class Effects
     private void Count(int player, int amount, Vector2 at, int size, Color color, float life)
     {
         Number? open = _numbers.Find(n => n.Text == null && n.PlayerId == player && n.Age < MergeWindow && Math.Sign(n.Amount) == Math.Sign(amount));
-        if (open == null) { _numbers.Add(new() { PlayerId = player, Pos = Free(at, size), Size = size, Color = color, Life = life, Amount = amount }); return; }
+        if (open == null) { _numbers.Add(new() { PlayerId = player, Pos = Free(at, size, $"+{amount}"), Size = size, Color = color, Life = life, Amount = amount }); return; }
         open.Amount += amount;
         open.Age = Mathf.Min(open.Age, .1f);
         if (size > open.Size) (open.Size, open.Color, open.Life) = (size, color, life);
     }
 
     private void Say(string text, Vector2 at, Color color, float life = .8f) =>
-        _numbers.Add(new() { PlayerId = -1, Pos = Free(at, 12), Size = 12, Color = color, Life = life, Text = text });
+        _numbers.Add(new() { PlayerId = -1, Pos = Free(at, 12, text), Size = 12, Color = color, Life = life, Text = text });
 
     /// <summary>往上找一個不壓到其他字的位置。</summary>
-    private Vector2 Free(Vector2 at, int size)
+    private Vector2 Free(Vector2 at, int size, string text)
     {
-        for (int i = 0; i < 5 && _numbers.Exists(n => Mathf.Abs(n.Pos.X - at.X) < 30 && Mathf.Abs(n.Pos.Y - at.Y) < (n.Size + size) / 2f); i++) at.Y -= 12;
+        // 點陣字的寬度固定：漢字一個字寬，數字與符號半個
+        static float Width(string s, int size) => s.Sum(c => c < 0x2000 ? .5f : 1) * size;
+        float wide = Width(text, size);
+        for (int i = 0; i < 5 && _numbers.Exists(n => Mathf.Abs(n.Pos.X - at.X) < (Width(n.Shown, n.Size) + wide) / 2 + 2 && Mathf.Abs(n.Pos.Y - at.Y) < (n.Size + size) / 2f); i++) at.Y -= 12;
         return at;
     }
 
@@ -323,7 +327,7 @@ public sealed class Effects
         {
             // 前段完全不透明，最後三分之一才淡出
             float alpha = Mathf.Min(1, (1 - n.Age / n.Life) * 3) * n.Color.A;
-            string text = n.Text ?? (n.Amount > 0 ? $"+{n.Amount}" : $"{n.Amount}");
+            string text = n.Shown;
             Vector2 at = (n.Pos - new Vector2(font.GetStringSize(text, HorizontalAlignment.Left, -1, n.Size).X / 2, 0)).Round();
             c.DrawStringOutline(font, at, text, HorizontalAlignment.Left, -1, n.Size, n.Size / 4, new Color(Palette.Paper, alpha));
             c.DrawString(font, at, text, HorizontalAlignment.Left, -1, n.Size, new Color(n.Color, alpha));
