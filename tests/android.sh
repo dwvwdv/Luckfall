@@ -54,6 +54,19 @@ wait $server
 cat server.log
 }
 
+# 從線上配對登入後端，等不到人就由電腦補位，再加密連進遊戲伺服器打完。10.0.2.2 是模擬器眼中的這台電腦
+matched() {
+. backend/.env
+LUCKFALL_BACKEND_URL=http://127.0.0.1:7350 LUCKFALL_HTTP_KEY=$NAKAMA_HTTP_KEY LUCKFALL_TICKET_SECRET=$TICKET_SECRET LUCKFALL_PUBLIC_HOST=10.0.2.2 \
+  timeout 240 godot --headless -- --server --port=7777 --match-seconds=15 --quit-on-finish > matched.log 2>&1 & server=$!
+sleep 5
+launch "--,--online=http://10.0.2.2:7350,--name=Phone,--demo,--ready-at=2,--quit-on-finish"
+wait_for MATCH_FINISHED 180 || { cat matched.log; return 1; }
+clean
+wait $server
+cat matched.log
+}
+
 fingers() {
 launch
 sleep 15
@@ -86,4 +99,6 @@ clean
 part "用手指操作" fingers
 part "自動打完一場" demo
 part "和電腦上的伺服器連線打一場" online
+# 後端要先用 docker compose 開好，沒有就略過
+[ ! -e backend/.env ] || part "登入後端配對打一場" matched
 exit $bad
