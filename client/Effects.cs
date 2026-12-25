@@ -152,6 +152,20 @@ public sealed class Effects
             });
     }
 
+    /// <summary>落水或出水時，水面濺起一圈水花。</summary>
+    public void Splash(Vector2 surface, int drops)
+    {
+        for (int i = 0; i < drops; i++)
+        {
+            float side = (i + .5f) / drops * 2 - 1;
+            Add(new()
+            {
+                Kind = BitKind.Spark, Pos = surface + new Vector2(side * 7, 0), Vel = new(side * 75, -(60 + GD.Randf() * 80) * (1.3f - Mathf.Abs(side) * .6f)),
+                Life = .3f + GD.Randf() * .2f, Color = i % 3 == 0 ? WaterView.Water : WaterView.Foam,
+            });
+        }
+    }
+
     /// <summary>皇冠落到新榜首頭上。</summary>
     public void Crowned(Vector2 at)
     {

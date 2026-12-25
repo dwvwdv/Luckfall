@@ -30,7 +30,7 @@ public static class Art
     private const string Robe = "554648 594b4d 5e5052 4f4044 7c6d6d";
     private const int RobeY = 24;
     private static readonly Dictionary<(Profession, Color), Texture2D> Dyed = [];
-    public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum");
+    public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum"), Awning = Load("tiles/awning");
     private static readonly Texture2D ItemRims = Rim(Items, 16);
     /// <summary>第一格是福袋，其後依 <see cref="Trick"/> 的順序。</summary>
     private static readonly Texture2D Tricks = Load("fx/tricks"), TrickRims = Rim(Tricks, 16);

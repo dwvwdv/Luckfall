@@ -32,7 +32,10 @@ public partial class ArenaView(ArenaMap map) : Node2D
                 {
                     int first = x;
                     while (map.At(first - 1, y) == Tile.Drum) first--;
-                    DrawTextureRectRegion(Art.Drum, new Rect2(x * S, y * S, S, S), new Rect2((x - first) % 2 * S, 0, S, S));
+                    // 市集的鼓換成攤位的布棚；底下懸空時不畫腳
+                    bool awning = map == Maps.Market;
+                    int tall = awning && map.At(x, y + 1) != Tile.Solid ? 11 : S;
+                    DrawTextureRectRegion(awning ? Art.Awning : Art.Drum, new Rect2(x * S, y * S, S, tall), new Rect2((x - first) % 2 * S, 0, S, tall));
                 }
             }
         // 洞口跨好幾格，等牆都畫完才畫，免得被下一格牆蓋掉
@@ -264,8 +267,7 @@ public partial class BeltView(ArenaMap map) : Node2D
 public partial class WaterView(ArenaMap map, float alpha) : Node2D
 {
     private const int S = ArenaMap.TileSize, Step = 4;
-    public static readonly Color Water = new("3f8fa0");
-    private static readonly Color Foam = new("e6f4ee");
+    public static readonly Color Water = new("3f8fa0"), Foam = new("e6f4ee");
     private readonly List<Rect2> _pools = [.. Pools(map)];
     private float _time;
 
