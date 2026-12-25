@@ -445,16 +445,17 @@ public partial class Hud : CanvasLayer
         var rivals = new VBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkEnd };
         rivals.AddThemeConstantOverride("separation", 2);
         rivals.AddChild(podium);
+        string own = titles[_localId];
+        bool debut = own != "" && !Watching && !Drafting && !Instant && TitleBook.Keep(own);
+        Label fresh = Ui.Centered("", 24, Palette.Cinnabar);
         if (!Watching && Rivals?.Invoke() is var (by, on))
         {
             if (by is { } foe) rivals.AddChild(Ui.Centered($"{s.Players[foe.Id].Name} 炸你 {foe.Times} 次", 24, Palette.Players[foe.Id]));
-            if (on is { } prey) rivals.AddChild(Ui.Centered($"你炸 {s.Players[prey.Id].Name} {prey.Times} 次", 24, Palette.Players[prey.Id]));
+            // 底下最多兩行，再多紙牌會超出畫面；有新稱號就讓給它
+            if (on is { } prey && !debut) rivals.AddChild(Ui.Centered($"你炸 {s.Players[prey.Id].Name} {prey.Times} 次", 24, Palette.Players[prey.Id]));
         }
         // 揭曉後才寫，免得先說出輸贏
-        Label fresh = Ui.Centered("", 24, Palette.Cinnabar);
         rivals.AddChild(fresh);
-        string own = titles[_localId];
-        bool debut = own != "" && !Watching && !Drafting && !Instant && TitleBook.Keep(own);
         fresh.Visible = debut;
         Button? keep = KeepButton();
         if (keep != null) rivals.AddChild(keep);
