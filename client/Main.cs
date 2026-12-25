@@ -14,6 +14,8 @@ public partial class Main : Node
     private ServerNode? _server;
     private MatchView? _view;
     private Hud? _hud;
+    private Highlight? _highlight;
+    private Replay? _replay;
     private ChatPanel? _chat;
     private Settings _settings = null!;
     private Audio? _audio;
@@ -118,11 +120,20 @@ public partial class Main : Node
     {
         LeaveEverything();
         var menu = new MainMenu(_settings, notice);
-        menu.SoloRequested += StartSolo;
+        menu.SoloRequested += ShowSolo;
         menu.OnlineRequested += () => ShowOnline(null);
         menu.MatchmakingRequested += () => ShowMatchmaking(null);
         SetMenu(menu);
         _updater?.AtMenu(menu);
+    }
+
+    private void ShowSolo()
+    {
+        LeaveEverything();
+        var menu = new SoloMenu(_settings);
+        menu.StartRequested += StartSolo;
+        menu.BackRequested += ShowMenu;
+        SetMenu(menu);
     }
 
     private void ShowOnline(string? notice)
@@ -164,7 +175,7 @@ public partial class Main : Node
         LeaveEverything();
         Connect(h.Host, h.Room, h.Port, h.Ticket, h.Cert, invite: room => new InvitePanel(backend, room, h.Host, h.Port), home: backend.Url);
         _backend = backend;
-        _hint = () => _session?.Client.Lobby is { LengthLocked: false } l && (l.Settings.Teamed || l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks) ? "分隊或改過時間的對局不列入戰績" : "";
+        _hint = () => _session?.Client.Lobby is { LengthLocked: false } l && (l.Settings.Teamed || !l.Settings.Bots && l.Seats.Length < MatchSim.MinPlayers || l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks) ? "分隊、不到 4 人或改過時間的對局不列入戰績" : "";
         _leaveRoom = ShowMatchmaking;
     }
 
@@ -191,7 +202,7 @@ public partial class Main : Node
     {
         LeaveEverything();
         var server = new ServerNode();
-        if (server.Start(_dev.Port, new() { Match = Length(_dev.MatchSeconds ?? _settings.MatchSeconds), MapIndex = _dev.Map, BotLevel = _dev.Bots ?? _settings.BotLevel, FillTo = _settings.PlayerCount, Teamed = _settings.Teamed }) != Error.Ok) { server.Free(); ShowOnline($"無法開房：UDP {_dev.Port} 已被占用"); return; }
+        if (server.Start(_dev.Port, new() { Match = Length(_dev.MatchSeconds ?? _settings.MatchSeconds), MapIndex = _dev.Map, BotLevel = _dev.Bots ?? _settings.BotLevel, FillTo = _settings.PlayerCount, Teamed = _settings.Teamed, Bots = _settings.RoomBots }) != Error.Ok) { server.Free(); ShowOnline($"無法開房：UDP {_dev.Port} 已被占用"); return; }
         AddChild(_server = server);
         server.AddChild(new LanAdvertiser(server, _dev.Port, _settings.PlayerName));
         PortMapper? mapper = _settings.OpenToInternet ? new(_dev.Port) : null;
@@ -243,7 +254,7 @@ public partial class Main : Node
         _view = new();
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
-        _hud = new() { Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id) };
+        _hud = new() { Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Highlight = _highlight = new(), Replay = PlayBest };
         AddChild(_hud);
         _hud.Setup(_match!.Map, first, _match.LocalId);
         _curtain.Sweep();
@@ -261,7 +272,7 @@ public partial class Main : Node
         try
         {
             if (await backend.LatestMatch(before.History.FirstOrDefault()?.MatchId) is not { } match) return;
-            string text = "這場不列入戰績，至少兩名真人、個人戰而且時間沒改過才算";
+            string text = "這場不列入戰績，至少兩名真人、4 人以上的個人戰，而且時間沒改過才算";
             if (match.Ranked)
             {
                 PlayerStats now = backend.Profile!.Stats;
@@ -293,8 +304,23 @@ public partial class Main : Node
         return $"已邀請 {(asked.Count > 2 ? $"{asked.Count} 人" : string.Join("、", asked))} 當好友，等對方答應{(problem == "" ? "" : $"。{problem}")}";
     }
 
+    private void PlayBest(Highlight best, Action done)
+    {
+        _view!.Visible = false;
+        AddChild(_replay = new(_match!.Map, best, _audio, () =>
+        {
+            _replay?.QueueFree();
+            _replay = null;
+            _view!.Visible = true;
+            _view.Focus();
+            done();
+        }));
+    }
+
     private void CloseMatchView()
     {
+        _replay?.QueueFree();
+        _replay = null;
         _view?.QueueFree();
         _hud?.QueueFree();
         (_view, _hud) = (null, null);
@@ -355,6 +381,7 @@ public partial class Main : Node
             if (_match.Current is not { } now) continue;
             if (_view == null) OpenMatchView(now);
             _view!.Advance(now, _match.Events);
+            _highlight!.Advance(now, _match.Events);
             _view.Say(_match.Said);
             if (_view.Praise is { } praise) _hud!.Praise(praise);
             _hud!.Refresh(now);

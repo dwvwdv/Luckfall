@@ -19,6 +19,8 @@ public partial class MatchView : Node2D
     private readonly Dictionary<int, (Art.Pose Pose, float Since)> _poses = [];
     /// <summary>每個人上次被炸到的時間。</summary>
     private readonly Dictionary<int, float> _struck = [];
+    private readonly Dictionary<int, (float At, float Amount)> _squash = [];
+    private const float SquashSeconds = .22f;
     private const int NameSize = 12;
     private readonly List<Rect2> _names = [];
     private ArenaMap _map = null!;
@@ -47,6 +49,9 @@ public partial class MatchView : Node2D
     private Font _font = null!;
     private Audio? _audio;
 
+    /// <summary>主頁上給人看的對局：沒有介面要讓位，也不提示玩法。要在 <see cref="Setup"/> 之前設定。</summary>
+    public bool Showcase { get; init; }
+
     public void Setup(ArenaMap map, MatchSnapshot first, int localId, Audio? audio)
     {
         _audio = audio;
@@ -68,12 +73,18 @@ public partial class MatchView : Node2D
         _camera = new Camera2D
         {
             Zoom = Vector2.One * Zoom, LimitLeft = 0, LimitTop = 0,
-            LimitRight = (int)map.PixelWidth + BoardMargin, LimitBottom = (int)map.PixelHeight,
+            LimitRight = (int)map.PixelWidth + (Showcase ? 0 : BoardMargin), LimitBottom = (int)map.PixelHeight,
         };
         AddChild(_camera);
         _camera.Position = V(first.Players[localId].Pos);
         _camera.MakeCurrent();
     }
+
+    /// <summary>重播時鏡頭要同時照顧到的地方。</summary>
+    public Vector2? Watch { private get; init; }
+
+    /// <summary>重播結束後把鏡頭拿回來。</summary>
+    public void Focus() => _camera.MakeCurrent();
 
     public void Advance(MatchSnapshot next, IReadOnlyList<GameEvent> events)
     {
@@ -85,18 +96,20 @@ public partial class MatchView : Node2D
         foreach (BagView b in _now.Bags) _bagPrev[b.Id] = V(b.Pos);
         _prev = _now;
         _now = next;
-        if (next.Phase == MatchPhase.Playing) _hint.Advance(next.Players[_localId], next.Bags);
+        if (next.Phase == MatchPhase.Playing && !Showcase) _hint.Advance(next.Players[_localId], next.Bags);
         foreach (BombView b in next.Bombs)
             if (!_bombPrev.ContainsKey(b.Id)) _poses[b.OwnerId] = (Art.Pose.Throw, _time);
         foreach (GameEvent e in events)
             if (e.Kind == EventKind.SkillUsed && (Profession)e.Amount != Profession.Commoner) _poses[e.PlayerId] = (Art.Pose.Cast, _time);
         foreach (GameEvent e in events) if (e.Kind == EventKind.PlayerHit) _struck[e.PlayerId] = _time;
+        FindMoves();
         FindLeader();
         _overtake = Overtaken();
         _fx.Advance(_prev, next, events, _localId);
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
         foreach (BombView b in next.Bombs) if (b.Trick == Trick.Rocket && _bombPrev.ContainsKey(b.Id)) _fx.Smoke(V(b.Pos), Heading(b));
         FindSplashes();
+        if (!Showcase) Rumble(events);
         if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0) _ready = _time;
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) _hurt = 1;
         if (_audio != null)
@@ -108,6 +121,34 @@ public partial class MatchView : Node2D
             else if (_overtake != null) _audio.Play(Audio.Sound.Drum, default, _side > 0 ? 1.4f : .7f);
             else if (_tookLead) _audio.Play(Audio.Sound.Drum, default, 1.4f);
         }
+    }
+
+    /// <summary>找出剛起跳、落地或被炸的人，讓身體跟著拉長或壓扁。</summary>
+    private void FindMoves()
+    {
+        for (int i = 0; i < _now.Players.Length; i++)
+        {
+            PlayerView was = _prev.Players[i], p = _now.Players[i];
+            if (!was.OnGround && p.OnGround && was.Vel.Y >= 150) _squash[i] = (_time, Mathf.Min(was.Vel.Y / 1600, .28f));
+            else if (was.OnGround && !p.OnGround && p.Vel.Y < -150) _squash[i] = (_time, -.2f);
+        }
+    }
+
+    /// <summary>起跳拉長、落地壓扁，體積不變，很快彈回原狀。</summary>
+    private Vector2 Stretch(int id)
+    {
+        if (!_squash.TryGetValue(id, out var s) || _time - s.At > SquashSeconds) return Vector2.One;
+        float left = 1 - (_time - s.At) / SquashSeconds, amount = s.Amount * left * Mathf.Cos((1 - left) * Mathf.Pi * 1.5f);
+        return new(1 + amount, 1 - amount);
+    }
+
+    /// <summary>自己被炸、炸到人、踩鼓與近處爆炸時震動手把。</summary>
+    private void Rumble(IReadOnlyList<GameEvent> events)
+    {
+        if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) PlayerInput.Rumble(.9f, .3f);
+        else if (events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == _localId)) PlayerInput.Rumble(.5f, .15f);
+        else if (Bounced(_localId)) PlayerInput.Rumble(.4f, .12f);
+        else if (events.Any(e => e.Kind == EventKind.Exploded && V(e.Pos).DistanceTo(V(_now.Players[_localId].Pos)) < 120)) PlayerInput.Rumble(.3f, .1f);
     }
 
     /// <summary>中途離開對局時，戰鼓不能跟回主選單。</summary>
@@ -217,6 +258,7 @@ public partial class MatchView : Node2D
         _hurt = Mathf.Max(0, _hurt - delta * 2.2f);
         _fx.Update(delta);
         Vector2 target = PlayerPos(_localId) + new Vector2(0, -30);
+        if (Watch is { } spot) target = target.Lerp(spot, .7f);
         // 穿過密道時鏡頭直接切過去，不要橫掃整張圖
         _camera.Position = _camera.Position.DistanceTo(target) > ArenaMap.Teleport ? target : _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
         _camera.Offset = new Vector2(GD.Randf() - .5f, GD.Randf() - .5f) * _fx.Shake;
@@ -274,6 +316,7 @@ public partial class MatchView : Node2D
         Vector2 view = GetViewportRect().Size / Zoom;
         var frame = new Rect2(_camera.GetScreenCenterPosition() - view / 2, view);
         _bubbles.Draw(this, _font, frame, _time);
+        if (Showcase) return;
         DrawPointers();
         if (_hurt <= 0) return;
         // 自己被炸時畫面邊緣閃紅
@@ -302,7 +345,11 @@ public partial class MatchView : Node2D
         // 背在身後，看得出誰手上有特殊爆竹
         if (p.Trick != Trick.None) Art.DrawTrick(this, p.Trick, feet + new Vector2(-p.Facing * 11, -15), null, Palette.Paper);
         (Art.Pose pose, float since) = _poses.GetValueOrDefault(p.Id);
-        Art.DrawPlayer(this, p, feet, _time, struck ? new Color(4, 4, 4) : new Color(1, 1, 1, color.A), pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color);
+        // 剛被炸到的那一下左右抖動
+        Vector2 body = struck ? feet + new Vector2((int)(_time * 60) % 2 == 0 ? 2 : -2, 0) : feet;
+        DrawSetTransform(body.Round(), 0, Stretch(p.Id));
+        Art.DrawPlayer(this, p, Vector2.Zero, _time, struck ? new Color(4, 4, 4) : new Color(1, 1, 1, color.A), pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color, feet.X);
+        DrawSetTransform(Vector2.Zero);
 
         if (p.Id == _localId && _now.SkillCooldown > 0) Effects.DrawCooldown(this, feet, 1 - (float)_now.SkillCooldown / p.Profession.Info().CooldownTicks);
         if (p.Warded) Effects.DrawWard(this, feet + new Vector2(0, -12), _time);

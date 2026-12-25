@@ -172,4 +172,27 @@ public class TeamTests
         var (_, r) = Wire.Open([(byte)MessageKind.Side, team]);
         Assert.Throws<InvalidDataException>(() => Wire.ReadSide(r));
     }
+
+    [Fact]
+    public void Red_starts_on_the_left_and_blue_on_the_right_of_every_arena()
+    {
+        foreach (ArenaMap map in Maps.All)
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                var sim = new MatchSim(map, [.. "甲乙丙丁戊己庚辛".Select(c => $"{c}")], seed, teams: [1, 2, 2, 1, 1, 2, 1, 2]);
+                Assert.All(sim.Players, p => Assert.Equal(p.Team == Teams.Red, p.Motion.Pos.X < map.PixelWidth / 2));
+                Assert.Equal(8, sim.Players.Select(p => p.Motion.Pos).Distinct().Count());
+            }
+    }
+
+    /// <summary>沒有電腦補位時兩隊人數可以差很多，一邊站不下就借另一邊的，不會有人疊在一起。</summary>
+    [Fact]
+    public void A_crowded_team_borrows_spawns_from_the_other_side()
+    {
+        foreach (ArenaMap map in Maps.All)
+        {
+            var sim = new MatchSim(map, [.. "甲乙丙丁戊己庚辛".Select(c => $"{c}")], 3, teams: [2, 1, 1, 1, 1, 1, 1, 1]);
+            Assert.Equal(8, sim.Players.Select(p => p.Motion.Pos).Distinct().Count());
+        }
+    }
 }
