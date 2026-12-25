@@ -20,10 +20,12 @@ public partial class Audio(Settings settings) : Node
 
     private readonly AudioStream[] _streams = [.. Files.Select(f => GD.Load<AudioStream>($"res://assets/audio/{f}.wav"))];
     private readonly AudioStreamPlayer[] _voices = new AudioStreamPlayer[Voices];
-    private readonly AudioStreamPlayer _music = new();
-    /// <summary>配樂與戰鼓同步播放，戰鼓平時靜音。</summary>
-    private readonly AudioStreamSynchronized _score = new() { StreamCount = 2 };
-    private float _drums;
+    /// <summary>主頁與大廳的曲子、對局的曲子。</summary>
+    private readonly AudioStreamPlayer _home = new(), _battle = new();
+    /// <summary>明亮、昏暗場地的兩首配樂與戰鼓同長同速，一起播放，只調各自的音量。</summary>
+    private readonly AudioStreamSynchronized _score = new() { StreamCount = 3 };
+    private float _drums, _fight, _dark;
+    private bool _fighting, _dim;
     private int _next, _combo;
     private float _lastCoin = -1;
 
@@ -37,16 +39,20 @@ public partial class Audio(Settings settings) : Node
         // 多個爆炸同時響也不會破音
         AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = -1 });
         for (int i = 0; i < Voices; i++) AddChild(_voices[i] = new());
-        foreach (string name in (string[])["music", "rush"])
+        string[] tracks = ["music", "night", "rush"];
+        for (int i = 0; i < tracks.Length; i++) _score.SetSyncStream(i, Track(tracks[i]));
+        (_home.Stream, _battle.Stream) = (Track("home"), _score);
+        AddChild(_home);
+        AddChild(_battle);
+        Blend();
+        _home.Play();
+
+        static AudioStreamOggVorbis Track(string name)
         {
             var track = GD.Load<AudioStreamOggVorbis>($"res://assets/audio/{name}.ogg");
             track.Loop = true;
-            _score.SetSyncStream(name == "rush" ? 1 : 0, track);
+            return track;
         }
-        _score.SetSyncStreamVolume(1, Silent);
-        _music.Stream = _score;
-        AddChild(_music);
-        _music.Play();
     }
 
     public override void _ExitTree() => Instance = null;
@@ -54,14 +60,41 @@ public partial class Audio(Settings settings) : Node
     /// <summary>最後衝刺：戰鼓加入，配樂稍微加快。</summary>
     public bool Rush { get; set; }
 
+    /// <summary>換成對局的曲子；上一首已經淡完才從頭開始。</summary>
+    public void Battle(bool dim)
+    {
+        (_fighting, _dim) = (true, dim);
+        if (_fight > 0) return;
+        _dark = dim ? 1 : 0;
+        _battle.Play();
+    }
+
+    /// <summary>換回主頁的曲子。</summary>
+    public void Home()
+    {
+        if (_fighting && _fight >= 1) _home.Play();
+        _fighting = false;
+    }
+
     public override void _Process(double delta)
     {
-        _music.VolumeLinear = settings.MusicVolume;
-        float drums = Mathf.MoveToward(_drums, Rush ? 1 : 0, (float)delta / 1.5f);
-        if (drums == _drums) return;
-        _drums = drums;
-        _score.SetSyncStreamVolume(1, Mathf.Max(Silent, Mathf.LinearToDb(drums * DrumLevel)));
-        _music.PitchScale = 1 + drums * .08f;
+        float step = (float)delta / 1.5f;
+        _drums = Mathf.MoveToward(_drums, Rush ? 1 : 0, step);
+        _fight = Mathf.MoveToward(_fight, _fighting ? 1 : 0, step);
+        _dark = Mathf.MoveToward(_dark, _dim ? 1 : 0, step);
+        Blend();
+        if (_fight >= 1 && _home.Playing) _home.Stop();
+        if (_fight <= 0 && _battle.Playing) _battle.Stop();
+    }
+
+    private void Blend()
+    {
+        // 用平方根交接，換曲途中總音量才不會凹下去
+        _home.VolumeLinear = settings.MusicVolume * Mathf.Sqrt(1 - _fight);
+        _battle.VolumeLinear = settings.MusicVolume * Mathf.Sqrt(_fight);
+        _battle.PitchScale = 1 + _drums * .08f;
+        float[] volumes = [Mathf.Sqrt(1 - _dark), Mathf.Sqrt(_dark), _drums * DrumLevel];
+        for (int i = 0; i < volumes.Length; i++) _score.SetSyncStreamVolume(i, Mathf.Max(Silent, Mathf.LinearToDb(volumes[i])));
     }
 
     /// <param name="offset">聲源相對於自己角色的位置；越遠越小聲。</param>

@@ -35,10 +35,10 @@ def bell(length, base, partials, decay):
     return sum(a * np.sin(2 * np.pi * base * r * t) * np.exp(-t * decay * r ** .6) for r, a in partials)
 
 
-def pluck(freq, length, bright=.5):
+def pluck(freq, length, bright=.5, source=None):
     """Karplus–Strong 撥弦，近似古箏。以整個週期為單位計算，再重新取樣到準確音高。"""
     period = max(2, round(RATE / freq))
-    buf = lowpass(rng.uniform(-1, 1, period), 1500 + 6000 * bright)
+    buf = lowpass((source or rng).uniform(-1, 1, period), 1500 + 6000 * bright)
     buf -= buf.mean()
     rows = []
     # 週期只能是整數，加上平均造成的半格延遲，高音會明顯走音，需要校正
@@ -180,14 +180,100 @@ def rush():
     loop("rush", beat * 4 * bars, layers, 2)
 
 
-def loop(name, length, layers, quality):
+# 各泛音的音量
+FLUTE = [1, .32, .12, .05, .02]
+ERHU = [1, .75, .6, .42, .34, .2, .14, .1, .06, .04]
+
+
+def sing(notes, beat, partials, breath, source):
+    """笛子或二胡的一整條旋律：音與音之間滑過去，長音才加顫音。notes 為 (拍, 拍長, 音級)。"""
+    end = max(at + held for at, held, _ in notes) * beat + .5
+    t = seconds(end)
+    pitch, loud = np.zeros(len(t)), np.zeros(len(t))
+    for i, (at, held, degree) in enumerate(notes):
+        a, b = int(at * beat * RATE), int((at + held) * beat * RATE)
+        until = int(notes[i + 1][0] * beat * RATE) if i + 1 < len(notes) else len(t)
+        since = np.arange(until - a) / RATE
+        vibrato = .11 * np.clip((since - .25) / .3, 0, 1) * np.sin(2 * np.pi * 5.4 * since)
+        pitch[a:until] = np.log2(note(degree)) * 12 + vibrato
+        # 起音略強，之後慢慢收
+        loud[a:b] = .72 + .28 * np.exp(-np.arange(b - a) / RATE * 3)
+    pitch[:int(notes[0][0] * beat * RATE)] = np.log2(note(notes[0][2])) * 12
+    smooth = lambda x, width: np.convolve(np.pad(x, (width, width), "edge"), np.hanning(width + 2)[1:-1] / np.hanning(width + 2).sum(), "same")[width:-width]
+    pitch, loud = smooth(pitch, int(.05 * RATE)), smooth(loud, int(.07 * RATE))
+    phase = 2 * np.pi * np.cumsum(2 ** (pitch / 12)) / RATE
+    tone = sum(a * np.sin(phase * (n + 1)) for n, a in enumerate(partials))
+    air = source.uniform(-1, 1, len(t))
+    return (tone + breath * (lowpass(air, 5000) - lowpass(air, 1200))) * loud
+
+
+def night():
+    """夜晚與室內場地的配樂：同樣五個音改以羽音為主，二胡主奏。長度與速度必須和 music 相同，戰鼓才疊得上。"""
+    beat, bars = 60 / 104, 16
+    own = np.random.default_rng(51)
+    phrases = [
+        [(0, 1.5, 4), (1.5, .5, 5), (2, 2, 6)], [(0, 1, 7), (1, .5, 6), (1.5, .5, 5), (2, 1.8, 4)],
+        [(0, 1.5, 6), (1.5, .5, 7), (2, 1, 9), (3, 1, 7)], [(0, .5, 6), (.5, .5, 5), (1, 2.7, 6)],
+        [(0, 1.5, 9), (1.5, .5, 10), (2, 1, 9), (3, 1, 7)], [(0, 1, 6), (1, .5, 7), (1.5, .5, 6), (2, 1.8, 5)],
+        [(0, 1, 4), (1, 1, 6), (2, .5, 7), (2.5, .5, 6), (3, 1, 5)], [(0, .5, 3), (.5, 3.2, 4)],
+    ]
+    bass = [-1, -1, 2, 2, -1, 1, 0, -1]
+    lead = [(bar * 4 + b, held, d) for bar in range(bars) for b, held, d in phrases[bar % 8]]
+    layers = [(0, .06, sing(lead, beat, ERHU, .05, own))]
+    for bar in range(bars):
+        at, second, low = bar * 4 * beat, bar >= 8, bass[bar % 8]
+        # 古箏分解和弦不斷往前推；第二遍改成高八度的十六分音
+        for step, d in enumerate((0, 2, 4, 2, 5, 4, 2, 4)):
+            layers.append((at + step * .5 * beat, .3, pluck(note(low + 5 + d - 1), 1.1, .35, own)))
+            if second and step % 2:
+                layers.append((at + (step + .5) * .5 * beat, .13, pluck(note(low + 10 + d), .8, .3, own)))
+        for b in (0, 1.5, 3) if second else (0, 2.5):
+            layers.append((at + b * beat, .75, pluck(note(low, 98.0), 2.2, .12, own)))
+        for b in (0, 2.5):
+            layers.append((at + b * beat, .35, sweep(.4, 130, 58, 30) * np.exp(-seconds(.4) * 10)))
+        for b in (1, 3):
+            layers.append((at + b * beat, .1, bell(.12, 480, [(1, 1), (2.3, .3)], 45)))
+        if bar % 8 == 0:
+            layers.append((at, .25, bell(3, 98, GONG, 1.8)))
+    loop("night", beat * 4 * bars, layers, 3)
+
+
+def home():
+    """主頁與大廳的配樂：慢板，笛子主奏，古箏只點幾個音。"""
+    beat, bars = 60 / 69, 12
+    own = np.random.default_rng(52)
+    phrases = [
+        [(0, 2, 7), (2, 1, 8), (3, 1, 9)], [(0, 3.4, 7)],
+        [(0, 1.5, 9), (1.5, .5, 10), (2, 1, 9), (3, 1, 8)], [(0, 3.4, 5)],
+        [(0, 1, 5), (1, 1, 7), (2, 1.5, 8), (3.5, .5, 7)], [(0, 1, 5), (1, 2.4, 4)],
+        [(0, 1.5, 3), (1.5, .5, 4), (2, 1, 5), (3, 1, 7)], [(0, 3.4, 5)],
+        # 最後四小節笛子休息，只留古箏，循環時才有喘息
+        [], [], [], [],
+    ]
+    chords = [(0, 3, 5, 7), (0, 2, 5, 9), (3, 5, 8, 10), (0, 3, 5, 9), (4, 7, 9, 12), (4, 6, 9, 11), (3, 6, 8, 10), (0, 3, 5, 7),
+              (4, 7, 9, 12), (3, 5, 8, 10), (1, 4, 6, 8), (0, 3, 5, 10)]
+    lead = [(bar * 4 + b, held, d) for bar in range(bars) for b, held, d in phrases[bar]]
+    layers = [(0, .08, sing(lead, beat, FLUTE, .1, own))]
+    for bar in range(bars):
+        at, chord = bar * 4 * beat, chords[bar]
+        for i, d in enumerate(chord):
+            layers.append((at + (i * .5 if bar % 2 == 0 else i) * beat, .4, pluck(note(d), 3, .3, own)))
+        layers.append((at, .5, pluck(note(chord[0], 98.0), 3.5, .1, own)))
+        if not phrases[bar]:
+            layers.append((at + 2.5 * beat, .3, pluck(note(chord[2] + 5), 2.5, .4, own)))
+        if bar % 4 == 0:
+            layers.append((at, .1, bell(4, 392, CHIME, 1)))
+    loop("home", beat * 4 * bars, layers, 3, .45)
+
+
+def loop(name, length, layers, quality, peak=.7):
     """混成無縫循環：超出結尾的尾音疊回開頭。"""
     x = mix(length + 4, *layers)
     n = int(length * RATE)
     x[:len(x) - n] += x[n:]
     x = x[:n]
     tmp = OUT / f"{name}.tmp.wav"
-    write(tmp, x, .7)
+    write(tmp, x, peak)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp, "-c:a", "libvorbis", "-q:a", str(quality), OUT / f"{name}.ogg"], check=True)
     tmp.unlink()
 
@@ -199,3 +285,5 @@ if __name__ == "__main__":
     shouts()
     splash()
     rush()
+    night()
+    home()

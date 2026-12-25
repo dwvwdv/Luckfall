@@ -60,7 +60,11 @@ public static class Art
     }
 
     /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右；擺飾分放在地上與掛在平台下的。</summary>
-    public sealed record Theme(Texture2D Tiles, Texture2D Backdrop, Color Sky, Prop[] Standing, Prop[] Hanging, Air Air);
+    public sealed record Theme(Texture2D Tiles, Texture2D Backdrop, Color Sky, Prop[] Standing, Prop[] Hanging, Air Air)
+    {
+        /// <summary>夜晚或室內的場地，用暗色的配樂。</summary>
+        public bool Dim => Sky.Luminance < .5f;
+    }
 
     // 順序與 Maps.All 相同
     private static readonly Theme[] Themes =
