@@ -634,13 +634,15 @@ public partial class Hud : CanvasLayer
     private sealed partial class BoardRow : PanelContainer
     {
         private static readonly StyleBoxFlat Mine = Ui.RowBox(true, 4, 1), Other = Ui.RowBox(false, 4, 1);
+        /// <summary>滑動途中用的不透明底，經過別列時字才不會疊在一起。</summary>
+        private static readonly StyleBoxFlat MineSolid = Solid(Mine), OtherSolid = Solid(Other);
         private readonly Label _rank = Ui.Text("", 24, Palette.InkSoft), _name = Ui.Text("", 24, Palette.Ink), _luck = Ui.Text("", 24, Palette.Ink);
         private readonly AtlasTexture _head = Art.Head(Profession.Commoner);
         private (Profession, int)? _shown;
         /// <summary>氣運剛變動，1 漸漸退到 0。</summary>
         private float _pulse;
         private int _slot = -1, _held;
-        private bool _gained;
+        private bool _gained, _mine, _solid;
         private Color _own;
 
         public BoardRow()
@@ -659,6 +661,7 @@ public partial class Hud : CanvasLayer
         {
             float home = _slot * Size.Y;
             if (Position.Y != home) Position = new(0, Mathf.MoveToward(Mathf.Lerp(Position.Y, home, 1 - Mathf.Exp(-12 * (float)delta)), home, (float)delta * 20));
+            if (_solid != (Position.Y != home)) Dress(!_solid);
             if (_pulse <= 0) return;
             _pulse = Mathf.Max(0, _pulse - (float)delta * 2);
             // 得到時閃金色，失去時閃紅色
@@ -679,7 +682,21 @@ public partial class Hud : CanvasLayer
             (_rank.Text, _name.Text, _luck.Text) = ($"{r.Rank}", r.Name, $"{r.Luck}");
             _name.LabelSettings.FontColor = _own = Palette.Players[r.PlayerId];
             if (_pulse <= 0) _luck.LabelSettings.FontColor = _own;
-            AddThemeStyleboxOverride("panel", mine ? Mine : Other);
+            _mine = mine;
+            Dress(_solid);
+        }
+
+        private void Dress(bool solid)
+        {
+            _solid = solid;
+            AddThemeStyleboxOverride("panel", (_mine, solid) switch { (true, true) => MineSolid, (true, _) => Mine, (_, true) => OtherSolid, _ => Other });
+        }
+
+        private static StyleBoxFlat Solid(StyleBoxFlat from)
+        {
+            var box = (StyleBoxFlat)from.Duplicate();
+            (box.BgColor, box.DrawCenter) = (new Color("e6dcc3").Blend(from.DrawCenter ? from.BgColor : Colors.Transparent), true);
+            return box;
         }
     }
 

@@ -88,7 +88,7 @@ public static class Art
             [Prop.TeaTable, Prop.Flowers, Prop.WineJar, Prop.Steamer, Prop.Signboard, Prop.Censer], [Prop.Lantern, Prop.Curtain],
             new([new("f8dc98"), new("f0c070")], new(-5, 5), new(2, 2), 12, Twinkle: true), "fire"),
         new(Load("tiles/stage"), Load("backgrounds/opera_stage"), new("8f6a5c"),
-            [Prop.StageDrum, Prop.CostumeRack, Prop.Gong, Prop.Screen, Prop.MaskRack, Prop.StageChair, Prop.Flags, Prop.Trunks], [Prop.RedLanterns, Prop.Pennants],
+            [Prop.StageDrum, Prop.CostumeRack, Prop.Gong, Prop.MaskRack, Prop.StageChair, Prop.Flags, Prop.Trunks], [Prop.RedLanterns, Prop.Pennants],
             new([new("f8d070"), new("d85040")], new(6, 16), new(3, 2), 12), "crickets"),
         new(Load("tiles/lanterns"), Load("backgrounds/lantern_festival"), new("352e53"),
             [Prop.RabbitLantern, Prop.LotusLantern, Prop.FoodStall, Prop.FishLantern, Prop.LanternRack, Prop.SkyLantern], [Prop.PaperLantern, Prop.LanternString],

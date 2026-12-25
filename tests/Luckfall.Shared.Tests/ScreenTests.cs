@@ -125,7 +125,7 @@ public class ScreenTests
     [Fact]
     public void Every_screen_stands_on_a_floor_and_is_full_height()
     {
-        Assert.Equal(6, Maps.Teahouse.Screens.Count);
+        Assert.Equal((6, 4), (Maps.Teahouse.Screens.Count, Maps.Stage.Screens.Count));
         foreach (ArenaMap map in Maps.All)
             foreach (Vec2 at in map.Screens)
             {
