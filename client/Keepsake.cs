@@ -8,8 +8,10 @@ namespace Luckfall.Client;
 public sealed class Keepsake(Control card, HBoxContainer buttons)
 {
     private readonly Button _press = buttons.GetChild<Button>(-1);
-    /// <summary>另外要從圖片裡拿掉的東西。</summary>
-    public Control? Hide { private get; init; }
+    /// <summary>另外要從圖片裡拿掉的東西，朋友看了用不到。</summary>
+    public Control[] Hide { private get; init; } = [];
+    /// <summary>名次全部揭曉了沒；太早按就等一下再拍。</summary>
+    public Func<bool> Ready { private get; init; } = () => true;
     /// <summary>在哪裡、用什麼設定打的，寫在圖片底下，朋友才知道是不是同一種局。</summary>
     public string Place { private get; init; } = "";
     private string? _saved;
@@ -21,6 +23,11 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
         if (_saved != null) { OS.ShellShowInFileManager(_saved); return; }
         if (_busy) return;
         _busy = true;
+        while (!Ready())
+        {
+            await _press.ToSignal(_press.GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (!GodotObject.IsInstanceValid(_press) || !_press.IsInsideTree()) return;
+        }
         Control paper = card;
         while (paper is not PanelContainer) paper = paper.GetParent<Control>();
         Label mark = Ui.Centered($"{Place}\n奪運 Luckfall　{DateTime.Now:yyyy/M/d}", 24, Palette.InkSoft);
@@ -29,7 +36,7 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
         paper.GetParent().GetParent().AddChild(mark);
         (mark.GlobalPosition, mark.Size) = (buttons.GlobalPosition, buttons.Size);
         buttons.Modulate = Colors.Transparent;
-        if (Hide != null) Hide.Modulate = Colors.Transparent;
+        foreach (Control c in Hide) c.Modulate = Colors.Transparent;
         Viewport view = paper.GetViewport();
         await view.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         // 等畫面的時候可能已經離開結算
@@ -37,7 +44,7 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
         Image shot = view.GetTexture().GetImage();
         mark.QueueFree();
         buttons.Modulate = Colors.White;
-        if (Hide != null) Hide.Modulate = Colors.White;
+        foreach (Control c in Hide) c.Modulate = Colors.White;
         // 視窗大小不一定是 1280x720，換算成實際的像素
         Rect2 area = view.GetFinalTransform() * paper.GetGlobalRect();
         var all = new Rect2I(Vector2I.Zero, shot.GetSize());
