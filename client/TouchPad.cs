@@ -89,7 +89,10 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
         return new((Size.X - wide) / 2 + i * (PopWide + PopGap), PopTop, PopWide, PopTall);
     }
 
-    public override void _Input(InputEvent e)
+    public override void _Input(InputEvent e) => Feed(e);
+
+    /// <summary>對局裝在另一個畫面框裡時收不到觸控，要由外面轉交。</summary>
+    public void Feed(InputEvent e)
     {
         if (!Active) return;
         switch (e)

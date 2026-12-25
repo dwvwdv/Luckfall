@@ -51,14 +51,14 @@ public static class Ui
         return box;
     }
 
-    /// <summary>技能圖示，48x48。</summary>
-    /// <summary>這間房裡誰贏過幾局，最多列四人；還沒有人贏過時是空字串。</summary>
-    public static string Tally(IEnumerable<(string Name, int Wins)> players)
+    /// <summary>這間房裡誰贏過幾局，多的在前；還沒有人贏過時是空字串。</summary>
+    public static string Tally(IEnumerable<(string Name, int Wins)> players, int most = 4)
     {
-        string[] won = [.. players.Where(p => p.Wins > 0).OrderByDescending(p => p.Wins).Take(4).Select(p => $"{p.Name} {p.Wins} 勝")];
+        string[] won = [.. players.Where(p => p.Wins > 0).OrderByDescending(p => p.Wins).Take(most).Select(p => $"{p.Name} {p.Wins} 勝")];
         return won.Length == 0 ? "" : "這間房：" + string.Join("、", won);
     }
 
+    /// <summary>技能圖示，48x48。</summary>
     public static TextureRect SkillIcon(Profession p) => Picture(SkillTexture(p));
 
     public static AtlasTexture SkillTexture(Profession p) => new() { Atlas = Image("skills"), Region = new((int)p * 48, 0, 48, 48) };
@@ -258,11 +258,19 @@ public static class Ui
         else if (e is InputEventKey { Pressed: true } or InputEventJoypadButton { Pressed: true } or InputEventJoypadMotion { AxisValue: > .5f or < -.5f }) Input.MouseMode = Input.MouseModeEnum.Hidden;
     }
 
+    /// <summary>同一排的按鈕左右相連。只靠位置判斷的話，按右常會跳到上面那一排。</summary>
+    private static void Chain(HBoxContainer row)
+    {
+        Button[] all = [.. row.GetChildren().OfType<Button>()];
+        foreach (var (left, right) in all.Zip(all.Skip(1))) (left.FocusNeighborRight, right.FocusNeighborLeft) = (left.GetPathTo(right), right.GetPathTo(left));
+    }
+
     public static HBoxContainer Row(params Control[] items)
     {
         var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         row.AddThemeConstantOverride("separation", 16);
         foreach (Control item in items) row.AddChild(item);
+        row.Ready += () => Chain(row);
         return row;
     }
 

@@ -9,9 +9,9 @@ namespace Luckfall.Client;
 /// </summary>
 public sealed class Effects
 {
-    private const int BlastFrames = 8, PuffFrames = 6, PulseFrames = 6, TaijiFrames = 16, WardFrames = 9, WardLoop = 4;
+    private const int BlastFrames = 8, BlastFireFrames = 3, PuffFrames = 6, PulseFrames = 6, TaijiFrames = 16, WardFrames = 9, WardLoop = 4;
     /// <summary>同時存在的碎屑上限，超過時先丟最舊的。</summary>
-    private const int MaxBits = 130;
+    private const int MaxBits = 180;
     /// <summary>離自己超過這個距離就在畫面外，不必產生碎屑。</summary>
     private const float Nearby = 420;
     /// <summary>別人之間的傷害數字只顯示這個距離內的。</summary>
@@ -28,7 +28,7 @@ public sealed class Effects
         Star = Load("star"), Crown = Load("crown"), Foot = Load("foot"), Badge = Load("badge");
     private static readonly Color LossColor = Palette.Cinnabar, DealtColor = new("c25a14"), GainColor = new("a86a00");
 
-    private enum BitKind { Paper, Spark, Dust, Talisman }
+    private enum BitKind { Paper, Spark, Dust, Talisman, Bubble }
 
     private sealed class Bit
     {
@@ -86,6 +86,11 @@ public sealed class Effects
 
     /// <summary>自己被炸時寫出是誰炸的；展示與重播裡沒有「自己」，不寫。</summary>
     public bool NameCulprit { get; set; } = true;
+    /// <summary>這個位置在不在水裡；水裡沒有煙與灰塵，改冒氣泡。</summary>
+    public Func<Vector2, bool> Wet { get; set; } = _ => false;
+    /// <summary>水裡的人平均每個 tick 吐泡的機會，約兩秒一次。</summary>
+    private const float Breath = 1f / 60;
+
     /// <summary>畫面震動幅度（世界像素）。</summary>
     public float Shake { get; private set; }
 
@@ -103,6 +108,8 @@ public sealed class Effects
             PlayerView p = now.Players[i];
             Vector2 feet = V(p.Pos);
             if (feet.DistanceTo(ear) > Nearby) continue;
+            Vector2 mouth = feet - new Vector2(-p.Facing * 5, PlayerMotion.Height - 6);
+            if (GD.Randf() < Breath && Wet(mouth)) Bubbles(mouth, 2, 8);
             if (p.Rolling)
             {
                 if (!prev.Players[i].Rolling) _rolls[p.Id] = _time;
@@ -152,6 +159,7 @@ public sealed class Effects
     /// <summary>沖天炮飛過留下的煙，每個 tick 補一段。</summary>
     public void Smoke(Vector2 at, Vector2 heading)
     {
+        if (Wet(at)) { Bubbles(at - heading * 14, 2, 20); return; }
         for (int i = 0; i < 2; i++)
             Add(new()
             {
@@ -201,13 +209,17 @@ public sealed class Effects
         switch (e.Kind)
         {
             case EventKind.Exploded:
-                void Burst(Vector2 pos, float life) => _clips.Add(new() { Sheet = Blast, First = 0, Count = BlastFrames, Frames = BlastFrames, Pos = pos, Life = life, Flip = GD.Randf() < .5f });
+                bool wet = Wet(at);
+                // 圖格的後半段是散開的煙，水裡只播到火球，接著換成氣泡
+                int frames = wet ? BlastFireFrames : BlastFrames;
+                void Burst(Vector2 pos, float life) => _clips.Add(new() { Sheet = Blast, First = 0, Count = frames, Frames = BlastFrames, Pos = pos, Life = wet ? life * .5f : life, Flip = GD.Randf() < .5f });
                 // 大爆竹往四周多炸一圈，剛好填滿它的範圍
                 if ((Trick)e.Amount == Trick.Big)
                     for (int i = 0; i < 4; i++) Burst(at + Vector2.FromAngle(Mathf.Pi * (i + .5f) / 2) * 30, .5f + i * .06f);
                 Burst(at, .56f);
                 if (far < 260) Shake = Mathf.Max(Shake, (far < 120 ? 7 : 4) * ((Trick)e.Amount == Trick.Big ? 1.5f : 1));
                 if (!near) break;
+                if (wet) Bubbles(at, (Trick)e.Amount == Trick.Big ? 36 : 22, 260);
                 for (int i = 0; i < 5; i++) Scatter(BitKind.Spark, at, 230, .35f, Palette.Gold);
                 for (int i = 0; i < 12; i++) Scatter(BitKind.Paper, at, 270, 1.1f, i % 5 == 0 ? Palette.Gold : Palette.Cinnabar);
                 break;
@@ -263,10 +275,18 @@ public sealed class Effects
         }
     }
 
-    private void Dust(Vector2 feet, float speed) => Add(new()
+    private void Dust(Vector2 feet, float speed)
     {
-        Kind = BitKind.Dust, Pos = feet + new Vector2(0, -4), Vel = new(speed, -6), Life = .36f, Color = new(Palette.Paper, .95f),
-    });
+        Vector2 at = feet + new Vector2(0, -4);
+        if (Wet(at)) Bubbles(at, 1, Mathf.Abs(speed));
+        else Add(new() { Kind = BitKind.Dust, Pos = at, Vel = new(speed, -6), Life = .36f, Color = new(Palette.Paper, .95f) });
+    }
+
+    /// <summary>一團氣泡，先被推開再搖搖晃晃往上，浮出水面就破。</summary>
+    private void Bubbles(Vector2 at, int count, float speed)
+    {
+        for (int i = 0; i < count; i++) Scatter(BitKind.Bubble, at, speed, 1.6f, WaterView.Foam);
+    }
 
     private void Scatter(BitKind kind, Vector2 at, float speed, float life, Color color) => Add(new()
     {
@@ -316,6 +336,10 @@ public sealed class Effects
                 case BitKind.Paper: b.Vel = b.Vel.Lerp(new(Mathf.Sin(b.Age * 7 + b.Seed * 9) * 22, 48), 1 - Mathf.Exp(-3.5f * delta)); break;
                 case BitKind.Spark: b.Vel += new Vector2(0, 260) * delta; break;
                 case BitKind.Dust: b.Vel *= Mathf.Exp(-5 * delta); break;
+                case BitKind.Bubble:
+                    b.Vel = b.Vel.Lerp(new(Mathf.Sin(b.Age * 6 + b.Seed * 9) * 14, -34 - b.Seed * 30), 1 - Mathf.Exp(-5 * delta));
+                    if (!Wet(b.Pos)) b.Age = b.Life;
+                    break;
             }
         }
         foreach (Clip c in _clips) c.Age += delta;
@@ -388,6 +412,9 @@ public sealed class Effects
                 // 翻面時變窄，看起來是薄紙
                 var size = new Vector2(Mathf.Abs(Mathf.Cos(b.Age * 9 + b.Seed * 5)) > .5f ? 3 : 1, 2);
                 c.DrawRect(new Rect2(b.Pos.Round(), size), new Color(b.Color, Mathf.Min(1, left * 3)));
+                break;
+            case BitKind.Bubble:
+                WaterView.DrawBubble(c, b.Pos.Round(), 2 + (int)(b.Seed * 4), Mathf.Min(1, left * 3));
                 break;
             default:
                 c.DrawRect(new Rect2(b.Pos.Round(), left > .5f ? new(2, 2) : Vector2.One), b.Color);
