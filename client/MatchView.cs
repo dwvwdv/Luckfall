@@ -67,6 +67,8 @@ public partial class MatchView : Node2D
 
     /// <summary>主頁上給人看的對局：沒有介面要讓位，也不提示玩法。要在 <see cref="Setup"/> 之前設定。</summary>
     public bool Showcase { get; init; }
+    /// <summary>真的有人在操作，不是自動示範或觀戰。</summary>
+    public bool Playing { private get; init; }
 
     public void Setup(ArenaMap map, MatchSnapshot first, int localId, Audio? audio)
     {
@@ -88,7 +90,7 @@ public partial class MatchView : Node2D
         AddChild(new WaterView(map, .34f) { ZIndex = -8 });
         // 人的前面再蓋一層薄的，看起來才像泡在水裡
         AddChild(new WaterView(map, .2f) { ZIndex = 1 });
-        AddChild(_hint = new GimmickHint(map) { ZIndex = 2 });
+        AddChild(_hint = new GimmickHint(map) { ZIndex = 2, Remember = Playing });
         Zoom = CloseUp;
         _camera = new Camera2D
         {
