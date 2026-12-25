@@ -26,12 +26,14 @@ public partial class ArenaEditor(int slot) : Panel
         ('@', "密道", "畫在最左或最右的牆上，通到對面"),
     ];
 
+    private static readonly (int Width, int Height, string Name)[] Sizes = [(40, 24, "小"), (52, 26, "中"), (60, 34, "大")];
+
     private readonly Label _help = Ui.Text("", 24, Palette.InkSoft), _status = Ui.Text("", 24, Palette.Ink);
     private readonly List<string> _undo = [];
     private ArenaDraft _draft = null!;
     private Stage _stage = null!;
     private LineEdit _name = null!;
-    private Button _play = null!, _back = null!, _look = null!, _trial = null!;
+    private Button _play = null!, _back = null!, _look = null!, _size = null!, _trial = null!;
     /// <summary>每改一次加一，電腦試打的結果回來時才知道是不是舊的。</summary>
     private int _edition;
 
@@ -100,6 +102,17 @@ public partial class ArenaEditor(int slot) : Panel
             foreach (string state in (string[])["font_pressed_color", "font_hover_pressed_color"]) b.AddThemeColorOverride(state, Palette.Paper);
             grid.AddChild(b);
         }
+        _size = Ui.Small("", () => Change(() =>
+        {
+            // 內建場地有各種大小，按一下換到下一個常用的
+            int next = Array.FindIndex(Sizes, s => s.Width > _draft.Width);
+            (int width, int height, _) = Sizes[Math.Max(0, next)];
+            _draft = _draft.Resize(width, height);
+            return true;
+        }));
+        _size.CustomMinimumSize = new((SideWidth - 6) / 2, 0);
+        foreach (string state in (string[])["normal", "hover", "pressed"]) _size.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 10, 8));
+        grid.AddChild(_size);
         side.AddChild(grid);
         _look = Ui.Small("", () => Change(() => { _draft.Look = (_draft.Look + 1) % Maps.All.Count; return true; }));
         side.AddChild(_look);
@@ -183,6 +196,7 @@ public partial class ArenaEditor(int slot) : Panel
         else Say(problems.Count == 1 ? problems[0].Text : $"{problems[0].Text}（還有 {problems.Count - 1} 個問題）", true);
         _play.Disabled = _trial.Disabled = problems.Count > 0;
         _back.Disabled = _undo.Count == 0;
+        _size.Text = $"大小：{Sizes.Last(s => s.Width <= Math.Max(_draft.Width, Sizes[0].Width)).Name}";
         _look.Text = $"外觀：{Maps.All[_draft.Look].Name}";
         if (_name.Text != _draft.Name && !_name.HasFocus()) _name.Text = _draft.Name;
     }
