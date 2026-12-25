@@ -34,7 +34,8 @@ public sealed record Champions(string[] Names, int Score);
 /// <param name="Open">對方在房間裡而且還有空位，可以直接加入。</param>
 /// <param name="Seen">離線的好友最後一次在選單或大廳的時間（Unix 秒，誤差約五分鐘）；0 表示不知道。</param>
 /// <param name="Reply">我邀請他之後的回應：waiting 還沒回、skipped 這次不來；沒有邀請就空白。</param>
-public sealed record Friend(string Id, string Name, string State, string Place, string Room, bool Open, long Seen = 0, string Reply = "");
+/// <param name="Waiting">房間還沒開打，正在大廳等人。</param>
+public sealed record Friend(string Id, string Name, string State, string Place, string Room, bool Open, long Seen = 0, string Reply = "", bool Waiting = false);
 /// <summary>和一位好友同場的場數，以及我名次在前的場數。</summary>
 public sealed record FriendRecord(string Id, int Matches, int Ahead);
 

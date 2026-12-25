@@ -207,6 +207,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Add([.. more]);
         (resume ?? start).GrabFocus();
         string told = "";
+        HashSet<string> lonely = [];
         bool first = true;
         Watch(list =>
         {
@@ -216,6 +217,11 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             friends.Text = news == 0 ? "好友" : $"好友（{news}）";
             bool waiting = first;
             first = false;
+            if (_status.Text == summary && !_busy && !list.Friends.Any(f => f.Room != "") && list.Friends.FirstOrDefault(f => f.Waiting && !lonely.Contains(f.Id)) is { } waiter)
+            {
+                lonely.Add(waiter.Id);
+                Say($"{waiter.Name} 在大廳等人，按「好友」就能加入");
+            }
             // 同一個邀請只說一次，免得一直蓋掉其他訊息
             if (list.Friends.FirstOrDefault(f => f.Room != "") is not { } host || told == host.Id + host.Room || _busy) return;
             told = host.Id + host.Room;
@@ -622,7 +628,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     /// <summary>有事要處理的排前面，再來是在線上的，離線的以最近上線的在前。</summary>
     internal static IEnumerable<Friend> Sorted(Friend[] friends) => friends.OrderBy(f => (f.Room != "", f.State, f.Place) switch
     {
-        (true, _, _) => 0, (_, "asking", _) => 1, (_, _, "menu") => 2, (_, _, "game") => 3, (_, "friend", _) => 4, _ => 5,
+        (true, _, _) => 0, (_, "asking", _) => 1, (_, _, "game") when f.Waiting => 2, (_, _, "menu") => 3, (_, _, "game") => 4, (_, "friend", _) => 5, _ => 6,
     }).ThenByDescending(f => f.Seen).ThenBy(f => f.Name, StringComparer.Ordinal);
 
     internal static (string Text, Color Color) Whereabouts(Friend f) => f.Place switch
@@ -630,6 +636,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         "menu" when f.Reply == "skipped" => ("這次不來", Palette.InkSoft),
         "menu" when f.Reply == "waiting" => ("等對方回覆", Palette.Jade),
         "menu" => ("在線上", Palette.Jade),
+        "game" when f.Waiting => ("在大廳等人", Palette.Jade),
         "game" => ("對局中", Palette.Ink),
         _ => (f.Seen == 0 ? "離線" : $"離線　{Ago(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - f.Seen)}", Palette.InkSoft),
     };
