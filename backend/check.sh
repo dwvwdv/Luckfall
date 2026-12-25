@@ -34,5 +34,13 @@ if [ "$host" = "$domain" ] && echo "$head" | grep -qi '^server: cloudflare'; the
   no "網域開了 Cloudflare 代理，遊戲的 UDP 過不去，改成「僅 DNS」"
 fi
 
+# 備份服務每天做一次；看檔案時間就好，不必讀內容
+if [ -n "$(find backups -name 'luckfall-*.dump' -mmin -2880 2>/dev/null)" ]; then ok "兩天內有備份"
+elif [ -n "$(find backups -name 'luckfall-*.dump' 2>/dev/null)" ]; then no "超過兩天沒有備份，看 docker compose logs --tail 50 backup"
+else echo "- 還沒有備份，剛架好的話等幾分鐘；一直沒有就看 docker compose logs --tail 50 backup"; fi
+
+free=$(df -Pm . | awk 'NR==2 { print $4 }')
+if [ "${free:-0}" -ge 1024 ]; then ok "硬碟還有 $((free / 1024)) GB"; else no "硬碟只剩 ${free:-0} MB，滿了會存不了戰績。用 docker system df 看是什麼占了空間"; fi
+
 echo "防火牆與雲端主機的安全群組要另外確認有開 UDP ${port:-7777}，這裡檢查不到。"
 exit $bad
