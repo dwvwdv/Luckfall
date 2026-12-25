@@ -5,7 +5,7 @@ namespace Luckfall.Client;
 
 public partial class Hud : CanvasLayer
 {
-    private Label _timer = null!, _center = null!, _own = null!, _place = null!, _skill = null!, _help = null!, _connection = null!;
+    private Label _timer = null!, _center = null!, _own = null!, _place = null!, _gap = null!, _skill = null!, _help = null!, _connection = null!;
     private ProgressBar _cooldown = null!;
     /// <summary>左上角自己的半身像，會跟著場上的自己喊痛或歡呼。</summary>
     private AtlasTexture _portrait = null!;
@@ -101,6 +101,11 @@ public partial class Hud : CanvasLayer
         _own = Ui.Text("", 36, Palette.Cinnabar);
         _place = Ui.Text("", 24, Palette.InkSoft);
         _place.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
+        _gap = Ui.Text("", 24, Palette.InkSoft);
+        _gap.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
+        // 位數一直在變，先留三位數的寬度，狀態牌才不會忽寬忽窄
+        _own.CustomMinimumSize = new(54, 0);
+        if (!first.Teamed) (_place.CustomMinimumSize, _gap.CustomMinimumSize) = (new(90, 0), new(72, 0));
         _skill = Ui.Text("", 24, Palette.Ink);
         _skillIcon = Ui.SkillIcon(job);
         _cooldown = new() { ShowPercentage = false, CustomMinimumSize = new(170, 12), MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -111,7 +116,7 @@ public partial class Hud : CanvasLayer
         _cooldown.AddThemeStyleboxOverride("fill", fill);
         var bar = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         foreach (Control c in (Control[])[_skill, _cooldown]) bar.AddChild(c);
-        HBoxContainer luck = Ui.Row(Ui.Picture(Art.Icon(Art.Item.Coin), 2), _own, _place, _trick = Ui.Picture(Art.Icon(Trick.None), 2)), skill = Ui.Row(_skillIcon, bar);
+        HBoxContainer luck = Ui.Row(Ui.Picture(Art.Icon(Art.Item.Coin), 2), _own, _place, _gap), skill = Ui.Row(_skillIcon, bar, _trick = Ui.Picture(Art.Icon(Trick.None), 2));
         var lines = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         lines.AddThemeConstantOverride("separation", 4);
         foreach (HBoxContainer row in (HBoxContainer[])[luck, skill])
@@ -240,6 +245,7 @@ public partial class Hud : CanvasLayer
         _dazed = s.Players[_localId].Stunned;
         _own.Text = $"{me.Luck}";
         _place.Text = s.Teamed ? Lead(s) switch { 0 => "平手", > 0 and var ahead => $"領先 {ahead}", var behind => $"落後 {-behind}" } : $"第 {me.Rank} 名";
+        if (!s.Teamed) (_gap.Text, _gap.LabelSettings.FontColor) = Gap(ranking, me);
         _tug?.Pull(s.TeamLuck(Teams.Red), s.TeamLuck(Teams.Blue));
         for (int i = 0; i < _sides.Length; i++) _sides[i].Text = $"{Teams.Names[i + 1][..1]} {s.TeamLuck(i + 1)}";
 
@@ -685,6 +691,14 @@ public partial class Hud : CanvasLayer
         if (team != Teams.None) (box.BorderWidthLeft, box.BorderColor) = (6, Palette.Team(team));
         line.AddThemeStyleboxOverride("panel", box);
         return line;
+    }
+
+    /// <summary>離前一名還差多少，第一名則是領先多少；同分就不寫。這樣隨時知道值不值得冒險。</summary>
+    private static (string, Color) Gap(IReadOnlyList<RankEntry> ranking, RankEntry me)
+    {
+        if (me.Rank > 1) return ($"差 {ranking.Where(r => r.Luck > me.Luck).Min(r => r.Luck) - me.Luck}", Palette.InkSoft);
+        int next = ranking.Where(r => r.PlayerId != me.PlayerId).Select(r => r.Luck).DefaultIfEmpty(me.Luck).Max();
+        return (next == me.Luck ? "" : $"多 {me.Luck - next}", Palette.Jade);
     }
 
     /// <summary>兩隊氣運的差距，像拔河一樣往贏的那邊推。差距放大一倍畫，小幅領先也看得出來。</summary>
