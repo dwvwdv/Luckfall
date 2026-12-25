@@ -4,7 +4,7 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>
-/// 停在主選單或打單機時，在背後讓好友看得到你在線上，有人邀請或想加好友就跳出紙牌。
+/// 停在主選單或打單機時，在背後讓好友看得到你在線上，有人邀請、想加好友或好友上線就跳出紙牌。
 /// 只用已經存在的線上帳號，沒用過線上配對的人不會因此建立帳號。
 /// </summary>
 /// <param name="available">現在能不能接受邀請。已經在房間裡，或「線上配對」頁自己會顯示邀請時為 false。</param>
@@ -31,6 +31,9 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     private readonly HashSet<string> _told = [];
     /// <summary>按過「略過」的邀請，同一個人叫去同一間房就不再提醒，直到那個邀請失效。</summary>
     private readonly HashSet<(string Id, string Room)> _skipped = [];
+    /// <summary>每位好友最後一次在線上是什麼時候；隔了一陣子才再出現的人才值得提示。</summary>
+    private readonly Dictionary<string, ulong> _seen = [];
+    private const ulong AwayMsec = 10 * 60 * 1000;
     private string _notice = "";
     private double _untilPoll, _shown;
     private bool _active, _polling, _joining;
@@ -119,6 +122,15 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             }
             if (host != null && (host.Id, host.Room) != (_host?.Id, _host?.Room)) (_shown, _notice) = (0, "");
             _host = host;
+            // 打單機時先不記，回到選單才提示
+            if (playing()) return;
+            ulong now = Time.GetTicksMsec();
+            Friend[] online = [.. friends.Where(f => f.State == "friend" && f.Place != "offline")];
+            string[] back = [.. online.Where(f => !_seen.TryGetValue(f.Id, out ulong last) || now - last > AwayMsec).Select(f => f.Name)];
+            // 有邀請或申請要處理時，那個比較重要
+            if (host != null) return;
+            foreach (Friend f in online) _seen[f.Id] = now;
+            if (back.Length > 0) (_notice, _shown) = (back.Length <= 3 ? $"{string.Join("、", back)} 在線上" : $"{string.Join("、", back[..3])} 等 {back.Length} 位好友在線上", 0);
         }
         // 在背後做的事，失敗不打擾玩家，晚點再試
         catch (Exception e) when (e is BackendException or OperationCanceledException) { (_backend, _untilPoll) = (null, RetrySeconds); }
