@@ -345,13 +345,14 @@ public partial class Main : Node
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
         _audio?.Battle(Art.ThemeOf(_match.Map));
-        _hud = new() { Place = Where(), Drafting = _drafting, Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map, Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, Highlight = _highlight = new(), Replay = PlayBest, Retake = best => new(_match!.Map, best, null, () => { }) { Small = true }, Rivals = () => _view?.Rivals ?? default };
+        _hud = new() { Place = Where(), Drafting = _drafting, Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map, Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, NextMaps = () => _session?.Client.NextMaps ?? [], Highlight = _highlight = new(), Replay = PlayBest, Retake = best => new(_match!.Map, best, null, () => { }) { Small = true }, Rivals = () => _view?.Rivals ?? default };
         AddChild(_hud);
         _hud.Setup(_match!.Map, first, _match.LocalId);
         _curtain.Sweep();
         if (!_dev.Demo && !_settings.TutorialDone && _session?.Client.Watching != true) _hud.StartCoach(first.Players[_match.LocalId].Profession);
         _hud.RestartRequested += _again;
         _hud.AgainRequested += () => _session?.Client.SetReady(true);
+        _hud.VoteRequested += choice => _session?.Client.Vote(choice);
         _hud.MenuRequested += ShowMenu;
         _hud.SetupRequested += _setup;
         _hud.ResumeRequested += ToggleMenu;

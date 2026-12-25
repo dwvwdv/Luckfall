@@ -75,6 +75,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         public int WatchAt;
         /// <summary>在這間房贏過幾局；離開就不留。</summary>
         public int Wins;
+        /// <summary>結算時投給第幾個候選，-1 是還沒投。</summary>
+        public int Vote = -1;
         public int PlayerId = -1;
         public uint AckSeq;
         public Buttons Last;
@@ -109,17 +111,20 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private const int WatchGapTicks = MatchConfig.TickRate / 3;
     private ArenaMap Place => _arena?.Map ?? Maps.All[_map];
     private BotBrain[] _bots = [];
-    // 種子錯開，不動用 _rng，開局的亂數順序才不變
     /// <summary>沒有電腦的對局只剩一方在場多久了，以及這場是不是因此提前結束。</summary>
     private int _aloneTicks;
     private bool _cutShort;
+    // 這兩個的種子錯開，不動用 _rng，開局的亂數順序才不變
     private readonly BotShouts _botShouts = new(seed ^ 0x5348_4F55_5453);
     /// <summary>每個角色最早可以再喊話的時間。跟著角色而不是連線，重連不會重新計算。</summary>
     private readonly int[] _shoutReadyAt = new int[MatchSim.MaxPlayers];
     private int _ticks;
     private PlayerCard[] _cards = [];
     private int _timer;
-    /// <summary>結算時有人按下、離線或進來，名單還沒送出。</summary>
+    private readonly DetRandom _ballotRng = new(seed ^ 0x5649_4E47);
+    /// <summary>這次結算可以投的場地；固定場地或用自製場地時是空的。</summary>
+    private int[] _ballot = [];
+    /// <summary>結算時有人按下、投票、離線或進來，名單還沒送出。</summary>
     private bool _againStale;
     private int _lobbyBudget = LobbyBurst * LobbyRefillTicks;
     private bool _lobbyStale, _counting;
@@ -219,6 +224,13 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             case MessageKind.Ready when seat != null && Sim!.Phase == MatchPhase.Finished:
                 if (!r.ReadBoolean() || seat.Ready) break;
                 seat.Ready = true;
+                _againStale = true;
+                break;
+            // 每人每個 tick 最多引發一次廣播，因為名單合併到下一個 tick 才送
+            case MessageKind.Vote when seat != null && Sim is { Phase: MatchPhase.Finished }:
+                int vote = Wire.ReadVote(r);
+                if (vote >= _ballot.Length || vote == seat.Vote) break;
+                seat.Vote = vote;
                 _againStale = true;
                 break;
             case MessageKind.Pick when seat != null && Sim == null:
@@ -440,8 +452,11 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void SendAgain()
     {
         _againStale = false;
-        Broadcast(Wire.Again([.. Sim!.Players.Select(p => _seats.Find(s => s.PlayerId == p.Id && s.Connection != null)).Select(s => (s?.Ready, s?.Wins ?? 0))]));
+        Broadcast(Wire.Again([.. Sim!.Players.Select(p => _seats.Find(s => s.PlayerId == p.Id && s.Connection != null)).Select(s => (s?.Ready, s?.Wins ?? 0))], [.. _ballot.Zip(Votes)]));
     }
+
+    /// <summary>每個候選的票數，只算還在線的人；觀戰的人下一局會上場，所以也算。</summary>
+    private int[] Votes => [.. _ballot.Select((_, i) => _seats.Count(s => s.Connection != null && s.Vote == i))];
 
     /// <summary>檢查好的場地在大廳才換上，結算時還要讓重連的人看到原本那張。</summary>
     private void TakeChecked()
@@ -574,6 +589,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (!_cutShort) foreach (int id in Teams.Winners(Sim.Players)) if (_seats.Find(s => s.PlayerId == id) is { Wins: < byte.MaxValue } s) s.Wins++;
         // 結束畫面不能依賴會掉的封包
         SendSnapshots(reliable: true);
+        _ballot = _settings.MapIndex == null && _arena == null ? Ballot.Draw(_map, HeadCount(), _ballotRng) : [];
+        foreach (Seat s in _seats) s.Vote = -1;
         _againStale = true;
         Log?.Invoke("終局：" + string.Join("、", Sim.Ranking().Select(r => $"{r.Rank}.{r.Name} {r.Luck}")));
         MatchEnded?.Invoke(new(Guid.NewGuid(), _arena != null ? MatchReport.OwnArena : _map, Sim.Config.MatchTicks / MatchConfig.TickRate, Sim.Config.MatchTicks != config.Match.MatchTicks || _cutShort || _arena != null || _settings.Teamed || _cards.Length < MatchSim.MinPlayers, [.. Sim.Ranking().Select(Report)]));
@@ -651,7 +668,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _seats.RemoveAll(s => s.Connection == null);
         // 結算時按過「再來一局」的人維持準備
         foreach (Seat s in _seats) s.PlayerId = s.Watches = -1;
-        _map = _settings.MapIndex ?? Maps.Next(_map, HeadCount());
+        // 結算時人數變了，選中的可能不再適合，由 SendLobby 換掉
+        _map = _settings.MapIndex ?? (Ballot.Winner(Votes) is { } chosen ? _ballot[chosen] : Maps.Next(_map, HeadCount()));
         _timer = config.LobbyTicks;
         TakeChecked();
         SendLobby();

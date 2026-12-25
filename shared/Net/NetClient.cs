@@ -45,6 +45,8 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     private readonly BombPrediction _bombs = new();
     private ShoutBox _shouts = new();
     private (bool? Ready, int Wins)[] _again = [];
+    /// <summary>結算時可以投的下一張場地與目前票數；沒有投票時是空的。</summary>
+    public IReadOnlyList<(int Map, int Votes)> NextMaps { get; private set; } = [];
 
     public required Action<byte[], bool> Send { private get; init; }
     /// <summary>毫秒時鐘，只用來估計延遲。沒給就以步數換算，準度是一個 tick。</summary>
@@ -94,6 +96,9 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     public void Connected() => Send(Wire.Hello(name, Token, profession, room, ticket), true);
     public void Pick(Profession p) => Send(Wire.Pick(p), true);
     public void SetReady(bool ready) => Send(Wire.Ready(ready), true);
+
+    /// <summary>結算時投給 <see cref="NextMaps"/> 裡的第幾張，可以改投。</summary>
+    public void Vote(int choice) => Send(Wire.Vote(choice), true);
 
     /// <summary>分隊對戰時換到另一隊。</summary>
     public void PickSide(int team) => Send(Wire.Side(team), true);
@@ -151,7 +156,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
                 ChatLine chat = Wire.ReadChatted(r);
                 if (chat.Text != "" && _chat.Count < 64) _chat.Enqueue(chat);
                 break;
-            case MessageKind.Again when State == NetState.Playing: _again = Wire.ReadAgain(r); break;
+            case MessageKind.Again when State == NetState.Playing: (_again, NextMaps) = Wire.ReadAgain(r); break;
         }
     }
 
@@ -166,7 +171,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         (_seq, _error, Current, _roundTrip, _received) = (0, Vec2.Zero, null, null, ulong.MaxValue);
         _bombs.Reset(Map, LocalId);
         (_ackedInput, _switched, Covered) = (Buttons.None, false, false);
-        _again = [];
+        (_again, NextMaps) = ([], []);
         MatchNumber++;
         State = NetState.Playing;
     }
