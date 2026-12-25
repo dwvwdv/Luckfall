@@ -406,7 +406,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
                 Do("送出中……", async () => { string name = await _backend.AddFriend(code, _closed.Token); add.Clear(); code = ""; return $"已邀請 {name} 當好友"; });
             }));
         _box.AddChild(Ui.Row(Ui.Plate(scroll, "inset", 8)));
-        Add(Ui.Text("房號", 24, Palette.Ink), room, enter, back);
+        Button plan = Small(now.Plan > 0 ? $"你 {PlanText(now.Plan)} 會來" : "約時間", () => ShowPlan(now.Plan > 0));
+        Add(Ui.Text("房號", 24, Palette.Ink), room, enter, plan, back);
         Fill(now);
         Control? invited = now.Friends.FirstOrDefault(f => f.Room != "") is { } inviter ? rows.FindChild("yes" + inviter.Id, true, false) as Control : null;
         (invited ?? (now.Friends.Length == 0 ? add : back)).GrabFocus();
@@ -479,6 +480,27 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             string done = await action();
             Fill(await _backend.Friends(cancel: _closed.Token));
             Say(done);
+        });
+    }
+
+    /// <summary>朋友不一定同時在線上，先說好幾點會來，好友名單就看得到。</summary>
+    private void ShowPlan(bool planned)
+    {
+        Page("幾點會來？", "好友會在名單和主選單看到。過了半小時就自動取消");
+        DateTime next = DateTime.Now.Date.AddHours(DateTime.Now.Hour + 1);
+        Button[] hours = [.. Enumerable.Range(0, 12).Select(i => new DateTimeOffset(next.AddHours(i))).Select(at => Small(PlanText(at.ToUnixTimeSeconds()), () => Set(at)))];
+        // 有「明天」的比較寬，全部一樣寬才排得齊
+        foreach (Button hour in hours) hour.CustomMinimumSize = new(160, 0);
+        foreach (Button[] row in hours.Chunk(4)) Add(row);
+        Button back = Return(ShowFriends);
+        Add(planned ? [Small("不約了", () => Set(null)), back] : [back]);
+        hours[0].GrabFocus();
+
+        void Set(DateTimeOffset? at) => Run("處理中……", async () =>
+        {
+            await _backend!.Plan(at, _closed.Token);
+            await LoadFriends();
+            Say(at is { } time ? $"好友會看到你 {PlanText(time.ToUnixTimeSeconds())} 會來" : "已經取消");
         });
     }
 
@@ -823,7 +845,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     /// <summary>有事要處理的排前面，再來是在線上的，離線的以最近上線的在前。</summary>
     internal static IEnumerable<Friend> Sorted(Friend[] friends) => friends.OrderBy(f => (f.Room != "", f.State, f.Place) switch
     {
-        (true, _, _) => 0, (_, "asking", _) => 1, (_, _, "game") when f.Waiting => 2, (_, _, "menu") => 3, (_, _, "game") => 4, (_, "friend", _) => 5, _ => 6,
+        (true, _, _) => 0, (_, "asking", _) => 1, (_, _, "game") when f.Waiting => 2, (_, _, "menu") => 3, (_, _, "game") => 4, (_, "friend", _) => f.Plan > 0 ? 5 : 6, _ => 7,
     }).ThenByDescending(f => f.Seen).ThenBy(f => f.Name, StringComparer.Ordinal);
 
     internal static (string Text, Color Color) Whereabouts(Friend f) => f.Place switch
@@ -833,8 +855,16 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         "menu" => ("在線上", Palette.Jade),
         "game" when f.Waiting => ("在大廳等人", Palette.Jade),
         "game" => (f.Left > 0 ? $"對局中，剩 {(f.Left + 59) / 60} 分鐘" : "對局中", Palette.Ink),
+        _ when f.Plan > 0 => ($"{PlanText(f.Plan)} 會來", Palette.Jade),
         _ => (f.Seen == 0 ? "離線" : $"離線　{Ago(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - f.Seen)}", Palette.InkSoft),
     };
+
+    /// <summary>約好的時間，用這台電腦的時區。</summary>
+    internal static string PlanText(long time)
+    {
+        DateTime at = DateTimeOffset.FromUnixTimeSeconds(time).LocalDateTime;
+        return (at.Date > DateTime.Now.Date ? "明天 " : "") + at.ToString("HH:mm");
+    }
 
     private static string Ago(long seconds) => seconds switch
     {

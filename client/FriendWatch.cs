@@ -29,6 +29,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     private Friend? _host;
     /// <summary>已經提示過的好友申請與在等人的好友，不重複打擾；之後在「好友」頁處理。</summary>
     private readonly HashSet<string> _told = [];
+    /// <summary>每位好友已經提示過的時間。</summary>
+    private readonly Dictionary<string, long> _plans = [];
     /// <summary>按過「略過」的邀請，同一個人叫去同一間房就不再提醒，直到那個邀請失效。</summary>
     private readonly HashSet<(string Id, string Room)> _skipped = [];
     /// <summary>每位好友最後一次在線上是什麼時候；隔了一陣子才再出現的人才值得提示。</summary>
@@ -163,6 +165,13 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             if (Accepted(friends) is { } accepted) { (_notice, _shown) = (accepted, 0); return; }
             if (back.Length > 0) { (_notice, _shown) = (back.Length <= 3 ? $"{string.Join("、", back)} 在線上" : $"{string.Join("、", back[..3])} 等 {back.Length} 位好友在線上", 0); return; }
             if (_notice != "" && _shown < ShowSeconds) return;
+            // 同一個時間只說一次，改了時間才再說
+            if (friends.FirstOrDefault(f => f.Plan > 0 && f.Place == "offline" && _plans.GetValueOrDefault(f.Id) != f.Plan) is { } coming)
+            {
+                _plans[coming.Id] = coming.Plan;
+                (_notice, _shown) = ($"{coming.Name} {BackendMenu.PlanText(coming.Plan)} 會來", 0);
+                return;
+            }
             if (await Overtaken() is { } passed && _host == null) (_notice, _shown) = (passed, 0);
         }
         // 在背後做的事，失敗不打擾玩家，晚點再試

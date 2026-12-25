@@ -43,7 +43,8 @@ public sealed record Champions(string[] Names, int Score);
 /// <param name="Reply">我邀請他之後的回應：waiting 還沒回、skipped 這次不來；沒有邀請就空白。</param>
 /// <param name="Waiting">房間還沒開打，正在大廳等人。</param>
 /// <param name="Left">對局大約還有幾秒打完；0 表示不知道或沒有在打。</param>
-public sealed record Friend(string Id, string Name, string State, string Place, string Room, bool Open, long Seen = 0, string Reply = "", bool Waiting = false, int Left = 0);
+/// <param name="Plan">他說幾點會來（Unix 秒），沒約是 0。</param>
+public sealed record Friend(string Id, string Name, string State, string Place, string Room, bool Open, long Seen = 0, string Reply = "", bool Waiting = false, int Left = 0, long Plan = 0);
 /// <summary>好友的總戰績與各職業戰績。</summary>
 public sealed record FriendProfile(PlayerStats Stats, JobStats[] Jobs);
 /// <summary>和一位好友同場的場數，以及我名次在前的場數。</summary>
@@ -53,7 +54,8 @@ public sealed record FriendRecord(string Id, int Matches, int Ahead);
 /// <param name="Playing">現在直接進場會遇到幾個真人；0 表示只有電腦。</param>
 /// <param name="Searching">除了自己，現在有幾人正在找對手。</param>
 /// <param name="Rooms">none 是沒有遊戲主機在線上，full 是房間都開滿了，平常是空白。</param>
-public sealed record FriendList(string Code, Friend[] Friends, int Online = 0, int Playing = 0, int Searching = 0, string Rooms = "");
+/// <param name="Plan">我告訴好友幾點會來（Unix 秒），沒約是 0。</param>
+public sealed record FriendList(string Code, Friend[] Friends, int Online = 0, int Playing = 0, int Searching = 0, string Rooms = "", long Plan = 0);
 /// <summary>好友或自己在今日場地拿過的最高氣運。</summary>
 public sealed record DailyScore(string Name, int Luck, bool Me);
 /// <summary>最近同場過的真人。</summary>
@@ -177,6 +179,9 @@ public sealed class BackendClient
     /// <summary>好友名單與自己的代碼。定時呼叫，好友才看得到你在線上。</summary>
     /// <param name="inRoom">已經在房間裡，好友看到的是「對局中」而不是「在線上」。</param>
     /// <param name="searching">正在找對手，別人會看到有人在等。</param>
+    /// <summary>告訴好友我幾點會來，null 是不約了。</summary>
+    public Task Plan(DateTimeOffset? time, CancellationToken cancel = default) => Guard(() => Call<object>("plan", new { time = time?.ToUnixTimeSeconds() ?? 0 }, cancel));
+
     public Task<FriendList> Friends(bool inRoom = false, CancellationToken cancel = default, bool searching = false) =>
         Guard(() => Call<FriendList>("friends", new { inRoom, searching, version = Wire.Version }, cancel));
 

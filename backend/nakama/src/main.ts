@@ -41,6 +41,8 @@ const PRESENCE_SECONDS = 20;
 const PLAYING_SECONDS = 40;
 /** 上次上線的時間最多這麼久寫一次資料庫；只用來顯示幾分鐘前、幾天前。 */
 const SEEN_SECONDS = 300;
+/** 約好的時間最遠可以是多久以後，以及過了多久就不再顯示。 */
+const PLAN_AHEAD = 86400, PLAN_LATE = 1800;
 const INVITE_SECONDS = 180;
 /** Discord 通知最多多久一次。 */
 const CALL_SECONDS = 600;
@@ -58,7 +60,7 @@ interface GameServer { id: string; host: string; port: number; rooms: number; ma
 interface Handoff { host: string; port: number; room: string; ticket: string; cert: string }
 interface ReportedPlayer { userId: string | null; name: string; profession: number; luck: number; rank: number; hits: number; taken: number; left: boolean; idle: boolean }
 /** state：friend 互為好友、asked 我送出的、asking 對方送來的。room 是對方邀請我去的房號，open 表示對方的房間還有空位、可以直接加入。 */
-interface FriendRow { id: string; name: string; state: string; place: string; room: string; open: boolean; seen: number; reply: string; waiting: boolean; left: number }
+interface FriendRow { id: string; name: string; state: string; place: string; room: string; open: boolean; seen: number; reply: string; waiting: boolean; left: number; plan: number }
 /** 房裡發出的邀請會記下是哪一台，因為配對的房間不是用房號決定在哪台。 */
 /** skipped：對方按了「略過」，讓邀請的人知道不用等。 */
 interface Invite { room: string; server: string; skipped?: boolean; waiting?: boolean }
@@ -90,6 +92,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerRpc("friend_invite", rpcFriendInvite);
   initializer.registerRpc("friend_profile", rpcFriendProfile);
   initializer.registerRpc("friend_skip", rpcFriendSkip);
+  initializer.registerRpc("plan", rpcPlan);
   initializer.registerRpc("report_match", rpcReportMatch);
   initializer.registerRpc("server_heartbeat", rpcServerHeartbeat);
   initializer.registerRpc("ban", rpcBan);
@@ -499,6 +502,23 @@ function lastSeen(nk: nkruntime.Nakama, ids: string[]): { [id: string]: number }
   return seen;
 }
 
+/** 這些人約好幾點會來，沒約或已經過了的不在裡面。 */
+function readPlans(nk: nkruntime.Nakama, ids: string[], now: number): { [id: string]: number } {
+  const plans: { [id: string]: number } = {};
+  nk.storageRead(ids.map(function (i) { return { collection: "player", key: "plan", userId: i }; })).forEach(function (o) { if (o.value["time"] > now - PLAN_LATE) plans[o.userId] = o.value["time"]; });
+  return plans;
+}
+
+/** 告訴好友我幾點會來；time 是 Unix 秒，0 表示不約了。 */
+function rpcPlan(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx), time = parse(payload).time, now = Math.floor(Date.now() / 1000);
+  limit(nk, "plan:" + id, 20, 60);
+  // 玩家的時鐘可能慢一點，剛過的時間也收
+  if (time !== 0 && !isInt(time, now - PLAN_LATE, now + PLAN_AHEAD)) throw fail(nkruntime.Codes.INVALID_ARGUMENT, "時間不對");
+  nk.storageWrite([{ collection: "player", key: "plan", userId: id, value: { time: time }, permissionRead: 0, permissionWrite: 0 }]);
+  return "{}";
+}
+
 /** 名單與我的代碼。客戶端定時呼叫，所以也順便表示我正在選單；已經在房裡的人會帶 inRoom。 */
 function rpcFriends(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
@@ -517,13 +537,14 @@ function rpcFriends(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
       room: invite ? invite.room : "",
       open: at !== null, waiting: at !== null && at.waiting === true, seen: 0,
       reply: mine === null ? "" : mine.skipped ? "skipped" : "waiting",
-      left: mutual ? Math.max(0, Number(nk.localcacheGet("ends:" + user.userId, "0")) - now) : 0,
+      left: mutual ? Math.max(0, Number(nk.localcacheGet("ends:" + user.userId, "0")) - now) : 0, plan: 0,
     });
   });
   markSeen(nk, id);
   const seen = lastSeen(nk, rows.filter(function (r) { return r.place === "offline"; }).map(function (r) { return r.id; }));
-  rows.forEach(function (r) { r.seen = seen[r.id] || 0; });
-  return JSON.stringify({ code: code, friends: rows, online: countOnline(nk, [id], PRESENCE_SECONDS), playing: busy ? busy.open : 0,
+  const plans = readPlans(nk, rows.filter(function (r) { return r.state === "friend"; }).map(function (r) { return r.id; }).concat(id), now);
+  rows.forEach(function (r) { r.seen = seen[r.id] || 0; r.plan = plans[r.id] || 0; });
+  return JSON.stringify({ code: code, friends: rows, plan: plans[id] || 0, online: countOnline(nk, [id], PRESENCE_SECONDS), playing: busy ? busy.open : 0,
     rooms: live.length === 0 ? "none" : servers.length > 0 && !servers.some(hasRoom) ? "full" : "",
     searching: othersSearching(nk, id, clientVersion(p.version), p.searching === true) });
 }
