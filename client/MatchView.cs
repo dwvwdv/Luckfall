@@ -49,6 +49,11 @@ public partial class MatchView : Node2D
     private float _overtakeAfter = CheerEvery;
     private string? _overtake;
     private bool _landed = true, _tookLead;
+    /// <summary>最近炸到自己的人會在名字旁邊蓋個「仇」字，這幾秒內炸回去就算報仇。</summary>
+    private const float GrudgeSeconds = 10;
+    private int _grudge = -1;
+    private float _grudgeUntil;
+    private bool _avenged;
     private Camera2D _camera = null!;
     private Backdrop _backdrop = null!;
     private GimmickHint _hint = null!;
@@ -127,6 +132,7 @@ public partial class MatchView : Node2D
         FindMoves();
         FindLeader();
         _overtake = Overtaken();
+        if (!Staged) KeepGrudge(events);
         _fx.Advance(_prev, next, events, _localId);
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
         foreach (BombView b in next.Bombs) if (b.Trick == Trick.Rocket && _bombPrev.ContainsKey(b.Id)) _fx.Smoke(V(b.Pos), Heading(b));
@@ -142,7 +148,7 @@ public partial class MatchView : Node2D
             // 炸到越多人鼓聲越高
             if (_fx.ChainGrew > 0) _audio.Play(Audio.Sound.Drum, default, .9f + _fx.ChainGrew * .15f);
             else if (_overtake != null) _audio.Play(Audio.Sound.Drum, default, _side > 0 ? 1.4f : .7f);
-            else if (_tookLead) _audio.Play(Audio.Sound.Drum, default, 1.4f);
+            else if (_avenged || _tookLead) _audio.Play(Audio.Sound.Drum, default, 1.4f);
         }
     }
 
@@ -194,7 +200,19 @@ public partial class MatchView : Node2D
     }
 
     /// <summary>兩隊剛換人領先、自己剛炸到好幾個人或剛奪下榜首時的大字，沒有就是 null。</summary>
-    public string? Praise => _overtake ?? (_fx.ChainGrew > 0 ? Effects.Praise(_fx.ChainGrew) : _tookLead ? "登上榜首！" : null);
+    public string? Praise => _overtake ?? (_fx.ChainGrew > 0 ? Effects.Praise(_fx.ChainGrew) : _avenged ? "報仇！" : _tookLead ? "登上榜首！" : null);
+
+    private void KeepGrudge(IReadOnlyList<GameEvent> events)
+    {
+        _avenged = false;
+        if (_time > _grudgeUntil) _grudge = -1;
+        foreach (GameEvent e in events)
+        {
+            if (e.Kind != EventKind.PlayerHit || e.OtherId < 0 || e.OtherId == e.PlayerId) continue;
+            if (e.OtherId == _localId && e.PlayerId == _grudge) (_avenged, _grudge) = (true, -1);
+            else if (e.PlayerId == _localId) (_grudge, _grudgeUntil) = (e.OtherId, _time + GrudgeSeconds);
+        }
+    }
 
     public void Say(IReadOnlyList<Shout> shouts)
     {
@@ -424,7 +442,10 @@ public partial class MatchView : Node2D
             // 榜首連同皇冠、自己連同箭頭一起占位
             float crown = p.Id == _leader ? 16 : p.Id == _localId ? 9 : 0;
             // 鏡頭到不了場地左緣以外，貼著左牆的人名字往內移才不會被切掉
-            var box = new Rect2(Mathf.Max(2, Mathf.Round(feet.X - size.X / 2)), Mathf.Round(feet.Y - 45) - crown, size.X, NameSize + crown);
+            bool foe = p.Id == _grudge && (_grudgeUntil - _time > 2 || _time % .3f < .2f);
+            // 「仇」字印排在名字左邊，一起占位
+            int stamp = foe ? 16 : 0;
+            var box = new Rect2(Mathf.Max(2, Mathf.Round(feet.X - size.X / 2) - stamp), Mathf.Round(feet.Y - 45) - crown, size.X + stamp, NameSize + crown);
             for (int i = 0; i < _names.Count; i++)
             {
                 if (!box.Intersects(_names[i])) continue;
@@ -433,9 +454,15 @@ public partial class MatchView : Node2D
             }
             _names.Add(box);
             _bubbles.Avoid(p.Id, box);
-            Vector2 at = new(box.Position.X, box.End.Y - 1);
+            Vector2 at = new(box.Position.X + stamp, box.End.Y - 1);
             DrawStringOutline(_font, at, name, HorizontalAlignment.Left, -1, NameSize, 4, Palette.Paper);
             DrawString(_font, at, name, HorizontalAlignment.Left, -1, NameSize, ink);
+            if (foe)
+            {
+                DrawRect(new Rect2(at.X - 16, at.Y - 11, 14, 14), Palette.Ink);
+                DrawRect(new Rect2(at.X - 15, at.Y - 10, 12, 12), Palette.Cinnabar);
+                DrawString(_font, new(at.X - 15, at.Y), "仇", HorizontalAlignment.Left, -1, NameSize, Palette.Paper);
+            }
             // 名字用氣運榜的顏色；自己另有箭頭，當上榜首時換成皇冠
             if (p.Id == _localId && p.Id != _leader) Effects.DrawMarker(this, new(feet.X, at.Y - 13), Palette.Players[p.Id]);
             // 榜首標記：告訴所有人現在炸誰最值得
