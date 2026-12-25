@@ -41,6 +41,8 @@ public partial class Hud : CanvasLayer
     private HBoxContainer? _choices;
     /// <summary>連線結算時這個人要不要再來一局，見 <see cref="NetClient.WantsAgain"/>。</summary>
     public Func<int, bool?> WantsAgain { get; init; } = _ => null;
+    /// <summary>沒有下場，畫面跟著別人。</summary>
+    public bool Watching { private get; init; }
     /// <summary>連線結算時這個人在這間房贏過幾局。</summary>
     public Func<int, int> Wins { get; init; } = _ => 0;
     private Action? _refreshAgain;
@@ -141,7 +143,7 @@ public partial class Hud : CanvasLayer
         _root.AddChild(board);
 
         // 和教學提示同一個位置，代打時教學先收起
-        _covered = Ui.Plate(Ui.Centered("電腦代打中，按任一操作鍵接手", 24, Palette.Paper), "plate_dark", 16);
+        _covered = Ui.Plate(Ui.Centered(Watching ? $"觀戰中：{first.Players[localId].Name}　打完就能一起玩" : "電腦代打中，按任一操作鍵接手", 24, Palette.Paper), "plate_dark", 16);
         _covered.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, PlateTop);
         _covered.GrowHorizontal = Control.GrowDirection.Both;
         _covered.Visible = false;
@@ -361,7 +363,7 @@ public partial class Hud : CanvasLayer
         VBoxContainer box = OpenOverlay();
         int mine = ranking.First(r => r.PlayerId == _localId).Rank, side = s.Players[_localId].Team;
         bool won = s.Teamed ? Lead(s) > 0 : mine == 1;
-        string verdict = !s.Teamed ? won ? "鴻運當頭！" : $"第 {mine} 名"
+        string verdict = !s.Teamed ? Watching ? $"{top[0].Name} 奪運！" : won ? "鴻運當頭！" : $"第 {mine} 名"
             : Lead(s) == 0 ? "平分秋色" : $"{Teams.Names[won ? side : Teams.Other(side)]}獲勝";
         if (s.Teamed)
         {
@@ -390,7 +392,7 @@ public partial class Hud : CanvasLayer
         {
             PlayerView p = s.Players[r.PlayerId];
             PanelContainer line = Line([$"{r.Rank}", p.Name, p.Profession.Info().Name, $"{r.Luck}", $"{p.HitsLanded}", $"{p.HitsTaken}", $"{p.Collected}", $" {titles[p.Id]}", .. Online ? [""] : (string[])[]],
-                Palette.Players[p.Id], p.Id == _localId);
+                Palette.Players[p.Id], p.Id == _localId && !Watching);
             table.AddChild(line);
             if (Online) again.Add((p, line.GetChild(0).GetChild<Label>(-1)));
         }
@@ -399,7 +401,7 @@ public partial class Hud : CanvasLayer
         box.AddChild(board);
         // 自己或自己這隊贏了才灑，和其他名次的結算分得開
         bool shown = false;
-        Action cheer = () => { shown = true; if (won) _overlay!.AddChild(new Fortune()); };
+        Action cheer = () => { shown = true; if (won && !Watching) _overlay!.AddChild(new Fortune()); };
         if (Instant) cheer(); else Reveal(title, table, podium, cheer);
         if (Recorded || Online) box.AddChild(_record = Ui.Centered("", 24, Palette.Jade));
         if (Online)
@@ -418,7 +420,7 @@ public partial class Hud : CanvasLayer
                 // 名次揭曉之後才顯示，不然會先說出是誰贏
                 string tally = shown ? Ui.Tally(again.Select(a => (a.Player.Name, Wins(a.Player.Id)))) : "";
                 _record!.Text = string.Join("　", ((string[])[tally, _recordText]).Where(t => t != ""));
-                string[] Names(bool wants) => [.. again.Where(a => a.Player.Id != _localId && WantsAgain(a.Player.Id) == wants).Select(a => a.Player.Name)];
+                string[] Names(bool wants) => [.. again.Where(a => (Watching || a.Player.Id != _localId) && WantsAgain(a.Player.Id) == wants).Select(a => a.Player.Name)];
                 string[] others = Names(!pressed);
                 // 名字太多會把紙牌撐寬，超過兩個就只說人數
                 string who = others.Length > 2 ? $"{others.Length} 人" : string.Join("、", others);

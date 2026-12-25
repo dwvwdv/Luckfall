@@ -69,6 +69,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         public bool Ready;
         /// <summary>選的隊伍；個人戰時也記著，但不使用。</summary>
         public int Team;
+        /// <summary>沒有下場時跟著誰觀戰。</summary>
+        public int Watches = -1;
         /// <summary>在這間房贏過幾局；離開就不留。</summary>
         public int Wins;
         public int PlayerId = -1;
@@ -142,6 +144,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         {
             if (seat.PlayerId < 0) _seats.Remove(seat);
             _againStale = true;
+            Mark(seat, away: true);
+            // 觀戰的人改跟還在場的
+            foreach (Seat s in _seats) if (s.PlayerId < 0 && s.Watches == seat.PlayerId) SendStart(s);
         }
     }
 
@@ -308,10 +313,19 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         Send(connection, Wire.Welcome(seat.Token), true);
         Log?.Invoke($"{seat.Name} 加入（{HumanCount} 人）");
         if (Sim == null) { SendLobby(); return; }
+        Mark(seat, away: false);
         SendStart(seat);
         _againStale = true;
         foreach (Seat s in _seats)
-            if (s != seat && s is { PlayerId: >= 0, Connection: { } c }) Send(c, Wire.Roster(_cards), true);
+            if (s != seat && s.Connection is { } c) Send(c, Wire.Roster(_cards), true);
+    }
+
+    /// <summary>沒有電腦代打時，讓大家看得出這個人是離線才不動。重新進來時，名單由 <see cref="Join"/> 送。</summary>
+    private void Mark(Seat seat, bool away)
+    {
+        if (_settings.Bots || seat.PlayerId < 0) return;
+        _cards[seat.PlayerId] = _cards[seat.PlayerId] with { Away = away };
+        if (away) Broadcast(Wire.Roster(_cards));
     }
 
     private int BotToReplace(Seat? exclude = null)
@@ -426,7 +440,12 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
 
     private void SendStart(Seat s)
     {
-        if (s is { PlayerId: >= 0, Connection: { } c }) Send(c, Wire.MatchStart(new(s.PlayerId, _map, _cards)), true);
+        if (s.Connection is not { } c) return;
+        if (s.PlayerId >= 0) { Send(c, Wire.MatchStart(new(s.PlayerId, _map, _cards)), true); return; }
+        // 晚到的人跟著在場最久的人觀戰；已經在結算就等回大廳
+        if (Sim!.Phase == MatchPhase.Finished) return;
+        s.Watches = _seats.Find(p => p is { PlayerId: >= 0, Connection: not null })?.PlayerId ?? 0;
+        Send(c, Wire.MatchStart(new(s.Watches, _map, _cards, Watching: true)), true);
     }
 
     private void TickMatch()
@@ -478,8 +497,11 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void SendSnapshots(bool reliable)
     {
         foreach (Seat s in _seats)
-            if (s is { PlayerId: >= 0, Connection: { } c })
-                Send(c, Wire.Snapshot(MatchSnapshot.Capture(Sim!, s.PlayerId), s.AckSeq, Sim!.Players[s.PlayerId].Motion, Covered(s)), reliable);
+        {
+            int id = s.PlayerId >= 0 ? s.PlayerId : s.Watches;
+            if (id >= 0 && s.Connection is { } c)
+                Send(c, Wire.Snapshot(MatchSnapshot.Capture(Sim!, id), s.AckSeq, Sim!.Players[id].Motion, s.PlayerId < 0 || Covered(s)), reliable);
+        }
     }
 
     private bool Covered(Seat s) => _settings.Bots && s.Idle >= config.IdleTicks;
@@ -534,7 +556,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         Sim = null;
         _seats.RemoveAll(s => s.Connection == null);
         // 結算時按過「再來一局」的人維持準備
-        foreach (Seat s in _seats) s.PlayerId = -1;
+        foreach (Seat s in _seats) s.PlayerId = s.Watches = -1;
         _map = _settings.MapIndex ?? Maps.Next(_map, HeadCount());
         _timer = config.LobbyTicks;
         SendLobby();
@@ -544,7 +566,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void SendShout(Shout shout, Seat? except = null)
     {
         byte[] packet = Wire.Said(shout);
-        foreach (Seat s in _seats) if (s != except && s is { PlayerId: >= 0, Connection: { } c }) Send(c, packet, true);
+        foreach (Seat s in _seats) if (s != except && s.Connection is { } c) Send(c, packet, true);
     }
 
     private void Broadcast(byte[] packet)

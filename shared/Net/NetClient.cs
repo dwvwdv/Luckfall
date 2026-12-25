@@ -66,6 +66,8 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     /// 本機按鍵一有變化就立刻恢復預測，不等伺服器確認。
     /// </summary>
     public bool Covered { get; private set; }
+    /// <summary>沒有下場，正跟著 <see cref="LocalId"/> 觀戰；等同一直由別人操作，不送輸入也不能喊話。</summary>
+    public bool Watching { get; private set; }
     /// <summary>結算時這個角色要不要再來一局：true 已準備，false 還沒按，null 是電腦、不在線或還沒結算。</summary>
     public bool? WantsAgain(int playerId) => playerId < _again.Length ? _again[playerId].Ready : null;
     /// <summary>結算時這個角色在這間房贏過幾局，包含剛打完的這局。</summary>
@@ -105,7 +107,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     /// <summary>喊一句。太快的不會送出；自己的下一步就看得到。</summary>
     public void Say(int line)
     {
-        if (State == NetState.Playing && Current is { Phase: not MatchPhase.Finished } && _shouts.TrySay(LocalId, line)) Send(Wire.Say(line), true);
+        if (State == NetState.Playing && !Watching && Current is { Phase: not MatchPhase.Finished } && _shouts.TrySay(LocalId, line)) Send(Wire.Say(line), true);
     }
 
     private readonly Queue<ChatLine> _chat = [];
@@ -149,7 +151,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
 
     private void Begin(MatchStartInfo info)
     {
-        (LocalId, Map, _cards) = (info.LocalId, Maps.All[info.MapIndex], info.Cards);
+        (LocalId, Map, _cards, Watching) = (info.LocalId, Maps.All[info.MapIndex], info.Cards, info.Watching);
         _unacked.Clear();
         _buffer.Clear();
         _eventQueue.Clear();
@@ -235,7 +237,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         _steps++;
         _shouts.Step();
         MatchPhase phase = _buffer[^1].State.Phase;
-        if (phase == MatchPhase.Playing)
+        if (phase == MatchPhase.Playing && !Watching)
         {
             _unacked.Add((++_seq, input, Now));
             if (_unacked.Count > MaxPending) _unacked.RemoveAt(0);
