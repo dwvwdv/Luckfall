@@ -137,7 +137,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
     /// <summary>先找還沒開局的公開房，再找能接手電腦的，都沒有就回 null 另開一間。好友房要房主開放才算，配對成局的房開局後才算。</summary>
     /// <param name="allowed">開放的好友房收不收這個人；被那裡的房主請離過的人改去別間，不必吃閉門羹。</param>
     private Room? QuickMatch(Func<Room, bool> allowed) =>
-        _rooms.Where(r => r.Private ? r.Host.OpenToStrangers && allowed(r) : (!r.Matched || r.Host.Sim != null) && r.Host.CanJoin).OrderBy(r => r.Host.Sim != null).ThenByDescending(r => r.Host.HumanCount).FirstOrDefault();
+        _rooms.Where(r => r.Private ? r.Host.OpenToStrangers && allowed(r) : (!r.Matched || r.Host.Sim != null) && r.Host.CanPlayNow).OrderBy(r => r.Host.Sim != null).ThenByDescending(r => r.Host.HumanCount).FirstOrDefault();
 
     private Room? Open(string code, bool matched, string opener)
     {

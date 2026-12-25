@@ -87,7 +87,7 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
             if (!b.Visible) continue;
             (_slots[i].Beacon, _slots[i].Address) = rooms[i];
             LanBeacon r = rooms[i].Beacon;
-            b.Text = $"{r.Host} 的房間　{r.Humans}/{MatchSim.MaxPlayers} 人　{(!r.CanJoin ? "已滿" : r.Playing ? "對局中，可接手電腦" : "等待中")}";
+            b.Text = $"{r.Host} 的房間　{r.Humans}/{MatchSim.MaxPlayers} 人　{(!r.CanJoin ? "已滿" : r.Playing ? "對局中，可以加入" : "等待中")}";
             b.Disabled = !r.CanJoin;
         }
     }
