@@ -346,6 +346,7 @@ public partial class MatchView : Node2D
         _camera.Position = _camera.Position.DistanceTo(target) > ArenaMap.Teleport ? target : _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
         _camera.Offset = new Vector2(GD.Randf() - .5f, GD.Randf() - .5f) * (ShakeOn ? _fx.Shake : 0);
         _backdrop.Follow(_camera.GetScreenCenterPosition(), GetViewportRect().Size / Zoom);
+        _backdrop.Fade(_now.TicksLeft);
         Vector2 view = GetViewportRect().Size / Zoom, corner = _camera.GetScreenCenterPosition() - view / 2;
         // 左上的狀態、中間的時鐘、右上的氣運榜，尺寸與 Hud 相同
         _hint.Avoid([new(corner, 180, 70), new(corner + new Vector2(view.X / 2 - 30, 0), 60, 52),

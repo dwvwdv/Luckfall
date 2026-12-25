@@ -381,7 +381,8 @@ public partial class WaterView(ArenaMap map, float alpha) : Node2D
 public partial class Backdrop(ArenaMap map) : Node2D
 {
     private readonly Art.Theme _theme = Art.ThemeOf(map);
-    private const float Parallax = .3f;
+    private const float Parallax = .3f, DuskSeconds = 120;
+    private static readonly Color Dusk = new(.92f, .78f, .78f);
     private Vector2 _size;
 
     public Backdrop() : this(Maps.Courtyard) { }
@@ -395,6 +396,14 @@ public partial class Backdrop(ArenaMap map) : Node2D
         if (_size == view) return;
         _size = view;
         QueueRedraw();
+    }
+
+    /// <summary>白天的場地最後兩分鐘漸漸轉成黃昏，不看時鐘也感覺得到快結束了。只看剩餘時間，中途加入與重播都一致。</summary>
+    public void Fade(int ticksLeft)
+    {
+        if (_theme.Dim) return;
+        float dusk = Mathf.Clamp(1 - ticksLeft / (DuskSeconds * MatchConfig.TickRate), 0, 1);
+        Modulate = Colors.White.Lerp(Dusk, dusk);
     }
 
     public override void _Draw()
