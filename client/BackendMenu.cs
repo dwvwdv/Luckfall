@@ -121,7 +121,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         {
             bool now = url == account.Url;
             string note = now ? _offline == null ? "使用中" : "連不上" : AccountFile.IsExposed(url) ? "沒有加密" : "";
-            List<Control> cells = [Cell(AccountFile.Show(url), 420), Cell(note, 120, now && _offline == null ? Palette.Jade : Palette.Cinnabar), new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill }];
+            Label state = Cell(note, 120, now && _offline == null ? Palette.Jade : Palette.Cinnabar);
+            if (!now) Probe(url, state);
+            List<Control> cells = [Cell(AccountFile.Show(url), 360), state, new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill }];
             if (account.CanForget(url))
             {
                 bool sure = false;
@@ -132,6 +134,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
                     ShowServers();
                 }));
             }
+            if (now && _offline == null) cells.Add(Small("複製網址", () => { DisplayServer.ClipboardSet(AccountFile.Show(url)); Say("網址已複製，朋友貼到「新的伺服器」就能連過來"); }));
             // 正在用的那台不必再選；連不上時可以再試
             if (!now || _offline != null)
             {
@@ -141,6 +144,23 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             }
             return Line(now, [.. cells]);
         }
+    }
+
+    /// <summary>先看別台現在能不能玩，不必換過去才知道。各自用那台自己的帳號問，沒有帳號的不會因此建立。</summary>
+    private async void Probe(string url, Label state)
+    {
+        string text;
+        try
+        {
+            if (account.DeviceAt(url) is not { } device) return;
+            var other = new BackendClient(url);
+            if (!await other.Resume(device, _closed.Token)) return;
+            text = other.Profile!.Outdated ? "版本不同" : "";
+        }
+        catch (BackendException) { text = "連不上"; }
+        catch (OperationCanceledException) { return; }
+        if (text != "" && IsInstanceValid(state)) (state.Text, state.LabelSettings.FontColor) = (text, Palette.Cinnabar);
+        else if (IsInstanceValid(state) && state.Text == "") (state.Text, state.LabelSettings.FontColor) = ("可以連線", Palette.InkSoft);
     }
 
     /// <summary>放得進按鈕與一行訊息的伺服器名稱。</summary>
