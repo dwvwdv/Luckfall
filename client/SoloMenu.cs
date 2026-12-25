@@ -56,7 +56,10 @@ public partial class SoloMenu(Settings settings) : Panel
         grid.AddChild(MapButton(-1, group));
         grid.AddChild(MapButton(ArenaStore.Fresh, group));
         for (int i = 0; i < Maps.All.Count; i++) grid.AddChild(MapButton(i, group));
-        for (int i = 0; i < ArenaStore.Slots; i++) grid.AddChild(MapButton(ArenaStore.MapOf(i), group));
+        // 空格只露一個，做好一張才出現下一格
+        int blank = Array.IndexOf(_own, null);
+        for (int i = 0; i < ArenaStore.Slots; i++)
+            if (_own[i] != null || i == blank || ArenaStore.MapOf(i) == settings.Map) grid.AddChild(MapButton(ArenaStore.MapOf(i), group));
         // 頁面高度只放得下四列，再多就捲動，選到哪裡捲到哪裡
         var scroll = new ScrollContainer { FollowFocus = true, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         scroll.AddChild(grid);

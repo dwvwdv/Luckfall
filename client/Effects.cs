@@ -71,6 +71,11 @@ public sealed class Effects
 
     private readonly record struct Ghost(PlayerView Player, float Rolled, float Born);
 
+    /// <summary>剛被撿走的東西，跳一下再收進那個人懷裡。</summary>
+    private readonly record struct Grab(Art.Item? Item, Vector2 From, int Owner, float Born);
+    private const float GrabSeconds = .18f;
+
+    private readonly List<Grab> _grabs = [];
     private readonly List<Bit> _bits = [];
     private readonly List<Clip> _clips = [];
     private readonly List<Number> _numbers = [];
@@ -214,10 +219,13 @@ public sealed class Effects
                 if (mine && NameCulprit && e.OtherId >= 0) Say(e.OtherId == localId ? "炸到自己" : $"{now.Players[e.OtherId].Name} 炸的", at + new Vector2(0, -44), e.OtherId == localId ? Palette.InkSoft : Palette.Players[e.OtherId], 1.4f);
                 break;
             case EventKind.LuckPicked when near:
+                _grabs.Add(new(e.Amount >= 5 ? Art.Item.Ingot : Art.Item.Coin, at + new Vector2(0, -4), e.PlayerId, _time));
                 for (int i = 0; i < 3; i++) Scatter(BitKind.Spark, at, 70, .3f, Palette.Gold);
-                if (e.PlayerId == localId) Count(localId, e.Amount, at + new Vector2(0, -22), 12, GainColor, .7f);
+                // 從名字與皇冠上面開始往上飄，才不會和名字疊在一起
+                if (e.PlayerId == localId) Count(localId, e.Amount, ear + new Vector2(0, -56), 12, GainColor, .7f);
                 break;
             case EventKind.BagPicked when near:
+                _grabs.Add(new(null, at + new Vector2(0, -3), e.PlayerId, _time));
                 for (int i = 0; i < 8; i++) Scatter(BitKind.Spark, at, 120, .4f, Palette.Gold);
                 if (e.PlayerId == localId) Say(((Trick)e.Amount).Name(), at + new Vector2(0, -36), Palette.Cinnabar);
                 break;
@@ -320,6 +328,7 @@ public sealed class Effects
         _clips.RemoveAll(c => c.Age >= c.Life);
         _numbers.RemoveAll(n => n.Age >= n.Life);
         _ghosts.RemoveAll(g => _time - g.Born > .22f);
+        _grabs.RemoveAll(g => _time - g.Born >= GrabSeconds);
     }
 
     /// <summary>角色底下的一層：爆炸、碎屑、翻滾殘影。</summary>
@@ -329,6 +338,20 @@ public sealed class Effects
         foreach (Bit b in _bits) if (b.Kind != BitKind.Talisman) DrawBit(c, b);
         foreach (Ghost g in _ghosts)
             Art.DrawPlayer(c, g.Player, V(g.Player.Pos), g.Born, new Color(.6f, 1.1f, .95f, .7f * (1 - (_time - g.Born) / .22f)), poseTime: g.Rolled);
+    }
+
+    /// <summary>剛撿到的氣運與福袋往那個人身上收，看得出是誰撿走的。</summary>
+    /// <param name="feet">玩家現在的腳底位置。</param>
+    public void DrawGrabs(CanvasItem c, Func<int, Vector2> feet)
+    {
+        foreach (Grab g in _grabs)
+        {
+            float t = (_time - g.Born) / GrabSeconds;
+            // 先往上跳，後半才加速收進懷裡
+            Vector2 at = g.From.Lerp(feet(g.Owner) + new Vector2(0, -10), t * t) + new Vector2(0, -7 * Mathf.Sin(t * Mathf.Pi));
+            if (g.Item is { } item) Art.DrawItem(c, item, at);
+            else Art.DrawTrick(c, Trick.None, at, null, Palette.Paper);
+        }
     }
 
     /// <summary>角色上面的一層：符紙、化解、數字。</summary>
