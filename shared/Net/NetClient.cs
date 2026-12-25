@@ -44,6 +44,8 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     private PlayerCard[] _cards = [];
     /// <summary>這個人戴著的稱號，沒戴是空字串。</summary>
     public string TitleOf(int id) => id < _cards.Length ? Titles.Worn[_cards[id].Title] : "";
+    /// <summary>這一局的特別玩法。</summary>
+    public Twist Twist { get; private set; }
     private readonly BombPrediction _bombs = new();
     private ShoutBox _shouts = new();
     private (bool? Ready, int Wins)[] _again = [];
@@ -76,6 +78,8 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     public bool? WantsAgain(int playerId) => playerId < _again.Length ? _again[playerId].Ready : null;
     /// <summary>結算時這個角色在這間房贏過幾局，包含剛打完的這局。</summary>
     public int Wins(int playerId) => playerId < _again.Length ? _again[playerId].Wins : 0;
+    /// <summary>在大廳或對局中，伺服器至少每秒會送一次東西；結算時和等下一局時不會。</summary>
+    public bool ExpectsPackets => State == NetState.Lobby || State == NetState.Playing && (_buffer.Count == 0 || _buffer[^1].State.Phase != MatchPhase.Finished);
     /// <summary>每次開局加一，畫面據此重建。</summary>
     public int MatchNumber { get; private set; }
     /// <summary>最近一次預測與伺服器的差距（像素），供診斷。</summary>
@@ -171,7 +175,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         _events.Clear();
         _shouts = new();
         (_seq, _error, Current, _roundTrip, _received) = (0, Vec2.Zero, null, null, ulong.MaxValue);
-        _bombs.Reset(Map, LocalId);
+        _bombs.Reset(Map, LocalId, Twist = info.Twist);
         (_ackedInput, _switched, Covered) = (Buttons.None, false, false);
         (_again, NextMaps) = ([], []);
         MatchNumber++;

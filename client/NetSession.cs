@@ -6,15 +6,21 @@ namespace Luckfall.Client;
 /// <summary>ENet 連線加上 NetClient。有憑證時以 DTLS 加密，只接受那張憑證的伺服器。對局中斷線會自動用原本的座位重連。</summary>
 public partial class NetSession(string host, int port, Settings settings, string? nameOverride, string room, string ticket = "", string cert = "") : Node, IMatchSource
 {
-    private const int MaxRetries = 5;
+    /// <summary>
+    /// 斷線後持續重連這麼久。用時間而不是次數算：手機完全沒有訊號時，每次都是馬上失敗，算次數的話幾秒就用完了。
+    /// </summary>
+    private const double KeepTrying = 30;
     private const double RetryDelay = 2, ConnectTimeout = 6;
     /// <summary>加密交握要多來回幾趟，掉包時第三次重送在第 7 秒；伺服器只等 8 秒，再久也沒用。</summary>
     private const double SecureConnectTimeout = 9;
     private ENetMultiplayerPeer _peer = null!;
     private NetClient _client = null!;
     private bool _connected;
+    private SilenceWatch _silence = new();
     private double _timer;
     private int _retries;
+    /// <summary>這次斷線後試了多久。</summary>
+    private double _trying;
     private bool _remembered;
     /// <summary>連續幾次還沒連上就被對方拒絕，不是沒有回應。</summary>
     private int _refused;
@@ -48,8 +54,8 @@ public partial class NetSession(string host, int port, Settings settings, string
     public bool Waiting => _connected && _client.Token != 0 && _client.State is not (NetState.Lobby or NetState.Playing or NetState.Rejected);
     private bool _triedAgain;
     public bool Reconnecting => _retries > 0 && !_connected;
-    /// <summary>第幾次重連／最多幾次，等待時才看得出還要多久。</summary>
-    public string Attempt => $"{_retries}/{MaxRetries}";
+    /// <summary>還會試幾秒。</summary>
+    public int TriesLeft => (int)Math.Ceiling(Math.Max(0, KeepTrying - _trying));
 
     public override void _Ready()
     {
@@ -62,6 +68,7 @@ public partial class NetSession(string host, int port, Settings settings, string
     {
         _connected = false;
         _timer = 0;
+        _silence = new();
         _peer = new();
         _client = new(nameOverride ?? settings.PlayerName, token, settings.Profession, room, ticket, Math.Max(0, Titles.Worn.ToList().IndexOf(settings.Title))) { Send = Send, Clock = () => Time.GetTicksUsec() / 1000.0 };
         if (_peer.CreateClient(Resolve(host), port) != Error.Ok) { Failure = "找不到這個位址，請檢查有沒有打錯"; return; }
@@ -106,16 +113,19 @@ public partial class NetSession(string host, int port, Settings settings, string
         // 等著重試時連線已經關了，再輪詢只會一直寫錯誤紀錄
         if (_peer.GetConnectionStatus() != MultiplayerPeer.ConnectionStatus.Disconnected) _peer.Poll();
         _timer += delta;
+        // 程式停住的時間不算，手機切回來才有完整的時間可以試
+        if (_retries > 0) _trying += Math.Min(delta, .25);
         switch (_peer.GetConnectionStatus())
         {
             case MultiplayerPeer.ConnectionStatus.Connected:
                 if (!_connected) { _connected = true; _refused = 0; _client.Connected(); }
+                bool heard = _peer.GetAvailablePacketCount() > 0;
                 while (_peer.GetAvailablePacketCount() > 0)
                 {
                     try { _client.Receive(_peer.GetPacket()); }
                     catch (Exception e) when (e is IOException or InvalidDataException) { GD.PushWarning($"丟棄無法解讀的封包：{e.Message}"); }
                 }
-                if (_client.State is NetState.Playing or NetState.Lobby) _retries = 0;
+                if (_client.State is NetState.Playing or NetState.Lobby) (_retries, _trying) = (0, 0);
                 if (_client.State == NetState.Lobby) _lobby = _client.Lobby; else if (_client.State == NetState.Playing) _lobby = null;
                 Remember();
                 NextFresh();
@@ -134,6 +144,7 @@ public partial class NetSession(string host, int port, Settings settings, string
                         _ => "伺服器拒絕連線",
                     };
                 }
+                else if (_silence.Lost(Time.GetTicksMsec() / 1000.0, heard, _client.ExpectsPackets) && _client.Token != 0) Lost();
                 break;
             case MultiplayerPeer.ConnectionStatus.Connecting when _timer > (cert != "" ? SecureConnectTimeout : ConnectTimeout):
                 _refused = 0;
@@ -168,12 +179,13 @@ public partial class NetSession(string host, int port, Settings settings, string
         bool canResume = _client.Token != 0;
         // 線上配對的加密交握在掉包的網路上不一定一次就成；票證還沒用掉，換一條連線再試一次
         if (!canResume && !_connected && cert != "" && !_triedAgain) { _triedAgain = true; Open(0); return; }
-        if (Restarted && (!canResume || _retries >= MaxRetries))
+        if (Restarted && (!canResume || _trying >= KeepTrying))
         {
             Failure = canResume ? "接不回那場對局。遊戲伺服器可能重新啟動過，或是你的網路斷了" : "遊戲伺服器可能正在重新啟動，等一下再試";
             return;
         }
-        if (!canResume || ++_retries > MaxRetries) { Failure = canResume ? (cert != "" ? "和伺服器失去連線，重連沒有成功。請檢查網路，稍後再試" : "和房主失去連線，重連沒有成功。房主可能已經關掉遊戲") : (cert != "" ? $"連不上 {host}（UDP {port}）。大家都這樣是伺服器防火牆沒開，只有你就換個網路試試" : $"連不上這間房。請確認位址正確、房主已開房，且防火牆允許 UDP {port}"); return; }
+        _retries++;
+        if (!canResume || _trying >= KeepTrying) { Failure = canResume ? (cert != "" ? "和伺服器失去連線，重連沒有成功。請檢查網路，稍後再試" : "和房主失去連線，重連沒有成功。房主可能已經關掉遊戲") : (cert != "" ? $"連不上 {host}（UDP {port}）。大家都這樣是伺服器防火牆沒開，只有你就換個網路試試" : $"連不上這間房。請確認位址正確、房主已開房，且防火牆允許 UDP {port}"); return; }
         Open(_client.Token);
     }
 

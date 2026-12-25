@@ -255,23 +255,11 @@ public partial class Main : Node
         _leaveRoom = ShowMatchmaking;
     }
 
-    /// <summary>手機切去聊天軟體貼邀請，遊戲會整個停住，回來時位子已經讓掉。好友房再進去一次；配對的房間多半已經開打，不追。</summary>
+    /// <summary>在大廳離開得太久（手機切去聊天、電腦睡眠），伺服器替他留的座位也過期了。好友房用同一個房號再進去一次；配對的房間多半已經開打，不追。</summary>
     private void ComeBack(LobbyInfo room)
     {
-        (_settings.Room, _restore) = (room.Room, room);
+        _settings.Room = room.Room;
         ShowMatchmaking(null, true);
-    }
-
-    /// <summary>剛回來的那間房。人都走光時房間會收掉重開，要把原本的設定放回去。</summary>
-    private LobbyInfo? _restore;
-
-    private void Restore(NetClient client)
-    {
-        if (_restore is not { } old || client.Lobby is not { } now) return;
-        _restore = null;
-        if (now.Room != old.Room || !old.IsHost || !now.IsHost || now.Seats.Length > 1) return;
-        client.SetRoom(old.Settings);
-        if (old.Arena != "") client.SetArena(old.Arena);
     }
 
     private void SetMenu(Control? menu)
@@ -340,7 +328,7 @@ public partial class Main : Node
         (_daily, _trail) = (null, trail);
         _rules = (_dev.MatchSeconds ?? (trail != null ? Trail.Seconds : _settings.MatchSeconds), _dev.Bots ?? trail?.Now.Level ?? _settings.BotLevel);
         _match = new LocalMatch(map, trail != null ? Trail.Players : _settings.PlayerCount, _dev.Profession ?? _settings.Profession,
-            _rules.Level, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, Trail.Apply(trail?.Now.Twist ?? Trail.Twist.None, Length(_rules.Seconds)), trail == null && (_dev.Teams ?? _settings.Teamed));
+            _rules.Level, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, (trail?.Now.Twist ?? Twist.None).Apply(Length(_rules.Seconds)), trail == null && (_dev.Teams ?? _settings.Teamed));
     }
 
     private void HostRoom()
@@ -402,7 +390,7 @@ public partial class Main : Node
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
         _audio?.Battle(Art.ThemeOf(_match.Map));
-        _hud = new() { Place = Where(), Drafting = _drafting, Trail = _session == null ? _trail : null, Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map, Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, NextMaps = () => _session?.Client.NextMaps ?? [], Highlight = _highlight = new(), Replay = PlayBest, Retake = best => new(_match!.Map, best, null, () => { }) { Small = true }, Rivals = () => _view?.Rivals ?? default };
+        _hud = new() { Place = Where(), Drafting = _drafting, Trail = _session == null ? _trail : null, Twist = _session?.Client.Twist ?? _trail?.Now.Twist ?? Twist.None, Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map, Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, NextMaps = () => _session?.Client.NextMaps ?? [], Highlight = _highlight = new(), Replay = PlayBest, Retake = best => new(_match!.Map, best, null, () => { }) { Small = true }, Rivals = () => _view?.Rivals ?? default };
         AddChild(_hud);
         _hud.Setup(_match!.Map, first, _match.LocalId);
         _curtain.Sweep();
@@ -468,6 +456,7 @@ public partial class Main : Node
         {
             l.Arena != "" ? "不是內建場地" : "",
             l.Settings.Teamed ? "分成兩隊" : "",
+            l.Settings.Twist != Twist.None ? "選了特別玩法" : "",
             !l.LengthLocked && l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks ? "改過時間" : "",
             !l.Settings.Bots && l.Seats.Length < MatchSim.MinPlayers ? $"不到 {MatchSim.MinPlayers} 人" : "",
         }.Where(t => t != "")];
@@ -631,9 +620,8 @@ public partial class Main : Node
             if (_backend != null && _session.Dropped is { CanEvict: true } room) ComeBack(room); else _leaveRoom(reason);
             return false;
         }
-        if (_session.Reconnecting) _hud?.Notice($"重新連線中 {_session.Attempt}");
+        if (_session.Reconnecting) _hud?.Notice($"重新連線中，還會試 {_session.TriesLeft} 秒");
         NetClient client = _session.Client;
-        if (client.State == NetState.Lobby) Restore(client);
         if (client.State == NetState.Lobby && _view != null) ShowLobby();
         if (client.State == NetState.Playing && client.MatchNumber != _shownMatch)
         {

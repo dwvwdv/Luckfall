@@ -106,6 +106,84 @@ public class RoomTests
     }
 
     [Fact]
+    public void Host_who_switches_apps_in_the_lobby_finds_the_room_again()
+    {
+        var lan = new Lan(5);
+        var (id, host) = lan.Join("A");
+        host.SetRoom(host.Lobby!.Settings with { MatchSeconds = 180 });
+        lan.Leave(id);
+        lan.Tick(2 * 60 * MatchConfig.TickRate);
+        // 朋友先到也進得來，但不必等不在的人
+        NetClient friend = lan.Join("A").Client;
+        Assert.Equal((180, 1), (friend.Lobby!.Settings.MatchSeconds, friend.Lobby.Seats.Length));
+
+        NetClient back = lan.Join("A", host.Token).Client;
+        Assert.Equal(host.Token, back.Token);
+        Assert.Equal(["客1", "客2"], back.Lobby!.Seats.Select(s => s.Name));
+        Assert.Equal((0, 0), (back.Lobby.LocalSeat, back.Lobby.HostSeat));
+        Assert.Equal(1, lan.Rooms.RoomCount);
+    }
+
+    [Fact]
+    public void Lobby_seats_are_kept_only_for_a_while_and_give_way_when_full()
+    {
+        var lan = new Lan(1, new() { LobbyKeepTicks = 60 * MatchConfig.TickRate });
+        var (id, gone) = lan.Join();
+        lan.Leave(id);
+        lan.Tick(RoomDirectory.ReclaimTicks + 1);
+        Assert.Equal((1, 0), (lan.Rooms.RoomCount, lan.Rooms.BusyRooms));
+        // 不在的人不占名額，回來時已經滿了就進不來
+        for (int i = 0; i < 8; i++) Assert.Equal(NetState.Lobby, lan.Join().Client.State);
+        Assert.Equal(RejectReason.Full, lan.Join(token: gone.Token).Client.Rejection);
+        foreach (int c in lan.Clients.Keys.ToArray()) lan.Leave(c);
+        lan.Tick(59 * MatchConfig.TickRate);
+        Assert.Equal(1, lan.Rooms.RoomCount);
+        lan.Tick(2 * MatchConfig.TickRate);
+        Assert.Equal(0, lan.Rooms.RoomCount);
+    }
+
+    [Fact]
+    public void Returning_after_the_others_started_takes_over_a_bot()
+    {
+        var lan = new Lan(5);
+        var (id, away) = lan.Join("A");
+        NetClient friend = lan.Join("A").Client;
+        lan.Leave(id);
+        friend.SetReady(true);
+        lan.Tick(1);
+        Assert.Equal(NetState.Playing, friend.State);
+        NetClient back = lan.Join("A", away.Token).Client;
+        Assert.Equal((NetState.Playing, false), (back.State, back.Watching));
+        Assert.NotEqual(friend.LocalId, back.LocalId);
+    }
+
+    [Fact]
+    public void Silence_means_lost_sooner_after_the_app_was_suspended()
+    {
+        // 每秒 50 幀，回傳過了幾秒才判定斷線
+        static double Until(SilenceWatch w, double from, bool expected)
+        {
+            for (int i = 1; i <= 1000; i++) if (w.Lost(from + i * .02, false, expected)) return i * .02;
+            return double.PositiveInfinity;
+        }
+        SilenceWatch Heard() { var w = new SilenceWatch(); Assert.False(w.Lost(100, true, true)); return w; }
+        Assert.InRange(Until(Heard(), 100, true), 3.9, 4.1);
+        Assert.Equal(double.PositiveInfinity, Until(Heard(), 100, false));
+        Assert.InRange(Until(Heard(), 130, true), .7, 1.1);
+        Assert.InRange(Until(Heard(), 130, false), .7, 1.1);
+        // 切出去一下子就回來，伺服器還在送
+        SilenceWatch brief = Heard();
+        Assert.False(brief.Lost(108, false, true));
+        for (int i = 1; i <= 100; i++) Assert.False(brief.Lost(108 + i * .02, true, true));
+        Assert.InRange(Until(brief, 110, true), 3.9, 4.1);
+        // 只有停住時積下來的舊封包，連線其實已經關了
+        SilenceWatch stale = Heard();
+        Assert.False(stale.Lost(130, true, true));
+        Assert.False(stale.Lost(130.02, true, true));
+        Assert.InRange(Until(stale, 130.02, true), .7, 1.1);
+    }
+
+    [Fact]
     public void Public_rooms_count_down_on_their_own()
     {
         var lan = new Lan(2);
@@ -172,7 +250,7 @@ public class RoomTests
     [Fact]
     public void Lobby_and_settings_survive_a_round_trip()
     {
-        foreach (RoomSettings s in (RoomSettings[])[Custom, new(null, BotLevel.Easy, 10 * 60)])
+        foreach (RoomSettings s in (RoomSettings[])[Custom, new(null, BotLevel.Easy, 10 * 60), Custom with { Twist = Twist.Both }])
         {
             var (kind, r) = Wire.Open(Wire.Room(s));
             Assert.Equal((MessageKind.Room, s), (kind, Wire.ReadRoom(r)));
@@ -182,6 +260,7 @@ public class RoomTests
         LobbyInfo back = Wire.ReadLobby(Wire.Open(packet).Body);
         Assert.Equal(info.Seats, back.Seats);
         Assert.Equal(info, back with { Seats = info.Seats });
+        Assert.Throws<InvalidDataException>(() => Wire.ReadRoom(Wire.Open(Wire.Room(Custom with { Twist = Twist.Both + 1 })).Body));
         for (int n = 1; n < packet.Length; n++) Assert.ThrowsAny<IOException>(() => Wire.ReadLobby(Wire.Open(packet[..n]).Body));
         Assert.Throws<InvalidDataException>(() => Wire.ReadLobby(Wire.Open(Wire.Lobby(info with { HostSeat = 2 })).Body));
         Assert.Throws<InvalidDataException>(() => Wire.ReadLobby(Wire.Open(Wire.Lobby(info with { LocalSeat = 2 })).Body));

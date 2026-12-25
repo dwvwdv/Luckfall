@@ -107,6 +107,31 @@ public class BackendTests
     }
 
     [Fact]
+    public void Friends_may_pick_a_twist_everyone_hears_about_it_and_it_does_not_count()
+    {
+        var s = new Server(new MatchConfig().MatchTicks);
+        NetClient host = s.Join(Ticket(A, room: "R")).Client, guest = s.Join(Ticket(B, room: "R")).Client;
+        guest.SetRoom(guest.Lobby!.Settings with { Twist = Twist.Bags });
+        Assert.Equal(Twist.None, host.Lobby!.Settings.Twist);
+        host.SetRoom(host.Lobby.Settings with { Twist = Twist.Both, MatchSeconds = 3 * 60 });
+        Assert.Equal(Twist.Both, guest.Lobby.Settings.Twist);
+        host.SetReady(true);
+        guest.SetReady(true);
+        for (int i = 0; i < 200 * MatchConfig.TickRate && s.Reports.Count == 0; i++) s.Rooms.Tick();
+        Assert.Equal((Twist.Both, Twist.Both), (host.Twist, guest.Twist));
+        Assert.True(Assert.Single(s.Reports).Casual);
+    }
+
+    [Fact]
+    public void Strangers_play_by_the_usual_rules()
+    {
+        var s = new Server(new MatchConfig().MatchTicks);
+        NetClient host = s.Join(Ticket(A)).Client;
+        host.SetRoom(host.Lobby!.Settings with { Twist = Twist.Bombs });
+        Assert.Equal(Twist.None, host.Lobby.Settings.Twist);
+    }
+
+    [Fact]
     public void Only_connected_accounts_count_as_playing()
     {
         var s = new Server(5 * MatchConfig.TickRate);
