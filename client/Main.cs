@@ -188,10 +188,16 @@ public partial class Main : Node
 
     private static MatchConfig Length(int? seconds) => seconds is { } s ? new() { MatchTicks = s * MatchConfig.TickRate } : new();
 
+    private int PickMap()
+    {
+        int[] fit = [.. Enumerable.Range(0, Maps.All.Count).Where(i => Maps.Suits(Maps.All[i], _settings.PlayerCount))];
+        return fit[Random.Shared.Next(fit.Length)];
+    }
+
     private void StartSolo()
     {
         LeaveEverything();
-        int map = _dev.Map ?? (_settings.Map >= 0 ? _settings.Map : Random.Shared.Next(Maps.All.Count));
+        int map = _dev.Map ?? (_settings.Map >= 0 ? _settings.Map : PickMap());
         _match = new LocalMatch(Maps.All[map], _settings.PlayerCount, _dev.Profession ?? _settings.Profession,
             _dev.Bots ?? _settings.BotLevel, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, Length(_dev.MatchSeconds ?? _settings.MatchSeconds), _dev.Teams ?? _settings.Teamed);
     }

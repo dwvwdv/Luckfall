@@ -380,11 +380,17 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             if (_seats[i].Connection is { } c) Send(c, Wire.Lobby(info with { LocalSeat = i }), true);
     }
 
+    /// <summary>照現在的座位與設定，下一局含電腦會有幾人。</summary>
+    private int HeadCount()
+    {
+        if (!_settings.Bots) return _seats.Count;
+        int total = Math.Clamp(Math.Max(_settings.FillTo, _seats.Count), 1, MatchSim.MaxPlayers);
+        return _settings.Teamed ? Teams.Total([.. _seats.Select(s => s.Team)], total) : total;
+    }
+
     private void StartMatch()
     {
-        int total = Math.Clamp(Math.Max(_settings.FillTo, _seats.Count), 1, MatchSim.MaxPlayers);
-        if (!_settings.Bots) total = _seats.Count;
-        else if (_settings.Teamed) total = Teams.Total([.. _seats.Select(s => s.Team)], total);
+        int total = HeadCount();
         List<PlayerCard> cards = [.. _seats.Select(s => new PlayerCard(s.Name, s.Profession, _settings.Teamed ? s.Team : Teams.None))];
         // 電腦輪流補上目前最少人用的職業
         foreach (string bot in BotTrait.Cast.Select(b => b.Name).Where(b => !_seats.Exists(s => s.Name == b)).Take(total - cards.Count))
@@ -519,7 +525,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _seats.RemoveAll(s => s.Connection == null);
         // 結算時按過「再來一局」的人維持準備
         foreach (Seat s in _seats) s.PlayerId = -1;
-        _map = _settings.MapIndex ?? (_map + 1) % Maps.All.Count;
+        _map = _settings.MapIndex ?? Maps.Next(_map, HeadCount());
         _timer = config.LobbyTicks;
         SendLobby();
     }
