@@ -63,14 +63,21 @@ public sealed class MatchSim
             int j = _rng.Range(0, i);
             (order[i], order[j]) = (order[j], order[i]);
         }
+        // 分隊時各站一邊：紅隊左、藍隊右。場地左右對稱，兩邊一樣好。一邊站不下才借另一邊的，全滿才重複
+        var free = new List<int>();
         for (int i = 0; i < playerNames.Count; i++)
         {
-            Vec2 spawn = map.PlayerSpawns[order[i % order.Length]];
+            int team = teams?[i] ?? Teams.None;
+            if (free.Count == 0) free.AddRange(order);
+            int own = team == Teams.None ? 0 : free.FindIndex(o => map.PlayerSpawns[o].X < map.PixelWidth / 2 == (team == Teams.Red));
+            int pick = Math.Max(own, 0);
+            Vec2 spawn = map.PlayerSpawns[free[pick]];
+            free.RemoveAt(pick);
             _players.Add(new()
             {
                 Id = i,
                 Name = playerNames[i],
-                Team = teams?[i] ?? Teams.None,
+                Team = team,
                 Luck = Config.StartingLuck,
                 Motion = new() { Profession = professions?[i] ?? (Profession)(i % Professions.All.Count), Pos = spawn, Facing = (sbyte)(spawn.X < map.PixelWidth / 2 ? 1 : -1), OnGround = true },
             });
