@@ -8,8 +8,8 @@ public static class Career
 {
     private const string Path = "user://career.cfg", Total = "total", Played = "played", Won = "won";
 
-    /// <summary>打完一局記一次。</summary>
-    public static void Add(PlayerView me, bool won)
+    /// <summary>打完一局記一次，回傳剛好在這一局練成的職業稱號，沒有就是空字串。</summary>
+    public static string Add(PlayerView me, bool won)
     {
         ConfigFile file = Open();
         void Count(string section, string key, int more) => file.SetValue(section, key, file.GetValue(section, key, 0).AsInt32() + more);
@@ -21,10 +21,12 @@ public static class Career
         Count(Played, $"{me.Profession}", 1);
         Count(Won, $"{me.Profession}", won ? 1 : 0);
         file.Save(Path);
+        return won && file.GetValue(Won, $"{me.Profession}", 0).AsInt32() == Titles.MasteryWins ? Titles.Mastery[(int)me.Profession] : "";
     }
 
     /// <summary>總成績一行，下面是四種職業各打過幾局；一局都沒打過就回傳 null。</summary>
-    public static Control? Card()
+    /// <param name="title">依職業與奪運次數，做出專屬稱號那一行。</param>
+    public static Control? Card(Func<Profession, int, Control> title)
     {
         ConfigFile file = Open();
         int Get(string section, string key) => file.GetValue(section, key, 0).AsInt32();
@@ -44,6 +46,7 @@ public static class Career
             // 最常用的那一個標成紅字
             words.AddChild(Ui.Text(job.Info().Name, 24, played == most && most > 0 ? Palette.Cinnabar : Palette.InkSoft));
             words.AddChild(Ui.Text(played == 0 ? "還沒用過" : $"{played} 局 {Get(Won, $"{job}")} 勝", 24, played == 0 ? Palette.InkSoft : Palette.Ink));
+            words.AddChild(title(job, Get(Won, $"{job}")));
             HBoxContainer one = Ui.Row(Ui.Picture(Art.Portrait(job), 2), words);
             one.AddThemeConstantOverride("separation", 10);
             jobs.AddChild(one);

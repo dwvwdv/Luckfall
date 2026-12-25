@@ -379,7 +379,7 @@ public partial class Main : Node
     {
         if (_dev.Demo || _drafting || _session?.Client.Watching == true) return;
         PlayerView me = s.Players[_match!.LocalId];
-        Career.Add(me, Won(s, me));
+        _hud!.Mastered = Career.Add(me, Won(s, me));
     }
 
     /// <summary>記下單機的成績；展示與自己做的場地不算：場地隨時會改，名字也可能和內建的一樣。</summary>
