@@ -1,7 +1,7 @@
 # 對外的 HTTPS 入口：自動申請與更新憑證，只轉送遊戲客戶端用的 API，不含管理後台。首頁是給玩家看的下載與連線說明。
 {$DOMAIN} {
-	# 只有遊戲伺服器會用到的入口，外面一律當作不存在
-	@internal path /v2/rpc/report_match* /v2/rpc/server_heartbeat*
+	# 只有遊戲伺服器與架站工具會用到的入口，外面一律當作不存在
+	@internal path /v2/rpc/report_match* /v2/rpc/server_heartbeat* /v2/rpc/ban*
 	respond @internal 404
 	# 用瀏覽器打開網域時的說明頁，把網址傳給朋友就好。其他路徑都交給 Nakama
 	@page {

@@ -73,6 +73,31 @@ public class BackendClientTests : IAsyncLifetime
     }
 
     [BackendFact]
+    public async Task A_banned_player_is_told_so_until_unbanned()
+    {
+        string device = NewId();
+        BackendClient client = await SignIn("搗蛋鬼", device);
+        string code = (await client.Friends()).Code;
+        // 後端以秒計，同一秒內才登入的不會被登出
+        await Task.Delay(1100);
+        await Ban(false);
+        // 已經登入的也立刻失效
+        foreach (Func<Task> attempt in new Func<Task>[] { () => client.Refresh(), () => client.Friends(), () => client.Resume(device), () => client.SignIn(device, "x") })
+            Assert.Equal("這個帳號已被伺服器的管理者停用", (await Assert.ThrowsAsync<BackendException>(attempt)).Message);
+        await Ban(true);
+        await client.Refresh();
+        Assert.Equal("搗蛋鬼", client.Profile!.Name);
+
+        async Task Ban(bool off)
+        {
+            using var http = new HttpClient();
+            string key = Environment.GetEnvironmentVariable("LUCKFALL_HTTP_KEY") ?? "";
+            using HttpResponseMessage reply = await http.PostAsync($"{BackendFactAttribute.Url}/v2/rpc/ban?unwrap&http_key={key}", new StringContent($$"""{"code":"{{code}}","off":{{(off ? "true" : "false")}}}"""));
+            reply.EnsureSuccessStatusCode();
+        }
+    }
+
+    [BackendFact]
     public async Task Email_opens_the_same_account_on_another_device()
     {
         string email = $"{Guid.NewGuid():N}@example.com", secondDevice = NewId();
