@@ -77,7 +77,9 @@ public partial class SoloMenu(Settings settings) : Panel
         // 不必捲動時不裁切，選取框才不會少一邊
         scroll.ClipContents = more;
         right.AddChild(scroll);
-        Callable.From(() => scroll.EnsureControlVisible(grid.GetChildren().Cast<Button>().First(b => b.ButtonPressed))).CallDeferred();
+        // 版面排好、捲動範圍出來之後才捲得到；只在剛打開時捲一次
+        Button chosen = grid.GetChildren().Cast<Button>().First(b => b.ButtonPressed);
+        scroll.GetVScrollBar().Connect(Godot.Range.SignalName.Changed, Callable.From(() => scroll.EnsureControlVisible(chosen)), (uint)(ConnectFlags.OneShot | ConnectFlags.Deferred));
         // 每張圖的說明長短不同，留好兩行才不會推擠版面
         (_blurb.AutowrapMode, _blurb.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(0, 60));
         right.AddChild(_blurb);

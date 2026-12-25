@@ -12,6 +12,9 @@ public static class ArenaMaker
     /// <summary>替新場地取個兩個字的名字。</summary>
     public static string NameFor(ulong seed) => $"{First[(int)(seed % (ulong)First.Length)]}{Second[(int)(seed / 97 % (ulong)Second.Length)]}";
 
+    /// <summary>平台怎麼排：整排的樓層、往中央升或降的階梯、錯落的小島、又窄又高的塔。</summary>
+    private enum Layout { Rows, Stairs, Islands, Tower }
+
     /// <summary>約要一兩秒，畫面上請放到背景跑。同一個種子做出來的一定相同。</summary>
     /// <param name="threads">見 <see cref="ArenaTrial.Run"/>；不影響排出來的結果。</param>
     public static ArenaDraft Make(string name, ulong seed, int threads = -1)
@@ -36,7 +39,8 @@ public static class ArenaMaker
 
     private static ArenaDraft Sketch(string name, Random rng)
     {
-        (int width, int height) = (rng.Next(3) switch { 0 => 44, 1 => 52, _ => 56 }, rng.Next(4) == 0 ? 30 : 26);
+        Layout layout = rng.Next(2) == 0 ? Layout.Rows : (Layout)rng.Next(1, 4);
+        (int width, int height) = layout == Layout.Tower ? (ArenaDraft.MinWidth, 34) : (rng.Next(3) switch { 0 => 44, 1 => 52, _ => 56 }, rng.Next(4) == 0 ? 30 : 26);
         ArenaDraft d = ArenaDraft.Blank(name, rng.Next(Maps.All.Count)).Resize(width, height);
         int half = width / 2, ground = height - 2;
         d.Paint(1, 1, half - 1, ground - 1, '.');
@@ -44,23 +48,27 @@ public static class ArenaMaker
         // 機關最多挑兩種，太多會看不懂
         int[] picked = [.. Enumerable.Range(0, 9).OrderBy(_ => rng.Next()).Take(rng.Next(1, 3))];
 
-        // 每一層由左往右排兩三座平台，留出上下走的空隙；上下層的空隙錯開才爬得上去
+        // 每一層由左往右排幾座平台，留出上下走的空隙；上下層的空隙錯開才爬得上去
         var floors = new List<(int Left, int Right, int Y)>();
-        // 一半的場地中央比兩側高半層，看起來不會每張都是整齊的四排
-        int raised = rng.Next(2) == 0 ? half : rng.Next(half / 3, half * 2 / 3);
-        for (int y = ground - Step; y > Step + 1; y -= Step)
+        // 一半的樓層格局中央比兩側高半層，看起來不會每張都是整齊的四排
+        int raised = layout != Layout.Rows || rng.Next(2) == 0 ? half : rng.Next(half / 3, half * 2 / 3);
+        int slope = layout == Layout.Stairs ? rng.Next(2) == 0 ? 1 : -1 : 0;
+        bool shifted = rng.Next(2) == 0;
+        for (int y = ground - Step; y > Step + 1; y -= Step, shifted = !shifted)
         {
-            int x = rng.Next(2) == 0 ? 1 : rng.Next(3, 7);
-            while (x < half - 3)
+            int x = layout == Layout.Islands ? shifted ? 1 : 5 : rng.Next(2) == 0 ? 1 : rng.Next(3, 7);
+            for (int nth = 0; x < half - 3; nth++)
             {
-                int right = Math.Min(half - 1, x + rng.Next(5, 11));
+                int right = Math.Min(half - 1, x + (layout switch { Layout.Islands => rng.Next(3, 5), Layout.Stairs => rng.Next(4, 8), _ => rng.Next(5, 11) }));
                 // 剩一小截就接到中央，不留太窄的縫
                 if (half - 1 - right < 4 && rng.Next(2) == 0) right = half - 1;
                 char tile = rng.Next(5) switch { 0 => '#', 1 when picked.Contains(3) => rng.Next(2) == 0 ? '>' : '<', _ => '=' };
-                int level = x >= raised ? y - Step / 2 : y;
-                d.Paint(x, level, right, level, tile);
-                floors.Add((x, right, level));
-                x = right + rng.Next(4, 8);
+                int level = y - (x >= raised ? Step / 2 : 0) - slope * nth * Step / 2;
+                int from = x;
+                x = right + (layout switch { Layout.Islands => rng.Next(4, 6), Layout.Stairs => rng.Next(2, 5), _ => rng.Next(4, 8) });
+                if (level <= Step || level > ground - Step) continue;
+                d.Paint(from, level, right, level, tile);
+                floors.Add((from, right, level));
             }
         }
         if (floors.Count == 0) return d;
@@ -80,8 +88,8 @@ public static class ArenaMaker
                     break;
                 case 6:
                     // 兩層之間隔一道牆，這一層要繞上下走
-                    (int from, int to, int top) = floors[rng.Next(floors.Count)];
-                    int wall = rng.Next(from, to), under = top + 1;
+                    (int start, int end, int top) = floors[rng.Next(floors.Count)];
+                    int wall = rng.Next(start, end), under = top + 1;
                     while (under < ground && d[wall, under] == '.') under++;
                     // 上下都是磚又一路連到中央，會圍出一間進不去的空房，改成正中央一根柱子
                     if (Enumerable.Range(wall, half - wall).All(x => d[x, top] == '#' && d[x, under] == '#')) wall = half - 2;
