@@ -33,6 +33,8 @@ public sealed class Settings
     /// <summary>按鍵對應，格式見 <see cref="KeyMap"/>；空字串為預設。</summary>
     public string Keys { get; set; } = "";
     public string Pad { get; set; } = "";
+    /// <summary>1.0.5 以前「向上」是一個動作、拋爆竹要按上加爆竹；那時存的按鍵讀進來後由 <see cref="PlayerInput"/> 換成新的動作。</summary>
+    public bool OldKeys { get; set; }
 
     public static Settings Load()
     {
@@ -52,8 +54,9 @@ public sealed class Settings
         if (RoomSettings.Lengths.Contains(seconds)) s.MatchSeconds = seconds;
         s.TutorialDone = file.GetValue("player", "tutorial_done", false).AsBool();
         s.Room = Wire.CleanRoom(file.GetValue("net", "room", "").AsString());
-        s.Keys = file.GetValue("input", "keys", "").AsString();
-        s.Pad = file.GetValue("input", "pad", "").AsString();
+        s.OldKeys = !file.HasSectionKey("input", "keyboard") && file.HasSectionKey("input", "keys");
+        s.Keys = file.GetValue("input", s.OldKeys ? "keys" : "keyboard", "").AsString();
+        s.Pad = file.GetValue("input", s.OldKeys ? "pad" : "gamepad", "").AsString();
         int job = file.GetValue("player", "profession", (int)s.Profession).AsInt32();
         if (job >= 0 && job < Professions.All.Count) s.Profession = (Profession)job;
         return s;
@@ -75,8 +78,8 @@ public sealed class Settings
         file.SetValue("audio", "sound", SoundVolume);
         file.SetValue("audio", "music", MusicVolume);
         file.SetValue("video", "fullscreen", Fullscreen);
-        file.SetValue("input", "keys", Keys);
-        file.SetValue("input", "pad", Pad);
+        file.SetValue("input", "keyboard", Keys);
+        file.SetValue("input", "gamepad", Pad);
         file.Save(Path);
     }
 }

@@ -7,20 +7,23 @@ public static class PlayerInput
 {
     public const string Menu = "lf_menu", Fullscreen = "lf_fullscreen";
 
+    /// <summary>規則裡向上加爆竹就是拋出，這裡用一個鍵送出兩個。</summary>
+    public const Buttons Throw = Buttons.Up | Buttons.Bomb;
+
     /// <summary>玩家可以改的動作；順序就是設定檔裡的順序。</summary>
     public static readonly (string Label, string Name, Buttons Button)[] Actions =
     [
         ("向左", "lf_left", Buttons.Left), ("向右", "lf_right", Buttons.Right),
-        ("向上", "lf_up", Buttons.Up), ("向下", "lf_down", Buttons.Down),
-        ("跳躍", "lf_jump", Buttons.Jump), ("爆竹", "lf_bomb", Buttons.Bomb), ("技能", "lf_skill", Buttons.Skill),
+        ("向下", "lf_down", Buttons.Down), ("跳躍", "lf_jump", Buttons.Jump),
+        ("放爆竹", "lf_bomb", Buttons.Bomb), ("拋爆竹", "lf_throw", Throw), ("技能", "lf_skill", Buttons.Skill),
     ];
 
     /// <summary>前面依序是 <see cref="Actions"/>，後面依序是喊話。</summary>
     public static readonly KeyMap Keys = new(ToInts<Key>(
-        [Key.A, Key.Left], [Key.D, Key.Right], [Key.W, Key.Up], [Key.S, Key.Down], [Key.Space, Key.K], [Key.J, Key.X], [Key.L, Key.C],
+        [Key.A, Key.Left], [Key.D, Key.Right], [Key.S, Key.Down], [Key.Space, Key.K], [Key.J, Key.X], [Key.U, Key.V], [Key.L, Key.C],
         [Key.Key1], [Key.Key2], [Key.Key3], [Key.Key4]));
     public static readonly KeyMap Pad = new(ToInts<JoyButton>(
-        [JoyButton.DpadLeft], [JoyButton.DpadRight], [JoyButton.DpadUp], [JoyButton.DpadDown], [JoyButton.A], [JoyButton.X], [JoyButton.B]));
+        [JoyButton.DpadLeft], [JoyButton.DpadRight], [JoyButton.DpadDown], [JoyButton.A], [JoyButton.X], [JoyButton.Y], [JoyButton.B]));
 
     /// <summary>順序與 <see cref="Shouts.Lines"/> 相同。鍵盤可以改，手把固定用右類比的上、右、下、左。</summary>
     private static readonly (string Name, JoyAxis Axis, float Side)[] ShoutSticks =
@@ -31,8 +34,8 @@ public static class PlayerInput
 
     private static int[][] ToInts<T>(params T[][] keys) where T : struct, Enum => [.. keys.Select(k => k.Select(x => Convert.ToInt32(x)).ToArray())];
 
-    // 這幾個鍵固定給選單、全螢幕與系統
-    public static bool AllowedKey(int key) => key > 0 && (Key)key is not (Key.Escape or Key.F11 or Key.Meta);
+    // 這幾個鍵固定給選單、全螢幕、系統與聊天
+    public static bool AllowedKey(int key) => key > 0 && (Key)key is not (Key.Escape or Key.F11 or Key.Meta or Key.Enter or Key.KpEnter);
     public static bool AllowedPad(int button) => button is >= 0 and < (int)JoyButton.SdlMax && (JoyButton)button is not (JoyButton.Start or JoyButton.Guide);
 
     public static void Observe(InputEvent e)
@@ -93,18 +96,27 @@ public static class PlayerInput
     {
         get
         {
-            string jump = NameOf(Buttons.Jump), bomb = NameOf(Buttons.Bomb), skill = NameOf(Buttons.Skill);
+            string jump = NameOf(Buttons.Jump), bomb = NameOf(Buttons.Bomb), toss = NameOf(Throw), skill = NameOf(Buttons.Skill);
             return UsingPad
-                ? $"左類比 移動　{jump} 跳　下+{jump} 下平台　{bomb} 放爆竹　上+{bomb} 拋出　{skill} 技能　右類比 喊話　Start 選單"
-                : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 移動　{jump} 跳　{NameOf(Buttons.Down)}+{jump} 下平台　{bomb} 放爆竹　{NameOf(Buttons.Up)}+{bomb} 拋出　{skill} 技能　{ShoutKeyNames()} 喊話　Esc 選單";
+                ? $"左類比 移動　{jump} 跳　下+{jump} 下平台　{bomb} 放爆竹　{toss} 拋出　{skill} 技能　右類比 喊話　Start 選單"
+                : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 移動　{jump} 跳　{NameOf(Buttons.Down)}+{jump} 下平台　{bomb} 放爆竹　{toss} 拋出　{skill} 技能　{ShoutKeyNames()} 喊話　Esc 選單";
         }
     }
 
     public static void Register(Settings settings)
     {
-        // 1.0.1 以前沒有喊話鍵
-        Keys.Load(settings.Keys, AllowedKey, Actions.Length);
-        Pad.Load(settings.Pad, AllowedPad);
+        if (settings.OldKeys)
+        {
+            int toss = Array.FindIndex(Actions, a => a.Button == Throw);
+            if (settings.Keys != "") Keys.LoadOld(settings.Keys, AllowedKey, 2, toss);
+            if (settings.Pad != "") Pad.LoadOld(settings.Pad, AllowedPad, 2, toss);
+            (settings.Keys, settings.Pad, settings.OldKeys) = (Keys.Save(), Pad.Save(), false);
+        }
+        else
+        {
+            Keys.Load(settings.Keys, AllowedKey);
+            Pad.Load(settings.Pad, AllowedPad);
+        }
         // Godot 內建的確認動作只有鍵盤，手把在選單按不了按鈕
         InputMap.ActionAddEvent("ui_accept", new InputEventJoypadButton { ButtonIndex = JoyButton.A });
         InputMap.AddAction(Menu);
@@ -137,7 +149,7 @@ public static class PlayerInput
             (JoyAxis, float)? stick = button switch
             {
                 Buttons.Left => (JoyAxis.LeftX, -1), Buttons.Right => (JoyAxis.LeftX, 1),
-                Buttons.Up => (JoyAxis.LeftY, -1), Buttons.Down => (JoyAxis.LeftY, 1), _ => null,
+                Buttons.Down => (JoyAxis.LeftY, 1), _ => null,
             };
             if (stick is { } s)
                 InputMap.ActionAddEvent(name, new InputEventJoypadMotion { Axis = s.Item1, AxisValue = s.Item2 });
@@ -163,6 +175,9 @@ public static class PlayerInput
 
     /// <summary>這一幀按下的鍵，包含同一幀內就放開的。</summary>
     public static Buttons Tapped() => Collect(name => Input.IsActionJustPressed(name));
+
+    /// <summary>這一幀新按下放或拋。另一個還按著時，要先讓爆竹鍵放開一格才算再按一次。</summary>
+    public static bool BombTapped() => Actions.Any(a => a.Button.HasFlag(Buttons.Bomb) && Input.IsActionJustPressed(a.Name));
 
     private static Buttons Collect(Func<string, bool> active)
     {

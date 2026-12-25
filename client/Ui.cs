@@ -152,15 +152,15 @@ public static class Ui
         return b;
     }
 
-    /// <summary>主選單與暫停選單共用的音量、全螢幕與按鍵設定。</summary>
-    /// <param name="host">按鍵設定要疊在誰上面。</param>
+    /// <summary>主選單與暫停選單共用的音量、全螢幕與自訂按鍵。</summary>
+    /// <param name="host">自訂按鍵要疊在誰上面。</param>
     public static HBoxContainer OptionsRow(Node host, Settings settings)
     {
         HBoxContainer row = Row(
             VolumeButton("音效", () => settings.SoundVolume, v => { settings.SoundVolume = v; settings.Save(); }),
             VolumeButton("音樂", () => settings.MusicVolume, v => { settings.MusicVolume = v; settings.Save(); }),
             Small("全螢幕", () => ToggleFullscreen(settings)),
-            Small("按鍵設定", () => host.AddChild(new ControlsMenu(settings))));
+            Small("自訂按鍵", () => host.AddChild(new ControlsMenu(settings))));
         foreach (Control button in row.GetChildren().Cast<Control>()) button.CustomMinimumSize = new(168, 0);
         return row;
     }

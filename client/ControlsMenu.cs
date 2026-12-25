@@ -3,7 +3,7 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>按鍵設定。蓋在主選單或暫停畫面上，關閉後焦點回到原本的按鈕。</summary>
+/// <summary>自訂按鍵。蓋在主選單或暫停畫面上，關閉後焦點回到原本的按鈕。</summary>
 public partial class ControlsMenu(Settings settings) : Panel
 {
     private readonly List<(Button Button, int Action, bool Pad)> _cells = [];
@@ -18,7 +18,7 @@ public partial class ControlsMenu(Settings settings) : Panel
         _close = Ui.Cover(this);
         VBoxContainer box = Ui.Screen(this);
         box.AddThemeConstantOverride("separation", 10);
-        box.AddChild(Ui.Centered("按鍵設定", 48, Palette.Cinnabar));
+        box.AddChild(Ui.Centered("自訂按鍵", 48, Palette.Cinnabar));
         var grid = new GridContainer { Columns = 3, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         grid.AddThemeConstantOverride("h_separation", 24);
         grid.AddThemeConstantOverride("v_separation", 8);
@@ -44,7 +44,7 @@ public partial class ControlsMenu(Settings settings) : Panel
         // 說明長短不同，寬度固定住，選一格時整張紙牌才不會跳動
         _hint.CustomMinimumSize = new(940, 0);
         box.AddChild(Ui.Row(
-            Ui.Button("恢復預設", () => { PlayerInput.Keys.Reset(); PlayerInput.Pad.Reset(); PlayerInput.Save(settings); Refresh(); }),
+            Ui.Button("恢復預設", () => { PlayerInput.Keys.Reset(); PlayerInput.Pad.Reset(); PlayerInput.Save(settings); Refresh("已全部恢復預設"); }),
             Ui.Button("完成", Close)));
         Refresh();
         _cells[0].Button.GrabFocus();
@@ -65,14 +65,12 @@ public partial class ControlsMenu(Settings settings) : Panel
         return b;
     }
 
-    private void Refresh()
+    private void Refresh(string? result = null)
     {
         _waiting = null;
-        _hint.Text = "選一格後按下新的鍵；和別的動作重複時會自動對調。左類比固定移動，右類比固定喊話";
+        _hint.Text = result ?? "選一格後按下新的鍵；和別的動作重複時會自動對調。左類比固定移動，右類比固定喊話";
         foreach (var (button, action, pad) in _cells)
-            button.Text = string.Join(" / ", pad
-                ? PlayerInput.Pad[action].Select(k => PlayerInput.PadName((JoyButton)k))
-                : PlayerInput.Keys[action].Select(k => PlayerInput.KeyName((Key)k)));
+            button.Text = Text(action, pad);
     }
 
     public override void _Input(InputEvent e)
@@ -88,19 +86,29 @@ public partial class ControlsMenu(Settings settings) : Panel
         if (e is InputEventMouseMotion) return;
         GetViewport().SetInputAsHandled();
         if (e.IsActionPressed(PlayerInput.Menu) || e is InputEventMouseButton { Pressed: true }) { Refresh(); return; }
+        int taken = -1;
         switch (e)
         {
+            case InputEventKey { Pressed: true, PhysicalKeycode: Key.Enter or Key.KpEnter }:
+                _hint.Text = "Enter 固定用來聊天，請按別的鍵";
+                return;
             case InputEventKey { Pressed: true, Echo: false } key when !w.Pad && PlayerInput.AllowedKey((int)key.PhysicalKeycode):
-                PlayerInput.Keys.Rebind(w.Action, (int)key.PhysicalKeycode);
+                taken = PlayerInput.Keys.Rebind(w.Action, (int)key.PhysicalKeycode);
                 break;
             case InputEventJoypadButton { Pressed: true } joy when w.Pad && PlayerInput.AllowedPad((int)joy.ButtonIndex):
-                PlayerInput.Pad.Rebind(w.Action, (int)joy.ButtonIndex);
+                taken = PlayerInput.Pad.Rebind(w.Action, (int)joy.ButtonIndex);
                 break;
             default: return;
         }
         PlayerInput.Save(settings);
-        Refresh();
+        Refresh(taken < 0 ? null : $"這個鍵原本是「{NameOf(taken)}」，已經改給新的動作，「{NameOf(taken)}」現在是 {Text(taken, w.Pad)}");
     }
+
+    private static string NameOf(int action) => action < PlayerInput.Actions.Length ? PlayerInput.Actions[action].Label : Shouts.Lines[action - PlayerInput.Actions.Length];
+
+    private static string Text(int action, bool pad) => string.Join(" / ", pad
+        ? PlayerInput.Pad[action].Select(k => PlayerInput.PadName((JoyButton)k))
+        : PlayerInput.Keys[action].Select(k => PlayerInput.KeyName((Key)k)));
 
     private void Close() => _close();
 }
