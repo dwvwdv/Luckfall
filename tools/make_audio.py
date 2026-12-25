@@ -186,6 +186,12 @@ def cues():
     save("fuse", mix(length, (0, 1, hiss), *sparks) * np.minimum(1, (length - seconds(length)) / .04), .3)
 
 
+def scored():
+    """炸到人：清脆一擊接三聲往上跳的銅錢，和自己被炸的悶響分得開。"""
+    env = lambda n, k: np.exp(-seconds(n) * k)
+    save("score", mix(.5, (0, .7, sweep(.07, 900, 380, 40) * env(.07, 45)), (.04, .6, bell(.3, 1319, CHIME, 15)), (.1, .7, bell(.32, 1760, CHIME, 14)), (.16, .9, bell(.34, 2349, CHIME, 12))), .45)
+
+
 def music():
     """16 小節循環：古箏旋律、低音與木魚。尾音繞回開頭，接點才不會斷。"""
     beat, bars = 60 / 104, 16
@@ -419,3 +425,4 @@ if __name__ == "__main__":
     topple()
     verdicts()
     cues()
+    scored()

@@ -246,6 +246,7 @@ public partial class MatchView : Node2D
     private void PlaySounds(IReadOnlyList<GameEvent> events, Audio audio)
     {
         Vector2 ear = V(_now.Players[_localId].Pos);
+        int scored = 0;
         foreach (GameEvent e in events)
         {
             Vector2 at = V(e.Pos) - ear;
@@ -259,7 +260,13 @@ public partial class MatchView : Node2D
                     // 大爆竹多一聲低沉的鼓，隔著半個畫面也聽得出來
                     if (big) audio.Play(Audio.Sound.Drum, at, .6f);
                     break;
-                case EventKind.PlayerHit when e.PlayerId == _localId || e.OtherId == _localId: audio.Play(Audio.Sound.Hit, at); break;
+                // 自己挨炸的聲音低一些
+                case EventKind.PlayerHit when e.PlayerId == _localId: audio.Play(Audio.Sound.Hit, at, .8f); break;
+                // 炸到人不管多遠都聽得到，同時炸到幾個就一聲比一聲高
+                case EventKind.PlayerHit when e.OtherId == _localId:
+                    audio.Play(Audio.Sound.Hit, at);
+                    audio.Play(Audio.Sound.Score, default, 1 + scored++ * .12f);
+                    break;
                 case EventKind.LuckPicked when e.PlayerId == _localId: audio.PlayCoin(_time); break;
                 case EventKind.NaturalSpawned: audio.Play(Audio.Sound.Natural); break;
                 case EventKind.BagPicked: audio.Play(Audio.Sound.Bag, at); break;
