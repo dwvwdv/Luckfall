@@ -12,6 +12,8 @@ public partial class MatchView : Node2D
     private const int BoardMargin = 125;
     /// <summary>滿 8 人時氣運榜在世界座標占的高度，含指標半徑。</summary>
     private const int BoardHeight = 190;
+    /// <summary>玩家開著畫面震動；對局、重播與主頁展示共用。</summary>
+    public static bool ShakeOn { get; set; } = true;
     private readonly Effects _fx = new();
     private readonly ShoutBubbles _bubbles = new();
     private readonly Dictionary<int, Vector2> _bombPrev = [], _orbPrev = [], _bagPrev = [];
@@ -342,7 +344,7 @@ public partial class MatchView : Node2D
         Vector2 target = Aim(PlayerPos(_localId));
         // 穿過密道時鏡頭直接切過去，不要橫掃整張圖
         _camera.Position = _camera.Position.DistanceTo(target) > ArenaMap.Teleport ? target : _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
-        _camera.Offset = new Vector2(GD.Randf() - .5f, GD.Randf() - .5f) * _fx.Shake;
+        _camera.Offset = new Vector2(GD.Randf() - .5f, GD.Randf() - .5f) * (ShakeOn ? _fx.Shake : 0);
         _backdrop.Follow(_camera.GetScreenCenterPosition(), GetViewportRect().Size / Zoom);
         Vector2 view = GetViewportRect().Size / Zoom, corner = _camera.GetScreenCenterPosition() - view / 2;
         // 左上的狀態、中間的時鐘、右上的氣運榜，尺寸與 Hud 相同
