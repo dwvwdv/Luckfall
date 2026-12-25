@@ -10,7 +10,7 @@ public partial class InvitePanel(BackendClient backend, string room, string host
     private readonly VBoxContainer _rows = new() { SizeFlagsHorizontal = SizeFlags.ExpandFill };
     private Friend[]? _shown;
     private Label _status = null!;
-    private Button _back = null!;
+    private Button _back = null!, _all = null!;
     private Action _close = null!;
     private double _untilPoll;
     private bool _busy, _polling;
@@ -29,7 +29,9 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         scroll.AddChild(_rows);
         box.AddChild(Ui.Plate(scroll, "inset", 8));
         // 不在線上、或還沒加好友的人，用聊天軟體傳房號最快
-        box.AddChild(Ui.Row(_back = Ui.Button("返回", Close), Ui.Button("複製房號", () =>
+        _all = Ui.Dress(Ui.Button("全部邀請", InviteAll), Ui.Look.Main);
+        _all.Visible = false;
+        box.AddChild(Ui.Row(_all, _back = Ui.Button("返回", Close), Ui.Button("複製房號", () =>
         {
             DisplayServer.ClipboardSet(room);
             Say($"已複製房號 {room}，朋友在「線上配對」輸入就能進來");
@@ -64,12 +66,30 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         if (_shown == null || anyone != _shown.Any(CanInvite))
             Say(anyone ? $"按「邀請」，好友按「加入」就會到房號 {room}" : $"現在沒有能邀請的好友，可以直接把房號 {room} 傳給朋友");
         _shown = friends;
+        bool many = friends.Count(CanInvite) > 1;
+        if (!many && _all.HasFocus()) _back.GrabFocus();
+        _all.Visible = many;
         string? focused = GetViewport().GuiGetFocusOwner() is { } f && _rows.IsAncestorOf(f) ? f.Name : null;
         foreach (Node child in _rows.GetChildren()) { _rows.RemoveChild(child); child.QueueFree(); }
         if (friends.Length == 0) _rows.AddChild(Ui.Centered("還沒有好友。離開房間後可以在「好友」加", 24, Palette.InkSoft));
         foreach (Friend friend in friends) _rows.AddChild(Row(friend));
         if (focused != null) ((_rows.FindChild(focused, true, false) as Control) ?? _back).GrabFocus();
     }
+
+    private void InviteAll() => Do(async () =>
+    {
+        int sent = 0;
+        foreach (Friend f in _shown!.Where(CanInvite).ToArray())
+        {
+            // 有人剛好離線或解除好友，不影響其他人
+            try { await backend.InviteFriend(f.Id, room, host, port, _closed.Token); }
+            catch (BackendException) { continue; }
+            sent++;
+            _invited.Add(f.Id);
+            if (_rows.FindChild("invite" + f.Id, true, false) is Button b) b.Text = "再邀一次";
+        }
+        if (sent > 0) Say($"已邀請 {sent} 位好友，三分鐘內有效"); else Say("邀請沒有送出，請稍後再試", true);
+    });
 
     /// <summary>離線或在別的房間裡的人看不到邀請。</summary>
     private static bool CanInvite(Friend f) => f.Place == "menu";
