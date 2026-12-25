@@ -142,6 +142,15 @@ def drafts():
         (.18, .35, bell(.42, 988, CHIME, 9))), .4)
 
 
+def footsteps():
+    """自己的腳步與落地。很輕，只補上踩到地面的感覺；用自己的亂數，單獨重做時結果也一樣。"""
+    own = np.random.default_rng(71)
+    env = lambda n, k: np.exp(-seconds(n) * k)
+    sole = lambda n, cutoff: lowpass(own.uniform(-1, 1, int(n * RATE)), cutoff)
+    save("step", mix(.09, (0, 1, sweep(.08, 210, 120, 50) * env(.08, 60)), (0, .8, sole(.06, 2200) * env(.06, 90))), .13)
+    save("land", mix(.2, (0, 1, sweep(.2, 150, 65, 30) * env(.2, 24)), (0, .9, sole(.12, 1600) * env(.12, 40))), .32)
+
+
 def music():
     """16 小節循環：古箏旋律、低音與木魚。尾音繞回開頭，接點才不會斷。"""
     beat, bars = 60 / 104, 16
@@ -371,3 +380,4 @@ if __name__ == "__main__":
     night()
     home()
     ambience()
+    footsteps()

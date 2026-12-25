@@ -46,7 +46,10 @@ public partial class ArenaView(ArenaMap map) : Node2D
         // 沿用牆面圖塊再壓暗，看起來是同一座牆往外延伸
         for (int y = 0; y < map.Height; y++)
             for (int x = map.Width; x < map.Width + 10; x++) Blit(x, y, (x * 7 + y * 13 + x * y) % 4);
-        DrawRect(new Rect2(map.PixelWidth, 0, 400, map.PixelHeight), new Color(Palette.Ink, .6f));
+        // 越往外越暗，像走進暗處；半格一階，維持像素感
+        const int Step = S / 2;
+        for (int i = 0; i < 20; i++)
+            DrawRect(new Rect2(map.PixelWidth + i * Step, 0, Step, map.PixelHeight), new Color(Palette.Ink, Math.Min(.97f, .45f + i * .045f)));
     }
 
     private void Blit(int x, int y, int cell) =>
