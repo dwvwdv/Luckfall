@@ -130,7 +130,7 @@ public partial class Hud : CanvasLayer
 
         // 和教學提示同一個位置，代打時教學先收起
         _covered = Ui.Plate(Ui.Centered("電腦代打中，按任一操作鍵接手", 24, Palette.Paper), "plate_dark", 16);
-        _covered.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 180);
+        _covered.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, PlateTop);
         _covered.GrowHorizontal = Control.GrowDirection.Both;
         _covered.Visible = false;
         _root.AddChild(_covered);
@@ -149,6 +149,23 @@ public partial class Hud : CanvasLayer
         _fullTicks = first.Phase == MatchPhase.Countdown ? first.TicksLeft : int.MaxValue;
         Refresh(first);
     }
+
+    /// <summary>站在最上層時，教學與代打的牌子會蓋住自己，改放到畫面下方。</summary>
+    public void MakeRoom(Rect2 me)
+    {
+        foreach (Control? plate in (Control?[])[_coach, _covered])
+        {
+            if (plate == null || !IsInstanceValid(plate) || !plate.Visible) continue;
+            var top = new Rect2(plate.Position.X, PlateTop, plate.Size);
+            // 回到上面要離遠一點才算，免得在邊緣來回跳
+            bool low = plate.Position.Y > PlateTop, hidden = top.Grow(low ? 40 : 0).Intersects(me);
+            if (hidden != low) plate.Position = new(plate.Position.X, hidden ? PlateLow : PlateTop);
+        }
+    }
+
+    /// <summary>時鐘與左上角的狀態牌下方；站在最上層時改用畫面下方。</summary>
+    public const int PlateTop = 180;
+    private const int PlateLow = 590;
 
     /// <summary>自己一次炸到好幾個人，在中央喝采一下。</summary>
     public void Praise(string text) => (_praise, _praiseTicks) = (text, PraiseTicks);
