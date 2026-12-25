@@ -327,7 +327,9 @@ function callOut(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime
   // 名字是玩家取的，不讓它變成連結、格式或點名
   const plain = function (text: string): string { return text.replace(/[\\*_~`|<>@#\[\]()]/g, ""); };
   const server = plain(cleanText(ctx.env["SERVER_NAME"], MAX_SERVER_NAME));
-  const content = say(plain(displayNames(nk, [userId])[userId] || DEFAULT_NAME), server ? `「${server}」` : "《奪運》");
+  // 首頁有下載連結；尖括號讓 Discord 不展開預覽
+  const page = ctx.env["DOMAIN"] ? `\n還沒有遊戲就先到 <https://${ctx.env["DOMAIN"]}>` : "";
+  const content = say(plain(displayNames(nk, [userId])[userId] || DEFAULT_NAME), server ? `「${server}」` : "《奪運》") + page;
   try {
     const answer = nk.httpRequest(url, "post", { "Content-Type": "application/json" }, JSON.stringify({ content: content, allowed_mentions: { parse: [] } }), 3000);
     if (answer.code >= 300) logger.warn("Discord 通知沒有送出，回應 %d，檢查 DISCORD_WEBHOOK", answer.code);
