@@ -52,10 +52,31 @@ public partial class MainMenu(Settings settings) : Panel
         left.AddChild(more);
 
         // 版本不同不能連線，要讓朋友對得起來
-        Label version = Ui.Text($"版本 {Updater.Version}", 24, Palette.InkSoft, Palette.Paper);
-        version.Position = new(16, 8);
+        Control version = News.Latest is { } news
+            ? Link($"版本 {Updater.Version}　看新東西", () => AddChild(new NewsMenu(news)))
+            : Ui.Text($"版本 {Updater.Version}", 24, Palette.InkSoft, Palette.Paper);
+        version.Position = new(News.Latest == null ? 16 : 10, 8);
         AddChild(version);
         solo.GrabFocus();
+        if (settings.Seen == Updater.Version) return;
+        if (News.Latest is { } latest && latest.Since(settings.Seen)) AddChild(new NewsMenu(latest));
+        settings.Seen = Updater.Version;
+        settings.Save();
+    }
+
+    /// <summary>角落的文字按鈕。沒有底板，才不會壓到標題的筆畫。</summary>
+    private static Button Link(string text, Action pressed)
+    {
+        Button b = Ui.Small(text, pressed);
+        b.CustomMinimumSize = default;
+        foreach (string state in (string[])["normal", "hover", "pressed"])
+        {
+            b.AddThemeStyleboxOverride(state, Ui.RowBox(state != "normal", 6, 0));
+            b.AddThemeColorOverride(state == "normal" ? "font_color" : $"font_{state}_color", Palette.Cinnabar);
+        }
+        b.AddThemeColorOverride("font_outline_color", Palette.Paper);
+        b.AddThemeConstantOverride("outline_size", 8);
+        return b;
     }
 
     /// <summary>選到或指到時才在標題下說明，不必多占一行。</summary>
