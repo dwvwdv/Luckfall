@@ -172,6 +172,7 @@ public partial class MatchView : Node2D
         if (next.Phase == MatchPhase.Playing && !Staged) _hint.Advance(next.Players[_localId], next.Bags, next.Fallen);
         _screens.Advance(next.Fallen, events);
         _hint.Visible = !Teaching();
+        _hint.Lift = _time < _introduced && TitleOf(_localId) != "" ? NameSize : 0;
         foreach (BombView b in next.Bombs)
             if (!_bombPrev.ContainsKey(b.Id)) _poses[b.OwnerId] = (Art.Pose.Throw, _time);
         foreach (GameEvent e in events)

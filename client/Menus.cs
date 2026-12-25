@@ -353,7 +353,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     private partial class Seat(Action<string> evict) : HBoxContainer
     {
         private readonly AtlasTexture _head = Art.Head(Profession.Commoner);
-        private readonly Label _name = Ui.Text("", 24, Palette.Ink), _title = Ui.Text("", 24, Palette.Cinnabar), _state = Ui.Text("", 24, Palette.Ink);
+        private readonly Label _name = Ui.Text("", 24, Palette.Ink), _title = Ui.Text("", 24, Palette.Gold.Darkened(.4f)), _state = Ui.Text("", 24, Palette.Ink);
         private const int Gap = 6;
         private Button _evict = null!;
         /// <summary>按過一次，再按才真的請離，免得手滑。</summary>
