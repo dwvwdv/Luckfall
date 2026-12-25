@@ -18,6 +18,8 @@ public partial class ArenaView(ArenaMap map) : Node2D
 
     public override void _Ready()
     {
+        // 右邊留給排行榜；手機、寬螢幕與平板比場地更寬或更高時，其他三邊也看得到
+        foreach (Vector2I side in (Vector2I[])[Vector2I.Left, Vector2I.Right, Vector2I.Up, Vector2I.Down]) AddChild(new Outside(map, _tiles, side));
         AddChild(_hung);
         HangDecor();
     }
@@ -62,14 +64,6 @@ public partial class ArenaView(ArenaMap map) : Node2D
         for (int y = 0; y < map.Height; y++)
             for (int x = 0; x < map.Width; x++)
                 if (map.PassageAt(x, y) && !map.PassageAt(x, y - 1)) DrawMouth(x, y);
-        // 場外（右側留給排行榜的空間）
-        // 沿用牆面圖塊再壓暗，看起來是同一座牆往外延伸
-        for (int y = 0; y < map.Height; y++)
-            for (int x = map.Width; x < map.Width + 10; x++) Blit(x, y, (x * 7 + y * 13 + x * y) % 4);
-        // 越往外越暗，像走進暗處；半格一階，維持像素感
-        const int Step = S / 2;
-        for (int i = 0; i < 20; i++)
-            DrawRect(new Rect2(map.PixelWidth + i * Step, 0, Step, map.PixelHeight), new Color(Palette.Ink, Math.Min(.97f, .45f + i * .045f)));
     }
 
     private void Blit(int x, int y, int cell) =>
@@ -600,5 +594,37 @@ public partial class Backdrop(ArenaMap map) : Node2D
         // 左右交替鏡射，接縫處自然連續
         for (int i = 0; i < 3; i++)
             DrawTextureRect(_theme.Backdrop, new Rect2(i * art.X, 0, i % 2 == 1 ? -art.X : art.X, art.Y), false);
+    }
+}
+
+/// <summary>場地的一邊外面：沿用牆面圖塊再壓暗，看起來是同一座牆往外延伸，越往外越暗。四邊分開畫，看不到的那幾邊引擎會略過。</summary>
+public partial class Outside(ArenaMap map, Texture2D tiles, Vector2I side) : Node2D
+{
+    /// <summary>畫幾格牆，再過去只剩暗色。</summary>
+    private const int S = ArenaMap.TileSize, Depth = 10, Far = 60;
+
+    public Outside() : this(Maps.Courtyard, Art.Awning, Vector2I.Right) { }
+
+    public override void _Draw()
+    {
+        // 左右兩邊連角落一起畫
+        int along = side.X != 0 ? map.Height : map.Width, corner = side.X != 0 ? Depth : 0;
+        for (int far = 0; far < Depth; far++)
+            for (int i = -corner; i < along + corner; i++)
+            {
+                (int x, int y) = side.X != 0 ? (side.X > 0 ? map.Width + far : -1 - far, i) : (i, side.Y > 0 ? map.Height + far : -1 - far);
+                DrawTextureRectRegion(tiles, new Rect2(x * S, y * S, S, S), new Rect2(Mathf.PosMod(x * 7 + y * 13 + x * y, 4) * S, 0, S, S));
+            }
+        // 半格一階，維持像素感
+        const int Step = S / 2;
+        for (int i = 0; i < Depth * 2; i++) Shade(i * Step, Step, Math.Min(.97f, .45f + i * .045f));
+        Shade(Depth * S, Far * S, 1);
+    }
+
+    private void Shade(float from, float deep, float dark)
+    {
+        float wide = map.PixelWidth, tall = map.PixelHeight, corner = (Depth + Far) * S;
+        DrawRect(side.X != 0 ? new(side.X > 0 ? wide + from : -from - deep, -corner, deep, tall + corner * 2)
+            : new(0, side.Y > 0 ? tall + from : -from - deep, wide, deep), new Color(Palette.Ink, dark));
     }
 }
