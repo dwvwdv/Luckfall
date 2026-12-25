@@ -141,12 +141,19 @@ public partial class MatchView : Node2D
         if (!Staged) KeepGrudge(events);
         _fx.Advance(_prev, next, events, _localId);
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
-        foreach (BombView b in next.Bombs) if (b.Trick == Trick.Rocket && _bombPrev.ContainsKey(b.Id)) _fx.Smoke(V(b.Pos), Heading(b));
+        foreach (BombView b in next.Bombs)
+        {
+            if (b.Trick == Trick.None) continue;
+            if (!_bombPrev.TryGetValue(b.Id, out Vector2 from)) _fx.Fling(V(b.Pos));
+            else if (b.Trick == Trick.Rocket) _fx.Smoke(V(b.Pos), Heading(b));
+            else if (b.Trick == Trick.Scatter && from.DistanceTo(V(b.Pos)) > 2) _fx.Trail(V(b.Pos));
+        }
         FindSplashes();
         foreach (Vector2 at in _screens.JustFell) _fx.Drum(at);
         if (!Staged) Rumble(events);
         if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0) _ready = _time;
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) _hurt = 1;
+        Scored = _tookLead || events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == _localId && e.PlayerId != _localId);
         if (_audio != null)
         {
             _audio.Rush = next.Phase == MatchPhase.Playing && Second(next.TicksLeft) <= Hud.RushSeconds;
@@ -205,6 +212,9 @@ public partial class MatchView : Node2D
         return lead > 0 ? "我隊反超！" : "被反超了！";
     }
 
+    /// <summary>這一格自己炸到人或登上榜首。</summary>
+    public bool Scored { get; private set; }
+
     /// <summary>兩隊剛換人領先、自己剛炸到好幾個人或剛奪下榜首時的大字，沒有就是 null。</summary>
     public string? Praise => _overtake ?? (_fx.ChainGrew > 0 ? Effects.Praise(_fx.ChainGrew) : _avenged ? "報仇！" : _tookLead ? "登上榜首！" : null);
 
@@ -246,6 +256,7 @@ public partial class MatchView : Node2D
     private void PlaySounds(IReadOnlyList<GameEvent> events, Audio audio)
     {
         Vector2 ear = V(_now.Players[_localId].Pos);
+        int scored = 0;
         foreach (GameEvent e in events)
         {
             Vector2 at = V(e.Pos) - ear;
@@ -259,7 +270,13 @@ public partial class MatchView : Node2D
                     // 大爆竹多一聲低沉的鼓，隔著半個畫面也聽得出來
                     if (big) audio.Play(Audio.Sound.Drum, at, .6f);
                     break;
-                case EventKind.PlayerHit when e.PlayerId == _localId || e.OtherId == _localId: audio.Play(Audio.Sound.Hit, at); break;
+                // 自己挨炸的聲音低一些
+                case EventKind.PlayerHit when e.PlayerId == _localId: audio.Play(Audio.Sound.Hit, at, .8f); break;
+                // 炸到人不管多遠都聽得到，同時炸到幾個就一聲比一聲高
+                case EventKind.PlayerHit when e.OtherId == _localId:
+                    audio.Play(Audio.Sound.Hit, at);
+                    audio.Play(Audio.Sound.Score, default, 1 + scored++ * .12f);
+                    break;
                 case EventKind.LuckPicked when e.PlayerId == _localId: audio.PlayCoin(_time); break;
                 case EventKind.NaturalSpawned: audio.Play(Audio.Sound.Natural); break;
                 case EventKind.BagPicked: audio.Play(Audio.Sound.Bag, at); break;

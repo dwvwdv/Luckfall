@@ -472,6 +472,7 @@ public partial class Main : Node
             _highlight!.Advance(now, _match.Events);
             _view.Say(_match.Said);
             if (_view.Praise is { } praise) _hud!.Praise(praise);
+            if (_view.Scored) _hud!.Cheer();
             _hud!.Refresh(now);
             if (_session?.Client is { RoundTripMs: { } ms } client) _hud.ShowConnection(ms, client.SnapshotLoss);
             _hud.AdvanceCoach(input, now);

@@ -7,6 +7,10 @@ public partial class Hud : CanvasLayer
 {
     private Label _timer = null!, _center = null!, _own = null!, _place = null!, _skill = null!, _help = null!, _connection = null!;
     private ProgressBar _cooldown = null!;
+    /// <summary>左上角自己的半身像，會跟著場上的自己喊痛或歡呼。</summary>
+    private AtlasTexture _portrait = null!;
+    private bool _dazed;
+    private float _cheer = 1;
     private TextureRect _skillIcon = null!, _trick = null!;
     private BoardRow[] _rows = [];
     private readonly Control _places = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -15,6 +19,7 @@ public partial class Hud : CanvasLayer
     private Label[] _sides = [];
     private TugBar? _tug;
     private Panel? _overlay;
+    private Keepsake? _keepsake;
     private PanelContainer _strip = null!, _covered = null!;
     private const int PraiseTicks = MatchConfig.TickRate;
     private int _praiseTicks;
@@ -103,7 +108,7 @@ public partial class Hud : CanvasLayer
         _connection = Ui.Text("", 24, Palette.InkSoft);
         _connection.Visible = false;
         lines.AddChild(_connection);
-        HBoxContainer status = Ui.Row(Ui.Plate(Ui.Picture(Art.Portrait(job, localId), 2), "inset", 8), lines);
+        HBoxContainer status = Ui.Row(Ui.Plate(Ui.Picture(_portrait = Art.Portrait(job, localId), 2), "inset", 8), lines);
         status.MouseFilter = Control.MouseFilterEnum.Ignore;
         status.AddThemeConstantOverride("separation", 12);
         PanelContainer own = Ui.Plate(status);
@@ -217,6 +222,7 @@ public partial class Hud : CanvasLayer
         RankEntry me = ranking.First(r => r.PlayerId == _localId);
         if (_ownLuck >= 0 && me.Luck != _ownLuck) (_swing, _gained) = (1, me.Luck > _ownLuck);
         _ownLuck = me.Luck;
+        _dazed = s.Players[_localId].Stunned;
         _own.Text = $"{me.Luck}";
         _place.Text = s.Teamed ? Lead(s) switch { 0 => "平手", > 0 and var ahead => $"領先 {ahead}", var behind => $"落後 {-behind}" } : $"第 {me.Rank} 名";
         _tug?.Pull(s.TeamLuck(Teams.Red), s.TeamLuck(Teams.Blue));
@@ -254,6 +260,9 @@ public partial class Hud : CanvasLayer
         if (s.Phase != MatchPhase.Countdown && _introLeft == 0 && _intro.Visible) _introLeft = 1;
     }
 
+    /// <summary>自己炸到人或登上榜首，左上角的半身像歡呼一次。</summary>
+    public void Cheer() => _cheer = 0;
+
     /// <summary>自己這隊比對方多多少。</summary>
     private int Lead(MatchSnapshot s)
     {
@@ -270,6 +279,7 @@ public partial class Hud : CanvasLayer
     public override void _Process(double delta)
     {
         _refreshAgain?.Invoke();
+        Art.AnimatePortrait(_portrait, _cheer += (float)delta, _dazed);
         if (_tick > 0)
         {
             _tick = Mathf.Max(0, _tick - (float)delta * 5);
@@ -476,11 +486,12 @@ public partial class Hud : CanvasLayer
                 pressed = true;
                 // 焦點留在這裡，再按也沒有作用；移到旁邊的話，連按跳躍會誤觸離開
                 row.GetChild<Button>(0).Text = "已準備";
-            }), ("離開房間", () => MenuRequested?.Invoke()));
+            }), ("離開房間", () => MenuRequested?.Invoke()), ("存成圖片", () => _keepsake!.Save()));
+            _keepsake = new(box, row);
             _choices = row;
             if (_offer is { } offer) OfferFriends(offer.People, offer.Add);
         }
-        else AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()));
+        else _keepsake = new(box, AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()), ("存成圖片", () => _keepsake!.Save())));
     }
 
     /// <summary>後端算好之後，告訴玩家這場有沒有列入戰績。</summary>

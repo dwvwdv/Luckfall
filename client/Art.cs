@@ -232,11 +232,11 @@ public static class Art
     /// <summary>名單用的小頭像。</summary>
     public static AtlasTexture Head(Profession p) => new() { Atlas = Skins[(int)p], Region = new(15, 9, 18, 16) };
 
-    /// <summary>讓半身像動起來：<paramref name="cheer"/> 是選定後過了幾秒，先做一次勝利動作，再回到待機呼吸。</summary>
-    public static void AnimatePortrait(AtlasTexture portrait, float cheer)
+    /// <summary>讓半身像動起來：<paramref name="cheer"/> 是選定後過了幾秒，先做一次勝利動作，再回到待機呼吸；<paramref name="dazed"/> 則是被炸暈。</summary>
+    public static void AnimatePortrait(AtlasTexture portrait, float cheer, bool dazed = false)
     {
         int step = (int)(cheer * 9);
-        (int row, int frame) = step < 7 ? (6, step) : (0, (int)(cheer * 4) % 4);
+        (int row, int frame) = dazed ? (3, 2 + (int)(cheer * 8) % 3) : step < 7 ? (6, step) : (0, (int)(cheer * 4) % 4);
         portrait.Region = new(8 + frame * Cell, 4 + row * Cell, 32, 36);
     }
 

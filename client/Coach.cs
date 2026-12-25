@@ -16,7 +16,10 @@ public partial class Coach(Settings settings, Profession profession, int localId
         (() => $"按 {Key(Buttons.Skill)} 使用職業技能「{profession.Info().Skill}」", (b, _) => b.HasFlag(Buttons.Skill)),
         (() => "被炸的人會掉出氣運，走過去撿起來", (_, s) => s.Players[localId].Collected > 0),
     ];
-    private readonly Label _text = Ui.Text("", 24, Palette.Paper);
+    private static readonly Color DoneColor = new("7fd8c0");
+    private readonly HBoxContainer _text = new() { MouseFilter = MouseFilterEnum.Ignore };
+    private string _said = "";
+    private bool _done;
     private readonly TextureRect _icon = Ui.Picture(Art.Head(profession), 2);
     private int _step, _shown;
     /// <summary>這一步最早可以換句的時間；還沒做到時為 null。</summary>
@@ -28,6 +31,7 @@ public partial class Coach(Settings settings, Profession profession, int localId
     {
         MouseFilter = MouseFilterEnum.Ignore;
         AddThemeStyleboxOverride("panel", Ui.Skin("plate_dark", 20, 8));
+        _text.AddThemeConstantOverride("separation", 0);
         HBoxContainer row = Ui.Row(_icon, _text);
         row.AddThemeConstantOverride("separation", 12);
         row.MouseFilter = MouseFilterEnum.Ignore;
@@ -56,13 +60,25 @@ public partial class Coach(Settings settings, Profession profession, int localId
         if (_nextAt == null && _steps[_step].Done(input, now))
         {
             // 做對了先亮一下；太快換下一句也會來不及讀
-            _text.LabelSettings.FontColor = Palette.Gold;
+            _done = true;
+            Prompt();
             _nextAt = Math.Max(MinTicks, _shown + PraiseTicks);
         }
         if (_shown >= _nextAt) Show(_step + 1);
     }
 
-    private static string Key(Buttons button) => PlayerInput.NameOf(button);
+    /// <summary>按鍵名稱用 ` 包起來，寫的時候換成金色，和場上的機關提示一致。</summary>
+    private static string Key(Buttons button) => $"`{PlayerInput.NameOf(button)}`";
+
+    private void Say(string text)
+    {
+        if (_said == $"{text}{_done}") return;
+        _said = $"{text}{_done}";
+        foreach (Node old in _text.GetChildren()) { _text.RemoveChild(old); old.QueueFree(); }
+        string[] parts = text.Split('`');
+        for (int i = 0; i < parts.Length; i++)
+            if (parts[i] != "") _text.AddChild(Ui.Text(parts[i], 24, _done ? DoneColor : i % 2 == 1 ? Palette.Gold : Palette.Paper));
+    }
 
     private void SetIcon(AtlasTexture icon)
     {
@@ -72,12 +88,12 @@ public partial class Coach(Settings settings, Profession profession, int localId
     }
 
     private void Prompt() =>
-        _text.Text = $"{_step + 1}/{_steps.Length}　{_steps[_step].Text()}";
+        Say($"{_step + 1}/{_steps.Length}　{_steps[_step].Text()}");
 
     private void Show(int step)
     {
         (_step, _shown, _nextAt) = (step, 0, null);
-        _text.LabelSettings.FontColor = Palette.Paper;
+        _done = false;
         SetIcon(step switch
         {
             2 or 3 => Art.Icon(Art.Item.Firecracker),
@@ -86,7 +102,7 @@ public partial class Coach(Settings settings, Profession profession, int localId
             _ => Art.Head(profession),
         });
         if (step < _steps.Length) { Prompt(); return; }
-        _text.Text = "都會了！時間到時氣運最多的人贏，頭上有金冠的就是榜首";
+        Say("都會了！時間到時氣運最多的人贏，頭上有金冠的就是榜首");
         settings.TutorialDone = true;
         settings.Save();
     }
