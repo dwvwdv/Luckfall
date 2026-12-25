@@ -26,6 +26,8 @@ public sealed class Settings
     public BotLevel BotLevel { get; set; } = BotLevel.Easy;
     /// <summary>單機的對局秒數，也是自己開房時的初始值。</summary>
     public int MatchSeconds { get; set; } = new MatchConfig().MatchTicks / MatchConfig.TickRate;
+    /// <summary>單機的特別玩法。朋友房不沿用：選了就不列入戰績，要當場決定。</summary>
+    public Twist Twist { get; set; }
     /// <summary>自己開的房要不要用電腦補位，記住上次在大廳的選擇。單機一定有電腦。</summary>
     public bool RoomBots { get; set; } = true;
     public bool TutorialDone { get; set; }
@@ -82,6 +84,7 @@ public sealed class Settings
         s.Fullscreen = file.GetValue("video", "fullscreen", false).AsBool();
         s.Map = Math.Clamp(file.GetValue("solo", "map", s.Map).AsInt32(), ArenaStore.Daily, Maps.All.Count - 1);
         s.BotLevel = (BotLevel)Math.Clamp(file.GetValue("solo", "level", (int)s.BotLevel).AsInt32(), 0, BotTuning.All.Count - 1);
+        s.Twist = (Twist)Math.Clamp(file.GetValue("solo", "twist", 0).AsInt32(), 0, Twists.All.Count - 1);
         int seconds = file.GetValue("solo", "seconds", s.MatchSeconds).AsInt32();
         if (RoomSettings.Lengths.Contains(seconds)) s.MatchSeconds = seconds;
         s.Title = file.GetValue("player", "title", "").AsString();
@@ -116,6 +119,7 @@ public sealed class Settings
         file.SetValue("solo", "map", Map);
         file.SetValue("solo", "level", (int)BotLevel);
         file.SetValue("solo", "seconds", MatchSeconds);
+        file.SetValue("solo", "twist", (int)Twist);
         file.SetValue("audio", "sound", SoundVolume);
         file.SetValue("audio", "music", MusicVolume);
         file.SetValue("video", "fullscreen", Fullscreen);

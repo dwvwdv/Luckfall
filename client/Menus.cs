@@ -190,7 +190,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             (_agreed, _undone) = (_agreed && ready, false);
             session.Client.SetReady(ready);
         }), Ui.Look.Main);
-        _practice = Ui.Button("先練習", () => AddChild(_playing = new(_arena.Map ?? Maps.All[Lobby!.MapIndex], settings, News)));
+        _practice = Ui.Button("先練習", () => AddChild(_playing = new(_arena.Map ?? Maps.All[Lobby!.MapIndex], Lobby!.Settings.Twist, settings, News)));
         HBoxContainer actions = Ui.Row(_ready, _practice, Ui.Button(PlayerInput.UsingTouch ? "聊天" : "聊天（Enter）", () => ChatRequested?.Invoke()), Ui.Button("離開", () => LeaveRequested?.Invoke()));
         if (invite != null)
         {

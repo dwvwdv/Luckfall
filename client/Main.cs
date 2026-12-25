@@ -280,7 +280,7 @@ public partial class Main : Node
             if (ArenaStore.Load(slot) is not { } draft || ArenaCheck.Run(draft).Count > 0) { ShowEditor(slot); return; }
             own = draft.Build();
         }
-        StartSolo(own ?? Maps.All[_dev.Map ?? (_settings.Map >= 0 ? _settings.Map : PickMap())]);
+        StartSolo(own ?? Maps.All[_dev.Map ?? (_settings.Map >= 0 ? _settings.Map : PickMap())], twist: _settings.Twist);
         (_setup, _again, _drafting) = (ShowSolo, StartSolo, false);
     }
 
@@ -302,7 +302,8 @@ public partial class Main : Node
         _awaitingFresh = false;
         // 等的時候已經離開這一頁，就留給下一次用
         if (!IsInstanceValid(this) || _menu != _freshFrom) return;
-        StartSolo((daily ? draft.Result : FreshArena.TryTake()!).Build());
+        // 今日場地要和朋友比，大家都用一般玩法
+        StartSolo((daily ? draft.Result : FreshArena.TryTake()!).Build(), twist: daily ? Twist.None : _settings.Twist);
         _daily = daily ? SoloRecords.Today : null;
         (_setup, _again, _drafting) = (ShowSolo, StartSolo, false);
     }
@@ -310,15 +311,15 @@ public partial class Main : Node
     /// <summary>正在闖關；一般的單機是 null。</summary>
     private Trail? _trail;
     /// <summary>這一局單機的設定。</summary>
-    private (int Seconds, BotLevel Level) _rules;
+    private (int Seconds, BotLevel Level, Twist Twist) _rules;
 
-    private void StartSolo(ArenaMap map, Trail? trail = null)
+    private void StartSolo(ArenaMap map, Trail? trail = null, Twist twist = Twist.None)
     {
         LeaveEverything();
         (_daily, _trail) = (null, trail);
-        _rules = (_dev.MatchSeconds ?? (trail != null ? Trail.Seconds : _settings.MatchSeconds), _dev.Bots ?? trail?.Now.Level ?? _settings.BotLevel);
+        _rules = (_dev.MatchSeconds ?? (trail != null ? Trail.Seconds : _settings.MatchSeconds), _dev.Bots ?? trail?.Now.Level ?? _settings.BotLevel, trail?.Now.Twist ?? twist);
         _match = new LocalMatch(map, trail != null ? Trail.Players : _settings.PlayerCount, _dev.Profession ?? _settings.Profession,
-            _rules.Level, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, (trail?.Now.Twist ?? Twist.None).Apply(Length(_rules.Seconds)), trail == null && (_dev.Teams ?? _settings.Teamed));
+            _rules.Level, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, _rules.Twist.Apply(Length(_rules.Seconds)), trail == null && (_dev.Teams ?? _settings.Teamed));
     }
 
     private void HostRoom()
@@ -380,7 +381,7 @@ public partial class Main : Node
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
         _audio?.Battle(Art.ThemeOf(_match.Map));
-        _hud = new() { Place = Where(), Drafting = _drafting, Trail = _session == null ? _trail : null, Twist = _session?.Client.Twist ?? _trail?.Now.Twist ?? Twist.None, Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map, Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, NextMaps = () => _session?.Client.NextMaps ?? [], Highlight = _highlight = new(), Replay = PlayBest, Retake = best => new(_match!.Map, best, null, () => { }) { Small = true }, Rivals = () => _view?.Rivals ?? default };
+        _hud = new() { Place = Where(), Drafting = _drafting, Trail = _session == null ? _trail : null, Twist = _session?.Client.Twist ?? _rules.Twist, Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map, Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, NextMaps = () => _session?.Client.NextMaps ?? [], Highlight = _highlight = new(), Replay = PlayBest, Retake = best => new(_match!.Map, best, null, () => { }) { Small = true }, Rivals = () => _view?.Rivals ?? default };
         AddChild(_hud);
         _hud.Setup(_match!.Map, first, _match.LocalId);
         _curtain.Sweep();
@@ -403,7 +404,7 @@ public partial class Main : Node
         place = $"{_settings.PlayerName}　{place}";
         if (_session != null) return place;
         if (_trail != null) return $"{place}　闖關第 {_trail.Passed + 1} 關　{Trail.Tell(_trail.Passed)}";
-        return $"{place}　{Ui.LengthText(_rules.Seconds)}　電腦：{BotTuning.All[(int)_rules.Level].Name}";
+        return $"{place}　{Ui.LengthText(_rules.Seconds)}　電腦：{BotTuning.All[(int)_rules.Level].Name}{(_rules.Twist == Twist.None ? "" : $"　{Twists.All[(int)_rules.Twist].Name}")}";
     }
 
     private static bool Won(MatchSnapshot s, PlayerView me) =>
@@ -417,12 +418,13 @@ public partial class Main : Node
         _hud!.Mastered = Career.Add(me, Won(s, me));
     }
 
-    /// <summary>記下單機的成績；展示與自己做的場地不算：場地隨時會改，名字也可能和內建的一樣。</summary>
+    /// <summary>記下單機的成績；展示、特別玩法與自己做的場地不算：場地隨時會改，名字也可能和內建的一樣。</summary>
     private void KeepSolo(Hud hud, MatchSnapshot s)
     {
         if (_session != null || _dev.Demo || _match!.Map.Look != _match.Map && _daily == null) return;
         PlayerView me = s.Players[_match.LocalId];
-        hud.ShowRecord(SoloRecords.Add(_daily ?? _match.Map.Name, _daily != null ? "今日場地" : _match.Map.Name, _rules.Seconds, _rules.Level, me.Luck, Won(s, me)));
+        // 特別玩法的氣運不能和一般的比，不留紀錄；闖關的進度照算
+        if (_rules.Twist == Twist.None) hud.ShowRecord(SoloRecords.Add(_daily ?? _match.Map.Name, _daily != null ? "今日場地" : _match.Map.Name, _rules.Seconds, _rules.Level, me.Luck, Won(s, me)));
         if (_trail == null) return;
         hud.ShowRecord(_trail.Finish(s.Ranking().First(r => r.PlayerId == me.Id).Rank));
         if (_trail.Passed == Trail.Stages.Length && TitleBook.Keep(Titles.Conqueror)) hud.Mastered = hud.Mastered == "" ? Titles.Conqueror : $"{hud.Mastered}、{Titles.Conqueror}";

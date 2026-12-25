@@ -3,9 +3,9 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>在大廳等朋友時和電腦打著玩，蓋在大廳上面。用的是房間下一局的場地，成績都不記；真的開局時跟著大廳一起收掉。</summary>
+/// <summary>在大廳等朋友時和電腦打著玩，蓋在大廳上面。用的是房間下一局的場地與玩法，成績都不記；真的開局時跟著大廳一起收掉。</summary>
 /// <param name="news">大廳現在的狀況，一直寫在畫面底下。</param>
-public partial class Practice(ArenaMap map, Settings settings, Func<string> news) : Control
+public partial class Practice(ArenaMap map, Twist twist, Settings settings, Func<string> news) : Control
 {
     private const int Players = 4;
     private readonly SubViewport _port = new() { HandleInputLocally = false, GuiDisableInput = true };
@@ -16,7 +16,7 @@ public partial class Practice(ArenaMap map, Settings settings, Func<string> news
     private Hud _hud = null!;
     private double _accumulator;
 
-    public Practice() : this(Maps.Courtyard, new(), () => "") { }
+    public Practice() : this(Maps.Courtyard, Twist.None, new(), () => "") { }
 
     public override void _Ready()
     {
@@ -39,11 +39,11 @@ public partial class Practice(ArenaMap map, Settings settings, Func<string> news
     {
         _view?.QueueFree();
         _hud?.QueueFree();
-        _match = new(map, Players, settings.Profession, BotLevel.Easy, (ulong)Random.Shared.NextInt64(), false, new());
+        _match = new(map, Players, settings.Profession, BotLevel.Easy, (ulong)Random.Shared.NextInt64(), false, twist.Apply(new()));
         MatchSnapshot first = _match.Current!;
         // 大廳可能是分隊的配色，練習時各打各的
         Palette.Assign([.. first.Players.Select(p => p.Team)]);
-        _hud = new() { Settings = settings, News = news };
+        _hud = new() { Twist = twist, Settings = settings, News = news };
         _view = new() { Playing = true, Teaching = () => _hud.Teaching };
         _port.AddChild(_view);
         _view.Setup(map, first, _match.LocalId, Audio.Instance);
