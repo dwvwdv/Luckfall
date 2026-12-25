@@ -228,6 +228,12 @@ function sameVersion(servers: GameServer[], version: number): GameServer[] {
   return version === 0 ? servers : servers.filter(function (s) { return s.version === version; });
 }
 
+/** 那間房在一台開著、但版本和我不同的伺服器上。 */
+function onOther(live: GameServer[], same: GameServer[], room: Invite): boolean {
+  const there = function (s: GameServer) { return s.id === room.server; };
+  return live.some(there) && !same.some(there);
+}
+
 /** 有伺服器開著，但沒有一台能和這個版本的遊戲連線。 */
 function isOutdated(servers: GameServer[], version: number): boolean {
   return servers.length > 0 && sameVersion(servers, version).length === 0;
@@ -387,6 +393,8 @@ function rpcPlay(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime
     nk.localcacheDelete(inviteKey(id, p.from));
     room = invite.room;
     server = servers.filter(function (s) { return s.id === invite.server; })[0] || null;
+    // 換到別台的同名房間只會自己一個人等；那台已經重開過才照房號找
+    if (onOther(live, servers, invite)) throw fail(nkruntime.Codes.UNIMPLEMENTED, "朋友的遊戲版本和你不同");
   }
   server = server || serverForRoom(nk, servers, room);
   if (server === null) throw fail(nkruntime.Codes.UNAVAILABLE, "目前沒有可用的遊戲伺服器");
@@ -485,7 +493,7 @@ function rpcFriends(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   friendsOf(nk, id).forEach(function (f) {
     const state = states[f.state || 0], user = f.user;
     if (!state || !user) return;
-    const mutual = state === "friend", invite = mutual ? readInvite(nk, id, user.userId) : null, at = mutual ? openRoom(nk, user.userId) : null, mine = mutual ? readInvite(nk, user.userId, id) : null;
+    const mutual = state === "friend", invite = mutual ? readInvite(nk, id, user.userId) : null, found = mutual ? openRoom(nk, user.userId) : null, at = found && !onOther(live, servers, found) ? found : null, mine = mutual ? readInvite(nk, user.userId, id) : null;
     rows.push({
       id: user.userId, name: user.displayName || DEFAULT_NAME, state: state,
       place: mutual ? nk.localcacheGet("place:" + user.userId, "offline") : "",

@@ -304,6 +304,14 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
   assert.ok(Math.abs((await list(b)).friends[0].left - 99) <= 2, "看得到還要打多久");
   await beat({ players: [{ id: a.id, room: "R7", waiting: true }] });
   assert.equal((await list(b)).friends[0].left, 0, "打完就不顯示");
+  // 遊戲版本不同就進不去，不能把人帶到別台的同名房間
+  await beat({ version: 248 });
+  assert.deepEqual([(await b.rpc("friends", { version: 247 })).body.friends[0].open, (await b.rpc("friends", { version: 248 })).body.friends[0].open], [false, true]);
+  assert.equal((await b.rpc("play", { from: a.id, version: 247 })).status, 501);
+  await beat({ id: other, port: 7998, version: 247 });
+  assert.equal((await b.rpc("play", { from: a.id, version: 247 })).status, 501, "朋友在另一個版本的伺服器");
+  await beat({ id: other, maxRooms: 0 });
+  await beat({ version: undefined });
   assert.equal((await b.rpc("play", { from: a.id })).body.room, "R7");
   assert.equal((await c.rpc("play", { from: a.id })).status, 404, "不是好友不能跟著進房");
   await a.rpc("friends");
