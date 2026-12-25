@@ -157,12 +157,13 @@ public class AbuseTests(ITestOutputHelper output)
             if (live.Count < 24) { live.Add(next); s.Rooms.Connected(next++); }
             foreach (int c in live.ToArray())
             {
-                byte[] p = rng.Next(8) switch
+                byte[] p = rng.Next(9) switch
                 {
                     0 => Wire.Hello("敵", tokens[rng.Next(tokens.Count)], (Profession)rng.Next(4), $"E{rng.Next(5)}"),
                     1 or 2 => Wire.Ready(rng.Next(3) > 0),
                     3 => Wire.Pick((Profession)rng.Next(6)),
-                    4 => Wire.Room(new(rng.Next(3) == 0 ? null : rng.Next(6), (BotLevel)rng.Next(4), RoomSettings.Lengths[rng.Next(RoomSettings.Lengths.Count)])),
+                    4 => Wire.Room(new(rng.Next(3) == 0 ? null : rng.Next(6), (BotLevel)rng.Next(4), RoomSettings.Lengths[rng.Next(RoomSettings.Lengths.Count)], Teamed: rng.Next(2) == 0)),
+                    7 => [(byte)MessageKind.Side, (byte)rng.Next(4)],
                     5 => Wire.Input((uint)rng.NextInt64(rng.Next(2) == 0 ? 2000 : uint.MaxValue + 1L), [.. Enumerable.Range(0, rng.Next(9)).Select(_ => (Buttons)rng.Next(256))]),
                     _ => [(byte)rng.Next(1, 40), .. Enumerable.Range(0, rng.Next(40)).Select(_ => (byte)rng.Next(256))],
                 };

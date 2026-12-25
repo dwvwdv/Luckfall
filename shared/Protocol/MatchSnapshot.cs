@@ -3,7 +3,7 @@ namespace Luckfall.Shared;
 public readonly record struct PlayerView(
     int Id, string Name, Vec2 Pos, Vec2 Vel, sbyte Facing, bool OnGround, bool Stunned, bool Protected,
     bool Warded, bool Rolling, Profession Profession,
-    int Luck, int HitsLanded, int HitsTaken, int Collected, Trick Trick);
+    int Luck, int HitsLanded, int HitsTaken, int Collected, Trick Trick, int Team = Teams.None);
 public readonly record struct ZoneView(int Id, int OwnerId, Vec2 Pos, int TicksLeft);
 public readonly record struct BombView(int Id, int OwnerId, Vec2 Pos, int Fuse, Trick Trick);
 public readonly record struct BagView(int Id, Vec2 Pos, int Life);
@@ -37,7 +37,7 @@ public sealed class MatchSnapshot
         PendingNatural = sim.NaturalSeenBy(viewerId),
         SkillCooldown = sim.Players[viewerId].Motion.SkillCooldown,
         Players = [.. sim.Players.Select(p => new PlayerView(p.Id, p.Name, p.Motion.Pos, p.Motion.Vel, p.Motion.Facing,
-            p.Motion.OnGround, p.Stunned, p.Protect > 0, p.Ward > 0, p.Motion.Roll > 0, p.Profession, p.Luck, p.HitsLanded, p.HitsTaken, p.LuckCollected, p.Trick))],
+            p.Motion.OnGround, p.Stunned, p.Protect > 0, p.Ward > 0, p.Motion.Roll > 0, p.Profession, p.Luck, p.HitsLanded, p.HitsTaken, p.LuckCollected, p.Trick, p.Team))],
         Bombs = [.. sim.Bombs.Select(b => new BombView(b.Id, b.OwnerId, b.Body.Pos, b.Fuse, b.Trick))],
         Orbs = [.. sim.Orbs.Select(o => new OrbView(o.Id, o.Body.Pos, o.Value, o.Natural, o.Life))],
         Zones = [.. sim.Zones.Select(z => new ZoneView(z.Id, z.OwnerId, z.Pos, z.TicksLeft))],
@@ -46,6 +46,10 @@ public sealed class MatchSnapshot
 
     public List<RankEntry> Ranking() =>
         Rankings.Build(Players.Select(p => (p.Id, p.Name, p.Luck)));
+
+    /// <summary>分隊對戰。</summary>
+    public bool Teamed => Players[0].Team != Teams.None;
+    public int TeamLuck(int team) => Players.Where(p => p.Team == team).Sum(p => p.Luck);
 }
 
 public static class Rankings

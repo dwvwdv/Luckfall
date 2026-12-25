@@ -66,7 +66,7 @@ public sealed partial class BotBrain
         float value = 0;
         foreach (PlayerState p in sim.Players)
         {
-            if (p == me) continue;
+            if (Friendly(me, p)) continue;
             Vec2 to = p.Motion.Center - from;
             float along = to.X * way.X + to.Y * way.Y;
             if (along is < near or > far || (to - way * along).Length > 16) continue;
@@ -89,7 +89,7 @@ public sealed partial class BotBrain
         foreach (PlayerState p in sim.Players)
         {
             // 爆炸時還在僵直或保護中的人炸了也沒用
-            if (p == me || p.Motion.Stun + p.Protect >= sim.Config.BombFuseTicks - 4) continue;
+            if (Friendly(me, p) || p.Motion.Stun + p.Protect >= sim.Config.BombFuseTicks - 4) continue;
             // 對方會動，落點差一點也值得逼他閃；被自己的陣拖慢的人優先
             if (MatchSim.BlastReaches(sim.Map, body.Pos, p.Motion.Pos, sim.Config.Blast(me.Trick) + 20)) value += InMyZone(sim, p) ? p.Luck * 2 : p.Luck;
         }
@@ -117,7 +117,7 @@ public sealed partial class BotBrain
                     float blast = sim.Config.Blast(b.Trick);
                     if (MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, blast)) return false;
                     foreach (PlayerState p in sim.Players)
-                        catches |= p != me && p.CanBeHit && MatchSim.BlastReaches(sim.Map, b.Body.Pos, p.Motion.Pos, blast - 6);
+                        catches |= !Friendly(me, p) && p.CanBeHit && MatchSim.BlastReaches(sim.Map, b.Body.Pos, p.Motion.Pos, blast - 6);
                 }
                 return catches && Decides(.45f);
             case Profession.FormationMaster:
@@ -126,12 +126,12 @@ public sealed partial class BotBrain
                     if (o.Body.Pos.DistanceTo(me.Motion.Center) < Professions.ZoneRadius) loose += o.Value;
                 if (loose >= 10) return Decides(.2f);
                 // 沒有氣運可吸時，拿來困住炸彈旁的人，或拖慢追上來的人
-                bool chased = _retreat > 0 && _goal != nav.NodeUnder(me.Motion.Pos) && Others(sim, me.Motion.Center, Professions.ZoneRadius) >= 2;
+                bool chased = _retreat > 0 && _goal != nav.NodeUnder(me.Motion.Pos) && Others(sim, me.Motion.Center, Professions.ZoneRadius, true) >= 2;
                 return (chased || TrapsSomeone(sim, me)) && Decides(.08f);
             case Profession.FortuneTeller:
                 // 反應時間有限，所以只有一部分機會抓得到
                 foreach (BombState b in sim.Bombs)
-                    if (b.Fuse is > 2 and < 12 && MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, sim.Config.Blast(b.Trick))) return Decides(.056f);
+                    if (b.Fuse is > 2 and < 12 && Harms(sim, b) && MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, sim.Config.Blast(b.Trick))) return Decides(.056f);
                 return false;
             case Profession.Commoner:
                 if (!me.Motion.OnGround || _edge?.Kind != NavGraph.Kind.Walk) return false;
@@ -154,7 +154,7 @@ public sealed partial class BotBrain
         {
             if (b.Fuse is < 9 or > 39 || MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, sim.Config.Blast(b.Trick))) continue;
             foreach (PlayerState p in sim.Players)
-                if (p != me && p.CanBeHit && p.Motion.Center.DistanceTo(me.Motion.Center) < Professions.ZoneRadius - 10
+                if (!Friendly(me, p) && !Teams.Allied(sim.Players[b.OwnerId], p) && p.CanBeHit && p.Motion.Center.DistanceTo(me.Motion.Center) < Professions.ZoneRadius - 10
                     && MatchSim.BlastReaches(sim.Map, b.Body.Pos, p.Motion.Pos, sim.Config.Blast(b.Trick))) return true;
         }
         return false;
@@ -166,7 +166,7 @@ public sealed partial class BotBrain
         foreach (BombState b in sim.Bombs)
         {
             float blast = sim.Config.Blast(b.Trick);
-            if (b.Fuse is < 4 or > 16 || !MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, blast)) continue;
+            if (b.Fuse is < 4 or > 16 || !Harms(sim, b) || !MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, blast)) continue;
             float away = (me.Motion.Pos.X - b.Body.Pos.X) * me.Motion.Facing;
             float rolled = away + Math.Min(b.Fuse, (int)PlayerMotion.RollTicks) * MatchConfig.Dt * PlayerMotion.RollSpeed;
             float walked = away + b.Fuse * MatchConfig.Dt * PlayerMotion.RunSpeed;
@@ -183,7 +183,7 @@ public sealed partial class BotBrain
         {
             float ahead = (at.X - me.Motion.Pos.X) * me.Motion.Facing;
             if (value < 6 || ahead is < 50 or > 130 || MathF.Abs(at.Y - me.Motion.Center.Y) > 20) continue;
-            if (Others(sim, at, ahead + 20) > 0 && !InDanger(sim, at)) return true;
+            if (Others(sim, at, ahead + 20, true) > 0 && !InDanger(sim, at)) return true;
         }
         return false;
     }
