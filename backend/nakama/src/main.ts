@@ -92,6 +92,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerRpc("friend_skip", rpcFriendSkip);
   initializer.registerRpc("report_match", rpcReportMatch);
   initializer.registerRpc("server_heartbeat", rpcServerHeartbeat);
+  initializer.registerRpc("ban", rpcBan);
 
   initializer.registerMatchmakerMatched(onMatched);
   initializer.registerRtBefore("MatchmakerAdd", beforeMatchmakerAdd);
@@ -266,6 +267,17 @@ function serverForRoom(nk: nkruntime.Nakama, servers: GameServer[], room: string
     if (score > bestScore) { best = s; bestScore = score; }
   });
   return best;
+}
+
+/** 架站者用 ban.sh 停用或恢復帳號。直接改資料庫的話，已經登入的人還能再用一陣子。 */
+function rpcBan(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  if (ctx.userId) throw fail(nkruntime.Codes.PERMISSION_DENIED, "只有架站者能停用帳號");
+  const p = parse(payload);
+  const target = typeof p.code === "string" && /^[0-9A-Za-z]{6,20}$/.test(p.code) ? nk.usersGetUsername([p.code])[0] : undefined;
+  if (!target) throw fail(nkruntime.Codes.NOT_FOUND, "沒有這個好友代碼");
+  if (p.off === true) nk.usersUnbanId([target.userId]); else nk.usersBanId([target.userId]);
+  logger.info("帳號 %s 已%s", target.userId, p.off === true ? "恢復" : "停用");
+  return "{}";
 }
 
 /** 遊戲伺服器以 http_key 登記自己；maxRooms 為 0 表示下線。 */

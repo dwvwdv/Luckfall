@@ -1,13 +1,16 @@
 using Godot;
+using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>掛在平台與樓板下的燈籠、旗子、魚網：附近爆炸時被震得左右搖，慢慢停下來。純裝飾，不影響碰撞。</summary>
+/// <summary>掛在平台與樓板下的燈籠、旗子、魚網：附近爆炸時被震得左右搖，有人經過時被帶著擺一下，慢慢停下來。純裝飾，不影響碰撞。</summary>
 public sealed partial class SwayView : Node2D
 {
     /// <summary>震得到多遠；比爆炸範圍大，離得遠只輕輕晃一下。</summary>
     private const float Reach = 170;
     private const float Push = 4.5f, Pull = 90, Drag = 2.2f, Most = .4f;
+    /// <summary>全速跑過時帶起來的擺動，與碰得到的左右距離。</summary>
+    private const float Carry = 1.3f, Touch = 14;
     private const int Size = 32, Strip = 2;
 
     private sealed class Item(Art.Prop prop, Vector2 top)
@@ -35,6 +38,24 @@ public sealed partial class SwayView : Node2D
             // 冰柱是凍住的
             if (near <= 0 || item.Prop == Art.Prop.Icicles) continue;
             item.Speed += (away.X < 0 ? -1 : 1) * near * Push * force;
+            SetProcess(true);
+        }
+    }
+
+    /// <summary>有人從前面經過，順著他的方向帶起來。</summary>
+    /// <param name="body">身體中央。</param>
+    public void Brush(Vector2 body, Vector2 velocity)
+    {
+        foreach (Item item in _items)
+        {
+            Vector2 off = body - item.Top - new Vector2(0, Size / 2);
+            if (Mathf.Abs(off.X) > Touch || Mathf.Abs(off.Y) > Size / 2 + PlayerMotion.Height / 2 || item.Prop == Art.Prop.Icicles) continue;
+            // 直上直下時往旁邊撥開，力道小一些
+            float push = Mathf.Abs(velocity.X) > 20 ? velocity.X : (off.X < 0 ? 1 : -1) * Mathf.Abs(velocity.Y) / 3;
+            float speed = Mathf.Clamp(push / PlayerMotion.RunSpeed, -1.5f, 1.5f) * Carry;
+            // 已經晃得更快就不管，不會愈推愈大
+            if (Mathf.Abs(speed) < .2f || item.Speed * Mathf.Sign(speed) >= Mathf.Abs(speed)) continue;
+            item.Speed = speed;
             SetProcess(true);
         }
     }

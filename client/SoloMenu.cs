@@ -6,7 +6,7 @@ namespace Luckfall.Client;
 /// <summary>單機出戰前的準備：左邊選職業與人數、時間、電腦，右邊看圖選場地。</summary>
 public partial class SoloMenu(Settings settings) : Panel
 {
-    private const int Columns = 4, Rows = 4, Gap = 4;
+    private const int Columns = 4, Rows = 5, Gap = 4;
     private readonly Label _place = Ui.Text("", 24, Palette.Cinnabar), _blurb = Ui.Text("", 24, Palette.InkSoft);
 
     /// <summary>以前打出的成績，跟著選的場地、時間與電腦變。</summary>
@@ -67,7 +67,7 @@ public partial class SoloMenu(Settings settings) : Panel
         for (int i = 0; i < Maps.All.Count; i++) grid.AddChild(MapButton(i, group));
         for (int i = 0; i < ArenaStore.Slots; i++)
             if (_own[i] != null) grid.AddChild(MapButton(ArenaStore.MapOf(i), group));
-        // 頁面高度只放得下四列，再多就捲動，選到哪裡捲到哪裡
+        // 頁面高度只放得下五列，再多就捲動，選到哪裡捲到哪裡
         var scroll = new ScrollContainer { FollowFocus = true, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         scroll.AddChild(grid);
         float row = grid.GetChild<Control>(0).CustomMinimumSize.Y + Gap;
@@ -124,7 +124,7 @@ public partial class SoloMenu(Settings settings) : Panel
 
     private Button MapButton(int index, ButtonGroup group)
     {
-        var thumb = new MapCard.Thumb(2) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", ArenaStore.Daily => "今", < -1 => "+", _ => "?" } };
+        var thumb = new MapCard.Thumb(2, 26) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", ArenaStore.Daily => "今", < -1 => "+", _ => "?" } };
         thumb.Show(index >= 0 ? Maps.All[index] : ArenaStore.Slot(index) is { } slot ? _own[slot]?.Build() : null);
         if (ArenaStore.Slot(index) is { } own) _cells[own] = thumb;
         if (index == ArenaStore.Daily) _todayCell = thumb;
