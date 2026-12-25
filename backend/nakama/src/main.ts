@@ -640,7 +640,8 @@ function rpcFriendAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkru
   // 自己主動加對方，就不再擋他
   setRefused(nk, id, target.userId, false);
   nk.friendsAdd(id, friendCode(nk, id), [target.userId], [], {});
-  return JSON.stringify({ name: target.displayName || DEFAULT_NAME });
+  // 1.0.9 以前的遊戲只認得字串，不能放別的型別
+  return JSON.stringify({ name: target.displayName || DEFAULT_NAME, state: hasFriend(nk, id, target.userId, 0) ? "friend" : "asked" });
 }
 
 function friendId(payload: string): string {
