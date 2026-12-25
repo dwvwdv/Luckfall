@@ -1,14 +1,16 @@
 // 用電腦對戰量測場地，改地圖前後用同一版程式各跑一次來比較：
 //   dotnet run --project tools/MapReport -c Release -- 石窟 戲台 /tmp/草稿.txt --matches=160
-// 不給名稱就跑全部地圖。文字檔是地圖的左半邊，每列一行，寫法和 Maps.cs 相同，不必先放進遊戲。
+// 不給名稱就跑全部地圖；--twist=bags、bombs 或 both 用特別玩法量。文字檔是地圖的左半邊，每列一行，寫法和 Maps.cs 相同，不必先放進遊戲。
 using Luckfall.Shared;
 
 int matches = 160, seconds = 300;
+var twist = Twist.None;
 var maps = new List<ArenaMap>();
 foreach (string arg in args)
 {
     if (arg.StartsWith("--matches=")) matches = int.Parse(arg[10..]);
     else if (arg.StartsWith("--seconds=")) seconds = int.Parse(arg[10..]);
+    else if (arg.StartsWith("--twist=")) twist = Enum.Parse<Twist>(arg[8..], true);
     else if (Maps.All.Find(m => m.Name == arg) is { } known) maps.Add(known);
     else if (File.Exists(arg)) maps.Add(ArenaMap.Mirrored(Path.GetFileNameWithoutExtension(arg), [.. File.ReadLines(arg).Where(l => l != "")]));
     else { Console.Error.WriteLine($"沒有這張地圖，也沒有這個檔案：{arg}"); return 1; }
@@ -20,7 +22,7 @@ foreach (ArenaMap map in maps)
     var nav = new NavGraph(map);
     // 路徑是用到才算，先算完才能多執行緒共用
     for (int n = 0; n < nav.Count; n++) nav.CostTo(0, n);
-    Console.WriteLine($"\n## {map.Name}（{map.Width}×{map.Height}，每組 {matches} 場、每場 {seconds} 秒）");
+    Console.WriteLine($"\n## {map.Name}（{map.Width}×{map.Height}，每組 {matches} 場、每場 {seconds} 秒{(twist == Twist.None ? "" : $"、{Twists.All[(int)twist].Name}")}）");
     foreach ((int players, BotLevel level) in new[] { (4, BotLevel.Normal), (8, BotLevel.Normal), (8, BotLevel.Hard) })
         Report($"{players} 人{BotTuning.All[(int)level].Name}", Run(map, nav, players, _ => level));
     Tally mixed = Run(map, nav, 6, seat => (BotLevel)(seat % 3));
@@ -60,7 +62,7 @@ Tally Run(ArenaMap map, NavGraph nav, int players, Func<int, BotLevel> level, bo
     {
         // 職業與難度跟著場次輪換座位
         Profession[] cast = [.. Enumerable.Range(0, players).Select(i => (Profession)((i + m) % 4))];
-        var sim = new MatchSim(map, [.. cast.Select((_, i) => $"{i}")], (ulong)m + 7000, new() { MatchTicks = seconds * MatchConfig.TickRate }, cast);
+        var sim = new MatchSim(map, [.. cast.Select((_, i) => $"{i}")], (ulong)m + 7000, twist.Apply(new() { MatchTicks = seconds * MatchConfig.TickRate }), cast);
         BotBrain[] bots = [.. Enumerable.Range(0, players).Select(i => new BotBrain(i, nav, (ulong)(m * 50 + i), level(i + m)))];
         (int, int)[] spawns = [.. sim.Players.Select(p => Fold(map, p.Motion.Pos))];
         var inputs = new Buttons[players];
