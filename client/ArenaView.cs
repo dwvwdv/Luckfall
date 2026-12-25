@@ -384,17 +384,19 @@ public partial class Backdrop(ArenaMap map) : Node2D
     private const float Parallax = .3f, DuskSeconds = 120;
     private static readonly Color Dusk = new(.92f, .78f, .78f);
     private Vector2 _size;
+    private bool _zooming;
 
     public Backdrop() : this(Maps.Courtyard) { }
 
-    public void Follow(Vector2 center, Vector2 view)
+    /// <param name="zooming">鏡頭正在拉近拉遠；背景跟著連續縮放，不湊整數倍。</param>
+    public void Follow(Vector2 center, Vector2 view, bool zooming = false)
     {
         Vector2 corner = center - view / 2;
         // 鏡頭越高，山越往下沉
         float sink = Mathf.Max(0, map.PixelHeight - view.Y - corner.Y) * Parallax * .5f;
         Position = new Vector2(corner.X - corner.X * Parallax, corner.Y + sink).Round();
         if (_size == view) return;
-        _size = view;
+        (_size, _zooming) = (view, zooming);
         QueueRedraw();
     }
 
@@ -411,7 +413,7 @@ public partial class Backdrop(ArenaMap map) : Node2D
     public override void _Draw()
     {
         Vector2 art = _theme.Backdrop.GetSize();
-        float scale = Mathf.Max(1, Mathf.Ceil(_size.Y / art.Y));
+        float scale = Mathf.Max(1, _zooming ? _size.Y / art.Y : Mathf.Ceil(_size.Y / art.Y));
         art *= scale;
         DrawRect(new Rect2(-20, -400, art.X * 3, 400 + art.Y + 20), _theme.Sky);
         // 左右交替鏡射，接縫處自然連續

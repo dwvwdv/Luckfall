@@ -123,8 +123,10 @@ public partial class Hud : CanvasLayer
         HBoxContainer title = Ui.Row(Ui.Text(map.Name, 36, Palette.Gold), Ui.Text(first.Teamed ? $"你是{Teams.Names[first.Players[localId].Team]}，比全隊的氣運總和" : index < 0 ? "自己做的場地" : MapCard.Blurb(index), 24, Palette.Paper));
         title.AddThemeConstantOverride("separation", 18);
         _intro = Ui.Plate(title, "plate_dark", 16);
-        _intro.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 238);
-        _intro.GrowHorizontal = Control.GrowDirection.Both;
+        // 自己站在低處就放上面，站在高處就放下面，不擋住自己
+        bool high = first.Players[localId].Pos.Y < map.PixelHeight * .7f;
+        _intro.SetAnchorsAndOffsetsPreset(high ? Control.LayoutPreset.CenterBottom : Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, high ? 56 : 238);
+        (_intro.GrowHorizontal, _intro.GrowVertical) = (Control.GrowDirection.Both, high ? Control.GrowDirection.Begin : Control.GrowDirection.End);
         _intro.Visible = first.Phase == MatchPhase.Countdown;
         _root.AddChild(_intro);
 

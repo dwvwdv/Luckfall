@@ -7,7 +7,9 @@ namespace Luckfall.Client;
 public partial class MatchView : Node2D
 {
     /// <summary>重播時拉近，看得清楚是誰炸到誰。</summary>
-    private float Zoom => Watch == null ? 2 : 3;
+    private float CloseUp => Watch == null ? 2 : 3;
+    /// <summary>現在的倍率；開局先縮小看全場，再拉近自己。</summary>
+    private float Zoom { get; set; }
     // 右側多留一段，走到場地右緣時才不會被排行榜蓋住
     private const int BoardMargin = 125;
     /// <summary>滿 8 人時氣運榜在世界座標占的高度，含指標半徑。</summary>
@@ -87,6 +89,7 @@ public partial class MatchView : Node2D
         // 人的前面再蓋一層薄的，看起來才像泡在水裡
         AddChild(new WaterView(map, .2f) { ZIndex = 1 });
         AddChild(_hint = new GimmickHint(map) { ZIndex = 2 });
+        Zoom = CloseUp;
         _camera = new Camera2D
         {
             Zoom = Vector2.One * Zoom, LimitLeft = 0, LimitTop = -(int)(TopBar / Zoom),
@@ -381,8 +384,9 @@ public partial class MatchView : Node2D
         Vector2 target = Aim(PlayerPos(_localId));
         // 穿過密道時鏡頭直接切過去，不要橫掃整張圖
         _camera.Position = _camera.Position.DistanceTo(target) > ArenaMap.Teleport ? target : _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
+        Survey(target);
         _camera.Offset = new Vector2(GD.Randf() - .5f, GD.Randf() - .5f) * (ShakeOn ? _fx.Shake : 0);
-        _backdrop.Follow(_camera.GetScreenCenterPosition(), GetViewportRect().Size / Zoom);
+        _backdrop.Follow(_camera.GetScreenCenterPosition(), GetViewportRect().Size / Zoom, Zoom != CloseUp);
         float dusk = _backdrop.Fade(_now.TicksLeft);
         if (_audio != null) _audio.Dusk = dusk;
         Vector2 view = GetViewportRect().Size / Zoom, corner = _camera.GetScreenCenterPosition() - view / 2;
@@ -390,6 +394,19 @@ public partial class MatchView : Node2D
         _hint.Avoid([new(corner, 180, 70), new(corner + new Vector2(view.X / 2 - 30, 0), 60, 52),
             new(corner + new Vector2(view.X - BoardMargin, 0), BoardMargin, BoardHeight)]);
         QueueRedraw();
+    }
+
+    /// <summary>倒數時先看全場長什麼樣、大家站在哪，再拉近到自己身上，開打前一刻就定位。怕暈而關掉畫面震動的人直接看自己。</summary>
+    private void Survey(Vector2 target)
+    {
+        const int From = 2 * MatchConfig.TickRate, Until = MatchConfig.TickRate / 2;
+        float near = 1;
+        if (_now.Phase == MatchPhase.Countdown && !Staged && ShakeOn) near = Mathf.SmoothStep(0, 1, Mathf.Clamp((From - _now.CountdownLeft + _alpha) / (From - Until), 0, 1));
+        if (near == 1 && Zoom == CloseUp) return;
+        Vector2 screen = GetViewportRect().Size, whole = new(_map.PixelWidth + BoardMargin, _map.PixelHeight);
+        Zoom = near == 1 ? CloseUp : Mathf.Lerp(Mathf.Min(CloseUp, Mathf.Max(screen.X / whole.X, screen.Y / whole.Y)), CloseUp, near);
+        _camera.Zoom = Vector2.One * Zoom;
+        _camera.Position = (whole / 2).Lerp(target, near);
     }
 
     /// <summary>自己（從頭上的名字到腳）在畫面上占的範圍，讓介面避開。</summary>
