@@ -79,7 +79,7 @@ public partial class MatchView : Node2D
         foreach (BagView b in _now.Bags) _bagPrev[b.Id] = V(b.Pos);
         _prev = _now;
         _now = next;
-        if (next.Phase == MatchPhase.Playing) _hint.Advance(next.Players[_localId]);
+        if (next.Phase == MatchPhase.Playing) _hint.Advance(next.Players[_localId], next.Bags);
         foreach (BombView b in next.Bombs)
             if (!_bombPrev.ContainsKey(b.Id)) _poses[b.OwnerId] = (Art.Pose.Throw, _time);
         foreach (GameEvent e in events)

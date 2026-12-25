@@ -4,7 +4,7 @@
 
 | ![主選單](docs/images/menu.png) | ![燈會](docs/images/lanterns.png) |
 |---|---|
-| ![懸山](docs/images/peaks.png) | ![市集](docs/images/market.png) |
+| ![懸山](docs/images/peaks.png) | ![寒江](docs/images/river.png) |
 
 目前進度：Phase 2，單機與區網連線可玩，空位由電腦補滿，並有四種職業與九張地圖可選。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)，職業見 [docs/04_professions.md](docs/04_professions.md)。
 
@@ -43,7 +43,7 @@ godot --path .
 | 跳躍（按久跳高） | 空白鍵或 K | A |
 | 穿下平台 | S + 跳躍 | 下 + A |
 | 放爆竹 | J 或 X | X |
-| 拋爆竹 | W + J | 上 + X |
+| 拋爆竹 | U 或 V | Y |
 | 職業技能 | L 或 C | B |
 | 喊話：恭喜發財、還我氣運、好險、多謝 | 1、2、3、4 | 右類比 上、右、下、左 |
 | 打字聊天（連線時）| Enter 打字與送出，Esc 取消 | |
