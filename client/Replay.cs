@@ -3,10 +3,15 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>結算前重播這一局的最佳一炸：鏡頭對著爆炸與炸人的那位，放慢一點。按任何鍵略過。</summary>
+/// <summary>結算前重播這一局的最佳一炸：鏡頭拉近爆炸與炸人的那位，炸中的那一刻放慢。按任何鍵略過。</summary>
 public partial class Replay(ArenaMap map, Highlight best, Audio? audio, Action done) : Node2D
 {
-    private const float Speed = .75f;
+    private const float Speed = .9f, Slow = .3f;
+    /// <summary>炸中前後各慢動作幾格。</summary>
+    private const int Lead = 4, Trail = 9;
+    /// <summary>上下黑邊的高度，字寫在下面那條。</summary>
+    public const int TopBar = 64, BottomBar = 112;
+    private int _hitFrom, _hitTo;
     private MatchView _view = null!;
     private int _next = 1;
     private float _time;
@@ -16,7 +21,11 @@ public partial class Replay(ArenaMap map, Highlight best, Audio? audio, Action d
 
     public override void _Ready()
     {
-        _view = new() { Watch = new(best.Center.X, best.Center.Y) };
+        // 連炸時從第一次慢到最後一次
+        bool Hits(int i) => best.Clip[i].Events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == best.PlayerId);
+        int[] hits = [.. Enumerable.Range(0, best.Clip.Count).Where(Hits)];
+        if (hits.Length > 0) (_hitFrom, _hitTo) = (hits[0] - Lead, hits[^1] + Trail);
+        _view = new() { Watch = new(best.Center.X, best.Center.Y), TopBar = TopBar, BottomBar = BottomBar };
         AddChild(_view);
         _view.Setup(map, best.Clip[0].State, best.PlayerId, audio);
     }
@@ -24,7 +33,7 @@ public partial class Replay(ArenaMap map, Highlight best, Audio? audio, Action d
     public override void _Process(double delta)
     {
         if (_over) return;
-        float step = (float)Math.Min(delta, .1) * Speed;
+        float step = (float)Math.Min(delta, .1) * (_next >= _hitFrom && _next < _hitTo ? Slow : Speed);
         for (_time += step; _time >= MatchConfig.Dt; _time -= MatchConfig.Dt)
         {
             if (_next >= best.Clip.Count) { Finish(); return; }
