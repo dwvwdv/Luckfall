@@ -41,6 +41,8 @@ public partial class Hud : CanvasLayer
     public bool Online { get; init; }
     /// <summary>這場會送到後端，結算時留一行給 <see cref="ShowRecord"/>。</summary>
     public bool Recorded { private get; init; }
+    /// <summary>剛在這一局練成的職業稱號，結算時恭喜；沒有就是空字串。</summary>
+    public string Mastered { private get; set; } = "";
     private Label? _record;
     /// <summary>那行最寬多少，紙牌才不會比排行表撐得更寬。</summary>
     private const float RecordWidth = 1120;
@@ -493,16 +495,17 @@ public partial class Hud : CanvasLayer
         rivals.AddChild(podium);
         string own = titles[_localId];
         bool debut = own != "" && !Watching && !Drafting && !Instant && TitleBook.Keep(own);
+        string news = string.Join("、", ((string[])[Mastered, debut ? own : ""]).Where(t => t != ""));
         Label fresh = Ui.Centered("", 24, Palette.Cinnabar);
         if (!Watching && Rivals?.Invoke() is var (by, on))
         {
             if (by is { } foe) rivals.AddChild(Ui.Centered($"{s.Players[foe.Id].Name} 炸你 {foe.Times} 次", 24, Palette.Players[foe.Id]));
             // 底下最多兩行，再多紙牌會超出畫面；有新稱號就讓給它
-            if (on is { } prey && !debut) rivals.AddChild(Ui.Centered($"你炸 {s.Players[prey.Id].Name} {prey.Times} 次", 24, Palette.Players[prey.Id]));
+            if (on is { } prey && news == "") rivals.AddChild(Ui.Centered($"你炸 {s.Players[prey.Id].Name} {prey.Times} 次", 24, Palette.Players[prey.Id]));
         }
         // 揭曉後才寫，免得先說出輸贏
         rivals.AddChild(fresh);
-        fresh.Visible = debut;
+        fresh.Visible = news != "";
         Button? keep = KeepButton();
         if (keep != null) rivals.AddChild(keep);
         Control[] extra = keep != null ? [keep] : [];
@@ -525,7 +528,7 @@ public partial class Hud : CanvasLayer
             // 奪運次數會先說出輸贏，揭曉後才寫
             _settled = true;
             if (!Online && _record != null) _record.Text = _recordText;
-            if (debut) fresh.Text = $"新稱號：{own}";
+            if (news != "") fresh.Text = $"新稱號：{news}";
             Audio.Instance?.Home();
             Audio.Instance?.Play(mineToo ? Audio.Sound.Victory : Audio.Sound.Settled);
         };

@@ -21,7 +21,7 @@ public partial class TitleBook(Settings settings) : Panel
     ];
 
     private Action _close = null!;
-    private readonly List<(string Name, int Times, Label Count)> _earned = [];
+    private readonly List<(string Name, string Idle, Label Mark)> _earned = [];
 
     public TitleBook() : this(new()) { }
 
@@ -44,11 +44,11 @@ public partial class TitleBook(Settings settings) : Panel
         file.Load(Path);
         VBoxContainer box = Ui.Screen(this, .6f);
         box.AddChild(Ui.Centered("稱號簿", 48, Palette.Cinnabar));
-        if (Career.Card() is { } career) box.AddChild(career);
         var table = new GridContainer { Columns = 3, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         table.AddThemeConstantOverride("h_separation", 28);
         table.AddThemeConstantOverride("v_separation", 8);
         int have = 0;
+        if (Career.Card(Master) is { } career) box.AddChild(career);
         foreach ((string name, string how) in All)
         {
             int times = file.GetValue(Section, name, 0).AsInt32();
@@ -56,16 +56,28 @@ public partial class TitleBook(Settings settings) : Panel
             Label way = Ui.Text(how, 24, times > 0 ? Palette.Ink : Palette.InkSoft), count = Ui.Text(times > 0 ? $"{times} 次" : "還沒得過", 24, times > 0 ? Palette.Jade : Palette.InkSoft);
             way.SizeFlagsVertical = count.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             table.AddChild(times > 0 ? Pick(name) : Ui.Text(name, 24, Palette.InkSoft));
-            if (times > 0) _earned.Add((name, times, count));
+            if (times > 0) _earned.Add((name, $"{times} 次", count));
             table.AddChild(way);
             table.AddChild(count);
         }
         box.AddChild(table);
         Refresh();
-        box.AddChild(Ui.Centered(have == 0 ? "打完一局在結算頒發" : $"收集了 {have} / {All.Length}，點稱號可以戴上，連線時朋友看得到", 24, Palette.Jade));
+        int all = All.Length + Titles.Mastery.Count;
+        box.AddChild(Ui.Centered(have == 0 ? "打完一局在結算頒發" : $"收集了 {have} / {all}，點稱號可以戴上，連線時朋友看得到", 24, Palette.Jade));
         Button done = Ui.Button("完成", () => _close());
         box.AddChild(Ui.Row(done));
         done.GrabFocus();
+
+        // 練成了可以戴上，還沒練成就寫進度
+        Control Master(Profession job, int wins)
+        {
+            string name = Titles.Mastery[(int)job];
+            if (wins < Titles.MasteryWins) return Ui.Text($"{name} {wins}/{Titles.MasteryWins}", 24, Palette.InkSoft);
+            have++;
+            Label mark = Ui.Text("", 24, Palette.Jade);
+            _earned.Add((name, "", mark));
+            return Ui.Row(Pick(name), mark);
+        }
     }
 
     /// <summary>得過的稱號，再按一次就拿下來。平常只有字，指到才出現底色。</summary>
@@ -87,7 +99,7 @@ public partial class TitleBook(Settings settings) : Panel
 
     private void Refresh()
     {
-        foreach (var (name, times, count) in _earned) count.Text = settings.Title == name ? "戴著" : $"{times} 次";
+        foreach (var (name, idle, mark) in _earned) mark.Text = settings.Title == name ? "戴著" : idle;
     }
 
     public override void _UnhandledInput(InputEvent e)
