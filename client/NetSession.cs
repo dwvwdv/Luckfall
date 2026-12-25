@@ -113,7 +113,7 @@ public partial class NetSession(string host, int port, Settings settings, string
                         RejectReason.Full => "房間已滿，或伺服器已開滿房間",
                         RejectReason.BadToken when _client.Token != 0 => "那場對局已經結束",
                         RejectReason.BadToken => "這台伺服器只收線上配對的玩家，或入場憑證已過期",
-                        RejectReason.Evicted => "房主請你離開了這間房",
+                        RejectReason.Evicted => "你被請離了這間房",
                         RejectReason.Barred => "你或同一個網路的人剛被請離這間房，請過一分鐘再試",
                         _ => "伺服器拒絕連線",
                     };

@@ -59,6 +59,8 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
     public int HumanCount => _rooms.Sum(r => r.Host.HumanCount);
     /// <summary>在線的後端帳號，以及好友能不能去他那間。</summary>
     public IEnumerable<OnlinePlayer> Users => _rooms.SelectMany(r => r.Host.Users.Select(id => new OnlinePlayer(id, r.Host.CanJoin && !Closing ? r.Code : "", r.Host.Sim == null, r.Private && r.Host.OpenToStrangers && !Closing, r.Host.EndsAt)));
+    /// <summary>帳號被停用的人不能留在房裡，見 <see cref="MatchHost.Remove"/>。</summary>
+    public void Remove(Guid user) => _rooms.ForEach(r => r.Host.Remove(user));
     /// <summary>沒填房號的人現在進來會遇到幾個真人；0 表示只有電腦。</summary>
     public int OpenHumans => Closing ? 0 : QuickMatch(_ => true)?.Host.HumanCount ?? 0;
     public int BadPackets => _badHellos + _closedBadPackets + _rooms.Sum(r => r.Host.BadPackets);

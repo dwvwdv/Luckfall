@@ -18,7 +18,7 @@ public sealed class BackendLink(string url, string httpKey, string ticketSecret,
     private readonly (CryptoKey Key, X509Certificate Cert) _identity = NewIdentity();
     private double _wait, _sinceCheck;
     private ServerInfo? _last;
-    private Task<string?> _sending = Task.FromResult<string?>(null);
+    private Task<HeartbeatResult> _sending = Task.FromResult(new HeartbeatResult(null, []));
     private bool? _registered;
     private readonly List<Task> _reports = [];
 
@@ -48,10 +48,10 @@ public sealed class BackendLink(string url, string httpKey, string ticketSecret,
     /// <summary>每幀呼叫，時間到才送出心跳。</summary>
     public void Update(double delta, int port, int rooms, int maxRooms, int open, IEnumerable<OnlinePlayer> players)
     {
-        if (_sending.IsCompleted && _last != null && (_sending.Result == null) != _registered)
+        if (_sending.IsCompleted && _last != null && (_sending.Result.Problem == null) != _registered)
         {
-            _registered = _sending.Result == null;
-            Print(_registered == true ? "已向後端登記" : $"無法向後端登記（{_sending.Result}），會繼續嘗試");
+            _registered = _sending.Result.Problem == null;
+            Print(_registered == true ? "已向後端登記" : $"無法向後端登記（{_sending.Result.Problem}），會繼續嘗試");
         }
         _wait -= delta;
         if ((_sinceCheck += delta) >= ChangeSeconds)
@@ -73,6 +73,9 @@ public sealed class BackendLink(string url, string httpKey, string ticketSecret,
 
     /// <summary>所有結果都送達或放棄了。</summary>
     public bool Idle => _reports.TrueForAll(t => t.IsCompleted);
+
+    /// <summary>後端說已經被停用、但還在這台上的帳號。</summary>
+    public Guid[] Banned => _sending.IsCompleted ? _sending.Result.Banned : [];
 
     /// <summary>不等下一次心跳，馬上再登記一次。</summary>
     public void Hurry() => _wait = 0;

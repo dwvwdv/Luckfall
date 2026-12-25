@@ -115,6 +115,7 @@ public partial class ServerNode : Node
         _finishedNotified = finished;
 
         _backend?.Update(delta, _port, _rooms.RoomCount, _rooms.Closing ? 0 : _maxRooms, _rooms.OpenHumans, _rooms.Users);
+        foreach (Guid user in _backend?.Banned ?? []) _rooms.Remove(user);
         if (_rooms is { Closing: true, RoomCount: 0 } && _backend is null or { Idle: true }) { Drained?.Invoke(); Drained = null; }
         _statusTimer += delta;
         if (_statusTimer < 60) return;
