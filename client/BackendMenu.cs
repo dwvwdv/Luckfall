@@ -55,6 +55,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     /// <summary>清空頁面並放上標題與狀態列。</summary>
     private void Page(string title, string status = "", bool warn = false)
     {
+        // 等回覆時玩家可能已經離開；由 Run 接住，不再動已經拿掉的畫面
+        _closed.Token.ThrowIfCancellationRequested();
         _watch = null;
         foreach (Node child in _box.GetChildren()) { _box.RemoveChild(child); child.QueueFree(); }
         _box.AddChild(Ui.Centered(title, 48, Palette.Cinnabar));
@@ -62,8 +64,15 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Say(status, warn);
     }
 
+    /// <summary>進房。等回覆時已經離開這一頁的話就算了，不把人拉回去。</summary>
+    private void Enter(BackendClient backend, Handoff found)
+    {
+        if (!_closed.IsCancellationRequested) Matched?.Invoke(backend, found);
+    }
+
     private void Say(string text, bool warn = false)
     {
+        if (_closed.IsCancellationRequested) return;
         _status.Text = text;
         _status.LabelSettings.FontColor = warn ? Palette.Cinnabar : Palette.InkSoft;
     }
@@ -277,7 +286,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private void EnterRoom()
     {
         settings.Save();
-        Run("進房中……", async () => Matched?.Invoke(_backend!, await _backend!.Play(settings.Room, _closed.Token)));
+        Run("進房中……", async () => Enter(_backend!, await _backend!.Play(settings.Room, _closed.Token)));
     }
 
     /// <summary>換到朋友的伺服器，登入後直接進 settings.Room。</summary>
@@ -354,9 +363,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
                 _ => Whereabouts(f),
             };
             List<Control> cells = [Cell(f.Name, 226), Cell(text, 250, color)];
-            if (f.Room != "") cells.Add(Act("加入", "yes", () => Run("進房中……", async () => Matched?.Invoke(_backend, await _backend.AcceptInvite(f.Id, _closed.Token)))));
+            if (f.Room != "") cells.Add(Act("加入", "yes", () => Run("進房中……", async () => Enter(_backend, await _backend.AcceptInvite(f.Id, _closed.Token)))));
             else if (f.State == "asking") cells.Add(Act("答應", "yes", () => Do("處理中……", async () => { await _backend.AcceptFriend(f.Id, _closed.Token); return $"和 {f.Name} 成為好友"; })));
-            else if (f.Open) cells.Add(Act("加入", "yes", () => Run("進房中……", async () => Matched?.Invoke(_backend, await _backend.JoinFriend(f.Id, _closed.Token)))));
+            else if (f.Open) cells.Add(Act("加入", "yes", () => Run("進房中……", async () => Enter(_backend, await _backend.JoinFriend(f.Id, _closed.Token)))));
             else if (InvitePanel.CanInvite(f)) cells.Add(Act("邀請進房", "yes", () => Invite(f)));
             FriendRecord? past = records.FirstOrDefault(r => r.Id == f.Id);
             cells.Add(f.State == "friend" ? Act("戰績", "no", () => ShowFriend(f, past))
@@ -648,11 +657,11 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         if (_closed.IsCancellationRequested) return;
         if (accepted)
         {
-            Run("進房中……", async () => Matched?.Invoke(_backend!, await _backend!.AcceptInvite(host!.Id, _closed.Token)), ShowHome);
+            Run("進房中……", async () => Enter(_backend!, await _backend!.AcceptInvite(host!.Id, _closed.Token)), ShowHome);
             return;
         }
         // 剛好在成局時按下取消，仍以取消為準
-        if (found != null && !search.IsCancellationRequested) Matched?.Invoke(_backend!, found);
+        if (found != null && !search.IsCancellationRequested) Enter(_backend!, found);
         else ShowHome(problem);
     }
 
