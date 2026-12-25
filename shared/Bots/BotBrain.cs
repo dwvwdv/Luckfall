@@ -128,7 +128,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
     {
         Vec2 from = nav.Feet(here);
         // 已經選好的避難處只要還安全就別換，否則會原地左右來回
-        if (_dodging && _goal >= 0 && _goal != here && nav.Feet(_goal).DistanceTo(from) <= 170 && !InDanger(sim, nav.Feet(_goal))) return _goal;
+        if (_dodging && _goal >= 0 && _goal != here && nav.Feet(_goal).DistanceTo(from) <= 170 && !InDanger(sim, nav.Feet(_goal)) && !MeetsOwnBomb(sim, here, _goal)) return _goal;
         int best = -1;
         float bestCost = float.MaxValue;
         for (int n = 0; n < nav.Count; n++)
@@ -141,9 +141,25 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
             float real = cost + MathF.Max(0, feet.Y - from.Y) * .2f;
             if (real >= bestCost || InDanger(sim, feet)) continue;
             if (DeadEnd(sim, n)) real += 60;
+            if (real < bestCost && MeetsOwnBomb(sim, here, n)) real += 300;
             if (real < bestCost) { best = n; bestCost = real; }
         }
         return best;
+    }
+
+    /// <summary>躲別人的爆竹時常會跑過自己放的那顆：沿路走過去，它爆炸的那一刻會不會正好在範圍裡。
+    /// 只看自己的；連別人的也算準的話，四人局會變得很難炸到人，只剩符師有利。</summary>
+    private bool MeetsOwnBomb(MatchSim sim, int here, int goal)
+    {
+        foreach (BombState b in sim.Bombs)
+        {
+            if (b.OwnerId != playerId || b.Fuse > _tuning.NoticeFuse) continue;
+            int at = here;
+            for (int t = 0; at != goal && nav.Next(at, goal) is { } step; at = step.To)
+                if ((t += step.Ticks) > b.Fuse) break;
+            if (MatchSim.BlastReaches(sim.Map, b.Body.Pos, nav.Feet(at), sim.Config.BlastRadius)) return true;
+        }
+        return false;
     }
 
     /// <summary>躲到那裡之後，不穿過爆炸範圍就出不來的小角落；下一顆爆竹丟進來就沒地方躲。</summary>
