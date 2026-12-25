@@ -21,6 +21,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private Action<FriendList>? _watch;
     /// <summary>剪貼簿裡的邀請已經提過，或是自己複製給別人的，不再提。</summary>
     internal static string SeenClip = "";
+    /// <summary>已經從剪貼簿填過一次的好友代碼，或自己剛複製的。</summary>
+    private static string _seenCode = "";
     /// <summary>這一頁怎麼處理剪貼簿裡的邀請；換頁就清掉。</summary>
     private Action? _paste;
     /// <summary>選單鍵要去的地方：上一頁，沒有上一頁就離開。</summary>
@@ -394,11 +396,27 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Friend[] shown = [];
 
         string code = "";
-        LineEdit add = Ui.Field("", 6, t => code = t.Trim().ToUpperInvariant());
+        LineEdit add = null!;
+        add = Ui.Field("", RoomInvite.MaxLength, t =>
+        {
+            if (FriendCode.Parse(t) is { } line) { Take(line); return; }
+            code = t.Trim().ToUpperInvariant();
+            // 欄位要貼得下整行，平常打字仍只收代碼的長度
+            if (code.Length <= FriendCode.Length) return;
+            add.Text = code = code[..FriendCode.Length];
+            add.CaretColumn = code.Length;
+        });
+        void Take((string Code, string Server) line)
+        {
+            add.Text = code = line.Code;
+            add.CaretColumn = code.Length;
+            bool here = AccountFile.Clean(line.Server) == account.Url;
+            Say(here ? "已填好朋友的代碼，按「加好友」就送出" : $"朋友在另一台伺服器 {Short(AccountFile.Clean(line.Server) ?? line.Server)}，要先換過去才加得到", !here);
+        }
         add.PlaceholderText = "朋友的代碼";
         add.CustomMinimumSize = new(190, 0);
         Add(Ui.Text("你的代碼", 24, Palette.InkSoft), Ui.Text(now.Code, 32, Palette.Cinnabar),
-            Small("複製", () => { DisplayServer.ClipboardSet(now.Code); Say("代碼已複製，傳給朋友就能加你"); }),
+            Small("複製", () => { DisplayServer.ClipboardSet(FriendCode.Text(_seenCode = now.Code, AccountFile.Show(account.Url))); Say("代碼已複製，傳給朋友就能加你"); }),
             add, Small("加好友", () =>
             {
                 if (code == "") { Say("先填朋友的代碼", true); return; }
@@ -412,6 +430,13 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Control? invited = now.Friends.FirstOrDefault(f => f.Room != "") is { } inviter ? rows.FindChild("yes" + inviter.Id, true, false) as Control : null;
         (invited ?? (now.Friends.Length == 0 ? add : back)).GrabFocus();
         Watch(Fill);
+        // 複製了朋友傳來的代碼再打開這一頁，就先填好；同一個只填一次
+        if (DisplayServer.HasFeature(DisplayServer.Feature.Clipboard) && FriendCode.Parse(DisplayServer.ClipboardGet()) is { } copied && copied.Code != _seenCode && copied.Code != now.Code)
+        {
+            _seenCode = copied.Code;
+            Take(copied);
+            add.GetParent().GetChild<Button>(-1).GrabFocus();
+        }
 
         void Fill(FriendList list)
         {
@@ -846,7 +871,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     internal static IEnumerable<Friend> Sorted(Friend[] friends) => friends.OrderBy(f => (f.Room != "", f.State, f.Place) switch
     {
         (true, _, _) => 0, (_, "asking", _) => 1, (_, _, "game") when f.Waiting => 2, (_, _, "menu") => 3, (_, _, "game") => 4, (_, "friend", _) => f.Plan > 0 ? 5 : 6, _ => 7,
-    }).ThenByDescending(f => f.Seen).ThenBy(f => f.Name, StringComparer.Ordinal);
+    }).ThenBy(f => f.Place is "menu" or "game" ? 0 : f.Plan).ThenByDescending(f => f.Seen).ThenBy(f => f.Name, StringComparer.Ordinal);
 
     internal static (string Text, Color Color) Whereabouts(Friend f) => f.Place switch
     {

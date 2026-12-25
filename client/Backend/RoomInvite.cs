@@ -24,3 +24,18 @@ public static partial class RoomInvite
     [GeneratedRegex(@"([\p{L}\p{N}]{1,6})@((?:https?://)?[A-Za-z0-9.\-\[\]:]*[A-Za-z0-9\]])")]
     private static partial Regex Pattern();
 }
+
+/// <summary>傳給朋友的好友代碼。代碼只在同一台伺服器找得到人，所以連伺服器一起寫。</summary>
+public static partial class FriendCode
+{
+    public const int Length = 6;
+
+    public static string Text(string code, string server) => $"加我當奪運好友！複製這一行，打開「線上配對」的「好友」頁。代碼 {code}，伺服器 {server}";
+
+    /// <returns>伺服器是原文，還沒檢查過。不是 <see cref="Text"/> 寫的就回傳 null，單獨的代碼也是。</returns>
+    public static (string Code, string Server)? Parse(string text) =>
+        text.Length <= RoomInvite.MaxLength * 2 && Pattern().Match(text) is { Success: true } m ? (m.Groups[1].Value, m.Groups[2].Value) : null;
+
+    [GeneratedRegex(@"奪運.*代碼 ([0-9A-Z]{6})，伺服器 ((?:https?://)?[A-Za-z0-9.\-\[\]:]*[A-Za-z0-9\]])")]
+    private static partial Regex Pattern();
+}

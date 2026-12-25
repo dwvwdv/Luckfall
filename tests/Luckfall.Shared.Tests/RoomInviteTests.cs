@@ -39,4 +39,22 @@ public class RoomInviteTests
 
     [Fact]
     public void Lowercase_codes_work() => Assert.Equal(("AB3D", "a.b"), RoomInvite.Parse("ab3d@a.b。"));
+
+    [Theory]
+    [InlineData("H9RDCE", "play.example.com")]
+    [InlineData("234567", "http://203.0.113.5:7350")]
+    public void Copied_friend_code_can_be_pasted_back(string code, string server)
+    {
+        string text = FriendCode.Text(code, server);
+        Assert.True(text.Length <= RoomInvite.MaxLength);
+        Assert.Equal((code, server), FriendCode.Parse($"阿福：{text}\n快點"));
+        // 兩種邀請不會互相認錯
+        Assert.False(RoomInvite.IsFromFriend(text));
+        Assert.Null(FriendCode.Parse(RoomInvite.Text("AB3D", server)));
+    }
+
+    [Theory]
+    [InlineData("H9RDCE")]
+    [InlineData("驗證碼 123456")]
+    public void Other_codes_are_not_friend_codes(string text) => Assert.Null(FriendCode.Parse(text));
 }
