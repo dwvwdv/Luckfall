@@ -3,15 +3,20 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>靠近地圖機關時，在機關旁邊寫出用法；這一局用過一次就不再出現。單機與連線都有。</summary>
+/// <summary>靠近地圖機關或福袋、拿到特殊爆竹時，在旁邊寫出用法；這一局用過一次就不再出現。單機與連線都有。</summary>
 public partial class GimmickHint(ArenaMap map) : Node2D
 {
     private const int S = ArenaMap.TileSize, Reach = 4, FontSize = 12;
     /// <summary>連續被氣流托住這麼多 tick 才算學會，路過跳一下不算。</summary>
     private const int LearnTicks = 8;
+    /// <summary>離福袋多近才提示，像素。</summary>
+    private const float BagReach = 90;
     /// <summary>在滾貨道、冰面或水裡待滿這麼久就看得懂了，不必一直提醒。</summary>
     private const int BeltLearnTicks = 90;
     private bool _drumKnown, _windKnown, _beltKnown, _passageKnown, _iceKnown, _waterKnown;
+    /// <summary>這一局用過的特殊爆竹；<see cref="Trick.None"/> 代表撿過福袋。</summary>
+    private readonly HashSet<Trick> _tricksKnown = [];
+    private Trick _held;
     private Vec2 _last;
     private int _riding, _rolling, _sliding, _wading;
     private Vector2 _at;
@@ -21,8 +26,12 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     public GimmickHint() : this(Maps.Courtyard) { }
 
     /// <summary>每個 tick 以自己的角色呼叫一次。</summary>
-    public void Advance(PlayerView me)
+    public void Advance(PlayerView me, IReadOnlyList<BagView> bags)
     {
+        if (_held != Trick.None && me.Trick != _held) _tricksKnown.Add(_held);
+        if (me.Trick != Trick.None) _tricksKnown.Add(Trick.None);
+        _held = me.Trick;
+
         _drumKnown |= me.Vel.Y < -PlayerMotion.JumpSpeed - 30;
         _riding = Mathf.IsEqualApprox(me.Vel.Y, -PlayerMotion.WindSpeed) ? _riding + 1 : 0;
         _windKnown |= _riding >= LearnTicks;
@@ -45,6 +54,8 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         Vector2 at = _at;
         // 站著才找，跳躍途中不讓字跟著跳動
         if (!me.OnGround) text = _text;
+        else if (Usage(me, bags) is { } usage)
+            (text, at) = (usage, new(Mathf.Clamp(me.Pos.X, 110, map.PixelWidth - 110), me.Pos.Y - 60));
         else if (Nearest(me.Pos) is { } spot)
         {
             text = map.WindAt(spot.X, spot.Y) ? $"按住 {PlayerInput.NameOf(Buttons.Jump)} 乘風而上"
@@ -56,11 +67,22 @@ public partial class GimmickHint(ArenaMap map) : Node2D
             // 高度要讓過頭上的名字與箭頭
             at = new Vector2(Mathf.Clamp((spot.X + .5f) * S, 80, map.PixelWidth - 80), me.Pos.Y - 60);
         }
-        if (_drumKnown && _windKnown && _beltKnown && _passageKnown && _iceKnown && _waterKnown) text = "";
         // 在成排的機關上走動時，字留在原地，不要一格一格跟著跳
         if (text == _text && at.Y == _at.Y && Mathf.Abs(at.X - _at.X) < Reach * S) return;
         (_text, _at, _below) = (text, at, false);
         QueueRedraw();
+    }
+
+    private string? Usage(PlayerView me, IReadOnlyList<BagView> bags)
+    {
+        string put = PlayerInput.NameOf(Buttons.Bomb), toss = PlayerInput.NameOf(PlayerInput.Throw);
+        if (me.Trick != Trick.None) return _tricksKnown.Contains(me.Trick) ? null : me.Trick switch
+        {
+            Trick.Big => $"大爆竹：按 {put} 放下，炸得特別遠",
+            Trick.Rocket => $"沖天炮：按 {put} 往前射，按 {toss} 往上射",
+            _ => $"連珠炮：按 {put} 一次撒出三顆",
+        };
+        return !_tricksKnown.Contains(Trick.None) && bags.Any(b => b.Pos.DistanceTo(me.Pos) < BagReach) ? "撿起福袋，下一顆爆竹會不一樣" : null;
     }
 
     /// <summary>每一幀呼叫。字會被介面牌子蓋住時改寫在腳下，直到換位置為止，免得鏡頭移動時上下跳。</summary>
