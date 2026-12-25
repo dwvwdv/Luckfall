@@ -193,6 +193,8 @@ public sealed class Effects
             case EventKind.PlayerHit:
                 bool mine = e.PlayerId == localId, dealt = e.OtherId == localId;
                 if (mine || dealt) Count(e.PlayerId, -e.Amount, at + new Vector2(0, -20), 24, mine ? LossColor : DealtColor, 1.1f);
+                // 八個人亂炸時看不出是誰炸的，寫上名字才有對象可以討回來
+                if (mine && e.OtherId >= 0) Say(e.OtherId == localId ? "炸到自己" : $"{now.Players[e.OtherId].Name} 炸的", at + new Vector2(0, -44), e.OtherId == localId ? Palette.InkSoft : Palette.Players[e.OtherId], 1.4f);
                 else if (far < OthersRange) Count(e.PlayerId, -e.Amount, at + new Vector2(0, -20), 12, new(LossColor, .75f), .8f);
                 break;
             case EventKind.LuckPicked when near:
@@ -263,8 +265,8 @@ public sealed class Effects
         if (size > open.Size) (open.Size, open.Color, open.Life) = (size, color, life);
     }
 
-    private void Say(string text, Vector2 at, Color color) =>
-        _numbers.Add(new() { PlayerId = -1, Pos = Free(at, 12), Size = 12, Color = color, Life = .8f, Text = text });
+    private void Say(string text, Vector2 at, Color color, float life = .8f) =>
+        _numbers.Add(new() { PlayerId = -1, Pos = Free(at, 12), Size = 12, Color = color, Life = life, Text = text });
 
     /// <summary>往上找一個不壓到其他字的位置。</summary>
     private Vector2 Free(Vector2 at, int size)
