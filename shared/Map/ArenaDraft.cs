@@ -61,6 +61,7 @@ public sealed class ArenaDraft
         // 頂端被切掉一截的屏風整面拿掉
         for (int x = 1; x < width / 2; x++)
             if (draft[x, 1] == '|' && draft[x, ArenaMap.ScreenRows] != '|') draft.Put(x, 1, '.');
+        if (Sunken) draft.Flood();
         return draft;
     }
 
@@ -70,15 +71,34 @@ public sealed class ArenaDraft
 
     /// <summary>
     /// 在兩格圍成的方框裡塗上圖塊，另一邊跟著變。大鼓一律兩格寬、屏風一律三格高，出生點與氣運點一次一個。
-    /// 有方向的圖塊以點下去的那一邊為準。
+    /// 有方向的圖塊以點下去的那一邊為準。水與風拉出一片時繞過平台與機關，只點一格才會蓋掉。
+    /// 出生點與氣運點夾在水或橫風裡自動算在內，上升氣流不會，所以蓋掉。
+    /// 整張在水底的場地擦掉東西會補回水，只圈水才會抽乾。
     /// </summary>
     /// <returns>有沒有改到東西。</returns>
     public bool Paint(int x0, int y0, int x1, int y1, char tile)
     {
         if (!Tiles.Contains(tile) || !Inside(x0, y0) || !Inside(x1, y1)) return false;
         IReadOnlyList<string> before = Rows;
-        foreach ((int x, int y) in Area(x0, y0, x1, y1, tile)) Put(x, y, tile);
+        (int X, int Y)[] area = [.. Area(x0, y0, x1, y1, tile)];
+        bool flooded = Sunken && !(tile == '.' && area.All(c => _cells[c.X, c.Y] is 'w' or '#' or '@'));
+        if (Fills.Contains(tile) && area.Length > 1) area = [.. area.Where(c => _cells[c.X, c.Y] is '.' || Fills.Contains(_cells[c.X, c.Y])
+            || tile == '^' && _cells[c.X, c.Y] is ('P' or 'L'))];
+        foreach ((int x, int y) in area) Put(x, y, tile);
+        if (flooded && tile is not ('}' or '{')) Flood();
         return !before.SequenceEqual(Rows);
+    }
+
+    /// <summary>填滿空間而不是擺在某一格的圖塊。</summary>
+    private const string Fills = "w^}{";
+
+    /// <summary>整張在水底，沒有露空的格子。</summary>
+    private bool Sunken => _cells.Cast<char>().Contains('w') && !_cells.Cast<char>().Any(c => c is '.' or '}' or '{');
+
+    private void Flood()
+    {
+        for (int y = 1; y < Height - 1; y++)
+            for (int x = 1; x < Width - 1; x++) if (_cells[x, y] == '.') _cells[x, y] = 'w';
     }
 
     /// <summary>這一筆會塗到哪些格子，不含另一邊的鏡射。</summary>
