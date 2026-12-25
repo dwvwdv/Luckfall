@@ -81,7 +81,7 @@ public partial class MatchView : Node2D
         _backdrop = new(map) { ZIndex = -20 };
         AddChild(_backdrop);
         AddChild(new AirView(map) { ZIndex = -15 });
-        AddChild(new ArenaView(map) { ZIndex = -10 });
+        AddChild(_arena = new ArenaView(map) { ZIndex = -10 });
         AddChild(_screens = new ScreenView(map) { ZIndex = -7 });
         _screens.Begin(first.Fallen);
         AddChild(new WindView(map) { ZIndex = -9 });
@@ -116,6 +116,8 @@ public partial class MatchView : Node2D
 
     private Vector2 Aim(Vector2 feet) => Watch is { } spot ? (feet + new Vector2(0, -30)).Lerp(spot, .7f) : feet + new Vector2(0, -30);
 
+    private ArenaView _arena = null!;
+
     /// <summary>重播結束後把鏡頭拿回來。</summary>
     public void Focus() => _camera.MakeCurrent();
 
@@ -137,6 +139,8 @@ public partial class MatchView : Node2D
         foreach (GameEvent e in events)
             if (e.Kind == EventKind.SkillUsed && (Profession)e.Amount != Profession.Commoner) _poses[e.PlayerId] = (Art.Pose.Cast, _time);
         foreach (GameEvent e in events) if (e.Kind == EventKind.PlayerHit) _struck[e.PlayerId] = _time;
+        foreach (GameEvent e in events)
+            if (e.Kind == EventKind.Exploded) _arena.Shake(V(e.Pos), (Trick)e.Amount == Trick.Big ? 1.5f : 1);
         FindMoves();
         FindLeader();
         _overtake = Overtaken();

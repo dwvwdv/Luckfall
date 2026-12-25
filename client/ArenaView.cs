@@ -3,7 +3,7 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>靜態場地，只畫一次。</summary>
+/// <summary>靜態場地，只畫一次；會晃的掛飾交給 <see cref="SwayView"/>。</summary>
 public partial class ArenaView(ArenaMap map) : Node2D
 {
     private readonly Texture2D _tiles = Art.ThemeOf(map).Tiles;
@@ -12,11 +12,22 @@ public partial class ArenaView(ArenaMap map) : Node2D
     public static readonly Color Ice = new("7fc4dc");
     private static readonly Color IceDeep = new("4c8fb4"), IceShine = new("e6f8ff");
 
+    private readonly SwayView _hung = new() { ShowBehindParent = true };
+
     public ArenaView() : this(Maps.Courtyard) { }
+
+    public override void _Ready()
+    {
+        AddChild(_hung);
+        HangDecor();
+    }
+
+    /// <summary>爆炸把附近掛著的東西震得搖晃。</summary>
+    public void Shake(Vector2 at, float force) => _hung.Shake(at, force);
 
     public override void _Draw()
     {
-        DrawDecor();
+        foreach (var (prop, foot) in _standing) Art.DrawProp(this, prop, foot);
         for (int y = 0; y < map.Height; y++)
             for (int x = 0; x < map.Width; x++)
             {
@@ -105,9 +116,9 @@ public partial class ArenaView(ArenaMap map) : Node2D
 
     /// <summary>
     /// 擺飾由地形推算：實心地面每隔幾格擺一件，平台兩端與實心樓板下方掛東西。純裝飾，不影響碰撞。
-    /// 地圖左右對稱，所以只算左半邊，右半邊照鏡射位置再畫一次。
+    /// 地圖左右對稱，所以只算左半邊，右半邊照鏡射位置再放一次。
     /// </summary>
-    private void DrawDecor()
+    private void HangDecor()
     {
         Art.Theme theme = Art.ThemeOf(map);
         int standing = 0, hanging = 0;
@@ -138,7 +149,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
             }
         }
         // 廟埕正中央的氣流是香爐冒出來的煙
-        if (map.Look == Maps.Courtyard && map.WindAt(map.Width / 2, map.Height - 3)) Art.DrawProp(this, Art.Prop.Censer, new(map.PixelWidth / 2, (map.Height - 2) * S), false);
+        if (map.Look == Maps.Courtyard && map.WindAt(map.Width / 2, map.Height - 3)) _standing.Add((Art.Prop.Censer, new(map.PixelWidth / 2, (map.Height - 2) * S)));
     }
 
     /// <summary>屏風旁邊不擺東西，才看得清楚哪個擋得住爆炸。</summary>
@@ -152,11 +163,13 @@ public partial class ArenaView(ArenaMap map) : Node2D
         return true;
     }
 
+    private readonly List<(Art.Prop Prop, Vector2 Foot)> _standing = [];
+
     private void Place(Art.Prop[] set, int index, int x, float y, bool hanging)
     {
         Art.Prop prop = set[index % set.Length];
-        Art.DrawProp(this, prop, new((x + .5f) * S, y), hanging);
-        Art.DrawProp(this, prop, new((map.Width - x - .5f) * S, y), hanging);
+        foreach (float at in (float[])[x + .5f, map.Width - x - .5f])
+            if (hanging) _hung.Hang(prop, new(at * S, y)); else _standing.Add((prop, new(at * S, y)));
     }
 }
 
