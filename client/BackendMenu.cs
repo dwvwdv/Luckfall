@@ -231,6 +231,15 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         List<Control> more = [Small("排行榜", () => ShowBoard("week_wins")), Small("戰績", () => ShowHistory()), friends, Small("帳號", () => ShowAccount()), Small("返回", Back)];
         Button? resume = unfinished == null ? null : Small("回到對局", () => ResumeRequested?.Invoke(_backend, unfinished));
         if (resume != null) more.Insert(0, resume);
+        // 朋友邀請或在大廳等人時才出現，不必先進「好友」頁
+        Friend? caller = null;
+        Button come = Ui.Dress(Small("", () =>
+        {
+            if (caller is not { } f) return;
+            Run("進房中……", async () => Enter(_backend, f.Room != "" ? await _backend.AcceptInvite(f.Id, _closed.Token) : await _backend.JoinFriend(f.Id, _closed.Token)));
+        }), Ui.Look.Dark);
+        come.Visible = false;
+        more.Insert(0, come);
         Add([.. more]);
         (resume ?? start).GrabFocus();
         string told = "";
@@ -242,12 +251,16 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             if (_status.Text == summary && !_busy) Say(summary = Summary());
             int news = list.Friends.Count(f => f.Room != "" || f.State == "asking");
             friends.Text = news == 0 ? "好友" : $"好友（{news}）";
+            caller = list.Friends.FirstOrDefault(f => f.Room != "") ?? list.Friends.FirstOrDefault(f => f.Waiting && f.Open);
+            come.Text = $"加入 {caller?.Name}";
+            if (caller == null && come.HasFocus()) start.GrabFocus();
+            come.Visible = caller != null;
             bool waiting = first;
             first = false;
-            if (_status.Text == summary && !_busy && !list.Friends.Any(f => f.Room != "") && list.Friends.FirstOrDefault(f => f.Waiting && !lonely.Contains(f.Id)) is { } waiter)
+            if (_status.Text == summary && !_busy && !list.Friends.Any(f => f.Room != "") && list.Friends.FirstOrDefault(f => f.Waiting && f.Open && !lonely.Contains(f.Id)) is { } waiter)
             {
                 lonely.Add(waiter.Id);
-                Say($"{waiter.Name} 在大廳等人，按「好友」就能加入");
+                Say($"{waiter.Name} 在大廳等人，按「加入」就能進房");
             }
             // 同一個邀請只說一次，免得一直蓋掉其他訊息
             if (list.Friends.FirstOrDefault(f => f.Room != "") is not { } host || told == host.Id + host.Room || _busy) return;
@@ -255,7 +268,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             // 進不了房間之類的訊息要讓人看得到；早就在等的邀請，好友按鈕上的數字會說
             if (waiting && message != null) return;
             Called?.Invoke();
-            Say($"{host.Name} 邀請你到房號 {host.Room}，按「好友」加入");
+            Say($"{host.Name} 邀請你到房號 {host.Room}，按「加入」就能進房");
         });
     }
 
@@ -348,7 +361,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         _box.AddChild(Ui.Row(Ui.Plate(scroll, "inset", 8)));
         Add(Ui.Text("房號", 24, Palette.Ink), room, enter, back);
         Fill(now);
-        ((Control)(now.Friends.Length == 0 ? add : back)).GrabFocus();
+        Control? invited = now.Friends.FirstOrDefault(f => f.Room != "") is { } inviter ? rows.FindChild("yes" + inviter.Id, true, false) as Control : null;
+        (invited ?? (now.Friends.Length == 0 ? add : back)).GrabFocus();
         Watch(Fill);
 
         void Fill(FriendList list)
