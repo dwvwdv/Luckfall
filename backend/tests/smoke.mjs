@@ -504,6 +504,27 @@ test("HTTPS 入口不轉送遊戲伺服器專用的呼叫，偽造來源位址�
   assert.equal(statuses.at(-1), 429, statuses.join());
 });
 
+test("停用的帳號從排行榜消失，恢復後名次也回來", async () => {
+  const a = await login("甲"), b = await login("乙");
+  const { code } = (await b.rpc("friends")).body;
+  // 看好友排行榜，才不會被之前測試留下的高分擠掉
+  await a.rpc("friend_add", { code });
+  await b.rpc("friend_accept", { id: a.id });
+  const ban = async off => assert.equal((await post(`/v2/rpc/ban?unwrap&http_key=${env.NAKAMA_HTTP_KEY}`, { code, off }, {}, internal)).status, 200);
+  const play = () => report(match(player(b.id, 1, 90), player(a.id, 2, 10), player(null, 3, 5), player(null, 4, 1)));
+  const shown = async () => (await a.rpc("leaderboard", { board: "best_luck", friends: true })).body.records.some(r => r.name === "乙");
+  assert.equal((await b.rpc("ban", { code })).status, 403);
+  assert.equal((await play()).body.ranked, true);
+  assert.equal(await shown(), true);
+  await ban(false);
+  assert.equal(await shown(), false);
+  // 停用時還在打的那一局照樣收下，但不會讓他回到榜上
+  assert.equal((await play()).body.ranked, true);
+  assert.equal(await shown(), false);
+  await ban(true);
+  assert.equal(await shown(), true);
+});
+
 test("格式不合的結果一律拒絕", async () => {
   const id = randomUUID();
   const bad = [
