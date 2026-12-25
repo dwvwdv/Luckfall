@@ -278,7 +278,13 @@ function rpcBan(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.
   const p = parse(payload);
   const target = typeof p.code === "string" && /^[0-9A-Za-z]{6,20}$/.test(p.code) ? nk.usersGetUsername([p.code])[0] : undefined;
   if (!target) throw fail(nkruntime.Codes.NOT_FOUND, "沒有這個好友代碼");
-  if (p.off === true) nk.usersUnbanId([target.userId]); else nk.usersBanId([target.userId]);
+  if (p.off === true) {
+    nk.usersUnbanId([target.userId]);
+    rankFromStats(nk, [target.userId]);
+  } else {
+    nk.usersBanId([target.userId]);
+    ["wins", "week_wins", "best_luck"].forEach(function (board) { nk.leaderboardRecordDelete(board, target.userId); });
+  }
   logger.info("帳號 %s 已%s", target.userId, p.off === true ? "恢復" : "停用");
   return "{}";
 }
@@ -837,6 +843,19 @@ function rpcLeaderboard(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
   return JSON.stringify({ records: records.map(row), own: own.length > 0 ? row(own[0]) : null, last: board === "week_wins" ? lastWeek(nk, ids) : null });
 }
 
+/** 用已存的戰績寫排行榜，停用的帳號不上榜。 */
+function rankFromStats(nk: nkruntime.Nakama, ids: string[]): void {
+  const saved = readPlayers(nk, ids), week = weekOf(Math.floor(Date.now() / 1000));
+  nk.accountsGetId(ids).forEach(function (a) {
+    if (a.disableTime > 0) return;
+    const id = a.user.userId, name = a.user.displayName, s = saved[id].stats;
+    if (s.wins > 0) nk.leaderboardRecordWrite("wins", id, name, s.wins);
+    // 換週後才重送的舊結果，不能算進新的一週
+    if (s.week === week && s.weekWins) nk.leaderboardRecordWrite("week_wins", id, name, s.weekWins);
+    if (s.bestLuck > 0) nk.leaderboardRecordWrite("best_luck", id, name, s.bestLuck);
+  });
+}
+
 // ---- 對局結果 ----
 
 /** 上週奪運最多的人，同分的都算；ids 不是空的就只看這些人。上週沒有人奪運時是 null。 */
@@ -866,16 +885,7 @@ function rpcReportMatch(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
 
   const duplicate = saveReport(nk, report, members, memberIds, ranked);
   // 排行榜由已存的戰績重算，所以重送時也能補上之前沒寫成功的部分
-  if (ranked) {
-    const saved = readPlayers(nk, memberIds), week = weekOf(Math.floor(Date.now() / 1000));
-    memberIds.forEach(function (id) {
-      const s = saved[id].stats;
-      if (s.wins > 0) nk.leaderboardRecordWrite("wins", id, known[id], s.wins);
-      // 換週後才重送的舊結果，不能算進新的一週
-      if (s.week === week && s.weekWins) nk.leaderboardRecordWrite("week_wins", id, known[id], s.weekWins);
-      if (s.bestLuck > 0) nk.leaderboardRecordWrite("best_luck", id, known[id], s.bestLuck);
-    });
-  }
+  if (ranked) rankFromStats(nk, memberIds);
   logger.info("對局 %s：%d 名玩家%s%s", report.matchId, members.length, ranked ? "，列入戰績" : "", duplicate ? "（重複回報）" : "");
   return JSON.stringify({ duplicate: duplicate, ranked: ranked });
 }
