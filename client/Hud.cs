@@ -7,7 +7,7 @@ public partial class Hud : CanvasLayer
 {
     private Label _timer = null!, _center = null!, _own = null!, _place = null!, _skill = null!, _help = null!, _connection = null!;
     private ProgressBar _cooldown = null!;
-    private TextureRect _skillIcon = null!;
+    private TextureRect _skillIcon = null!, _trick = null!;
     private BoardRow[] _rows = [];
     private Control _root = null!;
     private Panel? _overlay;
@@ -28,6 +28,9 @@ public partial class Hud : CanvasLayer
 
     /// <summary>連線對局不能暫停或重開，選單只留必要選項。</summary>
     public bool Online { get; init; }
+    /// <summary>這場會送到後端，結算時留一行給 <see cref="ShowRecord"/>。</summary>
+    public bool Recorded { private get; init; }
+    private Label? _record;
     /// <summary>連線結算時這個人要不要再來一局，見 <see cref="NetClient.WantsAgain"/>。</summary>
     public Func<int, bool?> WantsAgain { get; init; } = _ => null;
     private Action? _refreshAgain;
@@ -67,7 +70,7 @@ public partial class Hud : CanvasLayer
         _cooldown.AddThemeStyleboxOverride("fill", fill);
         var bar = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         foreach (Control c in (Control[])[_skill, _cooldown]) bar.AddChild(c);
-        HBoxContainer luck = Ui.Row(Ui.Picture(Art.Icon(Art.Item.Coin), 2), _own, _place), skill = Ui.Row(_skillIcon, bar);
+        HBoxContainer luck = Ui.Row(Ui.Picture(Art.Icon(Art.Item.Coin), 2), _own, _place, _trick = Ui.Picture(Art.Icon(Trick.None), 2)), skill = Ui.Row(_skillIcon, bar);
         var lines = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         lines.AddThemeConstantOverride("separation", 4);
         foreach (HBoxContainer row in (HBoxContainer[])[luck, skill])
@@ -79,7 +82,7 @@ public partial class Hud : CanvasLayer
         _connection = Ui.Text("", 24, Palette.InkSoft);
         _connection.Visible = false;
         lines.AddChild(_connection);
-        HBoxContainer status = Ui.Row(Ui.Plate(Ui.Picture(Art.Portrait(job), 2), "inset", 8), lines);
+        HBoxContainer status = Ui.Row(Ui.Plate(Ui.Picture(Art.Portrait(job, localId), 2), "inset", 8), lines);
         status.MouseFilter = Control.MouseFilterEnum.Ignore;
         status.AddThemeConstantOverride("separation", 12);
         PanelContainer own = Ui.Plate(status);
@@ -157,6 +160,11 @@ public partial class Hud : CanvasLayer
         RankEntry me = ranking.First(r => r.PlayerId == _localId);
         _own.Text = $"{me.Luck}";
         _place.Text = $"第 {me.Rank} 名";
+
+        // 手上的特殊爆竹。沒有時留著空位，狀態牌才不會忽寬忽窄
+        Trick trick = s.Players[_localId].Trick;
+        ((AtlasTexture)_trick.Texture).Region = Art.Icon(trick).Region;
+        _trick.Modulate = trick == Trick.None ? Colors.Transparent : Colors.White;
 
         ProfessionInfo job = s.Players[_localId].Profession.Info();
         _cooldown.MaxValue = job.CooldownTicks;
@@ -286,6 +294,7 @@ public partial class Hud : CanvasLayer
         // 自己奪冠才灑，和其他名次的結算分得開
         Action cheer = () => { if (mine == 1) _overlay!.AddChild(new Fortune()); };
         if (Instant) cheer(); else Reveal(title, table, podium, cheer);
+        if (Recorded) box.AddChild(_record = Ui.Centered("", 24, Palette.Jade));
         if (Online)
         {
             Label wait = Ui.Centered("", 24, Palette.InkSoft);
@@ -317,6 +326,12 @@ public partial class Hud : CanvasLayer
             }), ("離開房間", () => MenuRequested?.Invoke()));
         }
         else AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()));
+    }
+
+    /// <summary>後端算好之後，告訴玩家這場有沒有列入戰績。</summary>
+    public void ShowRecord(string text)
+    {
+        if (_record != null) _record.Text = text;
     }
 
     /// <summary>從最後一名往上逐列揭曉，頒獎台跟著第三、二、一名亮起，最後才公布自己的名次。</summary>
@@ -411,7 +426,7 @@ public partial class Hud : CanvasLayer
         private static readonly StyleBoxFlat Mine = Ui.RowBox(true, 4, 1), Other = Ui.RowBox(false, 4, 1);
         private readonly Label _rank = Ui.Text("", 24, Palette.InkSoft), _name = Ui.Text("", 24, Palette.Ink), _luck = Ui.Text("", 24, Palette.Ink);
         private readonly AtlasTexture _head = Art.Head(Profession.Commoner);
-        private Profession? _job;
+        private (Profession, int)? _shown;
 
         public BoardRow()
         {
@@ -427,7 +442,7 @@ public partial class Hud : CanvasLayer
 
         public void Show(RankEntry r, Profession job, bool mine)
         {
-            if (_job != job) (_job, _head.Atlas) = (job, Art.Portrait(job).Atlas);
+            if (_shown != (job, r.PlayerId)) (_shown, _head.Atlas) = ((job, r.PlayerId), Art.Sheet(job, r.PlayerId));
             (_rank.Text, _name.Text, _luck.Text) = ($"{r.Rank}", r.Name, $"{r.Luck}");
             _name.LabelSettings.FontColor = _luck.LabelSettings.FontColor = Palette.Players[r.PlayerId];
             AddThemeStyleboxOverride("panel", mine ? Mine : Other);

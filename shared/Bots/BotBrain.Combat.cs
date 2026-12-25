@@ -27,13 +27,18 @@ public sealed partial class BotBrain
         bool pairs = me.Profession == Profession.TalismanAdept && me.ActiveBombs == 0 && me.Motion.SkillCooldown < 30;
         _attackPause = (int)((pairs ? _rng.Range(14, 26) : _rng.Range(32, 112)) * _tuning.PauseScale * SparsePause(sim));
         _rethink = 0;
-        if (choice == 0) return true;
+        if (choice == 0)
+        {
+            // 沖天炮不按上就是往前飛，往上才要按
+            if (me.Trick == Trick.Rocket) move |= Buttons.Up;
+            return true;
+        }
         if (free)
         {
             move = choice > 0 ? Buttons.Right : Buttons.Left;
             _edge = null;
         }
-        move |= Buttons.Up;
+        if (me.Trick == Trick.Rocket) move &= ~Buttons.Up; else move |= Buttons.Up;
         return true;
     }
 
@@ -45,6 +50,33 @@ public sealed partial class BotBrain
     }
 
     private float ThrowValue(MatchSim sim, PlayerState me, int dir)
+    {
+        if (me.Trick == Trick.Rocket) return RocketValue(sim, me, dir);
+        if (me.Trick == Trick.Scatter)
+            // 連珠炮不分方向，三顆的落點一起算
+            return dir == 0 ? TossValue(sim, me, -1) + TossValue(sim, me, 0) + TossValue(sim, me, 1) : 0;
+        return TossValue(sim, me, dir);
+    }
+
+    /// <summary>沖天炮的路線上有沒有人；太近會炸到自己，太遠對方早就走開了。</summary>
+    private static float RocketValue(MatchSim sim, PlayerState me, int dir)
+    {
+        const float near = 62, far = 240;
+        Vec2 from = me.Motion.Pos - new Vec2(0, Tricks.RocketHeight), way = dir == 0 ? new(0, -1) : new(dir, 0);
+        float value = 0;
+        foreach (PlayerState p in sim.Players)
+        {
+            if (p == me) continue;
+            Vec2 to = p.Motion.Center - from;
+            float along = to.X * way.X + to.Y * way.Y;
+            if (along is < near or > far || (to - way * along).Length > 16) continue;
+            int arrive = (int)(along / (Tricks.RocketSpeed * MatchConfig.Dt));
+            if (p.Motion.Stun + p.Protect < arrive && sim.Map.HasLineOfSight(from, from + way * along)) value = Math.Max(value, p.Luck);
+        }
+        return value;
+    }
+
+    private float TossValue(MatchSim sim, PlayerState me, int dir)
     {
         // 初速與 MatchSim.TryPlaceBomb 相同；差一點沒關係，真人也是憑手感
         var body = new Body
@@ -59,7 +91,7 @@ public sealed partial class BotBrain
             // 爆炸時還在僵直或保護中的人炸了也沒用
             if (p == me || p.Motion.Stun + p.Protect >= sim.Config.BombFuseTicks - 4) continue;
             // 對方會動，落點差一點也值得逼他閃；被自己的陣拖慢的人優先
-            if (MatchSim.BlastReaches(sim.Map, body.Pos, p.Motion.Pos, sim.Config.BlastRadius + 20)) value += InMyZone(sim, p) ? p.Luck * 2 : p.Luck;
+            if (MatchSim.BlastReaches(sim.Map, body.Pos, p.Motion.Pos, sim.Config.Blast(me.Trick) + 20)) value += InMyZone(sim, p) ? p.Luck * 2 : p.Luck;
         }
         return value;
     }
@@ -75,7 +107,6 @@ public sealed partial class BotBrain
 
     private bool WantsSkill(MatchSim sim, PlayerState me)
     {
-        float blast = sim.Config.BlastRadius;
         switch (me.Profession)
         {
             case Profession.TalismanAdept:
@@ -83,6 +114,7 @@ public sealed partial class BotBrain
                 foreach (BombState b in sim.Bombs)
                 {
                     if (b.OwnerId != playerId) continue;
+                    float blast = sim.Config.Blast(b.Trick);
                     if (MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, blast)) return false;
                     foreach (PlayerState p in sim.Players)
                         catches |= p != me && p.CanBeHit && MatchSim.BlastReaches(sim.Map, b.Body.Pos, p.Motion.Pos, blast - 6);
@@ -99,7 +131,7 @@ public sealed partial class BotBrain
             case Profession.FortuneTeller:
                 // 反應時間有限，所以只有一部分機會抓得到
                 foreach (BombState b in sim.Bombs)
-                    if (b.Fuse is > 2 and < 12 && MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, blast)) return Decides(.056f);
+                    if (b.Fuse is > 2 and < 12 && MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, sim.Config.Blast(b.Trick))) return Decides(.056f);
                 return false;
             case Profession.Commoner:
                 if (!me.Motion.OnGround || _edge?.Kind != NavGraph.Kind.Walk) return false;
@@ -120,10 +152,10 @@ public sealed partial class BotBrain
     {
         foreach (BombState b in sim.Bombs)
         {
-            if (b.Fuse is < 9 or > 39 || MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, sim.Config.BlastRadius)) continue;
+            if (b.Fuse is < 9 or > 39 || MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, sim.Config.Blast(b.Trick))) continue;
             foreach (PlayerState p in sim.Players)
                 if (p != me && p.CanBeHit && p.Motion.Center.DistanceTo(me.Motion.Center) < Professions.ZoneRadius - 10
-                    && MatchSim.BlastReaches(sim.Map, b.Body.Pos, p.Motion.Pos, sim.Config.BlastRadius)) return true;
+                    && MatchSim.BlastReaches(sim.Map, b.Body.Pos, p.Motion.Pos, sim.Config.Blast(b.Trick))) return true;
         }
         return false;
     }
@@ -133,11 +165,12 @@ public sealed partial class BotBrain
     {
         foreach (BombState b in sim.Bombs)
         {
-            if (b.Fuse is < 4 or > 16 || !MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, sim.Config.BlastRadius)) continue;
+            float blast = sim.Config.Blast(b.Trick);
+            if (b.Fuse is < 4 or > 16 || !MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, blast)) continue;
             float away = (me.Motion.Pos.X - b.Body.Pos.X) * me.Motion.Facing;
             float rolled = away + Math.Min(b.Fuse, (int)PlayerMotion.RollTicks) * MatchConfig.Dt * PlayerMotion.RollSpeed;
             float walked = away + b.Fuse * MatchConfig.Dt * PlayerMotion.RunSpeed;
-            return away > -10 && rolled > sim.Config.BlastRadius && walked < sim.Config.BlastRadius + 6;
+            return away > -10 && rolled > blast && walked < blast + 6;
         }
         return false;
     }

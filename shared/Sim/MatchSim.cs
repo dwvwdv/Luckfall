@@ -2,22 +2,24 @@ namespace Luckfall.Shared;
 
 /// <summary>
 /// 一場對局的權威模擬。只吃「玩家按鍵」，其餘結果全部在這裡算出。
-/// 每 tick 的固定順序：移動與技能 → 放置 → 爆炸命中 → 物件移動 → 撿取 → 自然生成 → 計時。
+/// 每 tick 的固定順序：移動與技能 → 放置 → 爆炸命中 → 物件移動 → 撿取 → 自然生成與福袋 → 計時。
 /// 命中早於撿取，所以同一 tick 被炸的人一定撿不到氣運。
 /// </summary>
 public sealed class MatchSim
 {
     public const int MinPlayers = 4, MaxPlayers = 8;
 
-    private readonly DetRandom _rng;
+    private readonly DetRandom _rng, _bagRng;
     private readonly List<PlayerState> _players = [];
     private readonly List<BombState> _bombs = [];
     private readonly List<LuckOrb> _orbs = [];
     private readonly List<ZoneState> _zones = [];
+    private readonly List<BagState> _bags = [];
     private readonly List<GameEvent> _events = [];
     private int _nextEntityId = 1;
     private int _naturalTimer;
     private int _naturalPoint = -1;
+    private int _bagTimer;
 
     public MatchConfig Config { get; }
     public ArenaMap Map { get; }
@@ -29,6 +31,7 @@ public sealed class MatchSim
     public IReadOnlyList<BombState> Bombs => _bombs;
     public IReadOnlyList<LuckOrb> Orbs => _orbs;
     public IReadOnlyList<ZoneState> Zones => _zones;
+    public IReadOnlyList<BagState> Bags => _bags;
     /// <summary>最近一次 Step 產生的事件。</summary>
     public IReadOnlyList<GameEvent> Events => _events;
     /// <summary>已預告、尚未生成的自然氣運位置。預告前不對外公開。</summary>
@@ -46,6 +49,9 @@ public sealed class MatchSim
         Map = map;
         Config = config ?? new();
         _rng = new(seed);
+        // 另用一組亂數，福袋的有無不影響自然氣運與掉落
+        _bagRng = new(seed ^ 0xBA6);
+        _bagTimer = Config.BagFirstDelayTicks;
         CountdownLeft = Config.CountdownTicks;
         TicksLeft = Config.MatchTicks;
         _naturalTimer = Config.NaturalFirstDelayTicks;
@@ -94,6 +100,7 @@ public sealed class MatchSim
         StepOrbs();
         ResolvePickups();
         StepNatural();
+        StepBags();
 
         if (--TicksLeft > 0) return;
         Phase = MatchPhase.Finished;
@@ -165,21 +172,23 @@ public sealed class MatchSim
     {
         if (p.BombCooldown > 0 || p.ActiveBombs >= BombLimit(p)) return;
         p.BombCooldown = Config.BombCooldownTicks;
-        p.ActiveBombs++;
-        Body body = BombState.Launch(p.Motion, input);
-        _bombs.Add(new()
+        Trick trick = p.Trick;
+        p.Trick = Trick.None;
+        foreach ((Body body, int fuse) in Tricks.Launch(trick, p.Motion, input, Map, Config))
         {
-            Id = _nextEntityId++, OwnerId = p.Id, Fuse = Config.BombFuseTicks, Body = body,
-        });
-        _events.Add(new(EventKind.BombPlaced, body.Pos, p.Id));
+            p.ActiveBombs++;
+            _bombs.Add(new() { Id = _nextEntityId++, OwnerId = p.Id, Trick = trick, Fuse = fuse, Body = body });
+            _events.Add(new(EventKind.BombPlaced, body.Pos, p.Id, -1, (int)trick));
+        }
     }
 
     private void StepBombs()
     {
         foreach (BombState b in _bombs)
         {
-            b.Body.Step(Map, BombState.Radius, BombState.Bounce, true);
+            Tricks.Step(b.Trick, ref b.Body, Map);
             b.Fuse--;
+            if (b.Trick == Trick.Rocket && _players.Exists(p => p.Id != b.OwnerId && p.CanBeHit && DistanceToBody(p, b.Body.Pos) <= Tricks.RocketTouch)) b.Fuse = 0;
         }
         // 先取出本 tick 所有到期者，依 Id 順序結算；連鎖只縮短引信，下幾 tick 才爆
         List<BombState> due = _bombs.FindAll(b => b.Fuse <= 0);
@@ -193,12 +202,13 @@ public sealed class MatchSim
         Vec2 at = b.Body.Pos;
         PlayerState owner = _players[b.OwnerId];
         owner.ActiveBombs--;
-        _events.Add(new(EventKind.Exploded, at, b.OwnerId));
+        float radius = Config.Blast(b.Trick);
+        _events.Add(new(EventKind.Exploded, at, b.OwnerId, -1, (int)b.Trick));
         foreach (BombState other in _bombs)
-            if (other.Body.Pos.DistanceTo(at) <= Config.BlastRadius && Map.HasLineOfSight(at, other.Body.Pos))
+            if (other.Body.Pos.DistanceTo(at) <= radius && Map.HasLineOfSight(at, other.Body.Pos))
                 other.Fuse = Math.Min(other.Fuse, Config.ChainFuseTicks);
         foreach (PlayerState p in _players)
-            if (p.CanBeHit && BlastReaches(Map, at, p.Motion.Pos, Config.BlastRadius))
+            if (p.CanBeHit && BlastReaches(Map, at, p.Motion.Pos, radius))
                 Hit(p, owner, at);
     }
 
@@ -243,6 +253,12 @@ public sealed class MatchSim
                 PickupDelay = Config.DropPickupDelayTicks, Life = Config.DropLifeTicks,
                 Body = new() { Pos = center, Vel = new(_rng.Range(-190f, 190f), _rng.Range(-300f, -120f)) },
             });
+        if (p.Trick != Trick.None)
+        {
+            // 還沒用掉的福袋也會被炸掉，誰都能撿
+            DropBag(p.Trick, center, new(_rng.Range(-120f, 120f), -260), Config.DropPickupDelayTicks);
+            p.Trick = Trick.None;
+        }
         _events.Add(new(EventKind.PlayerHit, center, p.Id, attacker.Id, drop));
     }
 
@@ -312,6 +328,38 @@ public sealed class MatchSim
         _events.Add(new(EventKind.NaturalSpawned, at, -1, -1, amount));
         _naturalPoint = -1;
         _naturalTimer = _rng.Range(Config.NaturalIntervalMinTicks, Config.NaturalIntervalMaxTicks);
+    }
+
+    private void DropBag(Trick trick, Vec2 at, Vec2 velocity, int delay) => _bags.Add(new()
+    {
+        Id = _nextEntityId++, Trick = trick, PickupDelay = delay, Life = Config.BagLifeTicks, Body = new() { Pos = at, Vel = velocity },
+    });
+
+    /// <summary>福袋的移動、撿取與補充。手上已經有一個的人不能再撿，留給別人。</summary>
+    private void StepBags()
+    {
+        foreach (BagState b in _bags)
+        {
+            b.Body.Step(Map, BagState.Radius, .3f);
+            if (b.PickupDelay > 0) b.PickupDelay--;
+            b.Life--;
+            if (b.PickupDelay > 0 || b.Life <= 0) continue;
+            PlayerState? winner = _players.Where(p => !p.Stunned && p.Trick == Trick.None && DistanceToBody(p, b.Body.Pos) <= Config.PickupRadius)
+                .MinBy(p => (DistanceToBody(p, b.Body.Pos), p.Luck, p.Id));
+            if (winner == null) continue;
+            winner.Trick = b.Trick;
+            b.Life = 0;
+            _events.Add(new(EventKind.BagPicked, b.Body.Pos, winner.Id, -1, (int)b.Trick));
+        }
+        _bags.RemoveAll(b => b.Life <= 0);
+
+        if (Config.BagTicksPerPlayer <= 0 || Map.LuckSpawns.Count == 0 || --_bagTimer > 0) return;
+        _bagTimer = Config.BagTicksPerPlayer / _players.Count * _bagRng.Range(80, 120) / 100;
+        Vec2 at = Map.LuckSpawns[_bagRng.Range(0, Map.LuckSpawns.Count - 1)];
+        var trick = (Trick)_bagRng.Range(1, Tricks.Names.Count - 1);
+        if (_bags.Count >= Config.MaxBags) return;
+        DropBag(trick, at, Vec2.Zero, 0);
+        _events.Add(new(EventKind.BagSpawned, at));
     }
 
     public List<RankEntry> Ranking() => Rankings.Build(_players.Select(p => (p.Id, p.Name, p.Luck)));

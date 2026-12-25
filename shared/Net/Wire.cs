@@ -51,7 +51,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 26;
+    public const byte Version = 27;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -302,7 +302,7 @@ public static class Wire
             {
                 WritePos(w, v.Pos);
                 WriteVel(w, v.Vel);
-                w.Write((byte)((v.Facing > 0 ? 1 : 0) | (v.OnGround ? 2 : 0) | (v.Stunned ? 4 : 0) | (v.Protected ? 8 : 0) | (v.Warded ? 16 : 0) | (v.Rolling ? 32 : 0)));
+                w.Write((byte)((v.Facing > 0 ? 1 : 0) | (v.OnGround ? 2 : 0) | (v.Stunned ? 4 : 0) | (v.Protected ? 8 : 0) | (v.Warded ? 16 : 0) | (v.Rolling ? 32 : 0) | (int)v.Trick << 6));
                 w.Write((ushort)Math.Min(v.Luck, ushort.MaxValue));
                 w.Write((ushort)v.HitsLanded);
                 w.Write((ushort)v.HitsTaken);
@@ -312,7 +312,7 @@ public static class Wire
             foreach (BombView b in s.Bombs)
             {
                 w.Write((ushort)b.Id);
-                w.Write((byte)b.OwnerId);
+                w.Write((byte)(b.OwnerId | (int)b.Trick << 4));
                 WritePos(w, b.Pos);
                 w.Write((byte)Math.Clamp(b.Fuse, 0, 255));
             }
@@ -333,6 +333,8 @@ public static class Wire
                 WritePos(w, z.Pos);
                 w.Write((byte)Math.Clamp(z.TicksLeft, 0, 255));
             }
+            w.Write((byte)s.Bags.Length);
+            foreach (BagView b in s.Bags) { w.Write((ushort)b.Id); WritePos(w, b.Pos); w.Write((byte)Math.Min(b.Life, 255)); }
             w.Write(ack);
             w.Write(covered);
             w.Write(o.Pos.X); w.Write(o.Pos.Y); w.Write(o.Vel.X); w.Write(o.Vel.Y);
@@ -356,10 +358,16 @@ public static class Wire
             Vec2 pos = ReadPos(r), vel = ReadVel(r);
             byte f = r.ReadByte();
             players[i] = new(i, cards[i].Name, pos, vel, (sbyte)((f & 1) != 0 ? 1 : -1), (f & 2) != 0, (f & 4) != 0, (f & 8) != 0, (f & 16) != 0, (f & 32) != 0, cards[i].Profession,
-                r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16());
+                r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16(), (Trick)(f >> 6));
         }
         var bombs = new BombView[r.ReadByte()];
-        for (int i = 0; i < bombs.Length; i++) bombs[i] = new(r.ReadUInt16(), r.ReadByte(), ReadPos(r), r.ReadByte());
+        for (int i = 0; i < bombs.Length; i++)
+        {
+            int id = r.ReadUInt16();
+            byte from = r.ReadByte();
+            if (from >> 4 >= Tricks.Names.Count) throw new InvalidDataException("未知的爆竹種類");
+            bombs[i] = new(id, from & 15, ReadPos(r), r.ReadByte(), (Trick)(from >> 4));
+        }
         var orbs = new OrbView[r.ReadUInt16()];
         for (int i = 0; i < orbs.Length; i++)
         {
@@ -371,6 +379,8 @@ public static class Wire
         }
         var zones = new ZoneView[r.ReadByte()];
         for (int i = 0; i < zones.Length; i++) zones[i] = new(r.ReadUInt16(), r.ReadByte(), ReadPos(r), r.ReadByte());
+        var bags = new BagView[r.ReadByte()];
+        for (int i = 0; i < bags.Length; i++) bags[i] = new(r.ReadUInt16(), ReadPos(r), r.ReadByte());
         uint ack = r.ReadUInt32();
         bool covered = r.ReadBoolean();
         var own = new MotionState
@@ -383,7 +393,7 @@ public static class Wire
         return new(new()
         {
             Tick = tick, Phase = phase, CountdownLeft = countdown, TicksLeft = left, PendingNatural = pending,
-            Players = players, Bombs = bombs, Orbs = orbs, Zones = zones,
+            Players = players, Bombs = bombs, Orbs = orbs, Zones = zones, Bags = bags,
             SkillCooldown = own.SkillCooldown,
         }, ack, own, covered);
     }

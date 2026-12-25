@@ -20,8 +20,20 @@ public static class Art
     private static readonly Texture2D[] Skins = [.. SkinNames.Select(n => Load($"characters/{n}"))];
     /// <summary>角色外緣一像素的白色描邊，格子與 <see cref="Skins"/> 相同，由遊戲以玩家顏色著色。</summary>
     private static readonly Texture2D[] Rims = [.. Skins.Select(s => Rim(s, Cell))];
+    /// <summary>圖集裡屬於衣服（與凡人的斗笠）的顏色，順序與 <see cref="Skins"/> 相同。重畫角色圖後要跟著更新。</summary>
+    private static readonly string[] Cloth =
+    [
+        "cb483f ab473f 8f3e3c e65044 5a3939", "6c9790 577172 608684 557b7b 4b6062 7ea599 94b8a5",
+        "5e454c 906d7e 755664 805f72 b689aa 8e5084 9f6d92 684f55 9c7e85 d4aec9", "f3aa56 d1864f e2944f b9754e ffb951 a36060",
+    ];
+    /// <summary>符師的深色外袍和頭髮同色，只有格子內 <see cref="RobeY"/> 以下的才是衣服。</summary>
+    private const string Robe = "554648 594b4d 5e5052 4f4044 7c6d6d";
+    private const int RobeY = 24;
+    private static readonly Dictionary<(Profession, int), Texture2D> Dyed = [];
     public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum");
     private static readonly Texture2D ItemRims = Rim(Items, 16);
+    /// <summary>第一格是福袋，其後依 <see cref="Trick"/> 的順序。</summary>
+    private static readonly Texture2D Tricks = Load("fx/tricks"), TrickRims = Rim(Tricks, 16);
 
     /// <summary>快照看不出來、要由呼叫端依事件指定的動作。Victory 會一直歡呼；其餘播完一次就回到 Auto，Cheer 只有站著才做。</summary>
     public enum Pose { Auto, Throw, Cast, Victory, Cheer }
@@ -82,11 +94,52 @@ public static class Art
 
     private static Texture2D Load(string path) => GD.Load<Texture2D>($"res://assets/{path}.png");
 
+    /// <summary>這名玩家的角色圖集：衣服換成他在氣運榜上的顏色，同職業的人也分得出來。</summary>
+    public static Texture2D Sheet(Profession job, int player)
+    {
+        if (Dyed.TryGetValue((job, player), out Texture2D? done)) return done;
+        Image from = Pixels(Skins[(int)job]);
+        int w = from.GetWidth(), h = from.GetHeight();
+        byte[] data = from.GetData();
+        Dictionary<int, Color> cloth = Swatches(Cloth[(int)job]), robe = job == Profession.TalismanAdept ? Swatches(Robe) : [];
+        for (int i = 0; i < data.Length; i += 4)
+        {
+            int key = data[i] << 16 | data[i + 1] << 8 | data[i + 2];
+            if (data[i + 3] == 0 || !cloth.TryGetValue(key, out Color c) && !(i / 4 / w % Cell >= RobeY && robe.TryGetValue(key, out c))) continue;
+            (data[i], data[i + 1], data[i + 2]) = ((byte)c.R8, (byte)c.G8, (byte)c.B8);
+        }
+        return Dyed[(job, player)] = ImageTexture.CreateFromImage(Image.CreateFromData(w, h, false, Image.Format.Rgba8, data));
+
+        Dictionary<int, Color> Swatches(string hex) => hex.Split(' ').ToDictionary(s => Convert.ToInt32(s, 16), s => Dye(new(s), Palette.Players[player]));
+    }
+
+    /// <summary>保留布料原本的明暗，只換色相；原本偏灰的布染出來也比較素。</summary>
+    private static Color Dye(Color cloth, Color dye)
+    {
+        float max = Mathf.Max(cloth.R, Mathf.Max(cloth.G, cloth.B)), min = Mathf.Min(cloth.R, Mathf.Min(cloth.G, cloth.B));
+        float light = (max + min) / 2, own = max == min ? 0 : (max - min) / (1 - Mathf.Abs(2 * light - 1));
+        float most = Mathf.Max(dye.R, Mathf.Max(dye.G, dye.B)), least = Mathf.Min(dye.R, Mathf.Min(dye.G, dye.B));
+        float rich = (most - least) / (1 - Mathf.Abs(most + least - 1));
+        float vivid = own > .2f ? own * .35f + rich * .6f : rich * .55f;
+        // 斗笠原本很亮，直接換色會太螢光，亮部收一點
+        light = Mathf.Min(light, .5f + (light - .5f) * .4f);
+        // 把染料的色相與濃度套到這塊布的亮度上
+        float chroma = (1 - Mathf.Abs(2 * light - 1)) * Mathf.Min(vivid, 1);
+        float Mix(float v) => light + chroma * ((v - least) / (most - least) - .5f);
+        return new(Mix(dye.R), Mix(dye.G), Mix(dye.B));
+    }
+
+    private static Image Pixels(Texture2D sheet)
+    {
+        Image image = sheet.GetImage();
+        if (image.IsCompressed()) image.Decompress();
+        image.Convert(Image.Format.Rgba8);
+        return image;
+    }
+
     private static ImageTexture Rim(Texture2D sheet, int cell)
     {
-        Image from = sheet.GetImage();
-        if (from.IsCompressed()) from.Decompress();
-        from.Convert(Image.Format.Rgba8);
+        Image from = Pixels(sheet);
         int w = from.GetWidth(), h = from.GetHeight();
         byte[] body = from.GetData(), rim = new byte[w * h * 4];
         for (int y = 0; y < h; y++)
@@ -143,12 +196,13 @@ public static class Art
             var to = new Rect2(at.Position + new Vector2(0, top), at.Size.X, height);
             var from = new Rect2(frame * Cell, row * Cell + top, Cell, height);
             if (rim is { } color) c.DrawTextureRectRegion(Rims[(int)p.Profession], to, from, color);
-            c.DrawTextureRectRegion(Skins[(int)p.Profession], to, from, tint);
+            c.DrawTextureRectRegion(Sheet(p.Profession, p.Id), to, from, tint);
         }
     }
 
     /// <summary>選職業用的半身像，取待機第一格。</summary>
-    public static AtlasTexture Portrait(Profession p) => new() { Atlas = Skins[(int)p], Region = new(8, 4, 32, 36) };
+    /// <param name="player">對局中的玩家編號，衣服會換成他的顏色。</param>
+    public static AtlasTexture Portrait(Profession p, int? player = null) => new() { Atlas = player is { } id ? Sheet(p, id) : Skins[(int)p], Region = new(8, 4, 32, 36) };
 
     public static AtlasTexture Icon(Item item) => new() { Atlas = Items, Region = new((int)item * 16, 0, 16, 16) };
 
@@ -168,6 +222,19 @@ public static class Art
         Rect2 to = new((center - new Vector2(8, 8)).Round(), new(16, 16)), from = new((int)item * 16, 0, 16, 16);
         if (rim is { } color) c.DrawTextureRectRegion(ItemRims, to, from, color);
         c.DrawTextureRectRegion(Items, to, from, tint);
+    }
+
+    public static AtlasTexture Icon(Trick trick) => new() { Atlas = Tricks, Region = new((int)trick * 16, 0, 16, 16) };
+
+    /// <param name="trick"><see cref="Trick.None"/> 畫福袋。</param>
+    /// <param name="angle">順時針轉幾度；只用 90 的倍數，像素才不會變形。</param>
+    public static void DrawTrick(CanvasItem c, Trick trick, Vector2 center, Color? tint = null, Color? rim = null, float angle = 0)
+    {
+        c.DrawSetTransform(center.Round(), Mathf.DegToRad(angle));
+        Rect2 to = new(-8, -8, 16, 16), from = new((int)trick * 16, 0, 16, 16);
+        if (rim is { } color) c.DrawTextureRectRegion(TrickRims, to, from, color);
+        c.DrawTextureRectRegion(Tricks, to, from, tint);
+        c.DrawSetTransform(Vector2.Zero);
     }
 
     /// <param name="foot">擺飾底部中心；懸掛物則是頂部中心。</param>

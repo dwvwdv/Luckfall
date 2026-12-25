@@ -81,6 +81,20 @@ public sealed class BackendClient
 
     public Task Refresh(CancellationToken cancel = default) => Guard(() => Load(cancel));
 
+    /// <summary>剛打完的對局送到後端後的戰績；還沒送到就等一下再讀。</summary>
+    /// <param name="last">打之前最近一場的編號，沒打過是 null。</param>
+    /// <returns>等不到時為 null。</returns>
+    public Task<PastMatch?> LatestMatch(string? last, CancellationToken cancel = default) => Guard(async () =>
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1 + i), cancel);
+            await Load(cancel);
+            if (Profile!.History.FirstOrDefault() is { } latest && latest.MatchId != last) return latest;
+        }
+        return null;
+    });
+
     private async Task Load(CancellationToken cancel) => Profile = await Call<Profile>("profile", new { version = Wire.Version }, cancel);
 
     public Task Rename(string name, CancellationToken cancel = default) => Guard(async () =>

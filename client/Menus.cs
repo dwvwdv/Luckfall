@@ -343,7 +343,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         for (int i = 0; i < _seats.Length; i++)
         {
             _seats[i].Visible = i < lobby.Seats.Length;
-            if (_seats[i].Visible) _seats[i].Show(lobby.Seats[i], i == lobby.HostSeat, i == lobby.LocalSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
+            if (_seats[i].Visible) _seats[i].Show(lobby.Seats[i], i, i == lobby.HostSeat, i == lobby.LocalSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
         }
         // 焦點所在的請離按鈕跟著座位消失時，手把不能沒有落點
         if (focus is { } f && IsAncestorOf(f) && !f.IsVisibleInTree()) _ready.GrabFocus();
@@ -395,13 +395,14 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             if (_mine) DrawRect(new(-6, 0, Size.X + 12, Size.Y), new Color(Palette.Gold, .4f));
         }
 
-        public void Show(LobbySeat s, bool host, bool mine, bool canEvict)
+        public void Show(LobbySeat s, int index, bool host, bool mine, bool canEvict)
         {
             if (_mine != mine) { _mine = mine; QueueRedraw(); }
             // 前面有人離開時整列會換成別人，不能沿用剛才的確認
             if (_armed && _name.Text != s.Name) Arm(false);
             _evict.Visible = canEvict;
-            _head.Atlas = Art.Portrait(s.Profession).Atlas;
+            // 開打後的顏色照座位順序
+            _head.Atlas = Art.Sheet(s.Profession, index);
             (_name.Text, _state.Text) = (s.Name, (host ? "房主・" : "") + (s.Ready ? "已準備" : "等待中"));
             _state.LabelSettings.FontColor = s.Ready ? Palette.Jade : Palette.InkSoft;
         }

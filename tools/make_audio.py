@@ -107,6 +107,8 @@ def effects():
     save("start", mix(2.2, (0, 1, bell(2.2, 110, GONG, 1.9)), (0, .3, lowpass(noise(.2), 3000) * env(.2, 25))), .8)
     save("finish", mix(3, *[(at, g, bell(3 - at, f, GONG, 1.6)) for at, g, f in ((0, .8, 110), (.35, .8, 110), (.7, 1, 98))]), .8)
     save("click", mix(.07, (0, 1, sweep(.07, 900, 500, 60) * env(.07, 70))), .3)
+    save("bag", mix(.5, *[(i * .06, .8, bell(.4, f, CHIME, 12)) for i, f in enumerate((1047, 1319, 1568))], (0, .4, lowpass(noise(.1), 4000) * env(.1, 40))), .5)
+    save("rocket", mix(.6, (0, .7, sweep(.55, 500, 2400, 2) * env(.55, 4)), (0, .6, lowpass(noise(.55), 6000) * env(.55, 5))), .45)
     save("drum", mix(.45, (0, 1, sweep(.45, 190, 82, 22) * env(.45, 9)), (0, .3, bell(.2, 210, [(1, 1), (1.59, .6), (2.14, .4)], 22))), .6)
 
 

@@ -10,3 +10,4 @@ node_modules/
 backend/.env
 backend/.env.new
 backend/backups/
+__pycache__/
