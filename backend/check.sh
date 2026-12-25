@@ -48,5 +48,7 @@ else echo "- 還沒有備份，剛架好的話等幾分鐘；一直沒有就看 
 free=$(df -Pm . | awk 'NR==2 { print $4 }')
 if [ "${free:-0}" -ge 1024 ]; then ok "硬碟還有 $((free / 1024)) GB"; else no "硬碟只剩 ${free:-0} MB，滿了會存不了戰績。用 docker system df 看是什麼占了空間"; fi
 
-echo "防火牆與雲端主機的安全群組要另外確認有開 UDP ${port:-7777}，這裡檢查不到。"
+# 進房要先通過加密連線與票證，有開過房就代表真的有人連得進來
+if docker compose logs game 2>/dev/null | grep -q '開房（共'; then ok "有玩家連進過遊戲伺服器，UDP ${port:-7777} 是通的"
+else echo "- 這次啟動後還沒有玩家進過房。玩家看到「連不上 …（UDP …）」的話，到防火牆與雲端主機的安全群組開放 UDP ${port:-7777}"; fi
 exit $bad

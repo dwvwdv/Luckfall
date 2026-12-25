@@ -156,7 +156,7 @@ public partial class NetSession(string host, int port, Settings settings, string
             Failure = canResume ? "接不回那場對局。遊戲伺服器可能重新啟動過，或是你的網路斷了" : "遊戲伺服器可能正在重新啟動，等一下再試";
             return;
         }
-        if (!canResume || ++_retries > MaxRetries) { Failure = canResume ? (cert != "" ? "和伺服器失去連線，重連沒有成功。請檢查網路，稍後再試" : "和房主失去連線，重連沒有成功。房主可能已經關掉遊戲") : (cert != "" ? "連不上遊戲伺服器。可能是你的網路擋了 UDP，換個網路再試" : $"連不上這間房。請確認位址正確、房主已開房，且防火牆允許 UDP {port}"); return; }
+        if (!canResume || ++_retries > MaxRetries) { Failure = canResume ? (cert != "" ? "和伺服器失去連線，重連沒有成功。請檢查網路，稍後再試" : "和房主失去連線，重連沒有成功。房主可能已經關掉遊戲") : (cert != "" ? $"連不上 {host}（UDP {port}）。大家都這樣是伺服器防火牆沒開，只有你就換個網路試試" : $"連不上這間房。請確認位址正確、房主已開房，且防火牆允許 UDP {port}"); return; }
         Open(_client.Token);
     }
 
