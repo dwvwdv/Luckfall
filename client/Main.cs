@@ -441,15 +441,16 @@ public partial class Main : Node
     /// <summary>向同場的人送好友申請，回傳結果。有人不收時照樣送其他人的。</summary>
     private static async Task<string> AskAll(BackendClient backend, Acquaintance[] met)
     {
-        List<string> asked = [];
+        List<Asked> sent = [];
         string problem = "";
         foreach (Acquaintance a in met)
         {
-            try { await backend.AddRecent(a.Id); asked.Add(a.Name); }
+            try { sent.Add(await backend.AddRecent(a.Id)); }
             catch (BackendException e) { problem = $"{a.Name}：{e.Message}"; }
         }
-        if (asked.Count == 0) return problem;
-        return $"已邀請 {(asked.Count > 2 ? $"{asked.Count} 人" : string.Join("、", asked))} 當好友，等對方答應{(problem == "" ? "" : $"。{problem}")}";
+        // 對方先邀過的直接成為好友，其他的還要等
+        string[] lines = [.. sent.GroupBy(a => a.State).Select(g => (g.First() with { Name = g.Count() > 2 ? $"{g.Count()} 人" : string.Join("、", g.Select(a => a.Name)) }).Text)];
+        return string.Join("。", problem == "" ? lines : [.. lines, problem]);
     }
 
     private void PlayBest(Highlight best, Action done)

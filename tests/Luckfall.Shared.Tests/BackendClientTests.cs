@@ -160,7 +160,7 @@ public class BackendClientTests : IAsyncLifetime
     {
         BackendClient a = await SignIn("甲"), b = await SignIn("乙");
         Assert.Equal("找不到這個帳號", (await Assert.ThrowsAsync<BackendException>(() => a.AddFriend("ZZZZZZZ"))).Message);
-        Assert.Equal("乙", await a.AddFriend((await b.Friends()).Code));
+        Assert.Equal(new Asked("乙"), await a.AddFriend((await b.Friends()).Code));
         Friend request = Assert.Single((await b.Friends()).Friends);
         Assert.Equal(("甲", "asking"), (request.Name, request.State));
         await b.AcceptFriend(request.Id);

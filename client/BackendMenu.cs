@@ -403,7 +403,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             {
                 if (code == "") { Say("先填朋友的代碼", true); return; }
                 if (code == now.Code) { Say("這是你自己的代碼，要填朋友的", true); return; }
-                Do("送出中……", async () => { string name = await _backend.AddFriend(code, _closed.Token); add.Clear(); code = ""; return $"已邀請 {name} 當好友"; });
+                Do("送出中……", async () => { Asked asked = await _backend.AddFriend(code, _closed.Token); add.Clear(); code = ""; return asked.Text; });
             }));
         _box.AddChild(Ui.Row(Ui.Plate(scroll, "inset", 8)));
         Button plan = Small(now.Plan > 0 ? $"你 {PlanText(now.Plan)} 會來" : "約時間", () => ShowPlan(now.Plan > 0));
@@ -461,7 +461,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
         PanelContainer Met(Acquaintance a)
         {
-            Button ask = Small("加好友", () => Do("送出中……", async () => { await _backend.AddRecent(a.Id, _closed.Token); return $"已邀請 {a.Name} 當好友"; }));
+            Button ask = Small("加好友", () => Do("送出中……", async () => (await _backend.AddRecent(a.Id, _closed.Token)).Text));
             ask.Name = "met" + a.Id;
             return Line(false, Cell(a.Name, 226), Cell("最近同場過", 250, Palette.InkSoft), new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill }, ask);
         }

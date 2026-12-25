@@ -58,6 +58,12 @@ public sealed record FriendRecord(string Id, int Matches, int Ahead);
 public sealed record FriendList(string Code, Friend[] Friends, int Online = 0, int Playing = 0, int Searching = 0, string Rooms = "", long Plan = 0);
 /// <summary>好友或自己在今日場地拿過的最高氣運。</summary>
 public sealed record DailyScore(string Name, int Luck, bool Me);
+/// <summary>送出好友邀請的結果。</summary>
+/// <param name="State">asked 等對方答應；friend 是對方早就邀過我，已經成為好友。</param>
+public sealed record Asked(string Name, string State = "asked")
+{
+    public string Text => State == "friend" ? $"和 {Name} 成為好友" : $"已邀請 {Name} 當好友，等對方答應";
+}
 /// <summary>最近同場過的真人。</summary>
 public sealed record Acquaintance(string Id, string Name);
 /// <summary>配對結果：要連到哪台遊戲伺服器、哪個房間、入場票證，以及那台伺服器的憑證。</summary>
@@ -185,9 +191,8 @@ public sealed class BackendClient
     public Task<FriendList> Friends(bool inRoom = false, CancellationToken cancel = default, bool searching = false) =>
         Guard(() => Call<FriendList>("friends", new { inRoom, searching, version = Wire.Version }, cancel));
 
-    /// <summary>用代碼送出好友邀請，回傳對方的名字。</summary>
-    public Task<string> AddFriend(string code, CancellationToken cancel = default) =>
-        Guard(async () => (await Call<Dictionary<string, string>>("friend_add", new { code }, cancel))["name"]);
+    /// <summary>用代碼送出好友邀請。</summary>
+    public Task<Asked> AddFriend(string code, CancellationToken cancel = default) => Guard(() => Call<Asked>("friend_add", new { code }, cancel));
 
     /// <summary>最近十場同場過的真人，新的在前；可能已經是好友。</summary>
     /// <param name="matchId">只看這一場。</param>
@@ -204,7 +209,7 @@ public sealed class BackendClient
         Guard(async () => (await Call<Dictionary<string, FriendRecord[]>>("friend_records", new { }, cancel))["records"]);
 
     /// <summary>加最近同場過的人，不必知道代碼。</summary>
-    public Task AddRecent(string id, CancellationToken cancel = default) => Guard(() => Call<Dictionary<string, string>>("friend_add", new { id }, cancel));
+    public Task<Asked> AddRecent(string id, CancellationToken cancel = default) => Guard(() => Call<Asked>("friend_add", new { id }, cancel));
 
     public Task AcceptFriend(string id, CancellationToken cancel = default) => Guard(() => Call<Dictionary<string, string>>("friend_accept", new { id }, cancel));
 

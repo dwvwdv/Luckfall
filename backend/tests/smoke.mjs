@@ -247,7 +247,7 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
   assert.equal((await list(b)).code, code, "代碼不會變");
   for (const [bad, status] of [["ZZZZZZZ", 404], ["", 404], [5, 404], [(await list(a)).code, 400]]) assert.equal((await a.rpc("friend_add", { code: bad })).status, status);
 
-  assert.deepEqual((await a.rpc("friend_add", { code: ` ${code.toLowerCase()} ` })).body, { name: "乙" });
+  assert.deepEqual((await a.rpc("friend_add", { code: ` ${code.toLowerCase()} ` })).body, { name: "乙", state: "asked" });
   assert.equal((await a.rpc("friend_add", { code })).status, 200, "重複送出不會壞");
   assert.deepEqual((await list(a)).friends, [{ id: b.id, name: "乙", state: "asked", place: "", room: "", open: false, seen: 0, reply: "", waiting: false, left: 0, plan: 0 }], "對方答應前看不到狀態");
   assert.deepEqual((await list(b)).friends, [{ id: a.id, name: "甲", state: "asking", place: "", room: "", open: false, seen: 0, reply: "", waiting: false, left: 0, plan: 0 }]);
@@ -366,7 +366,7 @@ test("可以直接加最近同場過的人，沒同場過的不行", async () =>
   assert.deepEqual(seen.map(p => p.name).sort(), ["丙", "乙"].sort(), "不含自己與電腦，也不重複");
   assert.deepEqual(Object.keys(seen[0]).sort(), ["id", "name"]);
   for (const id of [d.id, a.id, "x", 5, null]) assert.equal((await a.rpc("friend_add", { id })).status, 404);
-  assert.deepEqual((await a.rpc("friend_add", { id: b.id })).body, { name: "乙" });
+  assert.deepEqual((await a.rpc("friend_add", { id: b.id })).body, { name: "乙", state: "asked" });
   assert.equal((await b.rpc("friends")).body.friends[0].state, "asking", "還是要對方答應");
   await c.rpc("delete_account");
   assert.deepEqual((await recent(a)).map(p => p.id), [b.id]);
@@ -385,7 +385,7 @@ test("拒絕過的人暫時不能再送好友申請，自己反悔可以加回�
   assert.equal((await a.rpc("friend_add", { code: cb })).status, 403);
   assert.deepEqual((await b.rpc("friends")).body.friends, []);
   assert.equal((await b.rpc("friend_add", { code: ca })).status, 200);
-  assert.equal((await a.rpc("friend_add", { code: cb })).status, 200, "對方反過來邀請就能答應");
+  assert.equal((await a.rpc("friend_add", { code: cb })).body.state, "friend", "對方反過來邀請就能答應");
   assert.equal((await a.rpc("friends")).body.friends[0].state, "friend");
   await b.rpc("friend_remove", { id: a.id });
   assert.equal((await a.rpc("friend_add", { code: cb })).status, 200, "移除好友不算拒絕申請");
