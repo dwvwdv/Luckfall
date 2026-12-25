@@ -141,6 +141,12 @@ public sealed class Effects
         for (int i = 0; i < 6; i++) Scatter(BitKind.Spark, at, 110, .35f, Palette.Gold);
     }
 
+    /// <summary>皇冠落到新榜首頭上。</summary>
+    public void Crowned(Vector2 at)
+    {
+        for (int i = 0; i < 10; i++) Scatter(BitKind.Spark, at, 120, .45f, Palette.Gold);
+    }
+
     private void Spawn(GameEvent e, MatchSnapshot now, Vector2 ear, int localId)
     {
         Vector2 at = V(e.Pos);
@@ -346,6 +352,34 @@ public sealed class Effects
     }
 
     public static void DrawFoot(CanvasItem c, Vector2 feet, Color color) => Sprite(c, Foot, 1, 0, feet, color);
+
+    /// <summary>榜首身後的金色火光，畫在角色後面。混戰時不必找皇冠也認得出來。</summary>
+    public static void DrawAura(CanvasItem c, Vector2 feet, float time)
+    {
+        const int Half = 7;
+        Vector2 at = feet.Round();
+        // 一秒換十格，和角色動畫的節奏接近
+        int frame = (int)(time * 10);
+        void Flames(float tall, Color color)
+        {
+            for (int i = -Half; i < Half; i++)
+            {
+                float edge = 1 - Mathf.Abs(i + .5f) / Half;
+                float flick = Mathf.PosMod(Mathf.Sin(i * 12.9898f + frame * 78.233f) * 43758.547f, 1);
+                float height = Mathf.Round(tall * Mathf.Sqrt(edge) * (.7f + .3f * flick) / 2) * 2;
+                c.DrawRect(new Rect2(at + new Vector2(i * 2, -height), 2, height), color);
+            }
+        }
+        Flames(40, new Color(Palette.Cinnabar, .45f));
+        Flames(35, new Color(Palette.Gold, .7f));
+        Flames(22, new Color("fff3c4", .6f));
+        for (int i = 0; i < 4; i++)
+        {
+            float t = Mathf.PosMod(time * (.8f + i * .13f) + i * .377f, 1);
+            Vector2 mote = new Vector2(feet.X + (i - 1.5f) * 6 + Mathf.Sin(time * 3 + i * 2) * 2, feet.Y - 24 - t * 22).Round();
+            c.DrawRect(new Rect2(mote, 2, 2), new Color(Palette.Gold, 1 - t));
+        }
+    }
 
     /// <summary>自己腳下的技能冷卻條，眼睛不必離開角色去看左上角。</summary>
     /// <param name="ready">冷卻完成的比例，0 到 1。</param>
