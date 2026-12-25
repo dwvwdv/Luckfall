@@ -18,6 +18,10 @@ public sealed class Effects
     private const float OthersRange = 230;
     /// <summary>同一人在這段時間內再受擊，數字累加而不另開一個。</summary>
     private const float MergeWindow = .6f;
+    /// <summary>相隔不到這麼久的命中算同一串。</summary>
+    private const float ChainWindow = .7f;
+    /// <summary>一串炸到兩人、三人、四人以上的喝采。</summary>
+    private static readonly string[] Praises = ["一石二鳥！", "三陽開泰！", "滿堂紅！"];
 
     private static readonly Texture2D Blast = Load("blast"), Reach = Load("reach"), Zone = Load("zone"), Taiji = Load("taiji"),
         Ward = Load("ward"), Puff = Load("puff"), Pulse = Load("pulse"), Talisman = Load("talisman"), Spark = Load("spark"),
@@ -56,6 +60,14 @@ public sealed class Effects
         public float Age;
     }
 
+    /// <summary>一名玩家接連炸到的人，相隔太久就重新算。</summary>
+    private sealed class Chain
+    {
+        public readonly HashSet<int> Victims = [];
+        public float Last = float.MinValue;
+        public Number? Praise;
+    }
+
     private readonly record struct Ghost(PlayerView Player, float Rolled, float Born);
 
     private readonly List<Bit> _bits = [];
@@ -63,6 +75,7 @@ public sealed class Effects
     private readonly List<Number> _numbers = [];
     private readonly List<Ghost> _ghosts = [];
     private readonly Dictionary<int, float> _rolls = [];
+    private readonly Dictionary<int, Chain> _chains = [];
     private float _time;
 
     /// <summary>畫面震動幅度（世界像素）。</summary>
@@ -72,8 +85,11 @@ public sealed class Effects
 
     public void Advance(MatchSnapshot prev, MatchSnapshot now, IReadOnlyList<GameEvent> events, int localId)
     {
+        ChainGrew = 0;
         Vector2 ear = V(now.Players[localId].Pos);
         foreach (GameEvent e in events) Spawn(e, now, ear, localId);
+        foreach (GameEvent e in events)
+            if (e.Kind == EventKind.PlayerHit && e.OtherId >= 0 && e.OtherId != e.PlayerId) Extend(e, ear, localId);
         for (int i = 0; i < now.Players.Length; i++)
         {
             PlayerView p = now.Players[i];
@@ -91,6 +107,28 @@ public sealed class Effects
                 Dust(feet + new Vector2(4, 0), 34);
             }
         }
+    }
+
+    /// <summary>自己這一串剛剛又多炸到一人時，累計的人數；沒有就是 0。</summary>
+    public int ChainGrew { get; private set; }
+
+    public static string Praise(int victims) => Praises[Math.Min(victims, Praises.Length + 1) - 2];
+
+    /// <summary>短時間內炸到兩人以上就喝采；催符接連引爆好幾顆也算同一串。</summary>
+    private void Extend(GameEvent e, Vector2 ear, int localId)
+    {
+        if (!_chains.TryGetValue(e.OtherId, out Chain? chain)) _chains[e.OtherId] = chain = new();
+        if (_time - chain.Last > ChainWindow) { chain.Victims.Clear(); chain.Praise = null; }
+        chain.Last = _time;
+        if (!chain.Victims.Add(e.PlayerId) || chain.Victims.Count < 2) return;
+        // 自己的由 Hud 用大字顯示；頭上那一塊這時擠滿傷害數字，站在角落還會被牌子蓋住
+        if (e.OtherId == localId) { ChainGrew = chain.Victims.Count; return; }
+        string text = Praise(chain.Victims.Count);
+        if (chain.Praise is { } open) { (open.Text, open.Age) = (text, 0); return; }
+        Vector2 at = V(e.Pos) + new Vector2(0, -44);
+        if (at.DistanceTo(ear) > OthersRange) return;
+        chain.Praise = new() { PlayerId = -1, Pos = Free(at, 12), Size = 12, Color = Palette.Players[e.OtherId], Life = 1, Text = text };
+        _numbers.Add(chain.Praise);
     }
 
     /// <summary>這名玩家這次翻滾已經滾了幾秒。</summary>
