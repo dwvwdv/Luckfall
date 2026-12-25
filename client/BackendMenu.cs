@@ -107,7 +107,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             Run("進房中……", async () => Matched?.Invoke(_backend, await _backend.Play(settings.Room, _closed.Token)));
         }));
         Button friends = Small("好友", ShowFriends);
-        List<Control> more = [Small("排行榜", () => ShowBoard("week_wins")), Small("最近對局", () => ShowHistory()), friends, Small("帳號", () => ShowAccount()), Small("返回", Back)];
+        List<Control> more = [Small("排行榜", () => ShowBoard("week_wins")), Small("戰績", () => ShowHistory()), friends, Small("帳號", () => ShowAccount()), Small("返回", Back)];
         Button? resume = unfinished == null ? null : Small("回到對局", () => ResumeRequested?.Invoke(_backend, unfinished));
         if (resume != null) more.Insert(0, resume);
         Add([.. more]);
@@ -273,9 +273,17 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private void ShowHistory(PastMatch? focus = null)
     {
         PastMatch[] all = [.. _backend!.Profile!.History.Take(10)];
-        Page("最近對局", all.Length == 0 ? "還沒有打完的對局" : "選一場看所有人的結果。至少兩名真人的對局才列入戰績");
+        Page("戰績", all.Length == 0 ? "還沒有打完的對局" : "選一場看所有人的結果。至少兩名真人的對局才列入戰績");
         Button? target = null;
-        if (all.Length > 0) _box.AddChild(Ui.Row(List(all.Select(m =>
+        List<Control> columns = [];
+        if (_backend.Profile.Jobs is { Length: > 0 } jobs)
+            columns.Add(List(Professions.All.Select((info, i) =>
+            {
+                JobStats job = jobs.FirstOrDefault(j => j.Profession == i) ?? new(i, 0, 0);
+                Color ink = job.Matches == 0 ? Palette.InkSoft : Palette.Ink;
+                return Line(false, Head(i), Cell(info.Name, 76, ink), Cell($"{job.Matches} 場", 76, ink, true), Cell($"奪運 {job.Wins}", 104, job.Wins > 0 ? Palette.Cinnabar : ink, true));
+            })));
+        if (all.Length > 0) columns.Add(List(all.Select(m =>
         {
             PanelContainer line = Line(m.Ranked && m.Rank == 1,
                 Cell(When(m), 140, Palette.InkSoft),
@@ -287,7 +295,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             Button open = Ui.Cover(line, () => ShowMatch(m));
             if (m == focus) target = open;
             return line;
-        }))));
+        })));
+        foreach (Control column in columns) column.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        if (columns.Count > 0) Add([.. columns]);
         Button back = Small("返回", () => ShowHome());
         Add(back);
         (target ?? back).GrabFocus();
