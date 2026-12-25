@@ -250,7 +250,12 @@ public partial class MatchView : Node2D
             {
                 case EventKind.MatchStarted: audio.Play(Audio.Sound.Start); break;
                 case EventKind.MatchEnded: audio.Play(Audio.Sound.Finish); break;
-                case EventKind.Exploded: audio.Play(Audio.Sound.Explode, at); break;
+                case EventKind.Exploded:
+                    bool big = (Trick)e.Amount == Trick.Big;
+                    audio.Play(Audio.Sound.Explode, at, big ? .68f : 1);
+                    // 大爆竹多一聲低沉的鼓，隔著半個畫面也聽得出來
+                    if (big) audio.Play(Audio.Sound.Drum, at, .6f);
+                    break;
                 case EventKind.PlayerHit when e.PlayerId == _localId || e.OtherId == _localId: audio.Play(Audio.Sound.Hit, at); break;
                 case EventKind.LuckPicked when e.PlayerId == _localId: audio.PlayCoin(_time); break;
                 case EventKind.NaturalSpawned: audio.Play(Audio.Sound.Natural); break;

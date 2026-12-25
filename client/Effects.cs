@@ -187,7 +187,7 @@ public sealed class Effects
                 if ((Trick)e.Amount == Trick.Big)
                     for (int i = 0; i < 4; i++) Burst(at + Vector2.FromAngle(Mathf.Pi * (i + .5f) / 2) * 30, .5f + i * .06f);
                 Burst(at, .56f);
-                if (far < 260) Shake = Mathf.Max(Shake, far < 120 ? 7 : 4);
+                if (far < 260) Shake = Mathf.Max(Shake, (far < 120 ? 7 : 4) * ((Trick)e.Amount == Trick.Big ? 1.5f : 1));
                 if (!near) break;
                 for (int i = 0; i < 5; i++) Scatter(BitKind.Spark, at, 230, .35f, Palette.Gold);
                 for (int i = 0; i < 12; i++) Scatter(BitKind.Paper, at, 270, 1.1f, i % 5 == 0 ? Palette.Gold : Palette.Cinnabar);
