@@ -26,7 +26,7 @@ public sealed record HostConfig
     public bool Teamed { get; init; }
     public BotLevel BotLevel { get; init; } = BotLevel.Normal;
     public int LobbyTicks { get; init; } = 30 * MatchConfig.TickRate;
-    public int ResultTicks { get; init; } = 15 * MatchConfig.TickRate;
+    public int ResultTicks { get; init; } = 20 * MatchConfig.TickRate;
     public int HelloTimeoutTicks { get; init; } = 5 * MatchConfig.TickRate;
     /// <summary>連著線但按鍵這麼久都沒有變化，就由電腦代打。</summary>
     public int IdleTicks { get; init; } = 20 * MatchConfig.TickRate;
