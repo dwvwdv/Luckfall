@@ -423,7 +423,9 @@ public partial class Main : Node
         if (_session != null || _dev.Demo || _match!.Map.Look != _match.Map && _daily == null) return;
         PlayerView me = s.Players[_match.LocalId];
         hud.ShowRecord(SoloRecords.Add(_daily ?? _match.Map.Name, _daily != null ? "今日場地" : _match.Map.Name, _rules.Seconds, _rules.Level, me.Luck, Won(s, me)));
-        if (_trail != null) hud.ShowRecord(_trail.Finish(s.Ranking().First(r => r.PlayerId == me.Id).Rank));
+        if (_trail == null) return;
+        hud.ShowRecord(_trail.Finish(s.Ranking().First(r => r.PlayerId == me.Id).Rank));
+        if (_trail.Passed == Trail.Stages.Length && TitleBook.Keep(Titles.Conqueror)) hud.Mastered = hud.Mastered == "" ? Titles.Conqueror : $"{hud.Mastered}、{Titles.Conqueror}";
         if (_daily != null) Compare(hud, _daily, _match.Map, hud.Record);
     }
 

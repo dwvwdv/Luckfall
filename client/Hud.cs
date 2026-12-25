@@ -41,8 +41,8 @@ public partial class Hud : CanvasLayer
     public bool Online { get; init; }
     /// <summary>這場會送到後端，結算時留一行給 <see cref="ShowRecord"/>。</summary>
     public bool Recorded { private get; init; }
-    /// <summary>剛在這一局練成的職業稱號，結算時恭喜；沒有就是空字串。</summary>
-    public string Mastered { private get; set; } = "";
+    /// <summary>剛在這一局得到的職業稱號與闖關稱號，結算時恭喜；沒有就是空字串。</summary>
+    public string Mastered { get; set; } = "";
     private Label? _record;
     /// <summary>那行最寬多少，紙牌才不會比排行表撐得更寬。</summary>
     private const float RecordWidth = 1120;
