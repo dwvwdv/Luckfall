@@ -172,7 +172,7 @@ public class RoomTests
     [Fact]
     public void Lobby_and_settings_survive_a_round_trip()
     {
-        foreach (RoomSettings s in (RoomSettings[])[Custom, new(null, BotLevel.Easy, 10 * 60)])
+        foreach (RoomSettings s in (RoomSettings[])[Custom, new(null, BotLevel.Easy, 10 * 60), Custom with { Twist = Twist.Both }])
         {
             var (kind, r) = Wire.Open(Wire.Room(s));
             Assert.Equal((MessageKind.Room, s), (kind, Wire.ReadRoom(r)));
@@ -182,6 +182,7 @@ public class RoomTests
         LobbyInfo back = Wire.ReadLobby(Wire.Open(packet).Body);
         Assert.Equal(info.Seats, back.Seats);
         Assert.Equal(info, back with { Seats = info.Seats });
+        Assert.Throws<InvalidDataException>(() => Wire.ReadRoom(Wire.Open(Wire.Room(Custom with { Twist = Twist.Both + 1 })).Body));
         for (int n = 1; n < packet.Length; n++) Assert.ThrowsAny<IOException>(() => Wire.ReadLobby(Wire.Open(packet[..n]).Body));
         Assert.Throws<InvalidDataException>(() => Wire.ReadLobby(Wire.Open(Wire.Lobby(info with { HostSeat = 2 })).Body));
         Assert.Throws<InvalidDataException>(() => Wire.ReadLobby(Wire.Open(Wire.Lobby(info with { LocalSeat = 2 })).Body));

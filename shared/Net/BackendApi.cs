@@ -11,7 +11,7 @@ public sealed record ReportedPlayer(Guid? UserId, string Name, int Profession, i
 
 /// <summary>一場對局的最終結果，欄位名稱與後端的 report_match 對應。</summary>
 /// <param name="Map">內建場地的編號，或 <see cref="OwnArena"/>。</param>
-/// <param name="Casual">房主改過對局長度、改成分隊或用自己做的場地，不能和其他場比較，所以不列入戰績。</param>
+/// <param name="Casual">房主改過對局長度、改成分隊、選了特別玩法或用自己做的場地，不能和其他場比較，所以不列入戰績。</param>
 public sealed record MatchReport(Guid MatchId, int Map, int Seconds, bool Casual, ReportedPlayer[] Players)
 {
     /// <summary>玩家自己做的場地。</summary>
