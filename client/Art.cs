@@ -72,6 +72,8 @@ public static class Art
     {
         /// <summary>夜晚或室內的場地，用暗色的配樂。</summary>
         public bool Dim => Sky.Luminance < .5f;
+        /// <summary>背景圖上會放煙火的那塊天空；沒有煙火就是空的。</summary>
+        public Rect2 Fireworks { get; init; }
     }
 
     // 順序與 Maps.All 相同
@@ -100,7 +102,7 @@ public static class Art
             new([new("f8d070"), new("d85040")], new(6, 16), new(3, 2), 12), "crickets"),
         new(Load("tiles/lanterns"), Load("backgrounds/lantern_festival"), new("352e53"),
             [Prop.RabbitLantern, Prop.LotusLantern, Prop.FoodStall, Prop.FishLantern, Prop.LanternRack, Prop.SkyLantern], [Prop.PaperLantern, Prop.LanternString],
-            new([new("f8b050"), new("f8d880")], new(6, -26), new(2, 3), 10, Twinkle: true), "crickets"),
+            new([new("f8b050"), new("f8d880")], new(6, -26), new(2, 3), 10, Twinkle: true), "crickets") { Fireworks = new(40, 44, 370, 90) },
         new(Load("tiles/frozen"), Load("backgrounds/frozen_river"), new("d0dde4"),
             [Prop.PlumTree, Prop.Snowman, Prop.IceFishing, Prop.SnowLantern, Prop.Sled, Prop.SnowJars], [Prop.Icicles, Prop.SnowRedLantern],
             new([new("ffffff"), new("b4cfe0")], new(-10, 34), new(2, 2), 16), "wind"),
@@ -118,7 +120,7 @@ public static class Art
             new([new("6f9444"), new("a9b25c")], new(16, 20), new(4, 2), 14), "birds"),
         new(Load("tiles/new_year"), Load("backgrounds/new_year_street"), new("4c3f58"),
             [Prop.Kumquat, Prop.LionDance, Prop.FeastTable, Prop.GiftBoxes, Prop.RiceWine, Prop.PlumVase], [Prop.NewYearLantern, Prop.FortuneKnot],
-            new([new("ffffff"), new("c8cfe4")], new(-8, 26), new(2, 2), 12), "crickets"),
+            new([new("ffffff"), new("c8cfe4")], new(-8, 26), new(2, 2), 12), "crickets") { Fireworks = new(290, 48, 155, 64) },
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map.Look)) % Themes.Length];
