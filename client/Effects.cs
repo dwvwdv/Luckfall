@@ -141,6 +141,17 @@ public sealed class Effects
         for (int i = 0; i < 6; i++) Scatter(BitKind.Spark, at, 110, .35f, Palette.Gold);
     }
 
+    /// <summary>沖天炮飛過留下的煙，每個 tick 補一段。</summary>
+    public void Smoke(Vector2 at, Vector2 heading)
+    {
+        for (int i = 0; i < 2; i++)
+            Add(new()
+            {
+                Kind = BitKind.Dust, Pos = at - heading * (14 + i * 5), Vel = -heading * 30 + new Vector2(GD.Randf() - .5f, GD.Randf() - .5f) * 40,
+                Life = .35f + GD.Randf() * .25f, Color = Palette.Paper, Seed = GD.Randf(),
+            });
+    }
+
     /// <summary>皇冠落到新榜首頭上。</summary>
     public void Crowned(Vector2 at)
     {
@@ -381,6 +392,21 @@ public sealed class Effects
     }
 
     public static void DrawFoot(CanvasItem c, Vector2 feet, Color color) => Sprite(c, Foot, 1, 0, feet, color);
+
+    /// <summary>福袋上方的光柱，隔著半個畫面也看得到它掉在哪一層。</summary>
+    public static void DrawBeam(CanvasItem c, Vector2 at, float time)
+    {
+        const int Bands = 11, Tall = 7;
+        Vector2 foot = at.Round() + new Vector2(0, 6);
+        float pulse = .8f + .2f * Mathf.Sin(time * 4);
+        for (int i = 0; i < Bands; i++)
+        {
+            float fade = (1 - (float)i / Bands) * pulse;
+            Vector2 band = foot - new Vector2(0, (i + 1) * Tall);
+            c.DrawRect(new Rect2(band - new Vector2(8, 0), 16, Tall), new Color(Palette.Gold, .6f * fade));
+            c.DrawRect(new Rect2(band - new Vector2(4, 0), 8, Tall), new Color(new Color("fff3c4"), .65f * fade));
+        }
+    }
 
     /// <summary>榜首身後的金色火光，畫在角色後面。混戰時不必找皇冠也認得出來。</summary>
     public static void DrawAura(CanvasItem c, Vector2 feet, float time)
