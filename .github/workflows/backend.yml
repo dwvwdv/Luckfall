@@ -61,6 +61,8 @@ jobs:
           docker compose stop game
           if ./check.sh; then echo "game 停了卻沒檢查出來"; exit 1; fi
           docker compose start game
+      - name: 忘記密碼時能換一組新的
+        run: tests/password.sh
       - name: 備份後能還原
         run: |
           docker compose exec -T backup sh /backup.sh now

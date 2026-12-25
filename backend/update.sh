@@ -15,6 +15,15 @@ LUCKFALL_VERSION=$new docker compose pull || { echo "拉不到 $new 的映像，
 umask 077
 { grep -v '^LUCKFALL_VERSION=' .env || true; echo "LUCKFALL_VERSION=$new"; } > .env.new
 mv .env.new .env
+# 新版多出來、可以不填的設定，補上空白的一行才找得到
+optional() {
+  grep -q "^$1=" .env && return
+  printf '# %s\n%s=\n' "$2" "$1" >> .env
+  echo "$1 是新的設定，要用的話到 .env 填：$2"
+}
+optional SERVER_NAME "玩家在伺服器清單看到的名字，12 字內"
+optional SERVER_NOTICE "給玩家看的公告，40 字內"
+optional DISCORD_WEBHOOK "Discord 頻道的 Webhook 網址，有人開始配對時會到那裡說一聲"
 
 echo "正在換版。還有對局在打的話會等它打完，最多 10 分鐘"
 docker compose up -d --no-build --wait
