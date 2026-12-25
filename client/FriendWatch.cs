@@ -39,6 +39,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     private bool _active, _polling, _joining;
 
     public event Action<BackendClient, Handoff>? Joined;
+    /// <summary>有新的邀請或好友申請。</summary>
+    public event Action? Called;
 
     public FriendWatch() : this(() => false, () => false) { }
 
@@ -120,7 +122,7 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
                 host = friends.FirstOrDefault(f => f.State == "asking" && (f.Id == _host?.Id && _shown < ShowSeconds || !_told.Contains(f.Id)));
                 if (host != null) _told.Add(host.Id);
             }
-            if (host != null && (host.Id, host.Room) != (_host?.Id, _host?.Room)) (_shown, _notice) = (0, "");
+            if (host != null && (host.Id, host.Room) != (_host?.Id, _host?.Room)) { (_shown, _notice) = (0, ""); Called?.Invoke(); }
             _host = host;
             // 打單機時先不記，回到選單才提示
             if (playing()) return;

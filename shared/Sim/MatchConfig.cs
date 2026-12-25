@@ -28,6 +28,8 @@ public sealed record MatchConfig
     public int ProtectTicks { get; init; } = 24;
     public int MaxActiveBombs { get; init; } = 2;
     public int BombCooldownTicks { get; init; } = 12;
+    /// <summary>冷卻、數量或僵直還差這麼多 tick 就按了，等可以放時照樣放；和跳躍的寬容相同。</summary>
+    public int BombBufferTicks { get; init; } = 4;
     public int BombFuseTicks { get; init; } = 48;
     public int ChainFuseTicks { get; init; } = 3;
     public float BlastRadius { get; init; } = 50f;

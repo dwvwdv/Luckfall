@@ -43,6 +43,7 @@ public partial class Hud : CanvasLayer
     public Func<int, bool?> WantsAgain { get; init; } = _ => null;
     /// <summary>沒有下場，畫面跟著別人。</summary>
     public bool Watching { private get; init; }
+    public bool Teaching => IsInstanceValid(_coach);
     /// <summary>連線結算時這個人在這間房贏過幾局。</summary>
     public Func<int, int> Wins { get; init; } = _ => 0;
     private Action? _refreshAgain;

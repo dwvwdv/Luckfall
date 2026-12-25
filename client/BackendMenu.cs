@@ -31,6 +31,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     public event Action<BackendClient, Handoff>? Matched;
     public event Action<BackendClient, ResumeFile>? ResumeRequested;
     public event Action? BackRequested, DirectRequested;
+    /// <summary>收到新的邀請。</summary>
+    public event Action? Called;
 
     public BackendMenu() : this(new(), new(), null) { }
 
@@ -219,6 +221,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             told = host.Id + host.Room;
             // 進不了房間之類的訊息要讓人看得到；早就在等的邀請，好友按鈕上的數字會說
             if (waiting && message != null) return;
+            Called?.Invoke();
             Say($"{host.Name} 邀請你到房號 {host.Room}，按「好友」加入");
         });
     }
@@ -445,10 +448,13 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private static string MapName(PastMatch m) => m.Map < Maps.All.Count ? Maps.All[m.Map].Name : "？";
     private static TextureRect Head(int profession) => Ui.Picture(Art.Head(profession < Professions.All.Count ? (Profession)profession : Profession.Commoner), 2);
 
+    /// <summary>直播或截圖時不露出整個信箱，自己仍認得出是哪一個。</summary>
+    private static string Masked(string email) => email.IndexOf('@') is > 0 and var at ? $"{email[..Math.Min(2, at - 1)]}***{email[at..]}" : email;
+
     private void ShowAccount()
     {
         string email = _backend!.Profile!.Email;
-        Page("帳號", email != "" ? $"已綁定 {email}" : "目前的帳號只存在這台電腦，綁定信箱後可以在別台電腦登入");
+        Page("帳號", email != "" ? $"已綁定 {Masked(email)}" : "目前的帳號只存在這台電腦，綁定信箱後可以在別台電腦登入");
         string address = "", password = "";
         LineEdit mail = Ui.Field("", 100, t => address = t.Trim()), secret = Ui.Field("", 64, t => password = t);
         secret.Secret = true;

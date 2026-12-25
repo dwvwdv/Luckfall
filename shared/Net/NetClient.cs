@@ -242,10 +242,11 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
             _unacked.Add((++_seq, input, Now));
             if (_unacked.Count > MaxPending) _unacked.RemoveAt(0);
             // 代打中的第一下按鍵要和本人先前的按鍵比，不是和電腦按著的比
-            bool bomb = input.HasFlag(Buttons.Bomb) && !(Covered ? _ackedInput : _predicted.Prev).HasFlag(Buttons.Bomb) && _predicted.Stun == 0;
+            bool bomb = input.HasFlag(Buttons.Bomb) && !(Covered ? _ackedInput : _predicted.Prev).HasFlag(Buttons.Bomb);
+            bool stunned = _predicted.Stun > 0;
             if (Covered) Replay(_buffer[^1]);
             else PlayerMotion.Step(ref _predicted, input, Map);
-            if (bomb && !Covered) _bombs.Press(_seq, input, _predicted, _error, _buffer[^1]);
+            if (!Covered) _bombs.Step(_seq, input, bomb, stunned, _predicted, _error, _buffer[^1]);
             Send(Wire.Input(_seq, [.. _unacked.TakeLast(Wire.InputRedundancy).Select(u => u.Input)]), false);
         }
 
