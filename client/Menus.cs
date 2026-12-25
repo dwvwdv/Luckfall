@@ -147,7 +147,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         HBoxContainer middle = Ui.Row(_table = Ui.Plate(seats, "inset", 12), _picker);
         middle.AddThemeConstantOverride("separation", 28);
         box.AddChild(middle);
-        _map = Setting("場地", s => s with { MapIndex = s.MapIndex is not { } m ? 0 : m + 1 < Maps.All.Count ? m + 1 : null });
+        _map = Setting("場地", null);
+        _map.Pressed += NextArena;
         _level = Setting("電腦", s =>
         {
             RoomSettings next = s.NextBots();
@@ -185,12 +186,37 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _ready.GrabFocus();
     }
 
+    /// <summary>伺服器同一間房兩秒內只收一次自己做的場地，多等一點才不會被忽略。</summary>
+    private const double ArenaWait = 2.3;
+    /// <summary>自己做的場地裡可以開打的那幾張。</summary>
+    private readonly string[] _own = [.. Enumerable.Range(0, ArenaStore.Slots).Select(ArenaStore.Load).OfType<ArenaDraft>().Where(d => ArenaCheck.Run(d).Count == 0).Select(d => d.ToCode())];
+    private double _sinceArena = ArenaWait;
+    private string _asked = "";
+    /// <summary>房裡正在用的自訂場地，代碼變了才重做。</summary>
+    private (string Code, ArenaMap? Map) _arena = ("", null);
+
+    /// <summary>依序是輪替、自己做的場地、每張內建場地，再回到輪替。</summary>
+    private void NextArena()
+    {
+        if (Lobby is not { } l || _sinceArena < ArenaWait) return;
+        int? map = l.Settings.MapIndex;
+        // 目前不是自己做的場地時是 -1，下一張剛好從 0 開始
+        int own = Array.IndexOf(_own, l.Arena) + 1;
+        if (l.CanEvict && own < _own.Length && (l.Arena != "" ? own > 0 : map == null))
+        {
+            (_asked, _sinceArena) = (_own[own], 0);
+            session.Client.SetArena(_asked);
+        }
+        // 換到內建場地，伺服器就會取消自己做的那張
+        else session.Client.SetRoom(l.Settings with { MapIndex = map is not { } m ? 0 : m + 1 < Maps.All.Count ? m + 1 : null });
+    }
+
     private LobbyInfo? Lobby => session.Client.State == NetState.Lobby ? session.Client.Lobby : null;
 
     /// <summary>每按一次換下一個值的設定按鈕。顯示的永遠是伺服器回報的設定。</summary>
-    private Button Setting(string label, Func<RoomSettings, RoomSettings> next)
+    private Button Setting(string label, Func<RoomSettings, RoomSettings>? next)
     {
-        Button b = Ui.Small(label, () => { if (Lobby is { } l) session.Client.SetRoom(next(l.Settings)); });
+        Button b = Ui.Small(label, () => { if (next != null && Lobby is { } l) session.Client.SetRoom(next(l.Settings)); });
         // 分隊時一排有六個，用預設寬度會超出畫面
         b.CustomMinimumSize = new(150, 0);
         b.Disabled = true;
@@ -221,7 +247,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         // 改設定會取消所有人的準備，所以以伺服器的狀態為準
         _ready.Text = lobby.Seats[lobby.LocalSeat].Ready ? "取消準備" : "準備";
         RoomSettings room = lobby.Settings;
-        _map.Text = $"場地：{(room.MapIndex is { } m ? Maps.All[m].Name : "輪替")}";
+        _sinceArena += delta;
+        if (_arena.Code != lobby.Arena) _arena = (lobby.Arena, ArenaDraft.FromCode(lobby.Arena)?.Build());
+        _map.Text = _sinceArena < ArenaWait && _asked != lobby.Arena ? "場地：傳送中"
+            : $"場地：{(_arena.Map != null ? _arena.Map.Name : room.MapIndex is { } m ? Maps.All[m].Name : "輪替")}";
         _level.Text = room.Bots ? $"電腦：{BotTuning.All[(int)room.BotLevel].Name}" : "電腦：不加入";
         _length.Text = Ui.LengthText(room.MatchSeconds);
         _level.Disabled = _open.Disabled = !lobby.IsHost;
@@ -244,8 +273,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             : lobby.IsHost ? "人到齊後按「準備」開始" : "等房主準備後開始";
         bool uneven = !room.Bots && room.Teamed && !alone && lobby.Seats.Count(s => s.Team == Teams.Red) * 2 != lobby.Seats.Length;
         _status.Text = $"房號 {lobby.Room}，{start}{(lobby.Seats.Length < total ? $"，電腦補 {total - lobby.Seats.Length} 人" : uneven ? "，兩隊人數不同就比平均氣運" : "，沒有電腦")}";
-        ArenaMap map = Maps.All[lobby.MapIndex];
-        _place.Text = $"場地「{map.Name}」：{MapCard.Blurb(lobby.MapIndex)}";
+        ArenaMap map = _arena.Map ?? Maps.All[lobby.MapIndex];
+        _place.Text = $"場地「{map.Name}」：{(_arena.Map != null ? $"房主做的，{MapCard.Gimmicks(_arena.Map)}" : MapCard.Blurb(lobby.MapIndex))}";
         _thumb.Show(map);
         Control? focus = GetViewport().GuiGetFocusOwner();
         // 分隊時同隊的排在一起，紅隊在上；平常照進房順序
