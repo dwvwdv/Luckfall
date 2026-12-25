@@ -153,6 +153,7 @@ public partial class MatchView : Node2D
         if (!Staged) Rumble(events);
         if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0) _ready = _time;
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) _hurt = 1;
+        Scored = _tookLead || events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == _localId && e.PlayerId != _localId);
         if (_audio != null)
         {
             _audio.Rush = next.Phase == MatchPhase.Playing && Second(next.TicksLeft) <= Hud.RushSeconds;
@@ -210,6 +211,9 @@ public partial class MatchView : Node2D
         _overtakeAfter = _time + CheerEvery;
         return lead > 0 ? "我隊反超！" : "被反超了！";
     }
+
+    /// <summary>這一格自己炸到人或登上榜首。</summary>
+    public bool Scored { get; private set; }
 
     /// <summary>兩隊剛換人領先、自己剛炸到好幾個人或剛奪下榜首時的大字，沒有就是 null。</summary>
     public string? Praise => _overtake ?? (_fx.ChainGrew > 0 ? Effects.Praise(_fx.ChainGrew) : _avenged ? "報仇！" : _tookLead ? "登上榜首！" : null);
