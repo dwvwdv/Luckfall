@@ -107,7 +107,8 @@ public partial class MatchView : Node2D
         AddChild(new BeltView(map) { ZIndex = -9 });
         AddChild(new GustView(map) { ZIndex = -8 });
         // 整張泡在水裡時，水色幾乎都放在人後面：總濃度不變，人物、名字與氣運才不會跟著發藍而認不出來
-        AddChild(new WaterView(map, map.Sunken ? .45f : .34f) { ZIndex = -8 });
+        // 平台與擺飾也在水色前面，站得上去的地方才一眼看得出來
+        AddChild(new WaterView(map, map.Sunken ? .45f : .34f) { ZIndex = map.Sunken ? -11 : -8 });
         // 人的前面再蓋一層薄的，看起來才像泡在水裡
         AddChild(new WaterView(map, map.Sunken ? .05f : .2f) { ZIndex = 1 });
         AddChild(_hint = new GimmickHint(map) { ZIndex = 2, Remember = Playing });

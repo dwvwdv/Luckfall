@@ -324,7 +324,7 @@ public partial class ArenaEditor(int slot) : Panel
             _world.AddChild(new WindView(map) { ZIndex = -9 });
             _world.AddChild(new BeltView(map) { ZIndex = -9 });
             _world.AddChild(new GustView(map) { ZIndex = -8 });
-            _world.AddChild(new WaterView(map, .5f) { ZIndex = -8 });
+            _world.AddChild(new WaterView(map, .5f) { ZIndex = map.Sunken ? -11 : -8 });
             _world.AddChild(new ScreenView(map) { ZIndex = -7 });
             _frame.AddChild(_world);
             _frame.Size = new(map.PixelWidth, map.PixelHeight);
