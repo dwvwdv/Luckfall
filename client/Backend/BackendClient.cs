@@ -24,10 +24,11 @@ public sealed record Profile(string Name, string Email, PlayerStats Stats, PastM
     public string Mismatch => !Outdated ? "" : ServerVersion > Wire.Version ? "你的遊戲比這台伺服器舊。回主選單會自動更新，也可以到 Releases 下載最新版" : "這台伺服器還沒換到你這一版，現在進不了場。請架設的人更新，或先換別台";
 }
 /// <summary>架設的人寫給玩家看的，沒寫就是空白。</summary>
-public sealed record ServerCard(string Name, string Notice)
+/// <param name="Page">用瀏覽器打開這台的網址有下載連結與連線步驟。</param>
+public sealed record ServerCard(string Name, string Notice, bool Page = false)
 {
     /// <summary>伺服器可能是任何人架的，內容不能照單全收。</summary>
-    public ServerCard Clean() => new(Wire.CleanText(Name, 12), Wire.CleanText(Notice, 40));
+    public ServerCard Clean() => new(Wire.CleanText(Name, 12), Wire.CleanText(Notice, 40), Page);
 }
 public sealed record BoardRow(int Rank, string Name, int Score, bool Me);
 /// <param name="Last">上週榜首，只有本週奪運榜才有。</param>

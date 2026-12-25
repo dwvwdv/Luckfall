@@ -701,7 +701,9 @@ function rpcProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
     outdated: isOutdated(live, clientVersion(parse(payload).version)),
     // 版本不合時玩家才知道是自己舊還是伺服器舊
     serverVersion: live.reduce(function (most, s) { return Math.max(most, s.version); }, 0),
-    server: { name: cleanText(ctx.env["SERVER_NAME"], MAX_SERVER_NAME), notice: cleanText(ctx.env["SERVER_NOTICE"], MAX_NOTICE) } });
+    server: { name: cleanText(ctx.env["SERVER_NAME"], MAX_SERVER_NAME), notice: cleanText(ctx.env["SERVER_NOTICE"], MAX_NOTICE),
+      // 用內建的 HTTPS 架設時，網域的首頁有下載連結
+      page: !!ctx.env["DOMAIN"] } });
 }
 
 /** 自己打過的某一場，所有人的結果。只看得到最近對局裡有的，也不給別人的編號。 */
