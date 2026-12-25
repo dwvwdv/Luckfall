@@ -148,7 +148,9 @@ public partial class Main : Node
     {
         LeaveEverything();
         var menu = new SoloMenu(_settings);
+        _ = PrepareFresh();
         menu.StartRequested += StartSolo;
+        menu.EditRequested += ShowEditor;
         menu.BackRequested += ShowMenu;
         SetMenu(menu);
     }
@@ -226,8 +228,42 @@ public partial class Main : Node
 
     private void StartSolo()
     {
-        StartSolo(Maps.All[_dev.Map ?? (_settings.Map >= 0 ? _settings.Map : PickMap())]);
+        if (_dev.Map == null && _settings.Map == ArenaStore.Fresh) { StartFresh(); return; }
+        ArenaMap? own = null;
+        if (_dev.Map == null && ArenaStore.Slot(_settings.Map) is { } slot)
+        {
+            // 還沒畫或還有問題，就先去畫好
+            if (ArenaStore.Load(slot) is not { } draft || ArenaCheck.Run(draft).Count > 0) { ShowEditor(slot); return; }
+            own = draft.Build();
+        }
+        StartSolo(own ?? Maps.All[_dev.Map ?? (_settings.Map >= 0 ? _settings.Map : PickMap())]);
         (_setup, _again, _drafting) = (ShowSolo, StartSolo, false);
+    }
+
+    private Task<ArenaMap>? _fresh;
+    private bool _awaitingFresh;
+    private Control? _freshFrom;
+
+    /// <summary>先在背景排好下一張新場地，按開始時多半不必等。</summary>
+    private Task<ArenaMap> PrepareFresh() => _fresh ??= Task.Run(() =>
+    {
+        ulong seed = (ulong)Random.Shared.NextInt64();
+        return ArenaMaker.Make(ArenaMaker.NameFor(seed), seed).Build();
+    });
+
+    private async void StartFresh()
+    {
+        _freshFrom = _menu;
+        if (_awaitingFresh) return;
+        _awaitingFresh = true;
+        ArenaMap map = await PrepareFresh();
+        _awaitingFresh = false;
+        // 等的時候已經離開這一頁，就留給下一次用
+        if (!IsInstanceValid(this) || _menu != _freshFrom) return;
+        _fresh = null;
+        StartSolo(map);
+        (_setup, _again, _drafting) = (ShowSolo, StartSolo, false);
+        _ = PrepareFresh();
     }
 
     private void StartSolo(ArenaMap map)
@@ -308,11 +344,11 @@ public partial class Main : Node
         _hud.ResumeRequested += ToggleMenu;
     }
 
-    /// <summary>記下單機的成績；展示與試玩自己做的場地不算。</summary>
+    /// <summary>記下單機的成績；展示與自己做的場地不算：場地隨時會改，名字也可能和內建的一樣。</summary>
     private void KeepSolo(Hud hud, MatchSnapshot s)
     {
-        if (_session != null || _dev.Demo || _drafting) return;
-        PlayerView me = s.Players[_match!.LocalId];
+        if (_session != null || _dev.Demo || _match!.Map.Look != _match.Map) return;
+        PlayerView me = s.Players[_match.LocalId];
         bool won = s.Teamed ? s.TeamLuck(me.Team) > s.TeamLuck(Teams.Other(me.Team)) : s.Ranking().First(r => r.PlayerId == me.Id).Rank == 1;
         hud.ShowRecord(SoloRecords.Add(_match.Map, _dev.MatchSeconds ?? _settings.MatchSeconds, _dev.Bots ?? _settings.BotLevel, me.Luck, won));
     }

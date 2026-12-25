@@ -7,6 +7,11 @@ public static class ArenaMaker
     /// <summary>層距；一次跳躍剛好到得了。</summary>
     private const int Step = 4;
 
+    private const string First = "雲霧竹月鶴松石霜荷楓雁桐", Second = "坪渡坊寨亭崗塢橋";
+
+    /// <summary>替新場地取個兩個字的名字。</summary>
+    public static string NameFor(ulong seed) => $"{First[(int)(seed % (ulong)First.Length)]}{Second[(int)(seed / 97 % (ulong)Second.Length)]}";
+
     /// <summary>約要一兩秒，畫面上請放到背景跑。同一個種子做出來的一定相同。</summary>
     public static ArenaDraft Make(string name, ulong seed)
     {
