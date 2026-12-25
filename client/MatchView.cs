@@ -88,6 +88,7 @@ public partial class MatchView : Node2D
         FindLeader();
         _fx.Advance(_prev, next, events, _localId);
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
+        foreach (BombView b in next.Bombs) if (b.Trick == Trick.Rocket && _bombPrev.ContainsKey(b.Id)) _fx.Smoke(V(b.Pos), Heading(b));
         if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0) _ready = _time;
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) _hurt = 1;
         if (_audio != null)
@@ -196,6 +197,7 @@ public partial class MatchView : Node2D
         {
             if (b.Life < 90 && b.Life % 8 < 3) continue;
             Vector2 at = _bagPrev.TryGetValue(b.Id, out Vector2 p) ? Between(p, V(b.Pos)) : V(b.Pos);
+            Effects.DrawBeam(this, at, _time);
             // 輕輕上下浮動，和靜止的氣運分得開
             Art.DrawTrick(this, Trick.None, at + new Vector2(0, -3 + Mathf.Sin(_time * 5 + b.Id) * 1.5f), null, Palette.Paper);
         }
@@ -314,7 +316,7 @@ public partial class MatchView : Node2D
         _leader = leader;
     }
 
-    /// <summary>畫面外的榜首與自然氣運，在畫面邊緣指出方向。只用快照裡本來就有的資訊。</summary>
+    /// <summary>畫面外的榜首、自然氣運與福袋，在畫面邊緣指出方向。只用快照裡本來就有的資訊。</summary>
     private void DrawPointers()
     {
         if (_now.Phase != MatchPhase.Playing) return;
@@ -325,6 +327,9 @@ public partial class MatchView : Node2D
         Vector2[] natural = _now.PendingNatural is { } soon ? [V(soon)] : [.. _now.Orbs.Where(o => o.Natural).Select(o => V(o.Pos))];
         if (natural.Length > 0 && !natural.Any(view.HasPoint))
             Point(view, natural.MinBy(at => at.DistanceSquaredTo(me)), at => Art.DrawItem(this, Art.Item.Ingot, at));
+        // 手上已經有一個就不能再撿，不必指
+        if (_now.Bags.Length > 0 && _now.Players[_localId].Trick == Trick.None && !_now.Bags.Any(b => view.HasPoint(V(b.Pos))))
+            Point(view, _now.Bags.Select(b => V(b.Pos)).MinBy(at => at.DistanceSquaredTo(me)), at => Art.DrawTrick(this, Trick.None, at));
     }
 
     private void Point(Rect2 view, Vector2 target, Action<Vector2> icon)
