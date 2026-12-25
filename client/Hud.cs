@@ -208,6 +208,8 @@ public partial class Hud : CanvasLayer
         Vector2 one = _rows[0].GetCombinedMinimumSize();
         _places.CustomMinimumSize = new(one.X, one.Y * _rows.Length);
         RankEntry me = ranking.First(r => r.PlayerId == _localId);
+        if (_ownLuck >= 0 && me.Luck != _ownLuck) (_swing, _gained) = (1, me.Luck > _ownLuck);
+        _ownLuck = me.Luck;
         _own.Text = $"{me.Luck}";
         _place.Text = s.Teamed ? Lead(s) switch { 0 => "平手", > 0 and var ahead => $"領先 {ahead}", var behind => $"落後 {-behind}" } : $"第 {me.Rank} 名";
         _tug?.Pull(s.TeamLuck(Teams.Red), s.TeamLuck(Teams.Blue));
@@ -252,6 +254,11 @@ public partial class Hud : CanvasLayer
         return s.TeamLuck(mine) - s.TeamLuck(Teams.Other(mine));
     }
 
+    // 自己的氣運一變，數字跳一下：賺到變橘，被炸掉變墨黑
+    private int _ownLuck = -1;
+    private float _swing;
+    private bool _gained;
+
     /// <summary>倒數每跳一個數字，字就放大再縮回。</summary>
     public override void _Process(double delta)
     {
@@ -261,6 +268,13 @@ public partial class Hud : CanvasLayer
             _tick = Mathf.Max(0, _tick - (float)delta * 5);
             _timer.PivotOffset = _timer.Size / 2;
             _timer.Scale = Vector2.One * (1 + _tick * _tick * .3f);
+        }
+        if (_swing > 0)
+        {
+            _swing = Mathf.Max(0, _swing - (float)delta * 2.5f);
+            _own.LabelSettings.FontColor = Palette.Cinnabar.Lerp(_gained ? new("e08a00") : Palette.Ink, Mathf.Min(1, _swing * 2));
+            _own.PivotOffset = _own.Size / 2;
+            _own.Scale = Vector2.One * (1 + _swing * _swing * .25f);
         }
         if (_introLeft > 0)
         {
