@@ -8,7 +8,7 @@ public sealed partial class SwayView : Node2D
 {
     /// <summary>震得到多遠；比爆炸範圍大，離得遠只輕輕晃一下。</summary>
     private const float Reach = 170;
-    private const float Push = 4.5f, Pull = 90, Drag = 2.2f, Most = .4f;
+    private const float Kick = 4.5f, Pull = 90, Drag = 2.2f, Most = .4f;
     /// <summary>全速跑過時帶起來的擺動，與碰得到的左右距離。</summary>
     private const float Carry = 1.3f, Touch = 14;
     private const int Size = 32, Strip = 2;
@@ -22,6 +22,17 @@ public sealed partial class SwayView : Node2D
     }
 
     private readonly List<Item> _items = [];
+
+    /// <summary>靜靜掛著的風鈴被碰響了，與它的位置。</summary>
+    public event Action<Vector2>? Rang;
+
+    /// <summary>推一下；還在晃的風鈴不會再響一次，免得有人站在旁邊就響個不停。</summary>
+    private void Push(Item item, float speed)
+    {
+        if (item.Prop == Art.Prop.WindChime && Math.Abs(item.Lean) < .04f && Math.Abs(item.Speed) < .3f && Math.Abs(speed) > .6f) Rang?.Invoke(item.Top);
+        item.Speed = speed;
+        SetProcess(true);
+    }
 
     /// <param name="top">懸掛的頂端中央。</param>
     public void Hang(Art.Prop prop, Vector2 top) => _items.Add(new(prop, top));
@@ -37,8 +48,7 @@ public sealed partial class SwayView : Node2D
             float near = 1 - away.Length() / Reach;
             // 冰柱是凍住的
             if (near <= 0 || item.Prop == Art.Prop.Icicles) continue;
-            item.Speed += (away.X < 0 ? -1 : 1) * near * Push * force;
-            SetProcess(true);
+            Push(item, item.Speed + (away.X < 0 ? -1 : 1) * near * Kick * force);
         }
     }
 
@@ -55,8 +65,7 @@ public sealed partial class SwayView : Node2D
             float speed = Mathf.Clamp(push / PlayerMotion.RunSpeed, -1.5f, 1.5f) * Carry;
             // 已經晃得更快就不管，不會愈推愈大
             if (Mathf.Abs(speed) < .2f || item.Speed * Mathf.Sign(speed) >= Mathf.Abs(speed)) continue;
-            item.Speed = speed;
-            SetProcess(true);
+            Push(item, speed);
         }
     }
 

@@ -84,6 +84,18 @@ public partial class MatchView : Node2D
         AddChild(_backdrop);
         AddChild(new AirView(map) { ZIndex = -15 });
         AddChild(_arena = new ArenaView(map) { ZIndex = -10 });
+        if (audio != null)
+        {
+            // 每次高低略有不同，像不同的鈴
+            _arena.Rang += at =>
+            {
+                // 八個人跑來跑去時不要響個不停
+                if (_time < _chimeAfter) return;
+                _chimeAfter = _time + ChimeEvery;
+                audio.Play(Audio.Sound.Chime, at - V(_now.Players[_localId].Pos), Chimes[GD.Randi() % Chimes.Length]);
+            };
+            _backdrop.Boomed += () => audio.Play(Audio.Sound.Firework, FarAway, (float)GD.RandRange(.8, 1.15));
+        }
         if (Art.ThemeOf(map).Dim) AddChild(_glow = new GlowView(_arena.Decor) { ZIndex = -9 });
         AddChild(_scraps = new ScrapView(map) { ZIndex = -8 });
         AddChild(_screens = new ScreenView(map) { ZIndex = -7 });
@@ -121,6 +133,11 @@ public partial class MatchView : Node2D
     private Vector2 Aim(Vector2 feet) => Watch is { } spot ? (feet + new Vector2(0, -30)).Lerp(spot, .7f) : feet + new Vector2(0, -30);
 
     private ArenaView _arena = null!;
+    private const float ChimeEvery = 1.5f;
+    private float _chimeAfter;
+    private static readonly float[] Chimes = [1, 1.125f, 1.25f, 1.5f];
+    /// <summary>煙火在很遠的地方，聲音小。</summary>
+    private static readonly Vector2 FarAway = new(300, 0);
     private ScrapView _scraps = null!;
     private GlowView? _glow;
 

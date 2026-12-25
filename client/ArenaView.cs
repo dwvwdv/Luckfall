@@ -28,6 +28,9 @@ public partial class ArenaView(ArenaMap map) : Node2D
     /// <summary>爆炸把附近掛著的東西震得搖晃。</summary>
     public void Shake(Vector2 at, float force) => _hung.Shake(at, force);
 
+    /// <summary>風鈴被碰響。</summary>
+    public event Action<Vector2>? Rang { add => _hung.Rang += value; remove => _hung.Rang -= value; }
+
     /// <summary>有人從掛著的東西前面經過。</summary>
     public void Brush(Vector2 body, Vector2 velocity) => _hung.Brush(body, velocity);
 
@@ -407,6 +410,8 @@ public partial class Backdrop(ArenaMap map) : Node2D
     /// <summary>背景左右交替鏡射鋪了三張，每張各有一片天空。</summary>
     private readonly Node2D _sky = new();
     private readonly List<FireworkView> _fireworks = [];
+    /// <summary>時辰到了，遠處的煙火連放。</summary>
+    public event Action? Boomed;
 
     public Backdrop() : this(Maps.Courtyard) { }
 
@@ -419,6 +424,8 @@ public partial class Backdrop(ArenaMap map) : Node2D
         {
             var view = new FireworkView(_theme.Fireworks) { Position = new(i % 2 == 1 ? (i + 1) * wide : i * wide, 0), Scale = new(i % 2 == 1 ? -1 : 1, 1) };
             _fireworks.Add(view);
+            // 三片天空只讓一片出聲，才不會太吵
+            if (i == 0) view.Boomed += () => Boomed?.Invoke();
             _sky.AddChild(view);
         }
     }

@@ -192,6 +192,19 @@ def scored():
     save("score", mix(.5, (0, .7, sweep(.07, 900, 380, 40) * env(.07, 45)), (.04, .6, bell(.3, 1319, CHIME, 15)), (.1, .7, bell(.32, 1760, CHIME, 14)), (.16, .9, bell(.34, 2349, CHIME, 12))), .45)
 
 
+def arena():
+    """場地自己的聲音：碰到風鈴、遠處夜空的煙火。"""
+    own = np.random.default_rng(23)
+    # 幾根竹管與銅管先後碰在一起
+    tubes = [(i * .07 + own.uniform(0, .03), .9 - i * .15, bell(1.4, 1568 * r, [(1, 1), (2.76, .35), (5.4, .1)], 4)) for i, r in enumerate((1, 1.5, 1.2, 1.8))]
+    taps = [(at, .25, lowpass(own.uniform(-1, 1, int(.03 * RATE)), 2600) * np.exp(-seconds(.03) * 260)) for at, _, _ in tubes]
+    save("chime", mix(1.8, *tubes, *taps), .4)
+    # 隔著幾條街，只剩低沉的一聲與零碎的劈啪
+    boom = lowpass(own.uniform(-1, 1, int(.9 * RATE)), 260) * np.exp(-seconds(.9) * 7)
+    crackle = [(.18 + own.uniform(0, .7), own.uniform(.02, .06), lowpass(own.uniform(-1, 1, int(.02 * RATE)), 3000) * np.exp(-seconds(.02) * 300)) for _ in range(26)]
+    save("firework", mix(1.2, (0, 1 / np.abs(boom).max(), boom), *crackle), .6)
+
+
 def music():
     """16 小節循環：古箏旋律、低音與木魚。尾音繞回開頭，接點才不會斷。"""
     beat, bars = 60 / 104, 16
@@ -426,3 +439,4 @@ if __name__ == "__main__":
     verdicts()
     cues()
     scored()
+    arena()

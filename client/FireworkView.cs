@@ -2,11 +2,11 @@ using Godot;
 
 namespace Luckfall.Client;
 
-/// <summary>遠處夜空的煙火，畫在背景圖上、場地後面。平常偶爾一朵，最後十秒愈放愈密，時辰到了連放。</summary>
+/// <summary>遠處夜空的煙火，畫在背景圖上、場地後面。平常偶爾一朵，最後十秒愈放愈密，時辰到了連放一陣子。</summary>
 /// <param name="sky">背景圖上看得到天空的範圍，煙火只在這裡綻放。</param>
 public sealed partial class FireworkView(Rect2 sky) : Node2D
 {
-    private const float Rise = .7f, Life = 1.7f, Hurry = 10;
+    private const float Rise = .7f, Life = 1.7f, Hurry = 10, Finale = 7;
     private const int Rays = 26, Trail = 6;
     private static readonly Color[] Colors = [new("ffd36b"), new("ff6a4d"), new("8fe0c0"), new("ff9ec4"), new("b9c8ff")];
 
@@ -14,7 +14,9 @@ public sealed partial class FireworkView(Rect2 sky) : Node2D
     private readonly record struct Shell(Vector2 At, float Size, Color Color, Color Core, float Turn, float Born);
 
     private readonly List<Shell> _shells = [];
-    private float _time, _next = 1;
+    private float _time, _next = 1, _since;
+    /// <summary>連放時每一朵綻開的那一刻。</summary>
+    public event Action? Boomed;
 
     /// <summary>離時辰到還有幾秒。</summary>
     public float Left { private get; set; } = float.MaxValue;
@@ -24,6 +26,8 @@ public sealed partial class FireworkView(Rect2 sky) : Node2D
     public override void _Process(double delta)
     {
         _time += (float)delta;
+        _since = Left <= 0 ? _since + (float)delta : 0;
+        if (_since is > 0 and < Finale + Rise && _shells.Any(s => _time - s.Born >= Rise && _time - s.Born - delta < Rise)) Boomed?.Invoke();
         _shells.RemoveAll(s => _time - s.Born > Rise + Life);
         if (_time >= _next)
         {
@@ -31,7 +35,7 @@ public sealed partial class FireworkView(Rect2 sky) : Node2D
             Color color = Colors[GD.Randi() % Colors.Length];
             var at = new Vector2(sky.Position.X + GD.Randf() * sky.Size.X, sky.Position.Y + GD.Randf() * sky.Size.Y);
             _shells.Add(new(at.Round(), size, color, Colors[GD.Randi() % Colors.Length], GD.Randf(), _time));
-            _next = _time + (Left > Hurry ? 2.6f : Mathf.Lerp(.3f, 1.2f, Mathf.Max(0, Left) / Hurry)) * (float)GD.RandRange(.7, 1.3);
+            _next = _time + (Left > Hurry || _since > Finale ? 2.6f : Mathf.Lerp(.3f, 1.2f, Mathf.Max(0, Left) / Hurry)) * (float)GD.RandRange(.7, 1.3);
         }
         QueueRedraw();
     }
