@@ -39,6 +39,8 @@ public static class Art
         RedLanterns, Pennants,
         // 燈會：前六個立在地上，後兩個掛在平台下
         RabbitLantern, LotusLantern, FishLantern, LanternRack, SkyLantern, FoodStall, PaperLantern, LanternString,
+        // 寒江：前六個立在地上，後兩個掛在平台下
+        PlumTree, Snowman, SnowLantern, Sled, IceFishing, SnowJars, Icicles, SnowRedLantern,
     }
 
     /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右；擺飾分放在地上與掛在平台下的。</summary>
@@ -71,6 +73,9 @@ public static class Art
         new(Load("tiles/lanterns"), Load("backgrounds/lantern_festival"), new("352e53"),
             [Prop.RabbitLantern, Prop.LotusLantern, Prop.FoodStall, Prop.FishLantern, Prop.LanternRack, Prop.SkyLantern], [Prop.PaperLantern, Prop.LanternString],
             new([new("f8b050"), new("f8d880")], new(6, -26), new(2, 3), 10, Twinkle: true)),
+        new(Load("tiles/frozen"), Load("backgrounds/frozen_river"), new("d0dde4"),
+            [Prop.PlumTree, Prop.Snowman, Prop.IceFishing, Prop.SnowLantern, Prop.Sled, Prop.SnowJars], [Prop.Icicles, Prop.SnowRedLantern],
+            new([new("ffffff"), new("b4cfe0")], new(-10, 34), new(2, 2), 16)),
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map)) % Themes.Length];

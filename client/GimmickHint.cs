@@ -9,11 +9,11 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     private const int S = ArenaMap.TileSize, Reach = 4, FontSize = 12;
     /// <summary>連續被氣流托住這麼多 tick 才算學會，路過跳一下不算。</summary>
     private const int LearnTicks = 8;
-    /// <summary>在滾貨道上待滿這麼久就看得懂了，不必一直提醒。</summary>
+    /// <summary>在滾貨道或冰面上待滿這麼久就看得懂了，不必一直提醒。</summary>
     private const int BeltLearnTicks = 90;
-    private bool _drumKnown, _windKnown, _beltKnown, _passageKnown;
+    private bool _drumKnown, _windKnown, _beltKnown, _passageKnown, _iceKnown;
     private Vec2 _last;
-    private int _riding, _rolling;
+    private int _riding, _rolling, _sliding;
     private Vector2 _at;
     private string _text = "";
     private bool _below;
@@ -31,6 +31,9 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         if (belt != 0) _rolling++;
         _beltKnown |= _rolling >= BeltLearnTicks;
 
+        if (me.OnGround && map.IceAt(ArenaMap.ToTile(me.Pos.X), ArenaMap.ToTile(me.Pos.Y + 1))) _sliding++;
+        _iceKnown |= _sliding >= BeltLearnTicks;
+
         // 開局第一次呼叫時還沒有上一個位置
         _passageKnown |= _last.Length > 0 && _last.DistanceTo(me.Pos) > ArenaMap.Teleport;
         _last = me.Pos;
@@ -43,12 +46,13 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         {
             text = map.WindAt(spot.X, spot.Y) ? $"按住 {PlayerInput.NameOf(Buttons.Jump)} 乘風而上"
                 : map.BeltAt(spot.X, spot.Y) != 0 ? "地面會滾，帶著人和爆竹走"
+                : map.IceAt(spot.X, spot.Y) ? "冰上煞不住，爆竹也會滑走"
                 : map.PassageAt(spot.X, spot.Y) ? "走進洞口，從對面出來" : "踩上大鼓會彈起";
             // 洞口貼著場地邊緣，字往場內移才不會被切掉
             // 高度要讓過頭上的名字與箭頭
             at = new Vector2(Mathf.Clamp((spot.X + .5f) * S, 80, map.PixelWidth - 80), me.Pos.Y - 60);
         }
-        if (_drumKnown && _windKnown && _beltKnown && _passageKnown) text = "";
+        if (_drumKnown && _windKnown && _beltKnown && _passageKnown && _iceKnown) text = "";
         // 在成排的機關上走動時，字留在原地，不要一格一格跟著跳
         if (text == _text && at.Y == _at.Y && Mathf.Abs(at.X - _at.X) < Reach * S) return;
         (_text, _at, _below) = (text, at, false);
@@ -82,6 +86,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
                 if (!_drumKnown && map.At(x, floor) == Tile.Drum) return new(x, floor);
                 if (!_passageKnown && map.PassageAt(x, floor - 1)) return new(x, floor - 1);
                 if (!_beltKnown && map.BeltAt(x, floor) != 0) return new(x, floor);
+                if (!_iceKnown && map.IceAt(x, floor)) return new(x, floor);
             }
         return null;
     }
