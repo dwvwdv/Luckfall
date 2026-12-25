@@ -53,6 +53,16 @@ jobs:
         run: tests/password.sh
       - name: 停用與恢復帳號
         run: tests/ban.sh
+      - name: 已經發出去的上一版還能登入、加好友、進房
+        # 主機先換新版後端時，朋友手上的遊戲還是舊的。用上一版自己的連線測試去連現在的後端
+        env: { LUCKFALL_TEST_BACKEND: "http://127.0.0.1:7350" }
+        run: |
+          . ./.env
+          last=$(git ls-remote --tags --refs --sort=-v:refname origin 'v[0-9]*' | sed -n '1s|.*refs/tags/||p')
+          echo "上一版是 $last"
+          git fetch --depth 1 origin tag "$last"
+          git worktree add "$RUNNER_TEMP/last" "$last"
+          LUCKFALL_HTTP_KEY=$NAKAMA_HTTP_KEY dotnet test "$RUNNER_TEMP/last/tests/Luckfall.Shared.Tests" --filter BackendClientTests
       - name: 備份後能還原
         run: |
           docker compose up -d backup
