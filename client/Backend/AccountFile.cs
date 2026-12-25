@@ -14,6 +14,8 @@ public sealed class AccountFile
     public bool Unconfigured => Url == LocalUrl;
     public string DeviceId { get; set; } = NewDeviceId();
     private bool _temporary;
+    /// <summary>上次提醒綁定信箱時打了幾場。</summary>
+    private int _reminded;
     /// <summary>用過的其他伺服器各自的裝置編號，換回去時帳號還在。</summary>
     private Godot.Collections.Dictionary<string, string> _others = [];
 
@@ -34,6 +36,16 @@ public sealed class AccountFile
         DeviceId = _others.TryGetValue(url, out string? known) ? known : NewDeviceId();
         _others.Remove(url);
         Url = url;
+        _reminded = 0;
+    }
+
+    /// <summary>沒綁信箱的帳號累積了戰績就該提醒，但不要每次都說：第 5 場一次，之後場數變成四倍才再說。</summary>
+    public bool ShouldRemind(int matches)
+    {
+        if (matches < Math.Max(5, _reminded * 4)) return false;
+        _reminded = matches;
+        Save();
+        return true;
     }
 
     public static AccountFile Load()
@@ -44,6 +56,7 @@ public sealed class AccountFile
         a.Url = file.GetValue("backend", "url", a.Url).AsString();
         if (a.Unconfigured) a.Url = Bundled();
         a._others = file.GetValue("backend", "others", a._others).AsGodotDictionary<string, string>();
+        a._reminded = file.GetValue("backend", "reminded", 0).AsInt32();
         string id = file.GetValue("backend", "device", "").AsString();
         if (Guid.TryParse(id, out _)) a.DeviceId = id; else a.Save();
         return a;
@@ -62,6 +75,7 @@ public sealed class AccountFile
         var file = new ConfigFile();
         file.SetValue("backend", "url", Url);
         file.SetValue("backend", "device", DeviceId);
+        if (_reminded > 0) file.SetValue("backend", "reminded", _reminded);
         if (_others.Count > 0) file.SetValue("backend", "others", _others);
         file.Save(Path);
     }
