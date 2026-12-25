@@ -60,7 +60,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
     /// <summary>在線的後端帳號，以及好友能不能去他那間。</summary>
     public IEnumerable<OnlinePlayer> Users => _rooms.SelectMany(r => r.Host.Users.Select(id => new OnlinePlayer(id, r.Host.CanJoin && !Closing ? r.Code : "")));
     /// <summary>沒填房號的人現在進來會遇到幾個真人；0 表示只有電腦。</summary>
-    public int OpenHumans => Closing ? 0 : QuickMatch()?.Host.HumanCount ?? 0;
+    public int OpenHumans => Closing ? 0 : QuickMatch(_ => true)?.Host.HumanCount ?? 0;
     public int BadPackets => _badHellos + _closedBadPackets + _rooms.Sum(r => r.Host.BadPackets);
     public IEnumerable<(string Code, MatchHost Host)> Rooms => _rooms.Select(r => (r.Code, r.Host));
 
@@ -117,7 +117,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         // 區網房主只有一間房，朋友填了別的房號也直接進來
         if (maxRooms == 1) hello = hello with { Room = "" };
         Room? room = own
-            ?? (hello.Room != "" ? _rooms.Find(r => r.Code == hello.Room) : QuickMatch())
+            ?? (hello.Room != "" ? _rooms.Find(r => r.Code == hello.Room) : QuickMatch(r => !IsBarred(r, connection, hello)))
             ?? Open(hello.Room, pass?.Matched == true, _addresses.GetValueOrDefault(connection, ""));
         if (room == null) { Refuse(connection, RejectReason.Full); return; }
         if (own == null && IsBarred(room, connection, hello)) { Refuse(connection, RejectReason.Barred); return; }
@@ -134,9 +134,10 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
             || address != "" && address == b.Address && (hello.Name == b.Name || _now < b.AddressUntil)));
     }
 
-    /// <summary>先找還沒開局的公開房，再找能接手電腦的，都沒有就回 null 另開一間。好友房不算，配對成局的房開局後才算。</summary>
-    private Room? QuickMatch() =>
-        _rooms.Where(r => !r.Private && (!r.Matched || r.Host.Sim != null) && r.Host.CanJoin).OrderBy(r => r.Host.Sim != null).ThenByDescending(r => r.Host.HumanCount).FirstOrDefault();
+    /// <summary>先找還沒開局的公開房，再找能接手電腦的，都沒有就回 null 另開一間。好友房要房主開放才算，配對成局的房開局後才算。</summary>
+    /// <param name="allowed">開放的好友房收不收這個人；被那裡的房主請離過的人改去別間，不必吃閉門羹。</param>
+    private Room? QuickMatch(Func<Room, bool> allowed) =>
+        _rooms.Where(r => r.Private ? r.Host.OpenToStrangers && allowed(r) : (!r.Matched || r.Host.Sim != null) && r.Host.CanJoin).OrderBy(r => r.Host.Sim != null).ThenByDescending(r => r.Host.HumanCount).FirstOrDefault();
 
     private Room? Open(string code, bool matched, string opener)
     {
@@ -156,7 +157,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         room = new()
         {
             Code = code, Private = isPrivate && !matched, Matched = matched, Opener = opener,
-            Host = new(config with { RoomCode = code, LengthLocked = !friends, Start = friends ? LobbyStart.HostReady : matched ? LobbyStart.AnyReady : LobbyStart.Always }, _rng.NextULong(), _navs)
+            Host = new(config with { RoomCode = code, LengthLocked = !friends, CanOpen = friends && maxRooms > 1, Start = friends ? LobbyStart.HostReady : matched ? LobbyStart.AnyReady : LobbyStart.Always }, _rng.NextULong(), _navs)
             {
                 Send = Send,
                 Kick = c => { _roomOf.Remove(c); Kick(c); },
