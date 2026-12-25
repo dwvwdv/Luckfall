@@ -125,7 +125,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
                 }
                 if (tile != Tile.Solid) continue;
                 // 兩格高的空間才放得下，左右一格也要是同一片地面或天花板
-                if (Flat(x, y, -1) && ++sinceStanding >= 5)
+                if (Flat(x, y, -1) && !BesideScreen(x, y) && ++sinceStanding >= 5)
                 {
                     Place(theme.Standing, standing++, x, y * S, false);
                     sinceStanding = 0;
@@ -140,6 +140,10 @@ public partial class ArenaView(ArenaMap map) : Node2D
         // 廟埕正中央的氣流是香爐冒出來的煙
         if (map == Maps.Courtyard) Art.DrawProp(this, Art.Prop.Censer, new(map.PixelWidth / 2, (map.Height - 2) * S), false);
     }
+
+    /// <summary>屏風旁邊不擺東西，才看得清楚哪個擋得住爆炸。</summary>
+    private bool BesideScreen(int x, int floor) =>
+        map.Screens.Any(s => Math.Abs(ArenaMap.ToTile(s.X) - x) < 3 && ArenaMap.ToTile(s.Y) is var y && y < floor && y >= floor - ArenaMap.ScreenRows);
 
     private bool Flat(int x, int y, int side)
     {

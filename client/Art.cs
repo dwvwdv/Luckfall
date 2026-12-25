@@ -30,7 +30,7 @@ public static class Art
     private const string Robe = "554648 594b4d 5e5052 4f4044 7c6d6d";
     private const int RobeY = 24;
     private static readonly Dictionary<(Profession, Color), Texture2D> Dyed = [];
-    public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum"), Awning = Load("tiles/awning");
+    public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum"), Awning = Load("tiles/awning"), Screen = Load("tiles/screen");
     private static readonly Texture2D ItemRims = Rim(Items, 16);
     /// <summary>第一格是福袋，其後依 <see cref="Trick"/> 的順序。</summary>
     private static readonly Texture2D Tricks = Load("fx/tricks"), TrickRims = Rim(Tricks, 16);
@@ -88,7 +88,7 @@ public static class Art
             [Prop.TeaTable, Prop.Flowers, Prop.WineJar, Prop.Steamer, Prop.Signboard, Prop.Censer], [Prop.Lantern, Prop.Curtain],
             new([new("f8dc98"), new("f0c070")], new(-5, 5), new(2, 2), 12, Twinkle: true), "fire"),
         new(Load("tiles/stage"), Load("backgrounds/opera_stage"), new("8f6a5c"),
-            [Prop.StageDrum, Prop.CostumeRack, Prop.Gong, Prop.Screen, Prop.MaskRack, Prop.StageChair, Prop.Flags, Prop.Trunks], [Prop.RedLanterns, Prop.Pennants],
+            [Prop.StageDrum, Prop.CostumeRack, Prop.Gong, Prop.MaskRack, Prop.StageChair, Prop.Flags, Prop.Trunks], [Prop.RedLanterns, Prop.Pennants],
             new([new("f8d070"), new("d85040")], new(6, 16), new(3, 2), 12), "crickets"),
         new(Load("tiles/lanterns"), Load("backgrounds/lantern_festival"), new("352e53"),
             [Prop.RabbitLantern, Prop.LotusLantern, Prop.FoodStall, Prop.FishLantern, Prop.LanternRack, Prop.SkyLantern], [Prop.PaperLantern, Prop.LanternString],

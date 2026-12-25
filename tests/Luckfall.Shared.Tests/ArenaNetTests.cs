@@ -26,6 +26,7 @@ public class ArenaNetTests(ITestOutputHelper output)
         var disturbed = new int[Players];
         int gusty = 0, calm = 0, off = 0;
         float worst = 0;
+        bool toppled = false;
         Vec2 worstAt = default;
         while (net.Host.Sim is not { Phase: MatchPhase.Finished })
         {
@@ -37,6 +38,7 @@ public class ArenaNetTests(ITestOutputHelper output)
                 bool playing = sim is { Phase: MatchPhase.Playing } && me.Current?.Phase == MatchPhase.Playing;
                 me.Step(playing ? drivers[me.LocalId].Think(sim!) : Buttons.None);
                 if (!playing) continue;
+                toppled |= me.Current!.Fallen != 0;
                 // 被炸或踩進別人的陣，伺服器才知道，修正是正常的
                 PlayerState p = sim!.Players[me.LocalId];
                 if (p.Motion.Stun > 0 || sim.Zones.Count > 0) disturbed[i] = 30;
@@ -50,6 +52,7 @@ public class ArenaNetTests(ITestOutputHelper output)
         output.WriteLine($"{map.Name}：平靜 {calm} 格，修正超過 1px {off} 格，最大 {worst:F1}px，在 ({worstAt.X / ArenaMap.TileSize:F0},{worstAt.Y / ArenaMap.TileSize:F0})");
         Assert.True(calm > 1000, $"能比對的時間太少：{calm}");
         Assert.True(off == 0, $"{map.Name} 有 {off} 格預測錯，最大 {worst:F1}px，在 {worstAt}");
+        Assert.Equal(map.Screens.Count > 0, toppled);
         if (map == Maps.Cliff || map == Maps.Beacon) Assert.True(gusty > 500, $"沒什麼人走進橫風：{gusty}");
     }
 }

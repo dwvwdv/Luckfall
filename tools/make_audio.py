@@ -142,6 +142,14 @@ def drafts():
         (.18, .35, bell(.42, 988, CHIME, 9))), .4)
 
 
+def topple():
+    """屏風倒下：木框砸地，後面跟著兩下彈跳。用自己的亂數。"""
+    own = np.random.default_rng(37)
+    env = lambda n, k: np.exp(-seconds(n) * k)
+    knock = lambda pitch: mix(.16, (0, 1, sweep(.16, pitch * 1.4, pitch, 40) * env(.16, 32)), (0, .7, lowpass(own.uniform(-1, 1, int(.1 * RATE)), 2600) * env(.1, 55)))
+    save("topple", mix(.5, (0, .35, lowpass(own.uniform(-1, 1, int(.12 * RATE)), 1400) * env(.12, 18)), (.1, 1, knock(230)), (.21, .5, knock(290)), (.29, .28, knock(340))), .4)
+
+
 def footsteps():
     """自己的腳步與落地。很輕，只補上踩到地面的感覺；用自己的亂數，單獨重做時結果也一樣。"""
     own = np.random.default_rng(71)
@@ -394,4 +402,5 @@ if __name__ == "__main__":
     home()
     ambience()
     footsteps()
+    topple()
     verdicts()

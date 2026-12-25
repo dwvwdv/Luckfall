@@ -91,7 +91,7 @@ public sealed partial class BotBrain
             // 爆炸時還在僵直或保護中的人炸了也沒用
             if (Friendly(me, p) || p.Motion.Stun + p.Protect >= sim.Config.BombFuseTicks - 4) continue;
             // 對方會動，落點差一點也值得逼他閃；被自己的陣拖慢的人優先
-            if (MatchSim.BlastReaches(sim.Map, body.Pos, p.Motion.Pos, sim.Config.Blast(me.Trick) + 20)) value += InMyZone(sim, p) ? p.Luck * 2 : p.Luck;
+            if (sim.BlastReaches(body.Pos, p.Motion.Pos, sim.Config.Blast(me.Trick) + 20)) value += InMyZone(sim, p) ? p.Luck * 2 : p.Luck;
         }
         return value;
     }
@@ -115,9 +115,9 @@ public sealed partial class BotBrain
                 {
                     if (b.OwnerId != playerId) continue;
                     float blast = sim.Config.Blast(b.Trick);
-                    if (MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, blast)) return false;
+                    if (sim.BlastReaches(b.Body.Pos, me.Motion.Pos, blast)) return false;
                     foreach (PlayerState p in sim.Players)
-                        catches |= !Friendly(me, p) && p.CanBeHit && MatchSim.BlastReaches(sim.Map, b.Body.Pos, p.Motion.Pos, blast - 6);
+                        catches |= !Friendly(me, p) && p.CanBeHit && sim.BlastReaches(b.Body.Pos, p.Motion.Pos, blast - 6);
                 }
                 return catches && Decides(.45f);
             case Profession.FormationMaster:
@@ -131,7 +131,7 @@ public sealed partial class BotBrain
             case Profession.FortuneTeller:
                 // 反應時間有限，所以只有一部分機會抓得到
                 foreach (BombState b in sim.Bombs)
-                    if (b.Fuse is > 2 and < 12 && Harms(sim, b) && MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, sim.Config.Blast(b.Trick))) return Decides(.056f);
+                    if (b.Fuse is > 2 and < 12 && Harms(sim, b) && sim.BlastReaches(b.Body.Pos, me.Motion.Pos, sim.Config.Blast(b.Trick))) return Decides(.056f);
                 return false;
             case Profession.Commoner:
                 if (!me.Motion.OnGround || _edge?.Kind != NavGraph.Kind.Walk) return false;
@@ -152,10 +152,10 @@ public sealed partial class BotBrain
     {
         foreach (BombState b in sim.Bombs)
         {
-            if (b.Fuse is < 9 or > 39 || MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, sim.Config.Blast(b.Trick))) continue;
+            if (b.Fuse is < 9 or > 39 || sim.BlastReaches(b.Body.Pos, me.Motion.Pos, sim.Config.Blast(b.Trick))) continue;
             foreach (PlayerState p in sim.Players)
                 if (!Friendly(me, p) && !Teams.Allied(sim.Players[b.OwnerId], p) && p.CanBeHit && p.Motion.Center.DistanceTo(me.Motion.Center) < Professions.ZoneRadius - 10
-                    && MatchSim.BlastReaches(sim.Map, b.Body.Pos, p.Motion.Pos, sim.Config.Blast(b.Trick))) return true;
+                    && sim.BlastReaches(b.Body.Pos, p.Motion.Pos, sim.Config.Blast(b.Trick))) return true;
         }
         return false;
     }
@@ -166,7 +166,7 @@ public sealed partial class BotBrain
         foreach (BombState b in sim.Bombs)
         {
             float blast = sim.Config.Blast(b.Trick);
-            if (b.Fuse is < 4 or > 16 || !Harms(sim, b) || !MatchSim.BlastReaches(sim.Map, b.Body.Pos, me.Motion.Pos, blast)) continue;
+            if (b.Fuse is < 4 or > 16 || !Harms(sim, b) || !sim.BlastReaches(b.Body.Pos, me.Motion.Pos, blast)) continue;
             float away = (me.Motion.Pos.X - b.Body.Pos.X) * me.Motion.Facing;
             float rolled = away + Math.Min(b.Fuse, (int)PlayerMotion.RollTicks) * MatchConfig.Dt * PlayerMotion.RollSpeed;
             float walked = away + b.Fuse * MatchConfig.Dt * PlayerMotion.RunSpeed;

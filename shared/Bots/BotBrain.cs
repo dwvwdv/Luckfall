@@ -127,7 +127,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
     {
         foreach (BombState b in sim.Bombs)
             if (b.Fuse <= _tuning.NoticeFuse && Harms(sim, b) && (b.Trick == Trick.Rocket ? InFlightPath(sim, b, feet)
-                : MatchSim.BlastReaches(sim.Map, b.Body.Pos, feet, sim.Config.Blast(b.Trick) + 8))) return true;
+                : sim.BlastReaches(b.Body.Pos, feet, sim.Config.Blast(b.Trick) + 8))) return true;
         return false;
     }
 
@@ -137,7 +137,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         Vec2 dir = b.Body.Vel * (1 / Tricks.RocketSpeed), to = feet - new Vec2(0, PlayerMotion.Height / 2) - b.Body.Pos;
         float reach = b.Fuse * Tricks.RocketSpeed * MatchConfig.Dt, along = to.X * dir.X + to.Y * dir.Y;
         if (b.OwnerId != playerId && along > -10 && along < reach && (to - dir * along).Length < 24) return true;
-        return MatchSim.BlastReaches(sim.Map, b.Body.Pos + dir * reach, feet, sim.Config.BlastRadius + 8);
+        return sim.BlastReaches(b.Body.Pos + dir * reach, feet, sim.Config.BlastRadius + 8);
     }
 
     private int SafestNear(MatchSim sim, int here)
@@ -173,7 +173,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
             int at = here;
             for (int t = 0; at != goal && nav.Next(at, goal) is { } step; at = step.To)
                 if ((t += step.Ticks) > b.Fuse) break;
-            if (MatchSim.BlastReaches(sim.Map, b.Body.Pos, nav.Feet(at), sim.Config.Blast(b.Trick))) return true;
+            if (sim.BlastReaches(b.Body.Pos, nav.Feet(at), sim.Config.Blast(b.Trick))) return true;
         }
         return false;
     }

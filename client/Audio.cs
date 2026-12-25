@@ -6,10 +6,10 @@ namespace Luckfall.Client;
 public partial class Audio(Settings settings) : Node
 {
     // SkillTalisman 起的四項順序必須與 Profession 相同，ShoutFortune 起的四項與 Shouts.Lines 相同
-    public enum Sound { Jump, Place, Explode, Hit, Coin, Natural, SkillTalisman, SkillFormation, SkillFortune, SkillRoll, Ward, Tick, Start, Finish, Click, Drum, Bag, Rocket, Splash, Whoosh, Passage, ShoutFortune, ShoutGiveBack, ShoutClose, ShoutThanks, Step, Land, Victory, Settled }
+    public enum Sound { Jump, Place, Explode, Hit, Coin, Natural, SkillTalisman, SkillFormation, SkillFortune, SkillRoll, Ward, Tick, Start, Finish, Click, Drum, Bag, Rocket, Splash, Whoosh, Passage, Topple, ShoutFortune, ShoutGiveBack, ShoutClose, ShoutThanks, Step, Land, Victory, Settled }
 
     private static readonly string[] Files =
-        ["jump", "place", "explode", "hit", "coin", "natural", "skill_talisman", "skill_formation", "skill_fortune", "skill_roll", "ward", "tick", "start", "finish", "click", "drum", "bag", "rocket", "splash", "whoosh", "passage",
+        ["jump", "place", "explode", "hit", "coin", "natural", "skill_talisman", "skill_formation", "skill_fortune", "skill_roll", "ward", "tick", "start", "finish", "click", "drum", "bag", "rocket", "splash", "whoosh", "passage", "topple",
          "shout_fortune", "shout_giveback", "shout_close", "shout_thanks", "step", "land", "victory", "settled"];
     private const int Voices = 16;
     /// <summary>超過這個距離（像素）就聽不見。</summary>

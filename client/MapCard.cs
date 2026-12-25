@@ -14,8 +14,8 @@ public static partial class MapCard
         "八層高塔，乘風直上，山頂還有橫風",
         "岩壁密道相通，底層是暗河，順著洞風能上頂",
         "水裡跳得更高，大鼓與江風帶你上樓",
-        "送菜道樓上往內、樓下往外，四層都很近",
-        "左右戲門相通，大鼓上二樓，適合少人",
+        "送菜道樓上往內、樓下往外，屏風擋得住爆炸",
+        "左右戲門相通，大鼓上二樓，屏風擋得住爆炸",
         "地面往中央滾，兩道熱氣直上頂層，適合八人",
         "江面結冰煞不住腳，爆竹也會一路滑出去",
         "上層的風往內吹、中層往外吹，順風拋得更遠",
@@ -77,6 +77,8 @@ public static partial class MapCard
                     if (_map.WindAt(x, y)) DrawRect(cell, new Color(1, 1, 1, .55f));
                     if (_map.GustAt(x, y) != 0 && (x + y) % 4 != 0) DrawRect(cell with { Size = new(Cell, 1) }, new Color(1, 1, 1, .7f));
                     if (_map.WaterAt(x, y)) DrawRect(cell, new Color(WaterView.Water, .75f));
+                    if (_map.Screens.Any(s => ArenaMap.ToTile(s.X) == x && Math.Abs(s.Y - (y + .5f) * ArenaMap.TileSize) < ArenaMap.ScreenRows * ArenaMap.TileSize / 2f))
+                        DrawRect(new Rect2(cell.Position + new Vector2(Cell / 2, 0), 1, Cell), Palette.Cinnabar);
                     switch (_map.At(x, y))
                     {
                         case Tile.Solid: DrawRect(cell, _map.IceAt(x, y) ? ArenaView.Ice : _map.BeltAt(x, y) != 0 || _map.PassageAt(x, y) ? Palette.Gold : line); break;

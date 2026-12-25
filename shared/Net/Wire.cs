@@ -68,7 +68,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 38;
+    public const byte Version = 39;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -370,6 +370,7 @@ public static class Wire
             }
             w.Write((byte)s.Bags.Length);
             foreach (BagView b in s.Bags) { w.Write((ushort)b.Id); WritePos(w, b.Pos); w.Write((byte)Math.Min(b.Life, 255)); }
+            w.Write(s.Fallen);
             w.Write(ack);
             w.Write(covered);
             w.Write(o.Pos.X); w.Write(o.Pos.Y); w.Write(o.Vel.X); w.Write(o.Vel.Y);
@@ -416,6 +417,7 @@ public static class Wire
         for (int i = 0; i < zones.Length; i++) zones[i] = new(r.ReadUInt16(), r.ReadByte(), ReadPos(r), r.ReadByte());
         var bags = new BagView[r.ReadByte()];
         for (int i = 0; i < bags.Length; i++) bags[i] = new(r.ReadUInt16(), ReadPos(r), r.ReadByte());
+        byte fallen = r.ReadByte();
         uint ack = r.ReadUInt32();
         bool covered = r.ReadBoolean();
         var own = new MotionState
@@ -428,7 +430,7 @@ public static class Wire
         return new(new()
         {
             Tick = tick, Phase = phase, CountdownLeft = countdown, TicksLeft = left, PendingNatural = pending,
-            Players = players, Bombs = bombs, Orbs = orbs, Zones = zones, Bags = bags,
+            Players = players, Bombs = bombs, Orbs = orbs, Zones = zones, Bags = bags, Fallen = fallen,
             SkillCooldown = own.SkillCooldown,
         }, ack, own, covered);
     }
