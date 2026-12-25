@@ -515,6 +515,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     {
         PastMatch[] all = [.. _backend!.Profile!.History.Take(10)];
         Page("戰績", all.Length == 0 ? "還沒有打完的對局" : "選一場看所有人的結果。至少兩名真人的對局才列入戰績");
+        if (Form(_backend.Profile.History) is { } form) _box.AddChild(Ui.Centered(form, 24, Palette.Jade));
         Button? target = null;
         List<Control> columns = [];
         if (_backend.Profile.Jobs is { Length: > 0 } jobs)
@@ -537,6 +538,17 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Button back = Return(() => ShowHome());
         Add(back);
         (target ?? back).GrabFocus();
+    }
+
+    /// <summary>最近打得如何，只看列入戰績的；不到三場看不出什麼，回傳 null。</summary>
+    internal static string? Form(PastMatch[] history)
+    {
+        PastMatch[] ranked = [.. history.Where(m => m.Ranked && m.Players > 1)];
+        if (ranked.Length < 3) return null;
+        // 人數不同時名次不能直接比，換成贏過多少比例的對手
+        var best = ranked.GroupBy(MapName).Where(g => g.Count() > 1)
+            .Select(g => (Map: g.Key, Beaten: g.Average(m => (double)(m.Players - m.Rank) / (m.Players - 1)))).OrderByDescending(g => g.Beaten).FirstOrDefault();
+        return $"最近 {ranked.Length} 場奪運 {ranked.Count(m => m.Rank == 1)} 次，平均第 {ranked.Average(m => m.Rank):0.#} 名" + (best.Beaten >= .6 ? $"，最拿手的場地是「{best.Map}」" : "");
     }
 
     private void ShowMatch(PastMatch m) => Run("讀取中……", async () =>
