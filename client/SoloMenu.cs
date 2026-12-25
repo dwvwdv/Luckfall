@@ -6,7 +6,7 @@ namespace Luckfall.Client;
 /// <summary>單機出戰前的準備：左邊選職業與人數、時間、電腦，右邊看圖選場地。</summary>
 public partial class SoloMenu(Settings settings) : Panel
 {
-    private const int Columns = 4;
+    private const int Columns = 4, Rows = 3;
     private readonly Label _place = Ui.Text("", 24, Palette.Cinnabar), _blurb = Ui.Text("", 24, Palette.InkSoft);
 
     public event Action? StartRequested, BackRequested;
@@ -39,7 +39,17 @@ public partial class SoloMenu(Settings settings) : Panel
         grid.AddThemeConstantOverride("v_separation", 6);
         var group = new ButtonGroup();
         for (int i = -1; i < Maps.All.Count; i++) grid.AddChild(MapButton(i, group));
-        right.AddChild(grid);
+        // 頁面高度只放得下三列，再多就捲動，選到哪裡捲到哪裡
+        var scroll = new ScrollContainer { FollowFocus = true, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        scroll.AddChild(grid);
+        float row = grid.GetChild<Control>(0).CustomMinimumSize.Y + 6;
+        bool more = grid.GetChildCount() > Columns * Rows;
+        // 多露出半個間距與下一列的上緣，看得出下面還有
+        scroll.CustomMinimumSize = new(grid.GetCombinedMinimumSize().X + (more ? 12 : 0), row * Rows - 6 + (more ? 18 : 0));
+        // 不必捲動時不裁切，選取框才不會少一邊
+        scroll.ClipContents = more;
+        right.AddChild(scroll);
+        if (settings.Map >= 0) Callable.From(() => scroll.EnsureControlVisible(grid.GetChild<Control>(settings.Map + 1))).CallDeferred();
         right.AddChild(_place);
         // 每張圖的說明長短不同，留好兩行才不會推擠版面
         (_blurb.AutowrapMode, _blurb.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(0, 60));
