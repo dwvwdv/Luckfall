@@ -20,8 +20,12 @@ public partial class Showcase : SubViewportContainer
     public static bool OnScreen { get; private set; }
     private int _map = Random.Shared.Next(Maps.All.Count);
 
+    /// <summary>每次開遊戲只介紹一次今日場地，其餘時間輪流播內建的。</summary>
+    private static bool _introduced;
+
     public override void _Ready()
     {
+        FreshArena.Today();
         (Stretch, MouseFilter) = (true, MouseFilterEnum.Ignore);
         AddChild(_port);
         _shade.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -43,14 +47,16 @@ public partial class Showcase : SubViewportContainer
     private void Open()
     {
         _view?.QueueFree();
-        ArenaMap map = Maps.All[_map];
+        ArenaDraft? today = !_introduced && FreshArena.Today() is { IsCompletedSuccessfully: true, Result: { } draft } ? draft : null;
+        _introduced |= today != null;
+        ArenaMap map = today?.Build() ?? Maps.All[_map];
         _match = new(map, Players, (Profession)Random.Shared.Next(Professions.All.Count), BotLevel.Normal, (ulong)Random.Shared.NextInt64(), true,
             new() { CountdownTicks = 1 });
         Palette.Assign([.. _match.Current!.Players.Select(p => p.Team)]);
         _view = new() { Showcase = true };
         _port.AddChild(_view);
         _view.Setup(map, _match.Current!, _match.LocalId, null);
-        (_name.Text, _blurb.Text, _age, _accumulator) = (map.Name, MapCard.Blurb(_map), 0, 0);
+        (_name.Text, _blurb.Text, _age, _accumulator) = (today != null ? $"今日場地「{map.Name}」" : map.Name, today != null ? "每天換一張，在「單機對戰」就能玩" : MapCard.Blurb(_map), 0, 0);
     }
 
     public override void _Process(double delta)
