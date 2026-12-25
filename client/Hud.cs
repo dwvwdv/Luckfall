@@ -79,7 +79,7 @@ public partial class Hud : CanvasLayer
         _connection = Ui.Text("", 24, Palette.InkSoft);
         _connection.Visible = false;
         lines.AddChild(_connection);
-        HBoxContainer status = Ui.Row(Ui.Plate(Ui.Picture(Art.Portrait(job), 2), "inset", 8), lines);
+        HBoxContainer status = Ui.Row(Ui.Plate(Ui.Picture(Art.Portrait(job, localId), 2), "inset", 8), lines);
         status.MouseFilter = Control.MouseFilterEnum.Ignore;
         status.AddThemeConstantOverride("separation", 12);
         PanelContainer own = Ui.Plate(status);
@@ -411,7 +411,7 @@ public partial class Hud : CanvasLayer
         private static readonly StyleBoxFlat Mine = Ui.RowBox(true, 4, 1), Other = Ui.RowBox(false, 4, 1);
         private readonly Label _rank = Ui.Text("", 24, Palette.InkSoft), _name = Ui.Text("", 24, Palette.Ink), _luck = Ui.Text("", 24, Palette.Ink);
         private readonly AtlasTexture _head = Art.Head(Profession.Commoner);
-        private Profession? _job;
+        private (Profession, int)? _shown;
 
         public BoardRow()
         {
@@ -427,7 +427,7 @@ public partial class Hud : CanvasLayer
 
         public void Show(RankEntry r, Profession job, bool mine)
         {
-            if (_job != job) (_job, _head.Atlas) = (job, Art.Portrait(job).Atlas);
+            if (_shown != (job, r.PlayerId)) (_shown, _head.Atlas) = ((job, r.PlayerId), Art.Sheet(job, r.PlayerId));
             (_rank.Text, _name.Text, _luck.Text) = ($"{r.Rank}", r.Name, $"{r.Luck}");
             _name.LabelSettings.FontColor = _luck.LabelSettings.FontColor = Palette.Players[r.PlayerId];
             AddThemeStyleboxOverride("panel", mine ? Mine : Other);
