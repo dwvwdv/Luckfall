@@ -68,6 +68,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         public Guid? UserId;
         public int? Connection;
         public Profession Profession;
+        /// <summary>戴著的稱號，見 <see cref="Titles.Worn"/>。</summary>
+        public int Title;
         public bool Ready;
         /// <summary>選的隊伍；個人戰時也記著，但不使用。</summary>
         public int Team;
@@ -385,7 +387,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         else
         {
             seat = new() { Name = UniqueName(hello.Name), GivenName = hello.Name, Token = BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8)) | 1, UserId = user };
-            (seat.Profession, seat.Team) = (hello.Profession, Teams.Smaller(_seats.Select(s => s.Team)));
+            (seat.Profession, seat.Title, seat.Team) = (hello.Profession, hello.Title, Teams.Smaller(_seats.Select(s => s.Team)));
             _seats.Add(seat);
             if (Sim == null && _seats.Count == 1) _timer = config.LobbyTicks;
             // 對局中加入：接手目前氣運最少的電腦。結算畫面時加入則等下一局
@@ -396,7 +398,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 PlayerState taken = Sim.Players[seat.PlayerId];
                 (taken.Name, taken.Profession) = (seat.Name, seat.Profession);
                 if (taken.Team != Teams.None) seat.Team = taken.Team;
-                _cards[seat.PlayerId] = new(seat.Name, seat.Profession, taken.Team);
+                _cards[seat.PlayerId] = new(seat.Name, seat.Profession, taken.Team, Title: seat.Title);
             }
         }
         _pending.Remove(connection);
@@ -502,7 +504,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _lobbyStale = _lobbyBudget < LobbyRefillTicks;
         if (_lobbyStale) return;
         _lobbyBudget -= LobbyRefillTicks;
-        var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready, _settings.Teamed ? s.Team : Teams.None, s.Wins))],
+        var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready, _settings.Teamed ? s.Team : Teams.None, s.Wins, s.Title))],
             Counting ? Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 1, 255) : 0, _map, config.RoomCode,
             _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked, config.LengthLocked, CanEvict, config.CanOpen, _arena?.Code ?? "");
         for (int i = 0; i < _seats.Count; i++)
@@ -527,7 +529,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void StartMatch()
     {
         int total = HeadCount();
-        List<PlayerCard> cards = [.. _seats.Select(s => new PlayerCard(s.Name, s.Profession, _settings.Teamed ? s.Team : Teams.None))];
+        List<PlayerCard> cards = [.. _seats.Select(s => new PlayerCard(s.Name, s.Profession, _settings.Teamed ? s.Team : Teams.None, Title: s.Title))];
         // 電腦輪流補上目前最少人用的職業
         foreach (string bot in BotTrait.Cast.Select(b => b.Name).Where(b => !_seats.Exists(s => s.Name == b)).Take(total - cards.Count))
         {

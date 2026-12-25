@@ -6,7 +6,7 @@ public enum NetState { Joining, Lobby, Playing, Rejected }
 /// 連線端邏輯：自己的角色與剛放的爆竹立刻預測、收到權威狀態後修正；其他東西稍微延後播放並內插。
 /// 同樣不碰傳輸層。
 /// </summary>
-public sealed class NetClient(string name, ulong token = 0, Profession profession = Profession.Commoner, string room = "", string ticket = "")
+public sealed class NetClient(string name, ulong token = 0, Profession profession = Profession.Commoner, string room = "", string ticket = "", int title = 0)
 {
     /// <summary>播放緩衝的上限（tick）、縮回速度，以及平時多留的一點餘裕。</summary>
     private const double MaxPlaybackDelay = 6, DelayDecay = .005, PlaybackMargin = .5;
@@ -42,6 +42,8 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     /// <summary>上次推進之後，自己的角色在「預測」與「代打」之間切換過。</summary>
     private bool _switched;
     private PlayerCard[] _cards = [];
+    /// <summary>這個人戴著的稱號，沒戴是空字串。</summary>
+    public string TitleOf(int id) => id < _cards.Length ? Titles.Worn[_cards[id].Title] : "";
     private readonly BombPrediction _bombs = new();
     private ShoutBox _shouts = new();
     private (bool? Ready, int Wins)[] _again = [];
@@ -93,7 +95,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
 
     private double Now => Clock?.Invoke() ?? _steps * 1000.0 / MatchConfig.TickRate;
 
-    public void Connected() => Send(Wire.Hello(name, Token, profession, room, ticket), true);
+    public void Connected() => Send(Wire.Hello(name, Token, profession, room, ticket, title), true);
     public void Pick(Profession p) => Send(Wire.Pick(p), true);
     public void SetReady(bool ready) => Send(Wire.Ready(ready), true);
 
