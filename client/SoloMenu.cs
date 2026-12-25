@@ -6,7 +6,7 @@ namespace Luckfall.Client;
 /// <summary>單機出戰前的準備：左邊選職業與人數、時間、電腦，右邊看圖選場地。</summary>
 public partial class SoloMenu(Settings settings) : Panel
 {
-    private const int Columns = 4, Rows = 3;
+    private const int Columns = 4, Rows = 4, Gap = 4;
     private readonly Label _place = Ui.Text("", 24, Palette.Cinnabar), _blurb = Ui.Text("", 24, Palette.InkSoft);
 
     public event Action? StartRequested, BackRequested;
@@ -33,28 +33,31 @@ public partial class SoloMenu(Settings settings) : Panel
 
         var right = new VBoxContainer();
         right.AddThemeConstantOverride("separation", 12);
-        right.AddChild(Ui.Text("場地", 24, Palette.Cinnabar));
+        // 選到的名字和標題同一行，省下的高度多放一列場地
+        HBoxContainer heading = Ui.Row(Ui.Text("場地", 24, Palette.Cinnabar), _place);
+        (heading.Alignment, _place.LabelSettings.FontColor) = (BoxContainer.AlignmentMode.Begin, Palette.Ink);
+        heading.AddThemeConstantOverride("separation", 16);
+        right.AddChild(heading);
         var grid = new GridContainer { Columns = Columns };
         grid.AddThemeConstantOverride("h_separation", 4);
-        grid.AddThemeConstantOverride("v_separation", 6);
+        grid.AddThemeConstantOverride("v_separation", Gap);
         var group = new ButtonGroup();
         for (int i = -1; i < Maps.All.Count; i++) grid.AddChild(MapButton(i, group));
-        // 頁面高度只放得下三列，再多就捲動，選到哪裡捲到哪裡
+        // 頁面高度只放得下四列，再多就捲動，選到哪裡捲到哪裡
         var scroll = new ScrollContainer { FollowFocus = true, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         scroll.AddChild(grid);
-        float row = grid.GetChild<Control>(0).CustomMinimumSize.Y + 6;
+        float row = grid.GetChild<Control>(0).CustomMinimumSize.Y + Gap;
         bool more = grid.GetChildCount() > Columns * Rows;
         // 多露出半個間距與下一列的上緣，看得出下面還有
-        scroll.CustomMinimumSize = new(grid.GetCombinedMinimumSize().X + (more ? 12 : 0), row * Rows - 6 + (more ? 18 : 0));
+        scroll.CustomMinimumSize = new(grid.GetCombinedMinimumSize().X + (more ? 12 : 0), row * Rows - Gap + (more ? 18 : 0));
         // 不必捲動時不裁切，選取框才不會少一邊
         scroll.ClipContents = more;
         right.AddChild(scroll);
         if (settings.Map >= 0) Callable.From(() => scroll.EnsureControlVisible(grid.GetChild<Control>(settings.Map + 1))).CallDeferred();
-        right.AddChild(_place);
         // 每張圖的說明長短不同，留好兩行才不會推擠版面
         (_blurb.AutowrapMode, _blurb.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(0, 60));
         right.AddChild(_blurb);
-        Describe();
+        Describe(settings.Map);
 
         HBoxContainer body = Ui.Row(left, right);
         body.AddThemeConstantOverride("separation", 28);
@@ -79,7 +82,12 @@ public partial class SoloMenu(Settings settings) : Panel
     {
         var thumb = new MapCard.Thumb(2) { Position = new(4, 4) };
         thumb.Show(index < 0 ? null : Maps.All[index]);
-        Button b = Ui.Button("", () => { settings.Map = index; Describe(); });
+        Button b = Ui.Button("", () => { settings.Map = index; Describe(index); });
+        // 還沒選，移上去就先看得到名字與說明
+        b.FocusEntered += () => Describe(index);
+        b.MouseEntered += () => Describe(index);
+        b.FocusExited += () => Describe(settings.Map);
+        b.MouseExited += () => Describe(settings.Map);
         b.CustomMinimumSize = thumb.CustomMinimumSize + new Vector2(8, 8);
         (b.ToggleMode, b.ButtonGroup, b.ButtonPressed) = (true, group, settings.Map == index);
         b.AddThemeStyleboxOverride("normal", Ui.Box(Colors.Transparent, 0));
@@ -90,10 +98,10 @@ public partial class SoloMenu(Settings settings) : Panel
         return b;
     }
 
-    private void Describe()
+    private void Describe(int map)
     {
-        _place.Text = settings.Map < 0 ? "隨機" : Maps.All[settings.Map].Name;
-        _blurb.Text = settings.Map < 0 ? "每一局隨機挑一張場地" : MapCard.Blurb(settings.Map);
+        _place.Text = map < 0 ? "隨機" : Maps.All[map].Name;
+        _blurb.Text = map < 0 ? "每一局隨機挑一張場地" : MapCard.Blurb(map);
     }
 
     public override void _UnhandledInput(InputEvent e)
