@@ -291,6 +291,9 @@ public partial class MatchView : Node2D
     /// <summary>這局最常炸自己的人，與自己最常炸的人；只炸過一次不算，沒有則為 null。</summary>
     public ((int Id, int Times)? By, (int Id, int Times)? On) Rivals => (Most(_hitBy), Most(_hitOn));
 
+    /// <summary>這局驚險閃過幾次。</summary>
+    public int Dodges => _dodges.Count;
+
     private static (int, int)? Most(int[] hits) => hits.Max() is var top and > 1 ? (Array.IndexOf(hits, top), top) : null;
 
     private void KeepGrudge(IReadOnlyList<GameEvent> events)

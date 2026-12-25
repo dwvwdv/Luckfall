@@ -70,6 +70,9 @@ public partial class Hud : CanvasLayer
     public Highlight? Highlight { get; init; }
     /// <summary>這局最常炸自己與最常被自己炸的人。</summary>
     public Func<((int Id, int Times)? By, (int Id, int Times)? On)>? Rivals { get; init; }
+    /// <summary>這局驚險閃過幾次；太少就不值得寫。</summary>
+    public Func<int>? Dodges { private get; init; }
+    private const int DodgesWorthTelling = 3;
     public Action<Highlight, Action>? Replay { get; init; }
     /// <summary>再做一份同樣的重播，拍成動圖用。</summary>
     public Func<Highlight, Replay>? Retake { get; init; }
@@ -535,9 +538,12 @@ public partial class Hud : CanvasLayer
         Label fresh = Ui.Centered("", 24, Palette.Cinnabar);
         if (!Watching && Rivals?.Invoke() is var (by, on))
         {
-            if (by is { } foe) rivals.AddChild(Ui.Centered($"{s.Players[foe.Id].Name} 炸你 {foe.Times} 次", 24, Palette.Players[foe.Id]));
-            // 底下最多兩行，再多紙牌會超出畫面；有新稱號就讓給它
-            if (on is { } prey && news == "") rivals.AddChild(Ui.Centered($"你炸 {s.Players[prey.Id].Name} {prey.Times} 次", 24, Palette.Players[prey.Id]));
+            List<(string Text, Color Color)> tales = [];
+            if (by is { } foe) tales.Add(($"{s.Players[foe.Id].Name} 炸你 {foe.Times} 次", Palette.Players[foe.Id]));
+            if (Dodges?.Invoke() is >= DodgesWorthTelling and var dodges) tales.Add(($"驚險閃過 {dodges} 次", Palette.Jade));
+            if (on is { } prey) tales.Add(($"你炸 {s.Players[prey.Id].Name} {prey.Times} 次", Palette.Players[prey.Id]));
+            // 底下最多兩行，再多紙牌會超出畫面；有新稱號就讓一行給它
+            foreach (var (text, color) in tales.Take(news == "" ? 2 : 1)) rivals.AddChild(Ui.Centered(text, 24, color));
         }
         // 揭曉後才寫，免得先說出輸贏
         rivals.AddChild(fresh);
