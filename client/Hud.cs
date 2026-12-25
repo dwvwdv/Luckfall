@@ -63,6 +63,8 @@ public partial class Hud : CanvasLayer
     /// <summary>這局最常炸自己與最常被自己炸的人。</summary>
     public Func<((int Id, int Times)? By, (int Id, int Times)? On)>? Rivals { get; init; }
     public Action<Highlight, Action>? Replay { get; init; }
+    /// <summary>再做一份同樣的重播，拍成動圖用。</summary>
+    public Func<Highlight, Replay>? Retake { get; init; }
     private Coach? _coach;
 
     /// <summary>從場地編輯器試玩：暫停與結算都能回去繼續改。</summary>
@@ -391,9 +393,7 @@ public partial class Hud : CanvasLayer
         {
             if (Highlight is not { Clip.Count: > 1 } best || Replay == null) { OpenResult(s); return; }
             _root.Visible = false;
-            var who = Ui.Text(s.Players[best.PlayerId].Name, 36, Palette.Players[best.PlayerId].Lightened(.35f));
-            HBoxContainer line = Ui.Row(Ui.Text("本局最佳一炸", 36, Palette.Gold), who, Ui.Text($"一次炸到 {best.Victims} 人，打散 {best.Luck} 氣運", 24, Palette.Paper));
-            line.AddThemeConstantOverride("separation", 18);
+            HBoxContainer line = Caption(best, s.Players[best.PlayerId].Name, 36);
             line.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
             Label skip = Ui.Text("按任意鍵略過", 24, Palette.InkSoft.Lightened(.4f));
             skip.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterRight, Control.LayoutPresetMode.Minsize, 24);
@@ -420,8 +420,19 @@ public partial class Hud : CanvasLayer
         }));
     }
 
+    /// <summary>最佳一炸是誰、炸得多好。</summary>
+    private static HBoxContainer Caption(Highlight best, string name, int size)
+    {
+        HBoxContainer line = Ui.Row(Ui.Text("本局最佳一炸", size, Palette.Gold), Ui.Text(name, size, Palette.Players[best.PlayerId].Lightened(.35f)),
+            Ui.Text($"一次炸到 {best.Victims} 人，打散 {best.Luck} 氣運", 24, Palette.Paper));
+        line.AddThemeConstantOverride("separation", 18);
+        return line;
+    }
+
     private void OpenResult(MatchSnapshot s)
     {
+        Func<Action<Gif>, Node>? film = Highlight is { Clip.Count: > 1 } best && Retake != null
+            ? done => new Film(Retake(best), Caption(best, s.Players[best.PlayerId].Name, 24), done) : null;
         _center.Text = "";
         List<RankEntry> ranking = s.Ranking();
         List<RankEntry> top = ranking;
@@ -553,6 +564,7 @@ public partial class Hud : CanvasLayer
                 Hide = [wait, table.GetChild(0).GetChild(0).GetChild<Label>(-1), .. again.Select(a => a.Cell), .. extra],
                 Ready = () => shown,
                 Place = Place,
+                Film = film,
             };
             _choices = row;
             if (_offer is { } offer) OfferFriends(offer.People, offer.Add);
@@ -561,7 +573,7 @@ public partial class Hud : CanvasLayer
         {
             HBoxContainer row = AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()), trend, ("存成圖片", () => _keepsake!.Save()));
             Shrink(row);
-            _keepsake = new(box, row) { Hide = extra, Ready = () => shown, Place = Place };
+            _keepsake = new(box, row) { Hide = extra, Ready = () => shown, Place = Place, Film = film };
         }
 
         // 五顆按鈕並排，字少的這顆縮窄才放得進紙牌

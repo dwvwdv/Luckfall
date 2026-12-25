@@ -15,7 +15,9 @@ public partial class Replay(ArenaMap map, Highlight best, Audio? audio, Action d
     private MatchView _view = null!;
     private int _next = 1;
     private float _time;
-    private bool _over;
+    /// <summary>拍成動圖用：畫面小，鏡頭拉遠一些，也不留上下黑邊。</summary>
+    public bool Small { private get; init; }
+    public bool Over { get; private set; }
 
     public Replay() : this(Maps.All[0], new(), null, () => { }) { }
 
@@ -25,15 +27,18 @@ public partial class Replay(ArenaMap map, Highlight best, Audio? audio, Action d
         bool Hits(int i) => best.Clip[i].Events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == best.PlayerId);
         int[] hits = [.. Enumerable.Range(0, best.Clip.Count).Where(Hits)];
         if (hits.Length > 0) (_hitFrom, _hitTo) = (hits[0] - Lead, hits[^1] + Trail);
-        _view = new() { Watch = new(best.Center.X, best.Center.Y), TopBar = TopBar, BottomBar = BottomBar };
+        _view = new() { Watch = new(best.Center.X, best.Center.Y), Closest = Small ? 2 : 3, TopBar = Small ? 0 : TopBar, BottomBar = Small ? Film.Bar : BottomBar };
         AddChild(_view);
         _view.Setup(map, best.Clip[0].State, best.PlayerId, audio);
     }
 
-    public override void _Process(double delta)
+    public override void _Process(double delta) => Step((float)Math.Min(delta, .1));
+
+    /// <summary>往前播這麼多秒。</summary>
+    public void Step(float delta)
     {
-        if (_over) return;
-        float step = (float)Math.Min(delta, .1) * (_next >= _hitFrom && _next < _hitTo ? Slow : Speed);
+        if (Over) return;
+        float step = delta * (_next >= _hitFrom && _next < _hitTo ? Slow : Speed);
         for (_time += step; _time >= MatchConfig.Dt; _time -= MatchConfig.Dt)
         {
             if (_next >= best.Clip.Count) { Finish(); return; }
@@ -47,14 +52,14 @@ public partial class Replay(ArenaMap map, Highlight best, Audio? audio, Action d
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (_over || PlayerInput.Typing || e.IsEcho() || !e.IsPressed() || e is not (InputEventKey or InputEventJoypadButton or InputEventMouseButton)) return;
+        if (Over || PlayerInput.Typing || e.IsEcho() || !e.IsPressed() || e is not (InputEventKey or InputEventJoypadButton or InputEventMouseButton)) return;
         GetViewport().SetInputAsHandled();
         Finish();
     }
 
     private void Finish()
     {
-        _over = true;
+        Over = true;
         done();
     }
 }

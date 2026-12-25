@@ -2,7 +2,7 @@ using Godot;
 
 namespace Luckfall.Client;
 
-/// <summary>把結算的紙牌存成圖片，方便傳給朋友看。</summary>
+/// <summary>把結算的紙牌存成圖片，方便傳給朋友看；有最佳一炸就再存一張動圖。</summary>
 /// <param name="card">紙牌的內容。</param>
 /// <param name="buttons">底下的按鈕列，最後一個是「存成圖片」；拍的時候換成場地、遊戲名稱與日期。</param>
 public sealed class Keepsake(Control card, HBoxContainer buttons)
@@ -14,6 +14,8 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
     public Func<bool> Ready { private get; init; } = () => true;
     /// <summary>在哪裡、用什麼設定打的，寫在圖片底下，朋友才知道是不是同一種局。</summary>
     public string Place { private get; init; } = "";
+    /// <summary>開始在背景拍最佳一炸，拍完交出動圖；這局沒有就是 null。</summary>
+    public Func<Action<Gif>, Node>? Film { private get; init; }
     private string? _saved;
     private bool _busy;
 
@@ -50,8 +52,26 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
         var all = new Rect2I(Vector2I.Zero, shot.GetSize());
         shot = shot.GetRegion(new Rect2I((Vector2I)area.Position.Round(), (Vector2I)area.Size.Round()).Intersection(all));
         _saved = Write(shot);
-        _press.Text = _saved != null ? "開啟資料夾" : "存不進去";
+        _press.Text = _saved == null ? "存不進去" : Film == null ? "開啟資料夾" : "動圖製作中";
         _busy = false;
+        if (_saved != null && Film != null) paper.AddChild(Film(Develop));
+    }
+
+    /// <summary>壓縮要一兩秒，放到背景做；這段時間離開也會存完。</summary>
+    private async void Develop(Gif gif)
+    {
+        string path = Path.ChangeExtension(_saved!, ".gif");
+        bool kept = await Task.Run(() =>
+        {
+            try
+            {
+                using var file = File.Create(path);
+                gif.Write(file);
+                return true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        });
+        if (GodotObject.IsInstanceValid(_press)) _press.Text = kept ? "開啟資料夾" : "動圖存不進去";
     }
 
     /// <returns>存好的完整路徑；圖片資料夾寫不進去就改存遊戲自己的資料夾，都不行則為 null。</returns>
