@@ -122,6 +122,22 @@ public class BackendTests
     }
 
     [Fact]
+    public void Latecomers_join_a_matched_game_once_it_started_but_never_a_friends_room()
+    {
+        var s = new Server(60 * MatchConfig.TickRate);
+        s.Join(Ticket(Guid.NewGuid(), "友", "R1")).Client.SetReady(true);
+        NetClient matched = s.Join(Ticket(A, "甲", "R2", matched: true)).Client;
+        Assert.Equal(0, s.Rooms.OpenHumans); // 還在等配對到的其他人
+        matched.SetReady(true);
+        for (int i = 0; i < 20 * MatchConfig.TickRate && matched.State != NetState.Playing; i++) s.Rooms.Tick();
+        Assert.Equal(1, s.Rooms.OpenHumans);
+        Assert.Equal(NetState.Playing, s.Join(Ticket(B, "乙", "")).Client.State);
+        Assert.Equal((2, 2), (s.Rooms.OpenHumans, s.Rooms.RoomCount));
+        s.Rooms.Closing = true;
+        Assert.Equal(0, s.Rooms.OpenHumans);
+    }
+
+    [Fact]
     public void Four_friends_without_bots_still_count()
     {
         var s = new Server(5 * 60 * MatchConfig.TickRate);

@@ -357,6 +357,19 @@ test("線上人數含選單與對局中的人，同一人只算一次", async ()
   assert.equal(await online(a), before + 2);
 });
 
+test("沒填房號就去有真人在打的那台伺服器，也看得到有幾個人", async () => {
+  const u = await login("甲"), ids = [randomUUID(), randomUUID()];
+  const playing = async version => (await u.rpc("friends", { version })).body.playing;
+  assert.equal((await beat({ id: ids[0], port: 7995, version: 249, open: 9 })).status, 400);
+  await beat({ id: ids[0], port: 7995, version: 249 });
+  assert.equal(await playing(249), 0);
+  await beat({ id: ids[0], port: 7995, version: 249, open: 1 });
+  await beat({ id: ids[1], port: 7994, version: 249, rooms: 5, open: 3 });
+  assert.deepEqual([await playing(249), await playing(248)], [3, 0]);
+  assert.equal((await u.rpc("play", { version: 249 })).body.port, 7994, "開滿房間也能接手電腦");
+  for (const id of ids) await beat({ id, maxRooms: 0 });
+});
+
 test("玩家不能偽造結果，也碰不到關閉的入口", async () => {
   const u = await login("壞");
   const auth = { Authorization: `Bearer ${u.token}` };

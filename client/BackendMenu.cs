@@ -462,6 +462,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Watch(list =>
         {
             if (accepted) return;
+            if (!now.Disabled) now.Text = list.Playing > 0 ? $"加入進行中的對局（{list.Playing} 人）" : "不等了，直接進場";
             host = list.Friends.FirstOrDefault(f => f.Room != "");
             invited.Visible = host != null;
             if (host != null) join.Text = $"加入 {host.Name} 的房間";
