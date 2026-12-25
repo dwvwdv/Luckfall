@@ -52,6 +52,13 @@ public static class SoloRecords
         return best == 0 ? "這樣的設定還沒打過" : $"你最高拿過 {best} 氣運";
     }
 
+    public static (int Matches, int Wins) Totals()
+    {
+        var file = new ConfigFile();
+        file.Load(Path);
+        return (file.GetValue(Total, "matches", 0).AsInt32(), file.GetValue(Total, "wins", 0).AsInt32());
+    }
+
     /// <summary>記下打完的一局，回傳要寫在結算上的話。</summary>
     /// <param name="place">記在哪張場地底下。</param>
     /// <param name="name">寫給玩家看的場地名。</param>

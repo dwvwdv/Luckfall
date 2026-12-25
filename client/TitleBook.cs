@@ -41,15 +41,16 @@ public partial class TitleBook : Panel
         file.Load(Path);
         VBoxContainer box = Ui.Screen(this, .6f);
         box.AddChild(Ui.Centered("稱號簿", 48, Palette.Cinnabar));
-        var table = new GridContainer { Columns = 3 };
+        if (Career.Card() is { } career) box.AddChild(career);
+        var table = new GridContainer { Columns = 3, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         table.AddThemeConstantOverride("h_separation", 28);
-        table.AddThemeConstantOverride("v_separation", 10);
+        table.AddThemeConstantOverride("v_separation", 8);
         int have = 0;
         foreach ((string name, string how) in All)
         {
             int times = file.GetValue(Section, name, 0).AsInt32();
             if (times > 0) have++;
-            table.AddChild(Ui.Text(name, 36, times > 0 ? Palette.Cinnabar : Palette.InkSoft));
+            table.AddChild(Ui.Text(name, 24, times > 0 ? Palette.Cinnabar : Palette.InkSoft));
             Label way = Ui.Text(how, 24, times > 0 ? Palette.Ink : Palette.InkSoft), count = Ui.Text(times > 0 ? $"{times} 次" : "還沒得過", 24, times > 0 ? Palette.Jade : Palette.InkSoft);
             way.SizeFlagsVertical = count.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             table.AddChild(way);
