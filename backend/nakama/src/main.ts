@@ -98,6 +98,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerRpc("ban", rpcBan);
 
   initializer.registerMatchmakerMatched(onMatched);
+  initializer.registerLeaderboardReset(announceWeek);
   initializer.registerRtBefore("MatchmakerAdd", beforeMatchmakerAdd);
   initializer.registerRtAfter("MatchmakerAdd", afterMatchmakerAdd);
   initializer.registerBeforeAuthenticateDevice(beforeDeviceLogin);
@@ -342,28 +343,41 @@ function beforeMatchmakerAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, n
 /**
  * 到架伺服器的人指定的 Discord 頻道喊一聲。沒設定就什麼都不做。
  * 同一種通知十分鐘最多一次，送不出去也不影響遊戲。網址等同密鑰，紀錄裡不寫出來。
- * @param say 收到玩家與伺服器的名字，回傳要說的話。
+ * @param say 收到伺服器的名字，與把玩家取的名字變成純文字的方法，回傳要說的話；空字串就不說。
  */
-function callOut(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, kind: string, userId: string, say: (name: string, server: string) => string): void {
+function callOut(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, kind: string, say: (server: string, plain: (text: string) => string) => string): void {
   const url = ctx.env["DISCORD_WEBHOOK"] || "";
   if (!/^https?:\/\//.test(url) || nk.localcacheGet("called:" + kind, "") !== "") return;
-  nk.localcachePut("called:" + kind, "1", CALL_SECONDS);
   // 名字是玩家取的，不讓它變成連結、格式或點名
   const plain = function (text: string): string { return text.replace(/[\\*_~`|<>@#\[\]()]/g, ""); };
   const server = plain(cleanText(ctx.env["SERVER_NAME"], MAX_SERVER_NAME));
+  const words = say(server ? `「${server}」` : "《奪運》", plain);
+  if (words === "") return;
+  nk.localcachePut("called:" + kind, "1", CALL_SECONDS);
   // 首頁有下載連結；尖括號讓 Discord 不展開預覽
   const page = ctx.env["DOMAIN"] ? `\n還沒有遊戲就先到 <https://${ctx.env["DOMAIN"]}>` : "";
-  const content = say(plain(displayNames(nk, [userId])[userId] || DEFAULT_NAME), server ? `「${server}」` : "《奪運》") + page;
   try {
-    const answer = nk.httpRequest(url, "post", { "Content-Type": "application/json" }, JSON.stringify({ content: content, allowed_mentions: { parse: [] } }), 3000);
+    const answer = nk.httpRequest(url, "post", { "Content-Type": "application/json" }, JSON.stringify({ content: words + page, allowed_mentions: { parse: [] } }), 3000);
     if (answer.code >= 300) logger.warn("Discord 通知沒有送出，回應 %d，檢查 DISCORD_WEBHOOK", answer.code);
   } catch (e) { logger.warn("Discord 通知沒有送出，連不上"); }
+}
+
+/** 換週時說上週奪運最多的前三名；沒有人奪運就不說。 */
+function announceWeek(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, board: nkruntime.Leaderboard, reset: number): void {
+  if (board.id !== "week_wins") return;
+  callOut(ctx, logger, nk, "week", function (server, plain) {
+    const top = nk.leaderboardRecordsList("week_wins", [], 3, undefined, reset).records || [];
+    const names = displayNames(nk, top.map(function (r) { return r.ownerId; }));
+    if (top.length === 0) return "";
+    return `上週在${server}奪運最多的是 ` + top.map(function (r) { return `${plain(names[r.ownerId] || DEFAULT_NAME)} ${r.score} 次`; }).join("、") + "。新的一週從零開始，換你來奪運";
+  });
 }
 
 function afterMatchmakerAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, output: nkruntime.Envelope | null, input: nkruntime.Envelope): void {
   const me = ctx.userId;
   if (!me) return;
-  callOut(ctx, logger, nk, "search", me, function (name, server) {
+  callOut(ctx, logger, nk, "search", function (server, plain) {
+    const name = plain(displayNames(nk, [me])[me] || DEFAULT_NAME);
     const others = countOnline(nk, [me], PRESENCE_SECONDS) - 1;
     return `${name} 正在${server}找對手${others > 0 ? `，另外還有 ${others} 人在線上` : "，快來一起打"}`;
   });
@@ -373,7 +387,8 @@ function afterMatchmakerAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, nk
 function announceRoom(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, players: { id: string; room: string; waiting?: boolean; open?: boolean }[]): void {
   const host = players.filter(function (p) { return p.open === true && p.waiting === true && cleanRoom(p.room) !== ""; })[0];
   if (!host) return;
-  callOut(ctx, logger, nk, "room", host.id, function (name, server) {
+  callOut(ctx, logger, nk, "room", function (server, plain) {
+    const name = plain(displayNames(nk, [host.id])[host.id] || DEFAULT_NAME);
     const room = cleanRoom(host.room), domain = ctx.env["DOMAIN"] || "";
     // 和客戶端「複製邀請」的格式相同，見 client/Backend/RoomInvite.cs
     return `${name} 在${server}開了房，誰都可以加入。把 \`${domain ? `${room}@${domain}` : room}\` 貼到「線上配對」的房號欄就能進房`;
