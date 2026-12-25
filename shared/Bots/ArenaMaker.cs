@@ -80,7 +80,11 @@ public static class ArenaMaker
                 case 6:
                     // 兩層之間隔一道牆，這一層要繞上下走
                     (int from, int to, int top) = floors[rng.Next(floors.Count)];
-                    for (int y = top + 1, wall = rng.Next(from, to); y < ground && d[wall, y] == '.' && d[wall + 1, y] == '.'; y++) d.Paint(wall, y, wall + 1, y, '#');
+                    int wall = rng.Next(from, to), under = top + 1;
+                    while (under < ground && d[wall, under] == '.') under++;
+                    // 上下都是磚又一路連到中央，會圍出一間進不去的空房，改成正中央一根柱子
+                    if (Enumerable.Range(wall, half - wall).All(x => d[x, top] == '#' && d[x, under] == '#')) wall = half - 2;
+                    for (int y = top + 1; y < ground && d[wall, y] == '.' && d[wall + 1, y] == '.'; y++) d.Paint(wall, y, wall + 1, y, '#');
                     break;
             }
         }
