@@ -42,7 +42,7 @@ public sealed class MatchSim
         _naturalPoint >= 0 && _players[playerId].Profession == Profession.FortuneTeller ? Map.LuckSpawns[_naturalPoint] : PendingNatural;
 
     public MatchSim(ArenaMap map, IReadOnlyList<string> playerNames, ulong seed, MatchConfig? config = null,
-        IReadOnlyList<Profession>? professions = null)
+        IReadOnlyList<Profession>? professions = null, IReadOnlyList<int>? teams = null)
     {
         if (playerNames.Count is < 1 or > MaxPlayers)
             throw new ArgumentOutOfRangeException(nameof(playerNames), "玩家數必須是 1–8");
@@ -70,6 +70,7 @@ public sealed class MatchSim
             {
                 Id = i,
                 Name = playerNames[i],
+                Team = teams?[i] ?? Teams.None,
                 Luck = Config.StartingLuck,
                 Motion = new() { Profession = professions?[i] ?? (Profession)(i % Professions.All.Count), Pos = spawn, Facing = (sbyte)(spawn.X < map.PixelWidth / 2 ? 1 : -1), OnGround = true },
             });
@@ -123,7 +124,7 @@ public sealed class MatchSim
     }
 
     private bool InHostileZone(PlayerState p) =>
-        _zones.Exists(z => z.OwnerId != p.Id && z.Pos.DistanceTo(p.Motion.Center) <= Professions.ZoneRadius);
+        _zones.Exists(z => z.OwnerId != p.Id && !Teams.Allied(_players[z.OwnerId], p) && z.Pos.DistanceTo(p.Motion.Center) <= Professions.ZoneRadius);
 
     private void UseSkill(PlayerState p)
     {
@@ -188,7 +189,7 @@ public sealed class MatchSim
         {
             Tricks.Step(b.Trick, ref b.Body, Map);
             b.Fuse--;
-            if (b.Trick == Trick.Rocket && _players.Exists(p => p.Id != b.OwnerId && p.CanBeHit && DistanceToBody(p, b.Body.Pos) <= Tricks.RocketTouch)) b.Fuse = 0;
+            if (b.Trick == Trick.Rocket && _players.Exists(p => p.Id != b.OwnerId && !Teams.Allied(_players[b.OwnerId], p) && p.CanBeHit && DistanceToBody(p, b.Body.Pos) <= Tricks.RocketTouch)) b.Fuse = 0;
         }
         // 先取出本 tick 所有到期者，依 Id 順序結算；連鎖只縮短引信，下幾 tick 才爆
         List<BombState> due = _bombs.FindAll(b => b.Fuse <= 0);
@@ -208,7 +209,7 @@ public sealed class MatchSim
             if (other.Body.Pos.DistanceTo(at) <= radius && Map.HasLineOfSight(at, other.Body.Pos))
                 other.Fuse = Math.Min(other.Fuse, Config.ChainFuseTicks);
         foreach (PlayerState p in _players)
-            if (p.CanBeHit && BlastReaches(Map, at, p.Motion.Pos, radius))
+            if (p.CanBeHit && !Teams.Allied(owner, p) && BlastReaches(Map, at, p.Motion.Pos, radius))
                 Hit(p, owner, at);
     }
 

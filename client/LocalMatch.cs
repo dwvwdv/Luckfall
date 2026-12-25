@@ -21,12 +21,14 @@ public sealed class LocalMatch : IMatchSource
     public IReadOnlyList<Shout> Said => _shouts.Current;
 
     /// <param name="demo">展示模式：玩家 0 也交給 Bot。</param>
-    public LocalMatch(ArenaMap map, int playerCount, Profession profession, BotLevel level, ulong seed, bool demo, MatchConfig config)
+    public LocalMatch(ArenaMap map, int playerCount, Profession profession, BotLevel level, ulong seed, bool demo, MatchConfig config, bool teamed = false)
     {
         if (!Navs.TryGetValue(map, out NavGraph? nav)) Navs[map] = nav = new(map);
         _sim = new(map, [demo ? BotNames[7] : "你", .. BotNames.Take(playerCount - 1)], seed, config,
             // 從玩家的下一個職業開始輪流，四種職業的人數才會平均
-            [.. Enumerable.Range((int)profession, playerCount).Select(i => (Profession)(i % Professions.All.Count))]);
+            [.. Enumerable.Range((int)profession, playerCount).Select(i => (Profession)(i % Professions.All.Count))],
+            // 前半紅隊、後半藍隊，各隊的職業才不會重複
+            teamed ? [.. Enumerable.Range(0, playerCount).Select(i => i * 2 < playerCount ? Teams.Red : Teams.Blue)] : null);
         _bots = [.. Enumerable.Range(0, playerCount).Select(i => i == 0 && !demo ? null : new BotBrain(i, nav, seed + (ulong)i + 1, level))];
         _botShouts = new(seed ^ 0x5348_4F55_5453);
         _inputs = new Buttons[playerCount];

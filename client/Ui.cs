@@ -135,6 +135,7 @@ public static class Ui
         return b;
     }
 
+    public static string CountText(int players, bool teamed) => teamed ? $"分隊：{players / 2}對{players / 2}" : $"人數：{players} 人";
     public static string LengthText(int seconds) => seconds % 60 == 0 ? $"時間：{seconds / 60} 分鐘" : $"時間：{seconds} 秒";
 
     /// <summary>每按一次換下一段音量的按鈕。</summary>

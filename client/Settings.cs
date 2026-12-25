@@ -16,6 +16,8 @@ public sealed class Settings
     /// <summary>開房間時請路由器開放外網連線。會改動路由器設定，所以預設關閉。</summary>
     public bool OpenToInternet { get; set; }
     public int PlayerCount { get; set; } = MatchSim.MaxPlayers;
+    /// <summary>單機分隊對戰，也是自己開房時的初始值。</summary>
+    public bool Teamed { get; set; }
 
     public Profession Profession { get; set; } = Profession.Commoner;
 
@@ -45,6 +47,7 @@ public sealed class Settings
         s.Address = file.GetValue("net", "address", s.Address).AsString();
         s.OpenToInternet = file.GetValue("net", "internet", false).AsBool();
         s.PlayerCount = Math.Clamp(file.GetValue("solo", "players", s.PlayerCount).AsInt32(), MatchSim.MinPlayers, MatchSim.MaxPlayers);
+        s.Teamed = file.GetValue("solo", "teamed", false).AsBool() && s.PlayerCount % 2 == 0;
         s.SoundVolume = Math.Clamp(file.GetValue("audio", "sound", s.SoundVolume).AsSingle(), 0, 1);
         s.MusicVolume = Math.Clamp(file.GetValue("audio", "music", s.MusicVolume).AsSingle(), 0, 1);
         s.Fullscreen = file.GetValue("video", "fullscreen", false).AsBool();
@@ -72,6 +75,7 @@ public sealed class Settings
         file.SetValue("net", "room", Room);
         file.SetValue("net", "internet", OpenToInternet);
         file.SetValue("solo", "players", PlayerCount);
+        file.SetValue("solo", "teamed", Teamed);
         file.SetValue("solo", "map", Map);
         file.SetValue("solo", "level", (int)BotLevel);
         file.SetValue("solo", "seconds", MatchSeconds);

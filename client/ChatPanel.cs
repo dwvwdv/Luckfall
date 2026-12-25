@@ -125,7 +125,7 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
         _limit.Advance(delta);
         foreach (ChatLine line in session.Client.TakeChat())
         {
-            RichTextLabel label = Add($"{line.Name}：", Palette.Players[line.Seat % Palette.Players.Length].Lightened(.35f));
+            RichTextLabel label = Add($"{line.Name}：", Palette.Players[line.Seat % Palette.Players.Count].Lightened(.35f));
             label.PushColor(Palette.Paper);
             label.AddText(line.Text);
             label.Pop();

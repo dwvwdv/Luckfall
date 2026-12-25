@@ -427,9 +427,10 @@ public class RoomTests
     [Fact]
     public void Fill_button_goes_through_every_choice()
     {
-        int fill = MatchSim.MaxPlayers;
-        Assert.Equal([4, 5, 6, 7, 8], Enumerable.Range(0, 5).Select(_ => fill = RoomSettings.NextFill(fill)));
-        Assert.Equal(4, RoomSettings.NextFill(1));
+        (int Players, bool Teamed) now = (MatchSim.MaxPlayers, true);
+        Assert.Equal([(4, false), (5, false), (6, false), (7, false), (8, false), (4, true), (6, true), (8, true)],
+            Enumerable.Range(0, 8).Select(_ => now = RoomSettings.NextFill(now.Players, now.Teamed)));
+        Assert.Equal((4, false), RoomSettings.NextFill(1, false));
     }
 
     [Fact]
