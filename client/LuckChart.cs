@@ -3,14 +3,17 @@ using Godot;
 namespace Luckfall.Client;
 
 /// <summary>結算的氣運走勢：每秒記一次，畫成一條條折線，看得出是哪一段被翻盤。</summary>
-/// <param name="samples">每次記錄時各條線的氣運；最後一筆是結算的數字。</param>
+/// <param name="all">每次記錄時各條線的氣運；最後一筆是結算的數字。</param>
 /// <param name="seconds">從第一筆到最後一筆經過多久。</param>
 /// <param name="lines">每條線的名字與顏色，順序與每筆記錄相同。</param>
 /// <param name="mine">要畫粗的那一條；觀戰時為 -1。</param>
-public sealed partial class LuckChart(IReadOnlyList<int[]> samples, int seconds, (string Name, Color Color)[] lines, int mine) : Control
+public sealed partial class LuckChart(IReadOnlyList<int[]> all, int seconds, (string Name, Color Color)[] lines, int mine) : Control
 {
     private const int FontSize = 24, Left = 60, Right = 132, Top = 14, Bottom = 40, RowGap = 28;
     private const float DrawSeconds = 1.2f;
+    /// <summary>點太密會擠成一團鋸齒，整場最多取這麼多點。</summary>
+    private const int Points = 50;
+    private readonly int[][] _samples = all.Count <= Points ? [.. all] : [.. Enumerable.Range(0, Points).Select(i => all[i * (all.Count - 1) / (Points - 1)])];
     private float _shown;
 
     public LuckChart() : this([], 0, [], -1) { }
@@ -31,14 +34,14 @@ public sealed partial class LuckChart(IReadOnlyList<int[]> samples, int seconds,
 
     public override void _Draw()
     {
-        if (samples.Count < 2) return;
+        if (_samples.Length < 2) return;
         Font font = GetThemeDefaultFont();
         var plot = new Rect2(Left, Top, Size.X - Left - Right, Size.Y - Top - Bottom);
-        int low = samples.Min(s => s.Min()), high = Math.Max(samples.Max(s => s.Max()), low + 10);
+        int low = _samples.Min(s => s.Min()), high = Math.Max(_samples.Max(s => s.Max()), low + 10);
         int step = Step(high - low);
         (low, high) = (low / step * step, (high + step - 1) / step * step);
         float Y(float luck) => Mathf.Round(plot.End.Y - (luck - low) / (high - low) * plot.Size.Y);
-        float X(float sample) => Mathf.Round(plot.Position.X + sample / (samples.Count - 1) * plot.Size.X);
+        float X(float sample) => Mathf.Round(plot.Position.X + sample / (_samples.Length - 1) * plot.Size.X);
 
         for (int luck = low; luck <= high; luck += step)
         {
@@ -49,17 +52,17 @@ public sealed partial class LuckChart(IReadOnlyList<int[]> samples, int seconds,
         foreach (int half in (int[])[0, 1, 2])
         {
             int at = seconds * half / 2;
-            DrawString(font, new(X((samples.Count - 1) * half / 2f) - 40, Size.Y - 8), $"{at / 60}:{at % 60:00}", HorizontalAlignment.Center, 80, FontSize, Palette.InkSoft);
+            DrawString(font, new(X((_samples.Length - 1) * half / 2f) - 40, Size.Y - 8), $"{at / 60}:{at % 60:00}", HorizontalAlignment.Center, 80, FontSize, Palette.InkSoft);
         }
 
-        float until = _shown * (samples.Count - 1);
+        float until = _shown * (_samples.Length - 1);
         // 自己的最後畫，才不會被別人蓋住
         foreach (int i in Enumerable.Range(0, lines.Length).OrderBy(i => i == mine))
         {
             var path = new List<Vector2>();
-            for (int k = 0; k <= (int)until; k++) path.Add(new(X(k), Y(samples[k][i])));
-            int next = Math.Min((int)until + 1, samples.Count - 1);
-            path.Add(new(X(until), Y(Mathf.Lerp(samples[(int)until][i], samples[next][i], until - (int)until))));
+            for (int k = 0; k <= (int)until; k++) path.Add(new(X(k), Y(_samples[k][i])));
+            int next = Math.Min((int)until + 1, _samples.Length - 1);
+            path.Add(new(X(until), Y(Mathf.Lerp(_samples[(int)until][i], _samples[next][i], until - (int)until))));
             if (i == mine) DrawPolyline([.. path], Palette.Ink, 10);
             DrawPolyline([.. path], lines[i].Color, i == mine ? 6 : 3);
             Vector2 tip = path[^1];
@@ -68,14 +71,14 @@ public sealed partial class LuckChart(IReadOnlyList<int[]> samples, int seconds,
         }
         if (_shown < 1) return;
         // 名字寫在線的右端，氣運相近時往下讓開；碰到底就整串往上推，不蓋到時間
-        int[] order = [.. Enumerable.Range(0, lines.Length).OrderByDescending(i => samples[^1][i])];
+        int[] order = [.. Enumerable.Range(0, lines.Length).OrderByDescending(i => _samples[^1][i])];
         var rows = new float[order.Length];
-        for (int k = 0; k < order.Length; k++) rows[k] = Math.Max(Y(samples[^1][order[k]]), k == 0 ? Top : rows[k - 1] + RowGap);
+        for (int k = 0; k < order.Length; k++) rows[k] = Math.Max(Y(_samples[^1][order[k]]), k == 0 ? Top : rows[k - 1] + RowGap);
         for (int k = order.Length - 1; k >= 0; k--) rows[k] = Math.Min(rows[k], k == order.Length - 1 ? plot.End.Y : rows[k + 1] - RowGap);
         for (int k = 0; k < order.Length; k++)
         {
             var line = lines[order[k]];
-            DrawLine(new(plot.End.X + 7, Y(samples[^1][order[k]])), new(plot.End.X + 20, rows[k]), line.Color, 2);
+            DrawLine(new(plot.End.X + 7, Y(_samples[^1][order[k]])), new(plot.End.X + 20, rows[k]), line.Color, 2);
             DrawString(font, new(plot.End.X + 26, rows[k] + 8), Fit(font, line.Name), HorizontalAlignment.Left, -1, FontSize, line.Color);
         }
     }
