@@ -231,6 +231,9 @@ public static class Art
         c.DrawTextureRectRegion(Items, to, from, tint);
     }
 
+    public static void DrawHead(CanvasItem c, Profession p, int id, Vector2 center) =>
+        c.DrawTextureRectRegion(Sheet(p, id), new(center - new Vector2(9, 8), 18, 16), new(15, 9, 18, 16));
+
     public static AtlasTexture Icon(Trick trick) => new() { Atlas = Tricks, Region = new((int)trick * 16, 0, 16, 16) };
 
     /// <param name="trick"><see cref="Trick.None"/> 畫福袋。</param>

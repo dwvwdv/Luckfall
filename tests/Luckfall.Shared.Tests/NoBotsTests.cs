@@ -90,6 +90,28 @@ public class NoBotsTests
         Assert.True(Assert.Single(_reports).Casual); // 不到 4 人不列入戰績
     }
 
+    [Theory]
+    [InlineData(5, false)]
+    [InlineData(25, true)]
+    public void Match_ends_early_only_when_the_others_stay_away(int away, bool early)
+    {
+        NetClient[] all = Start(2);
+        Tick(30);
+        _host.Disconnected(2);
+        _clients.Remove(2);
+        Tick(away * MatchConfig.TickRate);
+        Assert.Equal(early, _host.Sim!.TicksLeft < 10 * MatchConfig.TickRate);
+        if (!early)
+        {
+            var back = new NetClient("客2", all[1].Token, Profession.Commoner) { Send = (p, _) => _host.Receive(2, p) };
+            _clients[2] = back;
+            _host.Connected(2);
+            back.Connected();
+        }
+        Tick(18 * MatchConfig.TickRate);
+        Assert.Equal(early ? 1 : 0, _reports.Count);
+    }
+
     [Fact]
     public void Latecomer_waits_inside_and_plays_the_next_match()
     {
