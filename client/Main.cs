@@ -112,12 +112,10 @@ public partial class Main : Node
         if (_dev.QuitOnFinish) server.MatchFinished += () => GetTree().CreateTimer(3).Timeout += () => GetTree().Quit();
     }
 
-    private void ShowMenu() => ShowMenu(null);
-
-    private void ShowMenu(string? notice)
+    private void ShowMenu()
     {
         LeaveEverything();
-        var menu = new MainMenu(_settings, notice);
+        var menu = new MainMenu(_settings);
         menu.SoloRequested += ShowSolo;
         menu.OnlineRequested += () => ShowOnline(null);
         menu.MatchmakingRequested += () => ShowMatchmaking(null);
@@ -260,6 +258,7 @@ public partial class Main : Node
         _hud.RestartRequested += StartSolo;
         _hud.AgainRequested += () => _session?.Client.SetReady(true);
         _hud.MenuRequested += ShowMenu;
+        _hud.SetupRequested += ShowSolo;
         _hud.ResumeRequested += ToggleMenu;
     }
 
