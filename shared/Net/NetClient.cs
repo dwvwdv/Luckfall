@@ -228,6 +228,15 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         foreach (var (_, input, _) in _unacked.Skip(from)) PlayerMotion.Step(ref _predicted, input, Map);
     }
 
+    private Buttons _lastKeys;
+
+    /// <summary>觀戰時按左右換人看。伺服器會重送一次開局訊息，畫面跟著重開。</summary>
+    private void SwitchView(Buttons pressed)
+    {
+        int step = pressed.HasFlag(Buttons.Right) ? 1 : pressed.HasFlag(Buttons.Left) ? -1 : 0;
+        if (step != 0) Send(Wire.Watch((LocalId + step + _cards.Length) % _cards.Length), true);
+    }
+
     private void ShrinkError()
     {
         float limit = _predicted.Stun > 0 ? StunnedCorrection : MaxCorrection, length = _error.Length;
@@ -243,6 +252,8 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         _steps++;
         _shouts.Step();
         MatchPhase phase = _buffer[^1].State.Phase;
+        Buttons pressed = input & ~_lastKeys;
+        _lastKeys = input;
         if (phase == MatchPhase.Playing && !Watching)
         {
             _unacked.Add((++_seq, input, Now));
@@ -288,6 +299,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         Current = shown;
         shown.SkillCooldown = _predicted.SkillCooldown;
         while (_eventQueue.TryPeek(out var e) && e.Tick <= _playhead + .5) _events.AddRange(_eventQueue.Dequeue().Events);
+        if (Watching && phase != MatchPhase.Finished) SwitchView(pressed);
     }
 
     private static MatchSnapshot Blend(MatchSnapshot a, MatchSnapshot b, double at)
