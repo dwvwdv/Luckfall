@@ -271,6 +271,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         bool sameGame = wanted == _settings with { Open = wanted.Open };
         _settings = wanted;
         _map = wanted.MapIndex ?? _map;
+        FitMap();
         // 先前的準備是對舊設定的同意，不能沿用；只是開放加入的話，這局怎麼打沒有變
         if (!sameGame) foreach (Seat s in _seats) s.Ready = false;
         SendLobby();
@@ -391,6 +392,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     {
         // 準備、離線與換房主都會走到這裡；一開始倒數就給滿時間
         if (Counting && !_counting) _timer = config.LobbyTicks;
+        // 倒數開始後不因有人進出而換場地
+        if (!_counting) FitMap();
         _counting = Counting;
         _lobbyStale = _lobbyBudget < LobbyRefillTicks;
         if (_lobbyStale) return;
@@ -400,6 +403,13 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked, config.LengthLocked, CanEvict, config.CanOpen);
         for (int i = 0; i < _seats.Count; i++)
             if (_seats[i].Connection is { } c) Send(c, Wire.Lobby(info with { LocalSeat = i }), true);
+    }
+
+    /// <summary>輪替時，公布的場地不適合現在的人數就換到下一張適合的。</summary>
+    private void FitMap()
+    {
+        int players = HeadCount();
+        if (_settings.MapIndex == null && !Maps.Suits(Maps.All[_map], players)) _map = Maps.Next(_map, players);
     }
 
     /// <summary>照現在的座位與設定，下一局含電腦會有幾人。</summary>

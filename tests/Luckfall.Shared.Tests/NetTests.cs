@@ -199,7 +199,54 @@ public class NetTests(ITestOutputHelper output)
             played.Add(clients[0].Map);
             Assert.Equal(2, net.Host.Sim!.Players.Count);
         }
-        Assert.Equal([Maps.Courtyard, Maps.Grotto, Maps.Teahouse, Maps.Lanterns, Maps.FrozenRiver, Maps.Leitai, Maps.Grotto], played);
+        Assert.Equal([Maps.Grotto, Maps.Teahouse, Maps.Lanterns, Maps.FrozenRiver, Maps.Leitai, Maps.Grotto, Maps.Teahouse], played);
+    }
+
+    [Fact]
+    public void Lobby_moves_on_to_a_fitting_arena_when_the_head_count_changes()
+    {
+        var net = new FakeNetwork(new() { LobbyTicks = 10_000 });
+        NetClient host = net.Join("甲").Client;
+        net.Join("乙");
+        ArenaMap Announced(Func<RoomSettings, RoomSettings> change)
+        {
+            host.SetRoom(change(host.Lobby!.Settings));
+            net.Tick(60);
+            return Maps.All[host.Lobby!.MapIndex];
+        }
+
+        net.Tick(60);
+        Assert.Same(Maps.Courtyard, Maps.All[host.Lobby!.MapIndex]);
+        Assert.Same(Maps.Grotto, Announced(s => s with { Bots = false }));
+        // 石窟人多也適合，不必再換
+        Assert.Same(Maps.Grotto, Announced(s => s with { Bots = true }));
+        // 房主指定的場地照他的意思
+        int leitai = Maps.All.IndexOf(Maps.Leitai), beacon = Maps.All.IndexOf(Maps.Beacon);
+        Assert.Same(Maps.Beacon, Announced(s => s with { Bots = false, MapIndex = beacon }));
+        Assert.Same(Maps.Leitai, Announced(s => s with { Bots = true, MapIndex = leitai }));
+        // 改回輪替時擂台裝不下八個人
+        Assert.Same(Maps.Courtyard, Announced(s => s with { MapIndex = null }));
+    }
+
+    [Fact]
+    public void Announced_arena_stays_put_once_the_countdown_is_running()
+    {
+        var net = new FakeNetwork(new() { LobbyTicks = 10_000, Bots = false });
+        (int Connection, NetClient Client)[] joined = [.. Enumerable.Range(0, 4).Select(i => net.Join($"{i}"))];
+        NetClient[] clients = [.. joined.Select(j => j.Client)];
+        int market = Maps.All.IndexOf(Maps.Market);
+        net.Tick(60);
+        clients[0].SetRoom(clients[0].Lobby!.Settings with { MapIndex = market });
+        net.Tick(60);
+        clients[0].SetRoom(clients[0].Lobby!.Settings with { MapIndex = null });
+        net.Tick(60);
+        Assert.Equal(market, clients[0].Lobby!.MapIndex);
+
+        net.Host.Disconnected(joined[3].Connection);
+        net.Host.Disconnected(joined[2].Connection);
+        net.Tick(60);
+        Assert.Equal(2, clients[0].Lobby!.Seats.Length);
+        Assert.Equal(market, clients[0].Lobby!.MapIndex);
     }
 
     [Theory]
