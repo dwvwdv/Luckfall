@@ -103,6 +103,17 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         if (State == NetState.Playing && Current is { Phase: not MatchPhase.Finished } && _shouts.TrySay(LocalId, line)) Send(Wire.Say(line), true);
     }
 
+    private readonly Queue<ChatLine> _chat = [];
+
+    /// <summary>打字聊天。自己的話也等伺服器轉送回來才出現，大家看到的順序才會一樣。</summary>
+    public void Chat(string text)
+    {
+        if (State is NetState.Lobby or NetState.Playing && Shared.Chat.Clean(text) is { Length: > 0 } clean) Send(Wire.Chat(clean), true);
+    }
+
+    /// <summary>取走還沒看過的話。</summary>
+    public IEnumerable<ChatLine> TakeChat() { while (_chat.TryDequeue(out ChatLine line)) yield return line; }
+
     public void Receive(byte[] packet)
     {
         var (kind, r) = Wire.Open(packet);
@@ -122,6 +133,10 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
             case MessageKind.Said when State == NetState.Playing:
                 Shout shout = Wire.ReadSaid(r);
                 if (shout.PlayerId < _cards.Length) _shouts.Add(shout);
+                break;
+            case MessageKind.Chatted:
+                ChatLine chat = Wire.ReadChatted(r);
+                if (chat.Text != "" && _chat.Count < 64) _chat.Enqueue(chat);
                 break;
             case MessageKind.Again when State == NetState.Playing: _again = Wire.ReadAgain(r); break;
         }

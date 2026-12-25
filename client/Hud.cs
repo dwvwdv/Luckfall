@@ -445,6 +445,9 @@ public partial class Hud : CanvasLayer
             ("回主選單", () => MenuRequested?.Invoke()));
     }
 
+    /// <summary>結算時聊天放在頒獎台上方的空白。</summary>
+    public Rect2 ChatArea => new((_root.Size - new Vector2(1050, 720)) / 2, new(400, 250));
+
     public void CloseOverlay() { _overlay?.QueueFree(); (_overlay, _refreshAgain) = (null, null); }
 
     private VBoxContainer OpenOverlay()

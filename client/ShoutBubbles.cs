@@ -18,6 +18,13 @@ public sealed class ShoutBubbles
         foreach (Shout s in shouts) _shouts[s.PlayerId] = (Shouts.Lines[s.Line], time);
     }
 
+    /// <summary>打字聊天的內容；太長時只冒前幾個字，全文在左下角。</summary>
+    public void Say(int playerId, string text, float time)
+    {
+        const int longest = 14;
+        _shouts[playerId] = (text.Length > longest ? text[..longest] + "…" : text, time);
+    }
+
     /// <summary>每一幀畫名字時回報位置，氣泡據此避開。</summary>
     public void Avoid(int playerId, Rect2 name) => _names[playerId] = name;
 

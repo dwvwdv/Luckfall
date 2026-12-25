@@ -94,6 +94,11 @@ public partial class MatchView : Node2D
         foreach (Shout s in shouts) _audio?.Play(Audio.Sound.ShoutFortune + s.Line, V(_now.Players[s.PlayerId].Pos) - V(_now.Players[_localId].Pos));
     }
 
+    public void Say(ChatLine line)
+    {
+        if (line.Seat < _now.Players.Length && _now.Players[line.Seat].Name == line.Name) _bubbles.Say(line.Seat, line.Text, _time);
+    }
+
     private void PlaySounds(IReadOnlyList<GameEvent> events, Audio audio)
     {
         Vector2 ear = V(_now.Players[_localId].Pos);

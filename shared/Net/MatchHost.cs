@@ -67,6 +67,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         /// <summary>按鍵多久沒有變化。</summary>
         public int Idle;
         public readonly SortedDictionary<uint, Buttons> Inputs = [];
+        public readonly ChatLimit Chat = new(ChatLimit.HostSeconds);
     }
 
     private readonly DetRandom _rng = new(seed);
@@ -190,6 +191,11 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 _shoutReadyAt[seat.PlayerId] = _ticks + Shouts.HostGapTicks;
                 SendShout(new(seat.PlayerId, line), except: seat);
                 break;
+            case MessageKind.Chat when seat != null:
+                string text = Wire.ReadChat(r);
+                // 內容不寫進伺服器紀錄
+                if (text != "" && seat.Chat.TryUse()) Broadcast(Wire.Chatted(new(seat.Name, seat.PlayerId >= 0 ? seat.PlayerId : _seats.IndexOf(seat), text)));
+                break;
             case MessageKind.Evict when seat != null && Sim == null:
                 string name = Wire.ReadEvict(r);
                 if (CanEvict && seat == _seats[HostSeat] && _seats.Find(s => s.Name == name) is { } target && target != seat) Evict(target);
@@ -297,6 +303,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     public void Tick()
     {
         _ticks++;
+        foreach (Seat s in _seats) s.Chat.Advance(MatchConfig.Dt);
         foreach (int c in _pending.Keys.ToArray())
             if (--_pending[c] <= 0) { _pending.Remove(c); Kick(c); }
 

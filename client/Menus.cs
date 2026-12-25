@@ -210,13 +210,16 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
 
 public partial class LobbyMenu(NetSession session, Settings settings, Func<string> hint, Func<string, Control>? invite = null) : Panel
 {
+    /// <summary>聊天疊在座位表下半，人少時那裡是空的。</summary>
+    public Rect2 ChatArea => _table.GetGlobalRect();
+    private PanelContainer _table = null!;
     private Label _status = null!, _place = null!, _tip = null!;
     /// <summary>這一局的場地，不是房主的人也看得到。</summary>
     private readonly MapCard.Thumb _thumb = new();
     private Seat[] _seats = [];
     private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!;
 
-    public event Action? LeaveRequested;
+    public event Action? LeaveRequested, ChatRequested;
 
     public LobbyMenu() : this(new(), new(), () => "") { }
 
@@ -238,7 +241,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         foreach (Seat seat in _seats) seats.AddChild(seat);
         var picker = new ProfessionPicker(settings);
         picker.Picked += p => { if (session.Client.State == NetState.Lobby) session.Client.Pick(p); };
-        HBoxContainer middle = Ui.Row(Ui.Plate(seats, "inset", 12), picker);
+        HBoxContainer middle = Ui.Row(_table = Ui.Plate(seats, "inset", 12), picker);
         middle.AddThemeConstantOverride("separation", 28);
         box.AddChild(middle);
         _map = Setting("場地", s => s with { MapIndex = s.MapIndex is not { } m ? 0 : m + 1 < Maps.All.Count ? m + 1 : null });
@@ -251,7 +254,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         (_tip.AutowrapMode, _tip.CustomMinimumSize) = (TextServer.AutowrapMode.WordSmart, new(1000, 0));
         box.AddChild(_tip);
         _ready = Ui.Dress(Ui.Button("準備", () => { if (Lobby is { } l) session.Client.SetReady(!l.Seats[l.LocalSeat].Ready); }), Ui.Look.Main);
-        HBoxContainer actions = Ui.Row(_ready, Ui.Button("離開", () => LeaveRequested?.Invoke()));
+        HBoxContainer actions = Ui.Row(_ready, Ui.Button("聊天（Enter）", () => ChatRequested?.Invoke()), Ui.Button("離開", () => LeaveRequested?.Invoke()));
         if (invite != null)
         {
             actions.AddChild(Ui.Button("邀請好友", () => { if (Lobby is { } l) AddChild(invite(l.Room)); }));
