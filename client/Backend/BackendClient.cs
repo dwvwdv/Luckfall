@@ -45,7 +45,8 @@ public sealed record FriendRecord(string Id, int Matches, int Ahead);
 /// <param name="Online">現在總共幾人在線上，含自己；後端還沒更新時是 0。</param>
 /// <param name="Playing">現在直接進場會遇到幾個真人；0 表示只有電腦。</param>
 /// <param name="Searching">除了自己，現在有幾人正在找對手。</param>
-public sealed record FriendList(string Code, Friend[] Friends, int Online = 0, int Playing = 0, int Searching = 0);
+/// <param name="Rooms">none 是沒有遊戲主機在線上，full 是房間都開滿了，平常是空白。</param>
+public sealed record FriendList(string Code, Friend[] Friends, int Online = 0, int Playing = 0, int Searching = 0, string Rooms = "");
 /// <summary>最近同場過的真人。</summary>
 public sealed record Acquaintance(string Id, string Name);
 /// <summary>配對結果：要連到哪台遊戲伺服器、哪個房間、入場票證，以及那台伺服器的憑證。</summary>

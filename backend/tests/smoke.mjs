@@ -394,6 +394,17 @@ test("看得到有幾人正在找對手", async () => {
   assert.deepEqual([await looking(a, false), await looking(b, false)], [0, 0], "取消就不算");
 });
 
+test("沒有遊戲主機或房間開滿時，玩家看得出來", async () => {
+  const u = await login(), rooms = async () => (await u.rpc("friends")).body.rooms;
+  assert.equal(await rooms(), "");
+  await beat({ rooms: 5 });
+  assert.equal(await rooms(), "full");
+  await beat({ maxRooms: 0 });
+  assert.equal(await rooms(), "none");
+  await beat();
+  assert.equal(await rooms(), "");
+});
+
 test("線上人數含選單與對局中的人，同一人只算一次", async () => {
   const [a, b] = await Promise.all(["甲", "乙"].map(login));
   const online = async u => (await u.rpc("friends")).body.online;
