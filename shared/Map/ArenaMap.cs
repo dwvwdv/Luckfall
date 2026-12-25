@@ -41,6 +41,9 @@ public sealed class ArenaMap
     /// <summary>原本的字元圖，完整寬度。</summary>
     public IReadOnlyList<string> Rows { get; }
 
+    /// <summary>整張都在水裡，沒有露出來的水面；裡面的氣流是氣泡柱。</summary>
+    public bool Sunken { get; }
+
     /// <summary>沿用哪張場地的圖塊、遠景與擺飾；內建的場地就是自己。</summary>
     public ArenaMap Look { get; }
 
@@ -100,6 +103,7 @@ public sealed class ArenaMap
                 if (_gust[i - 1] == _gust[i + 1]) _gust[i] = _gust[i - 1];
             }
         if (screens.Count > MaxScreens) throw new ArgumentException($"{name} 有 {screens.Count} 面屏風，最多 {MaxScreens} 面");
+        Sunken = _water.Contains(true) && !rows.Any(r => r.AsSpan().ContainsAny('.', '}', '{'));
         Screens = screens;
         PlayerSpawns = players;
         LuckSpawns = luck;

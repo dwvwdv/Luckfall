@@ -108,18 +108,23 @@ public static class ArenaMaker
             if (d[x, y - 2] is '.' or '^') d.Paint(x, y - 2, x, y - 2, 'L');
 
         // 水和橫風填滿剩下的空隙，所以最後才放
-        if (picked.Contains(7)) Fill(d, ground - 3, 'w');
+        bool sunken = picked.Contains(7) && rng.Next(2) == 0;
+        if (sunken) Fill(d, 1, 'w', ground);
+        else if (picked.Contains(7)) Fill(d, ground - 3, 'w');
         if (picked.Contains(8)) Fill(d, floors[rng.Next(floors.Count)].Y - 3, rng.Next(2) == 0 ? '}' : '{');
         // 冰和水配看起來合理的外觀，其他機關哪裡都說得通
-        if (picked.Contains(7)) d.Look = Maps.All.IndexOf(rng.Next(2) == 0 ? Maps.Grotto : Maps.Ferry);
+        if (sunken) d.Look = Maps.All.IndexOf(Maps.DragonPalace);
+        else if (picked.Contains(7)) d.Look = Maps.All.IndexOf(rng.Next(2) == 0 ? Maps.Grotto : Maps.Ferry);
         else if (picked.Contains(2)) d.Look = Maps.All.IndexOf(Maps.FrozenRiver);
+        // 沒有水的場地不能長得像海底
+        else if (Maps.All[d.Look] == Maps.DragonPalace) d.Look = Maps.All.IndexOf(Maps.Courtyard);
         return d;
     }
 
-    /// <summary>把連續三列的空格換成水或風。</summary>
-    private static void Fill(ArenaDraft d, int top, char tile)
+    /// <summary>把連續幾列的空格換成水或風。</summary>
+    private static void Fill(ArenaDraft d, int top, char tile, int rows = 3)
     {
-        for (int y = Math.Max(1, top); y < top + 3; y++)
+        for (int y = Math.Max(1, top); y < Math.Min(top + rows, d.Height - 1); y++)
             for (int x = 1; x < d.Width / 2; x++) if (d[x, y] == '.') d.Paint(x, y, x, y, tile);
     }
 

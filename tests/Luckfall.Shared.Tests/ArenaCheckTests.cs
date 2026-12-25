@@ -116,6 +116,16 @@ public class ArenaCheckTests(ITestOutputHelper output)
         output.WriteLine($"空場地 {blank.Hits:F2}");
     }
 
+    /// <summary>龍宮的外觀是海底，只給整張在水裡的場地用。</summary>
+    [Fact]
+    public void Only_sunken_arenas_look_like_the_sea_bed()
+    {
+        Assert.Equal([Maps.DragonPalace], Maps.All.Where(m => m.Sunken));
+        ArenaMap[] made = [.. Enumerable.Range(1, 40).AsParallel().Select(seed => ArenaMaker.Make("隨機", (ulong)seed * 0x9E3779B97F4A7C15).Build())];
+        Assert.Contains(made, m => m.Sunken);
+        Assert.All(made, m => Assert.Equal(m.Sunken, m.Look == Maps.DragonPalace));
+    }
+
     [Fact]
     public void Made_arenas_are_playable_lively_and_repeatable()
     {
