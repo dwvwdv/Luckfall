@@ -63,6 +63,19 @@ public class KeyMapTests
     }
 
     [Theory]
+    [InlineData("7;8;9", "7;9;4")]     // 拿掉第二個動作，最後補上新的
+    [InlineData("7;8;4", "7;4;1")]     // 新動作的預設鍵被用掉，改用空著的
+    [InlineData("7;8;60", "7;3;4")]    // 後來不開放的鍵換成預設
+    [InlineData("7;8;7", "1,2;3;4")]
+    [InlineData("7", "1,2;3;4")]
+    public void Settings_from_before_an_action_was_replaced_keep_the_other_keys(string text, string expected)
+    {
+        KeyMap m = Map();
+        m.LoadOld(text, k => k < 50, removed: 1, added: 2);
+        Assert.Equal(expected, m.Save());
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("1;2")]
     [InlineData("1;;3")]
