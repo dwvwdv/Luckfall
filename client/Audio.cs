@@ -26,6 +26,8 @@ public partial class Audio(Settings settings) : Node
     private readonly AudioStreamPlayer _home = new(), _battle = new();
     /// <summary>場地的環境聲。</summary>
     private readonly AudioStreamPlayer _air = new();
+    /// <summary>白天聽鳥叫的場地，黃昏時換成的蟲鳴。</summary>
+    private readonly AudioStreamPlayer _evening = new();
     /// <summary>明亮、昏暗場地的兩首配樂與戰鼓同長同速，一起播放，只調各自的音量。</summary>
     private readonly AudioStreamSynchronized _score = new() { StreamCount = 3 };
     private float _drums, _fight, _dark;
@@ -50,6 +52,7 @@ public partial class Audio(Settings settings) : Node
         AddChild(_home);
         AddChild(_battle);
         AddChild(_air);
+        AddChild(_evening);
         Blend();
         _home.Play();
     }
@@ -78,12 +81,18 @@ public partial class Audio(Settings settings) : Node
     /// <summary>最後衝刺：戰鼓加入，配樂稍微加快。</summary>
     public bool Rush { get; set; }
 
+    /// <summary>天色多暗，0 為白天，1 為黃昏。</summary>
+    public float Dusk { get; set; }
+
     /// <summary>換成對局的曲子與場地的環境聲；上一首已經淡完才從頭開始。</summary>
     public void Battle(Art.Theme arena)
     {
         (_fighting, _dim) = (true, arena.Dim);
         _air.Stream = Track(arena.Ambience);
         _air.Play();
+        Dusk = 0;
+        _evening.Stream = arena.Ambience == "birds" ? Track("crickets") : null;
+        if (_evening.Stream != null) _evening.Play();
         if (_fight > 0) return;
         _dark = _dim ? 1 : 0;
         _battle.Play();
@@ -108,6 +117,7 @@ public partial class Audio(Settings settings) : Node
         {
             _battle.Stop();
             _air.Stop();
+            _evening.Stop();
         }
     }
 
@@ -116,7 +126,9 @@ public partial class Audio(Settings settings) : Node
         // 用平方根交接，換曲途中總音量才不會凹下去
         _home.VolumeLinear = settings.MusicVolume * Mathf.Sqrt(1 - _fight);
         _battle.VolumeLinear = settings.MusicVolume * Mathf.Sqrt(_fight);
-        _air.VolumeLinear = settings.SoundVolume * AirLevel * _fight;
+        float evening = _evening.Stream != null ? Dusk : 0;
+        _air.VolumeLinear = settings.SoundVolume * AirLevel * _fight * Mathf.Sqrt(1 - evening);
+        _evening.VolumeLinear = settings.SoundVolume * AirLevel * _fight * Mathf.Sqrt(evening);
         _battle.PitchScale = 1 + _drums * .08f;
         float[] volumes = [Mathf.Sqrt(1 - _dark), Mathf.Sqrt(_dark), _drums * DrumLevel];
         for (int i = 0; i < volumes.Length; i++) _score.SetSyncStreamVolume(i, Mathf.Max(Silent, Mathf.LinearToDb(volumes[i])));
