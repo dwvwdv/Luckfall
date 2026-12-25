@@ -65,6 +65,8 @@ public static class Art
         Panda, BambooFountain, BambooShoots, BambooPoles, MossLantern, Guqin, WindChime, BambooLeaves,
         // 除夕：前六個立在地上，後兩個掛在平台下
         Kumquat, LionDance, FeastTable, GiftBoxes, RiceWine, PlumVase, NewYearLantern, FortuneKnot,
+        // 龍宮：前六個立在地上，後兩個掛在平台下
+        FanCoral, PearlClam, CoralLantern, StoneTurtle, SunkenChest, Kelp, JellyfishLantern, PearlStrings,
     }
 
     /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右；擺飾分放在地上與掛在平台下的。Ambience 是環境聲的檔名。</summary>
@@ -121,6 +123,9 @@ public static class Art
         new(Load("tiles/new_year"), Load("backgrounds/new_year_street"), new("4c3f58"),
             [Prop.Kumquat, Prop.LionDance, Prop.FeastTable, Prop.GiftBoxes, Prop.RiceWine, Prop.PlumVase], [Prop.NewYearLantern, Prop.FortuneKnot],
             new([new("ffffff"), new("c8cfe4")], new(-8, 26), new(2, 2), 12), "crickets") { Fireworks = new(290, 48, 155, 64) },
+        new(Load("tiles/dragon_palace"), Load("backgrounds/dragon_palace"), new("467574"),
+            [Prop.FanCoral, Prop.PearlClam, Prop.Kelp, Prop.CoralLantern, Prop.StoneTurtle, Prop.SunkenChest], [Prop.JellyfishLantern, Prop.PearlStrings],
+            new([new("d8f4ec"), new("a8dcd8")], new(3, -16), new(2, 2), 5, Twinkle: true), "deep"),
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map.Look)) % Themes.Length];
