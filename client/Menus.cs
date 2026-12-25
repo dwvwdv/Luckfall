@@ -3,155 +3,6 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>主選單與連線大廳。</summary>
-public partial class MainMenu(Settings settings, string? notice) : Panel
-{
-    public event Action? SoloRequested, OnlineRequested, MatchmakingRequested;
-
-    public MainMenu() : this(new(), null) { }
-
-    public override void _Ready()
-    {
-        Ui.Backdrop(this);
-        Button solo = Ui.Dress(Ui.Button("單機對戰", () => Go(SoloRequested)), Ui.Look.Main);
-        Button count = null!;
-        count = Ui.Small("", () =>
-        {
-            (settings.PlayerCount, settings.Teamed) = RoomSettings.NextFill(settings.PlayerCount, settings.Teamed);
-            count.Text = CountText();
-        });
-        count.Text = CountText();
-        var card = new MapCard();
-        Button map = null!;
-        string MapText() => settings.Map < 0 ? "場地：隨機" : $"場地：{Maps.All[settings.Map].Name}";
-        map = Ui.Small("", () =>
-        {
-            settings.Map = settings.Map + 1 < Maps.All.Count ? settings.Map + 1 : -1;
-            map.Text = MapText();
-            card.Show(settings.Map);
-        });
-        map.Text = MapText();
-        card.Show(settings.Map);
-        Button level = null!;
-        string LevelText() => $"電腦：{BotTuning.All[(int)settings.BotLevel].Name}";
-        level = Ui.Small("", () =>
-        {
-            settings.BotLevel = (BotLevel)(((int)settings.BotLevel + 1) % BotTuning.All.Count);
-            level.Text = LevelText();
-        });
-        level.Text = LevelText();
-        Button length = null!;
-        length = Ui.Small("", () =>
-        {
-            settings.MatchSeconds = RoomSettings.NextLength(settings.MatchSeconds);
-            length.Text = Ui.LengthText(settings.MatchSeconds);
-        });
-        length.Text = Ui.LengthText(settings.MatchSeconds);
-
-        // 左邊是標題與主要行動，右邊紙牌放出戰前的選擇
-        var left = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        left.AddThemeConstantOverride("separation", 14);
-        left.AddChild(Ui.Picture(Ui.Image("title")));
-        left.AddChild(_slogan = Slogan("沒有死亡，只有誰的運氣更好"));
-        const string goal = "時間到時，氣運最多的人贏";
-        Label about = _about = Slogan(goal);
-        about.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        left.AddChild(about);
-        if (notice != null)
-        {
-            Label warning = Ui.Centered(notice, 24, Palette.Cinnabar);
-            warning.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            left.AddChild(Ui.Plate(warning));
-        }
-        left.AddChild(new Control { CustomMinimumSize = new(0, 6) });
-        Button online = Ui.Button("連線對戰", () => Go(OnlineRequested));
-        foreach (var (b, text) in ((Button, string)[])
-        [
-            (solo, goal), (Ui.Button("線上配對", () => Go(MatchmakingRequested)), "自動找對手，或用房號約朋友"),
-            (online, "自己開房，或加入朋友的房間"), (Ui.Small("離開遊戲", () => GetTree().Quit()), goal),
-        ])
-        {
-            // 選到或指到時才說明，不必多占一行
-            b.FocusEntered += () => about.Text = text;
-            b.MouseEntered += () => about.Text = text;
-            b.CustomMinimumSize = new(320, 0);
-            b.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
-            left.AddChild(b);
-        }
-
-        var right = new VBoxContainer();
-        right.AddThemeConstantOverride("separation", 12);
-        right.AddChild(Ui.Text("選擇職業", 24, Palette.Cinnabar));
-        var picker = new ProfessionPicker(settings);
-        right.AddChild(picker);
-        right.AddChild(Ui.Text("單機設定", 24, Palette.Cinnabar));
-        right.AddChild(Ui.Row(count, length, level, map));
-        right.AddChild(card);
-        right.AddChild(Ui.Text("聲音、畫面與操作", 24, Palette.Cinnabar));
-        right.AddChild(Ui.OptionsRow(this, settings));
-        // 時間與場地的字數會變，留好最長的寬度才不會每按一次就推擠版面
-        foreach (var (b, width) in ((Button, int)[])[(count, 158), (length, 190), (level, 160), (map, 172)]) b.CustomMinimumSize = new(width, 0);
-
-        var center = new CenterContainer();
-        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        HBoxContainer page = Ui.Row(left, Ui.Plate(right, "plate", 24));
-        page.AddThemeConstantOverride("separation", 48);
-        center.AddChild(page);
-        AddChild(center);
-        // 版本不同不能連線，要讓朋友對得起來
-        Label version = Ui.Text($"版本 {Updater.Version}", 24, Palette.InkSoft, Palette.Paper);
-        version.Position = new(16, 8);
-        AddChild(version);
-        // 往右先到職業與單機設定，否則會直接跳到最底下的音量
-        solo.FocusNeighborRight = solo.GetPathTo(picker.Selected);
-        online.FocusNeighborRight = online.GetPathTo(count);
-        solo.GrabFocus();
-    }
-
-    private Label _slogan = null!, _about = null!;
-    private Button? _update;
-
-    /// <summary>在標題下放一個更新按鈕，取代那裡的標語。</summary>
-    /// <param name="why">為什麼沒有自動更新；空白就不說明。</param>
-    public void ShowUpdate(string text, string why, Action pressed)
-    {
-        ClearUpdate();
-        _update = Ui.Small(text, pressed);
-        (_update.CustomMinimumSize, _update.SizeFlagsHorizontal) = (new(320, 0), SizeFlags.ShrinkCenter);
-        _update.FocusEntered += Explain;
-        _update.MouseEntered += Explain;
-        _slogan.AddSibling(_update);
-        _slogan.Visible = false;
-        // 多了按鈕和一行說明，排緊一點才放得進 720
-        ((VBoxContainer)_slogan.GetParent()).AddThemeConstantOverride("separation", 8);
-        if (why != "") Explain();
-        void Explain() => _about.Text = why == "" ? "下載後會自動重新開啟" : why;
-    }
-
-    public void ClearUpdate()
-    {
-        _update?.QueueFree();
-        _update = null;
-        _slogan.Visible = true;
-        ((VBoxContainer)_slogan.GetParent()).AddThemeConstantOverride("separation", 14);
-    }
-
-    private void Go(Action? action)
-    {
-        settings.Save();
-        action?.Invoke();
-    }
-
-    private static Label Slogan(string text)
-    {
-        Label label = Ui.Text(text, 24, Palette.Ink, Palette.Paper);
-        label.HorizontalAlignment = HorizontalAlignment.Center;
-        return label;
-    }
-
-    private string CountText() => Ui.CountText(settings.PlayerCount, settings.Teamed);
-}
-
 /// <summary>連線對戰：同一個網路的房間會自動列出，也可以手動輸入位址。</summary>
 public partial class OnlineMenu(Settings settings, string? notice) : Panel
 {
@@ -276,9 +127,23 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         middle.AddThemeConstantOverride("separation", 28);
         box.AddChild(middle);
         _map = Setting("場地", s => s with { MapIndex = s.MapIndex is not { } m ? 0 : m + 1 < Maps.All.Count ? m + 1 : null });
-        _level = Setting("電腦", s => s with { BotLevel = (BotLevel)(((int)s.BotLevel + 1) % BotTuning.All.Count) });
+        _level = Setting("電腦", s =>
+        {
+            RoomSettings next = s.NextBots();
+            // 公開房一定有電腦，跳過「不加入」
+            if (!next.Bots && Lobby is { FillLocked: true }) return next.NextBots();
+            settings.RoomBots = next.Bots;
+            settings.Save();
+            return next;
+        });
         _length = Setting("時間", s => s with { MatchSeconds = RoomSettings.NextLength(s.MatchSeconds) });
-        _fill = Setting("人數", s => { var (players, teamed) = RoomSettings.NextFill(s.FillTo, s.Teamed); return s with { FillTo = players, Teamed = teamed }; });
+        _fill = Setting("人數", s =>
+        {
+            // 沒有電腦時有幾人就打幾人，只剩分不分隊可選
+            if (!s.Bots) return s with { Teamed = !s.Teamed, FillTo = s.FillTo + s.FillTo % 2 };
+            var (players, teamed) = RoomSettings.NextFill(s.FillTo, s.Teamed);
+            return s with { FillTo = players, Teamed = teamed };
+        });
         _side = Ui.Small("", () => { if (Lobby is { } l) session.Client.PickSide(Teams.Other(l.Seats[l.LocalSeat].Team)); });
         _side.Visible = false;
         box.AddChild(Ui.Row(_map, _fill, _side, _level, _length));
@@ -319,7 +184,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _ready.Disabled = lobby == null;
         if (lobby == null)
         {
-            _status.Text = session.Reconnecting ? $"和伺服器失去連線，重新連線中（{session.Attempt}）……" : "連線中……";
+            _status.Text = session.Reconnecting ? $"和伺服器失去連線，重新連線中（{session.Attempt}）……"
+                : session.Waiting ? "已經進房，大家正在對局，打完就能一起玩" : "連線中……";
             _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = true;
             return;
         }
@@ -327,20 +193,22 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _ready.Text = lobby.Seats[lobby.LocalSeat].Ready ? "取消準備" : "準備";
         RoomSettings room = lobby.Settings;
         _map.Text = $"場地：{(room.MapIndex is { } m ? Maps.All[m].Name : "輪替")}";
-        _level.Text = $"電腦：{BotTuning.All[(int)room.BotLevel].Name}";
+        _level.Text = room.Bots ? $"電腦：{BotTuning.All[(int)room.BotLevel].Name}" : "電腦：不加入";
         _length.Text = Ui.LengthText(room.MatchSeconds);
         _level.Disabled = !lobby.IsHost;
         _map.Disabled = !lobby.IsHost || lobby.MapLocked;
         _length.Disabled = !lobby.IsHost || lobby.LengthLocked;
-        _fill.Text = Ui.CountText(room.FillTo, room.Teamed);
+        _fill.Text = room.Bots ? Ui.CountText(room.FillTo, room.Teamed) : room.Teamed ? "模式：分隊" : "模式：個人戰";
         int team = lobby.Seats[lobby.LocalSeat].Team;
         _side.Visible = team != Teams.None;
         if (_side.Visible) _side.Text = $"換到{Teams.Names[Teams.Other(team)]}";
         Palette.Assign([.. lobby.Seats.Select(s => s.Team)]);
         // 兩隊人數不同時，電腦會補到一樣多
-        int total = Math.Max(room.Teamed ? Teams.Total([.. lobby.Seats.Select(s => s.Team)], room.FillTo) : room.FillTo, lobby.Seats.Length);
+        int total = !room.Bots ? 0 : Math.Max(room.Teamed ? Teams.Total([.. lobby.Seats.Select(s => s.Team)], room.FillTo) : room.FillTo, lobby.Seats.Length);
         _fill.Disabled = !lobby.IsHost || lobby.FillLocked;
-        string start = lobby.SecondsLeft > 0 ? $"全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局"
+        bool alone = !room.Bots && (room.Teamed ? lobby.Seats.Select(s => s.Team).Distinct().Count() : lobby.Seats.Length) < 2;
+        string start = alone ? room.Teamed && lobby.Seats.Length > 1 ? "兩隊都要有人才能開始" : "等朋友加入，至少要兩個人"
+            : lobby.SecondsLeft > 0 ? $"全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局"
             : lobby.LengthLocked ? "有人準備後開始倒數"
             : lobby.IsHost ? "人到齊後按「準備」開始" : "等房主準備後開始";
         _status.Text = $"房號 {lobby.Room}，{start}{(lobby.Seats.Length < total ? $"，電腦補 {total - lobby.Seats.Length} 人" : "，沒有電腦")}";

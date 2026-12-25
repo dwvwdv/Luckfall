@@ -169,14 +169,15 @@ public static class Art
 
     /// <param name="rim">描邊顏色，不給就不描。</param>
     /// <param name="poseTime">指定的動作已經播了幾秒；翻滾中則是已經滾了幾秒。</param>
-    public static void DrawPlayer(CanvasItem c, PlayerView p, Vector2 feet, float time, Color tint, Pose pose = Pose.Auto, float poseTime = 0, Color? rim = null)
+    /// <param name="walked">腳步用的水平位置；畫布已經移到角色身上時要另外給。</param>
+    public static void DrawPlayer(CanvasItem c, PlayerView p, Vector2 feet, float time, Color tint, Pose pose = Pose.Auto, float poseTime = 0, Color? rim = null, float? walked = null)
     {
         // 每人錯開相位，站在一起時才不會整齊劃一地呼吸
         float t = time + p.Id * .37f;
         // 爆竹一按就出手，所以動作跳過前兩格預備姿勢
         int step = 2 + (int)(poseTime * (pose == Pose.Throw ? 14 : 11));
         bool running = p.OnGround && Mathf.Abs(p.Vel.X) > 12;
-        int stride = Mathf.PosMod(Mathf.FloorToInt(feet.X * p.Facing / RunStride) + p.Id, 6);
+        int stride = Mathf.PosMod(Mathf.FloorToInt((walked ?? feet.X) * p.Facing / RunStride) + p.Id, 6);
         // 邊跑邊放爆竹時只取出手那兩格，之後立刻接回跑步
         bool runningThrow = pose == Pose.Throw && running && step < 4 && !p.Stunned && !p.Rolling;
         (int row, int frame) = p switch

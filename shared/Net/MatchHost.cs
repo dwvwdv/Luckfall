@@ -20,11 +20,13 @@ public sealed record HostConfig
     /// <summary>開局時用電腦補到這個人數。</summary>
     public int FillTo { get; init; } = MatchSim.MaxPlayers;
     public string RoomCode { get; init; } = "";
+    /// <summary>用電腦補滿空位，見 <see cref="RoomSettings"/>。</summary>
+    public bool Bots { get; init; } = true;
     /// <summary>一開始就是分隊對戰。</summary>
     public bool Teamed { get; init; }
     public BotLevel BotLevel { get; init; } = BotLevel.Normal;
     public int LobbyTicks { get; init; } = 30 * MatchConfig.TickRate;
-    public int ResultTicks { get; init; } = 15 * MatchConfig.TickRate;
+    public int ResultTicks { get; init; } = 20 * MatchConfig.TickRate;
     public int HelloTimeoutTicks { get; init; } = 5 * MatchConfig.TickRate;
     /// <summary>連著線但按鍵這麼久都沒有變化，就由電腦代打。</summary>
     public int IdleTicks { get; init; } = 20 * MatchConfig.TickRate;
@@ -77,7 +79,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private readonly List<Seat> _seats = [];
     private readonly Dictionary<int, int> _pending = [];
     private readonly Dictionary<int, NavGraph> _navs = sharedNavs ?? [];
-    private RoomSettings _settings = new(config.MapIndex, config.BotLevel, config.Match.MatchTicks / MatchConfig.TickRate, config.FillTo, config.Teamed);
+    private RoomSettings _settings = new(config.MapIndex, config.BotLevel, config.Match.MatchTicks / MatchConfig.TickRate, config.FillTo, config.Teamed, config.Bots);
     // 伺服器指定了特殊長度（--match-seconds）時也不讓房主改
     private readonly bool _lengthLocked = config.LengthLocked || !RoomSettings.Lengths.Contains(config.Match.MatchTicks / MatchConfig.TickRate);
     private int _map = config.MapIndex ?? 0;
@@ -107,8 +109,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     /// <summary>在線的人的後端帳號。</summary>
     public IEnumerable<Guid> Users => _seats.Where(s => s.Connection != null).Select(s => s.UserId).OfType<Guid>();
     public bool HasSeat(ulong token) => _seats.Exists(s => s.Token == token);
-    /// <summary>新玩家現在進得來：有空位，而且對局中的話要有電腦座位可接手。</summary>
-    public bool CanJoin => _seats.Count < MatchSim.MaxPlayers && (Sim is null or { Phase: MatchPhase.Finished } || BotToReplace() >= 0);
+    /// <summary>新玩家現在進得來：有空位，而且對局中的話要有電腦座位可接手；沒有電腦的房間可以先進來等下一局。</summary>
+    public bool CanJoin => _seats.Count < MatchSim.MaxPlayers && (Sim is null or { Phase: MatchPhase.Finished } || !_settings.Bots || BotToReplace() >= 0);
     /// <summary>被丟棄的不合法封包數。</summary>
     public int BadPackets { get; private set; }
 
@@ -121,7 +123,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         seat.Connection = null;
         seat.Inputs.Clear();
         seat.Last = Buttons.None;
-        Log?.Invoke($"{seat.Name} 離線{(Sim != null ? "，由電腦代打，可重連" : "")}");
+        Log?.Invoke($"{seat.Name} 離線{(Sim != null ? "，可重連" : "")}");
         if (Sim == null) { _seats.Remove(seat); SendLobby(); }
         else
         {
@@ -146,7 +148,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     /// <summary>在房間最久而且在線的人。座位依加入順序排列。</summary>
     private int HostSeat => _seats.FindIndex(s => s.Connection != null);
 
-    private bool Counting => config.Start switch
+    /// <summary>沒有電腦時要有對手才能開局：至少兩個人，分隊時兩隊都要有人。</summary>
+    private bool EnoughPeople => _settings.Bots || (_settings.Teamed ? _seats.Select(s => s.Team) : Enumerable.Range(0, _seats.Count)).Distinct().Count() >= 2;
+
+    private bool Counting => EnoughPeople && config.Start switch
     {
         LobbyStart.HostReady => HostSeat >= 0 && _seats[HostSeat].Ready,
         LobbyStart.AnyReady => _seats.Exists(s => s.Ready),
@@ -240,7 +245,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     {
         if (wanted == _settings || config.MapIndex != null && wanted.MapIndex != _settings.MapIndex
             || _lengthLocked && wanted.MatchSeconds != _settings.MatchSeconds
-            || config.LengthLocked && (wanted.FillTo != _settings.FillTo || wanted.Teamed != _settings.Teamed)) return;
+            || config.LengthLocked && (wanted.FillTo != _settings.FillTo || wanted.Teamed != _settings.Teamed || wanted.Bots != _settings.Bots)) return;
         _settings = wanted;
         _map = wanted.MapIndex ?? _map;
         // 先前的準備是對舊設定的同意，不能沿用
@@ -270,7 +275,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             _seats.Add(seat);
             if (Sim == null && _seats.Count == 1) _timer = config.LobbyTicks;
             // 對局中加入：接手目前氣運最少的電腦。結算畫面時加入則等下一局
-            if (Sim is { Phase: not MatchPhase.Finished })
+            // 沒有電腦的房間沒有座位可接手，也是等下一局
+            if (Sim is { Phase: not MatchPhase.Finished } && _settings.Bots)
             {
                 seat.PlayerId = BotToReplace(exclude: seat);
                 PlayerState taken = Sim.Players[seat.PlayerId];
@@ -344,7 +350,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (_seats.Count == 0) return;
         // 沒在倒數時繞一圈重來，名單仍每秒送一次
         if (--_timer <= 0 && !Counting) _timer = config.LobbyTicks;
-        if (_timer <= 0 || _seats.TrueForAll(s => s.Ready)) StartMatch();
+        if (EnoughPeople && (_timer <= 0 || _seats.TrueForAll(s => s.Ready))) StartMatch();
         else if (_timer % MatchConfig.TickRate == 0 || _lobbyStale) SendLobby();
     }
 
@@ -367,7 +373,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void StartMatch()
     {
         int total = Math.Clamp(Math.Max(_settings.FillTo, _seats.Count), 1, MatchSim.MaxPlayers);
-        if (_settings.Teamed) total = Teams.Total([.. _seats.Select(s => s.Team)], total);
+        if (!_settings.Bots) total = _seats.Count;
+        else if (_settings.Teamed) total = Teams.Total([.. _seats.Select(s => s.Team)], total);
         List<PlayerCard> cards = [.. _seats.Select(s => new PlayerCard(s.Name, s.Profession, _settings.Teamed ? s.Team : Teams.None))];
         // 電腦輪流補上目前最少人用的職業
         foreach (string bot in BotTrait.Cast.Select(b => b.Name).Where(b => !_seats.Exists(s => s.Name == b)).Take(total - cards.Count))
@@ -403,7 +410,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         for (int i = 0; i < inputs.Length; i++)
         {
             Seat? seat = _seats.Find(s => s.PlayerId == i);
-            if (seat?.Connection == null) { inputs[i] = _bots[i].Think(Sim!); continue; }
+            if (seat?.Connection == null) { inputs[i] = _settings.Bots ? _bots[i].Think(Sim!) : Buttons.None; continue; }
             Buttons before = seat.Last;
             inputs[i] = Attended(seat) ?? _bots[i].Think(Sim!);
             int second = Sim!.Tick / MatchConfig.TickRate;
@@ -423,7 +430,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         SendSnapshots(reliable: true);
         _againStale = true;
         Log?.Invoke("終局：" + string.Join("、", Sim.Ranking().Select(r => $"{r.Rank}.{r.Name} {r.Luck}")));
-        MatchEnded?.Invoke(new(Guid.NewGuid(), _map, Sim.Config.MatchTicks / MatchConfig.TickRate, Sim.Config.MatchTicks != config.Match.MatchTicks || _settings.Teamed, [.. Sim.Ranking().Select(Report)]));
+        MatchEnded?.Invoke(new(Guid.NewGuid(), _map, Sim.Config.MatchTicks / MatchConfig.TickRate, Sim.Config.MatchTicks != config.Match.MatchTicks || _settings.Teamed || _cards.Length < MatchSim.MinPlayers, [.. Sim.Ranking().Select(Report)]));
     }
 
     private ReportedPlayer Report(RankEntry r)
@@ -442,7 +449,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 Send(c, Wire.Snapshot(MatchSnapshot.Capture(Sim!, s.PlayerId), s.AckSeq, Sim!.Players[s.PlayerId].Motion, Covered(s)), reliable);
     }
 
-    private bool Covered(Seat s) => s.Idle >= config.IdleTicks;
+    private bool Covered(Seat s) => _settings.Bots && s.Idle >= config.IdleTicks;
 
     /// <summary>
     /// 本人這一格的輸入；掛機中為 null。只看按鍵有沒有變化，所以一直按住同一方向也算掛機：

@@ -26,6 +26,8 @@ public sealed class Settings
     public BotLevel BotLevel { get; set; } = BotLevel.Easy;
     /// <summary>單機的對局秒數，也是自己開房時的初始值。</summary>
     public int MatchSeconds { get; set; } = new MatchConfig().MatchTicks / MatchConfig.TickRate;
+    /// <summary>自己開的房要不要用電腦補位，記住上次在大廳的選擇。單機一定有電腦。</summary>
+    public bool RoomBots { get; set; } = true;
     public bool TutorialDone { get; set; }
     /// <summary>0–1。</summary>
     public float SoundVolume { get; set; } = .8f;
@@ -35,6 +37,8 @@ public sealed class Settings
     /// <summary>按鍵對應，格式見 <see cref="KeyMap"/>；空字串為預設。</summary>
     public string Keys { get; set; } = "";
     public string Pad { get; set; } = "";
+    /// <summary>手把震動。</summary>
+    public bool Rumble { get; set; } = true;
     /// <summary>1.0.5 以前「向上」是一個動作、拋爆竹要按上加爆竹；那時存的按鍵讀進來後由 <see cref="PlayerInput"/> 換成新的動作。</summary>
     public bool OldKeys { get; set; }
 
@@ -56,10 +60,12 @@ public sealed class Settings
         int seconds = file.GetValue("solo", "seconds", s.MatchSeconds).AsInt32();
         if (RoomSettings.Lengths.Contains(seconds)) s.MatchSeconds = seconds;
         s.TutorialDone = file.GetValue("player", "tutorial_done", false).AsBool();
+        s.RoomBots = file.GetValue("net", "bots", true).AsBool();
         s.Room = Wire.CleanRoom(file.GetValue("net", "room", "").AsString());
         s.OldKeys = !file.HasSectionKey("input", "keyboard") && file.HasSectionKey("input", "keys");
         s.Keys = file.GetValue("input", s.OldKeys ? "keys" : "keyboard", "").AsString();
         s.Pad = file.GetValue("input", s.OldKeys ? "pad" : "gamepad", "").AsString();
+        s.Rumble = file.GetValue("input", "rumble", true).AsBool();
         int job = file.GetValue("player", "profession", (int)s.Profession).AsInt32();
         if (job >= 0 && job < Professions.All.Count) s.Profession = (Profession)job;
         return s;
@@ -74,6 +80,7 @@ public sealed class Settings
         file.SetValue("net", "address", Address);
         file.SetValue("net", "room", Room);
         file.SetValue("net", "internet", OpenToInternet);
+        file.SetValue("net", "bots", RoomBots);
         file.SetValue("solo", "players", PlayerCount);
         file.SetValue("solo", "teamed", Teamed);
         file.SetValue("solo", "map", Map);
@@ -84,6 +91,7 @@ public sealed class Settings
         file.SetValue("video", "fullscreen", Fullscreen);
         file.SetValue("input", "keyboard", Keys);
         file.SetValue("input", "gamepad", Pad);
+        file.SetValue("input", "rumble", Rumble);
         file.Save(Path);
     }
 }

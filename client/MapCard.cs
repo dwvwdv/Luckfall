@@ -3,8 +3,8 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>選場地用的縮圖與一句特色。縮圖直接由地圖資料畫出，改地圖時不必另外更新圖片。</summary>
-public partial class MapCard : HBoxContainer
+/// <summary>場地的縮圖與一句特色。縮圖直接由地圖資料畫出，改地圖時不必另外更新圖片。</summary>
+public static partial class MapCard
 {
     // 順序與 Maps.All 相同
     private static readonly string[] Blurbs =
@@ -21,37 +21,22 @@ public partial class MapCard : HBoxContainer
         "上層的風往內吹、中層往外吹，順風拋得更遠",
         "整張場地都在眼前，兩、三人對打最熱鬧",
     ];
-    private readonly Thumb _thumb = new();
-    private readonly Label _blurb = Ui.Text("", 24, Palette.InkSoft);
-
-    public override void _Ready()
-    {
-        AddThemeConstantOverride("separation", 16);
-        AddChild(_thumb);
-        _blurb.AutowrapMode = TextServer.AutowrapMode.Arbitrary;
-        _blurb.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _blurb.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        AddChild(_blurb);
-    }
-
-    /// <param name="index">地圖編號；負數代表隨機。</param>
-    public void Show(int index)
-    {
-        _blurb.Text = index < 0 ? "每一局隨機挑一張場地" : Blurb(index);
-        _thumb.Show(index < 0 ? null : Maps.All[index]);
-    }
 
     public static string Blurb(int index) => Blurbs[index];
 
     public partial class Thumb : Control
     {
         /// <summary>一格畫成幾個像素。畫框大小固定，比框高的地圖裁掉最上面幾格，不縮小以免變糊。</summary>
-        private const int Cell = 3;
-        private static readonly Vector2 Frame = new(60 * Cell, 34 * Cell);
+        private readonly int Cell;
+        private Vector2 Frame => new(60 * Cell, 34 * Cell);
         private ArenaMap? _map;
 
-        public Thumb()
+        public Thumb() : this(3) { }
+
+        public Thumb(int cell)
         {
+            Cell = cell;
+            MouseFilter = MouseFilterEnum.Ignore;
             CustomMinimumSize = Frame + new Vector2(4, 4);
             SizeFlagsVertical = SizeFlags.ShrinkCenter;
             ClipContents = true;
@@ -73,8 +58,8 @@ public partial class MapCard : HBoxContainer
             {
                 DrawRect(inner, Palette.PaperShade);
                 Font font = GetThemeDefaultFont();
-                Vector2 size = font.GetStringSize("?", HorizontalAlignment.Left, -1, 72);
-                DrawString(font, (inner.GetCenter() + new Vector2(-size.X / 2, 26)).Round(), "?", HorizontalAlignment.Left, -1, 72, Palette.InkSoft);
+                Vector2 size = font.GetStringSize("?", HorizontalAlignment.Left, -1, 24 * Cell);
+                DrawString(font, (inner.GetCenter() + new Vector2(-size.X / 2, 26 * Cell / 3)).Round(), "?", HorizontalAlignment.Left, -1, 24 * Cell, Palette.InkSoft);
                 return;
             }
             Art.Theme theme = Art.ThemeOf(_map);
@@ -95,7 +80,7 @@ public partial class MapCard : HBoxContainer
                     switch (_map.At(x, y))
                     {
                         case Tile.Solid: DrawRect(cell, _map.IceAt(x, y) ? ArenaView.Ice : _map.BeltAt(x, y) != 0 || _map.PassageAt(x, y) ? Palette.Gold : line); break;
-                        case Tile.OneWay: DrawRect(cell with { Size = new(Cell, 2) }, line); break;
+                        case Tile.OneWay: DrawRect(cell with { Size = new(Cell, Cell - 1) }, line); break;
                         case Tile.Drum: DrawRect(cell, Palette.Cinnabar); break;
                     }
                 }

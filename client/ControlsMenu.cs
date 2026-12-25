@@ -43,7 +43,18 @@ public partial class ControlsMenu(Settings settings) : Panel
         box.AddChild(_hint = Ui.Centered("", 24, Palette.InkSoft));
         // 說明長短不同，寬度固定住，選一格時整張紙牌才不會跳動
         _hint.CustomMinimumSize = new(940, 0);
+        Button rumble = null!;
+        string RumbleText() => $"手把震動：{(settings.Rumble ? "開" : "關")}";
+        rumble = Ui.Button("", () =>
+        {
+            PlayerInput.RumbleOn = settings.Rumble = !settings.Rumble;
+            settings.Save();
+            rumble.Text = RumbleText();
+            PlayerInput.Rumble(.6f, .2f);
+        });
+        rumble.Text = RumbleText();
         box.AddChild(Ui.Row(
+            rumble,
             Ui.Button("恢復預設", () => { PlayerInput.Keys.Reset(); PlayerInput.Pad.Reset(); PlayerInput.Save(settings); Refresh("已全部恢復預設"); }),
             Ui.Button("完成", Close)));
         Refresh();

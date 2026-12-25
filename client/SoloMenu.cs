@@ -1,0 +1,101 @@
+using Godot;
+using Luckfall.Shared;
+
+namespace Luckfall.Client;
+
+/// <summary>單機出戰前的準備：左邊選職業與人數、時間、電腦，右邊看圖選場地。</summary>
+public partial class SoloMenu(Settings settings) : Panel
+{
+    private const int Columns = 4;
+    private readonly Label _place = Ui.Text("", 24, Palette.Cinnabar), _blurb = Ui.Text("", 24, Palette.InkSoft);
+
+    public event Action? StartRequested, BackRequested;
+
+    public SoloMenu() : this(new()) { }
+
+    public override void _Ready()
+    {
+        VBoxContainer box = Ui.Screen(this);
+        box.AddChild(Ui.Centered("單機對戰", 48, Palette.Cinnabar));
+
+        var left = new VBoxContainer();
+        left.AddThemeConstantOverride("separation", 12);
+        left.AddChild(Ui.Text("職業", 24, Palette.Cinnabar));
+        var picker = new ProfessionPicker(settings);
+        left.AddChild(picker);
+        left.AddChild(Ui.Text("對局", 24, Palette.Cinnabar));
+        HBoxContainer rules = Ui.Row(
+            Cycle(() => Ui.CountText(settings.PlayerCount, settings.Teamed),
+                () => (settings.PlayerCount, settings.Teamed) = RoomSettings.NextFill(settings.PlayerCount, settings.Teamed)),
+            Cycle(() => Ui.LengthText(settings.MatchSeconds), () => settings.MatchSeconds = RoomSettings.NextLength(settings.MatchSeconds)),
+            Cycle(() => $"電腦：{BotTuning.All[(int)settings.BotLevel].Name}", () => settings.BotLevel = (BotLevel)(((int)settings.BotLevel + 1) % BotTuning.All.Count)));
+        left.AddChild(rules);
+
+        var right = new VBoxContainer();
+        right.AddThemeConstantOverride("separation", 12);
+        right.AddChild(Ui.Text("場地", 24, Palette.Cinnabar));
+        var grid = new GridContainer { Columns = Columns };
+        grid.AddThemeConstantOverride("h_separation", 4);
+        grid.AddThemeConstantOverride("v_separation", 6);
+        var group = new ButtonGroup();
+        for (int i = -1; i < Maps.All.Count; i++) grid.AddChild(MapButton(i, group));
+        right.AddChild(grid);
+        right.AddChild(_place);
+        // 每張圖的說明長短不同，留好兩行才不會推擠版面
+        (_blurb.AutowrapMode, _blurb.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(0, 60));
+        right.AddChild(_blurb);
+        Describe();
+
+        HBoxContainer body = Ui.Row(left, right);
+        body.AddThemeConstantOverride("separation", 28);
+        box.AddChild(body);
+        Button start = Ui.Dress(Ui.Button("開始", () => Go(StartRequested)), Ui.Look.Main);
+        start.CustomMinimumSize = new(320, 0);
+        box.AddChild(Ui.Row(Ui.Button("返回", () => Go(BackRequested)), start));
+        start.GrabFocus();
+    }
+
+    /// <summary>每按一次換下一個選項的按鈕。</summary>
+    private static Button Cycle(Func<string> text, Action next)
+    {
+        Button b = null!;
+        b = Ui.Small(text(), () => { next(); b.Text = text(); });
+        // 字數會變，留好最長的寬度
+        b.CustomMinimumSize = new(192, 0);
+        return b;
+    }
+
+    private Button MapButton(int index, ButtonGroup group)
+    {
+        var thumb = new MapCard.Thumb(2) { Position = new(4, 4) };
+        thumb.Show(index < 0 ? null : Maps.All[index]);
+        Button b = Ui.Button("", () => { settings.Map = index; Describe(); });
+        b.CustomMinimumSize = thumb.CustomMinimumSize + new Vector2(8, 8);
+        (b.ToggleMode, b.ButtonGroup, b.ButtonPressed) = (true, group, settings.Map == index);
+        b.AddThemeStyleboxOverride("normal", Ui.Box(Colors.Transparent, 0));
+        b.AddThemeStyleboxOverride("hover", Ui.Box(Palette.PaperShade, 0));
+        b.AddThemeStyleboxOverride("pressed", Ui.Box(Palette.Jade, 0));
+        b.AddThemeStyleboxOverride("hover_pressed", Ui.Box(Palette.Jade, 0));
+        b.AddChild(thumb);
+        return b;
+    }
+
+    private void Describe()
+    {
+        _place.Text = settings.Map < 0 ? "隨機" : Maps.All[settings.Map].Name;
+        _blurb.Text = settings.Map < 0 ? "每一局隨機挑一張場地" : MapCard.Blurb(settings.Map);
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (!e.IsActionPressed(PlayerInput.Menu)) return;
+        GetViewport().SetInputAsHandled();
+        Go(BackRequested);
+    }
+
+    private void Go(Action? action)
+    {
+        settings.Save();
+        action?.Invoke();
+    }
+}
