@@ -215,7 +215,7 @@ public partial class SoloMenu(Settings settings) : Panel
         _record.Text = SoloRecords.Tell(_shown == ArenaStore.Daily ? SoloRecords.Today : _shown < 0 ? null : Maps.All[_shown].Name, settings.MatchSeconds, settings.BotLevel);
         if (settings.Twist != Twist.None)
             _record.Text = _shown == ArenaStore.Daily ? "今日場地一律用一般玩法，才好比較" : $"{Twists.All[(int)settings.Twist].How}；不留紀錄";
-        if (settings.Eased) _record.Text = "第一次玩，先從四個人打起";
+        if (settings.Eased && settings.Twist == Twist.None) _record.Text = "第一次玩，先從四個人打起";
         _rivals.Text = "";
         if (_shown != ArenaStore.Daily || _today == null || Scores == null) return;
         var now = (settings.MatchSeconds, settings.BotLevel);

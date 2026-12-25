@@ -16,6 +16,7 @@
     <!-- 客戶端不依賴 Godot 的邏輯，直接編進來測 -->
     <Compile Include="../../client/KeyMap.cs" Link="KeyMap.cs" />
     <Compile Include="../../client/IMatchSource.cs" Link="IMatchSource.cs" />
+    <Compile Include="../../client/DodgeWatch.cs" Link="DodgeWatch.cs" />
     <Compile Include="../../client/LocalMatch.cs" Link="LocalMatch.cs" />
     <Compile Include="../../client/Backend/BackendClient.cs" Link="BackendClient.cs" />
     <Compile Include="../../client/Backend/RoomInvite.cs" Link="RoomInvite.cs" />
