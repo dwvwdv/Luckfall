@@ -91,13 +91,13 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         if (sent > 0) Say($"已邀請 {sent} 位好友，三分鐘內有效"); else Say("邀請沒有送出，請稍後再試", true);
     });
 
-    /// <summary>離線或在別的房間裡的人看不到邀請。</summary>
-    private static bool CanInvite(Friend f) => f.Place == "menu";
+    /// <summary>離線或在別的房間裡的人看不到邀請；剛說不來的人，等邀請過期再問。</summary>
+    internal static bool CanInvite(Friend f) => f.Place == "menu" && f.Reply != "skipped";
 
     private PanelContainer Row(Friend f)
     {
         var (text, color) = BackendMenu.Whereabouts(f);
-        Button invite = BackendMenu.Small(_invited.Contains(f.Id) ? "再邀一次" : "邀請", () => { });
+        Button invite = BackendMenu.Small(_invited.Contains(f.Id) || f.Reply == "waiting" ? "再邀一次" : "邀請", () => { });
         invite.Name = "invite" + f.Id;
         invite.Pressed += () => Do(async () =>
         {
