@@ -4,7 +4,7 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>
-/// 停在主選單或打單機時，在背後讓好友看得到你在線上，有人邀請、想加好友或好友上線就跳出紙牌。
+/// 停在主選單或打單機時，在背後讓好友看得到你在線上，有人邀請、想加好友、好友在大廳等人或上線就跳出紙牌。
 /// 只用已經存在的線上帳號，沒用過線上配對的人不會因此建立帳號。
 /// </summary>
 /// <param name="available">現在能不能接受邀請。已經在房間裡，或「線上配對」頁自己會顯示邀請時為 false。</param>
@@ -25,9 +25,9 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     private HBoxContainer _choices = null!;
     private BackendClient? _backend;
     private (string Url, string Device) _account;
-    /// <summary>紙牌上的人：邀請我去他的房間，或想加我好友。</summary>
+    /// <summary>紙牌上的人：邀請我去他的房間、想加我好友，或在大廳等人。</summary>
     private Friend? _host;
-    /// <summary>已經提示過的好友申請，不重複打擾；之後在「好友」頁處理。</summary>
+    /// <summary>已經提示過的好友申請與在等人的好友，不重複打擾；之後在「好友」頁處理。</summary>
     private readonly HashSet<string> _told = [];
     /// <summary>按過「略過」的邀請，同一個人叫去同一間房就不再提醒，直到那個邀請失效。</summary>
     private readonly HashSet<(string Id, string Room)> _skipped = [];
@@ -38,7 +38,7 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     private static readonly HashSet<string> Asked = [];
     private string _notice = "";
     private double _untilPoll, _shown;
-    private bool _active, _polling, _joining;
+    private bool _active, _polling, _joining, _polled, _back;
 
     public event Action<BackendClient, Handoff>? Joined;
     /// <summary>紙牌貼著上緣時底部的位置；沒有顯示則為 0。</summary>
@@ -82,6 +82,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             _active = active;
             // 剛離開「線上配對」時帳號可能換過，重新讀
             (_host, _notice, _untilPoll) = (null, "", 0);
+            // 剛從房間或「線上配對」頁回來，那時就在等的好友已經看過了
+            _back = active && _polled;
         }
         _shown += delta;
         _card.Visible = _active && (_notice != "" ? _shown < ShowSeconds : _host switch
@@ -101,9 +103,9 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     {
         // 選單中貼著上緣；對局中折成窄的直排靠右，不蓋住站在場邊的自己，中間也留給畫面與大字
         bool side = playing();
-        _text.Text = _notice != "" ? _notice : _joining ? "處理中……" : _host!.Room == "" ? $"{_host.Name} 想加你好友" : $"{_host.Name} 邀請你{(side ? "\n" : "")}到房號 {_host.Room}";
+        _text.Text = _notice != "" ? _notice : _joining ? "處理中……" : _host!.State == "asking" ? $"{_host.Name} 想加你好友" : _host.Room == "" ? $"{_host.Name} 在大廳等人" : $"{_host.Name} 邀請你{(side ? "\n" : "")}到房號 {_host.Room}";
         _choices.Visible = _notice == "" && !_joining;
-        string yes = _host?.Room == "" ? "答應" : "加入";
+        string yes = _host?.State == "asking" ? "答應" : "加入";
         _join.Text = PlayerInput.JoinKeyName is { } key ? $"{yes}（{key}）" : yes;
         _box.Vertical = side;
         Vector2 size = _card.GetCombinedMinimumSize();
@@ -132,11 +134,16 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             Friend[] friends = (await _backend!.Friends(cancel: _closed.Token)).Friends;
             Friend[] hosts = [.. friends.Where(f => f.Room != "")];
             if (!_active || _joining) return;
+            _polled = true;
             _skipped.IntersectWith(hosts.Select(f => (f.Id, f.Room)));
             Friend? host = hosts.FirstOrDefault(f => !_skipped.Contains((f.Id, f.Room)));
             if (host == null && !playing())
             {
-                host = friends.FirstOrDefault(f => f.State == "asking" && (f.Id == _host?.Id && _shown < ShowSeconds || !_told.Contains(f.Id)));
+                // 在大廳等人的好友，離開房間前只說一次，連打好幾局不會每局都來問
+                if (_back) _told.UnionWith(friends.Where(f => f.Waiting).Select(f => f.Id));
+                _back = false;
+                _told.ExceptWith(friends.Where(f => f.State == "friend" && f.Place != "game").Select(f => f.Id));
+                host = friends.OrderBy(f => f.State != "asking").FirstOrDefault(f => (f.State == "asking" || f.Waiting && f.Open) && (f.Id == _host?.Id && _shown < ShowSeconds || !_told.Contains(f.Id)));
                 if (host != null) _told.Add(host.Id);
             }
             if (host != null && (host.Id, host.Room) != (_host?.Id, _host?.Room)) { (_shown, _notice) = (0, ""); Called?.Invoke(); }
@@ -177,13 +184,13 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         _joining = true;
         try
         {
-            if (host.Room == "")
+            if (host.State == "asking")
             {
                 await backend.AcceptFriend(host.Id, _closed.Token);
                 (_notice, _shown) = ($"和 {host.Name} 成為好友", 0);
                 return;
             }
-            Handoff found = await backend.AcceptInvite(host.Id, _closed.Token);
+            Handoff found = host.Room == "" ? await backend.JoinFriend(host.Id, _closed.Token) : await backend.AcceptInvite(host.Id, _closed.Token);
             // 等回覆時玩家可能自己進了別的房間
             if (_active) Joined?.Invoke(backend, found);
         }
