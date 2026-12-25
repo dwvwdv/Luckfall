@@ -202,6 +202,13 @@ public partial class MatchView : Node2D
     /// <summary>兩隊剛換人領先、自己剛炸到好幾個人或剛奪下榜首時的大字，沒有就是 null。</summary>
     public string? Praise => _overtake ?? (_fx.ChainGrew > 0 ? Effects.Praise(_fx.ChainGrew) : _avenged ? "報仇！" : _tookLead ? "登上榜首！" : null);
 
+    private readonly int[] _hitBy = new int[MatchSim.MaxPlayers], _hitOn = new int[MatchSim.MaxPlayers];
+
+    /// <summary>這局最常炸自己的人，與自己最常炸的人；只炸過一次不算，沒有則為 null。</summary>
+    public ((int Id, int Times)? By, (int Id, int Times)? On) Rivals => (Most(_hitBy), Most(_hitOn));
+
+    private static (int, int)? Most(int[] hits) => hits.Max() is var top and > 1 ? (Array.IndexOf(hits, top), top) : null;
+
     private void KeepGrudge(IReadOnlyList<GameEvent> events)
     {
         _avenged = false;
@@ -209,6 +216,8 @@ public partial class MatchView : Node2D
         foreach (GameEvent e in events)
         {
             if (e.Kind != EventKind.PlayerHit || e.OtherId < 0 || e.OtherId == e.PlayerId) continue;
+            if (e.PlayerId == _localId) _hitBy[e.OtherId]++;
+            if (e.OtherId == _localId) _hitOn[e.PlayerId]++;
             if (e.OtherId == _localId && e.PlayerId == _grudge) (_avenged, _grudge) = (true, -1);
             else if (e.PlayerId == _localId) (_grudge, _grudgeUntil) = (e.OtherId, _time + GrudgeSeconds);
         }
