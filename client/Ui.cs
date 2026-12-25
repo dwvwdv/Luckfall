@@ -112,6 +112,21 @@ public static class Ui
         return b;
     }
 
+    /// <summary>讓整塊牌子都能按：蓋一個透明按鈕在上面，指到時微微變深。</summary>
+    public static Button Cover(PanelContainer plate, Action pressed)
+    {
+        var b = new Button();
+        foreach (string state in (string[])["normal", "hover", "pressed"]) b.AddThemeStyleboxOverride(state, Box(state == "normal" ? Colors.Transparent : new Color(Palette.Ink, .1f), 0));
+        // 左右多留一點，框線才不會壓到最外側的字
+        StyleBoxTexture frame = FocusFrame();
+        (frame.ExpandMarginLeft, frame.ExpandMarginRight) = (14, 14);
+        b.AddThemeStyleboxOverride("focus", frame);
+        b.Pressed += pressed;
+        b.Pressed += () => Audio.Instance?.Play(Audio.Sound.Click);
+        plate.AddChild(b);
+        return b;
+    }
+
     /// <summary>設定類的小按鈕。</summary>
     public static Button Small(string text, Action pressed)
     {

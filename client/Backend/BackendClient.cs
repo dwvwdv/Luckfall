@@ -7,7 +7,10 @@ namespace Luckfall.Client;
 
 public sealed record PlayerStats(int Matches, int Wins, int BestLuck);
 /// <param name="Ranked">至少兩名沒有掛機的真人才列入戰績。</param>
-public sealed record PastMatch(long Time, int Map, int Rank, int Players, int Luck, int Profession, bool Ranked);
+public sealed record PastMatch(string MatchId, long Time, int Map, int Rank, int Players, int Luck, int Profession, bool Ranked);
+/// <param name="Name">空白表示帳號已經刪除。</param>
+/// <param name="Left">中途離開，由電腦代打到完。</param>
+public sealed record PastPlayer(string Name, int Profession, int Luck, int Rank, int Hits, int Taken, bool Bot, bool Left, bool Me);
 /// <param name="Outdated">線上的遊戲伺服器都是別的版本，進不了場。</param>
 public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History, bool Outdated = false);
 public sealed record BoardRow(int Rank, string Name, int Score, bool Me);
@@ -103,6 +106,10 @@ public sealed class BackendClient
         _session = session;
         await Load(cancel);
     });
+
+    /// <summary>最近對局裡的某一場，所有人的結果，依名次排好。</summary>
+    public Task<PastPlayer[]> MatchDetail(string matchId, CancellationToken cancel = default) =>
+        Guard(async () => (await Call<Dictionary<string, PastPlayer[]>>("match_detail", new { matchId }, cancel))["players"], "找不到這場對局，或後端還沒更新");
 
     /// <param name="friends">只和好友比，名次重新算。</param>
     public Task<Board> Leaderboard(string board, bool friends = false, CancellationToken cancel = default) =>
