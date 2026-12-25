@@ -188,6 +188,7 @@ public partial class MatchView : Node2D
         for (int i = 0; i < _now.Players.Length; i++)
         {
             PlayerView was = _prev.Players[i], p = _now.Players[i];
+            _arena.Brush(V(p.Pos) - new Vector2(0, PlayerMotion.Height / 2), V(p.Vel));
             if (!was.OnGround && p.OnGround && was.Vel.Y >= 150) _squash[i] = (_time, Mathf.Min(was.Vel.Y / 1600, .28f));
             else if (was.OnGround && !p.OnGround && p.Vel.Y < -150) _squash[i] = (_time, -.2f);
         }
