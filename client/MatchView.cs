@@ -36,6 +36,10 @@ public partial class MatchView : Node2D
     private int _leader = -1, _lastLeader = -1;
     private Vector2 _crownFrom;
     private float _crowned = float.NegativeInfinity, _cheerAfter = CheerEvery;
+    /// <summary>領先的是自己這隊（1）還是對方（-1）；還沒分出來時為 0。</summary>
+    private int _side;
+    private float _overtakeAfter = CheerEvery;
+    private string? _overtake;
     private bool _landed = true, _tookLead;
     private Camera2D _camera = null!;
     private Backdrop _backdrop = null!;
@@ -87,6 +91,7 @@ public partial class MatchView : Node2D
             if (e.Kind == EventKind.SkillUsed && (Profession)e.Amount != Profession.Commoner) _poses[e.PlayerId] = (Art.Pose.Cast, _time);
         foreach (GameEvent e in events) if (e.Kind == EventKind.PlayerHit) _struck[e.PlayerId] = _time;
         FindLeader();
+        _overtake = Overtaken();
         _fx.Advance(_prev, next, events, _localId);
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
         foreach (BombView b in next.Bombs) if (b.Trick == Trick.Rocket && _bombPrev.ContainsKey(b.Id)) _fx.Smoke(V(b.Pos), Heading(b));
@@ -98,12 +103,26 @@ public partial class MatchView : Node2D
             PlaySounds(events, _audio);
             // 炸到越多人鼓聲越高
             if (_fx.ChainGrew > 0) _audio.Play(Audio.Sound.Drum, default, .9f + _fx.ChainGrew * .15f);
+            else if (_overtake != null) _audio.Play(Audio.Sound.Drum, default, _side > 0 ? 1.4f : .7f);
             else if (_tookLead) _audio.Play(Audio.Sound.Drum, default, 1.4f);
         }
     }
 
-    /// <summary>自己剛炸到好幾個人或剛奪下榜首時的喝采，沒有就是 null。</summary>
-    public string? Praise => _fx.ChainGrew > 0 ? Effects.Praise(_fx.ChainGrew) : _tookLead ? "登上榜首！" : null;
+    /// <summary>分隊時比較兩隊總和，超過對方的那一刻喊出來。勢均力敵時會來回換，隔一段時間才喊下一次。</summary>
+    private string? Overtaken()
+    {
+        if (!_now.Teamed || _now.Phase != MatchPhase.Playing) return null;
+        int mine = _now.Players[_localId].Team, lead = Math.Sign(_now.TeamLuck(mine) - _now.TeamLuck(Teams.Other(mine)));
+        if (lead == 0 || lead == _side) return null;
+        bool turned = _side != 0 && _time > _overtakeAfter;
+        _side = lead;
+        if (!turned) return null;
+        _overtakeAfter = _time + CheerEvery;
+        return lead > 0 ? "我隊反超！" : "被反超了！";
+    }
+
+    /// <summary>兩隊剛換人領先、自己剛炸到好幾個人或剛奪下榜首時的大字，沒有就是 null。</summary>
+    public string? Praise => _overtake ?? (_fx.ChainGrew > 0 ? Effects.Praise(_fx.ChainGrew) : _tookLead ? "登上榜首！" : null);
 
     public void Say(IReadOnlyList<Shout> shouts)
     {
