@@ -55,6 +55,8 @@ public static class Art
         PlumTree, Snowman, SnowLantern, Sled, IceFishing, SnowJars, Icicles, SnowRedLantern,
         // 烽火台：前六個立在地上，後兩個掛在平台下
         Brazier, WarDrum, SpearRack, Supplies, Catapult, Shrub, TornBanner, IronLantern,
+        // 擂台：前六個立在地上，後兩個掛在平台下
+        ArenaGong, LionHead, TrainingDummy, Ginkgo, LeafPile, StoneWeights, SilkBall, Bunting,
     }
 
     /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右；擺飾分放在地上與掛在平台下的。</summary>
@@ -93,6 +95,9 @@ public static class Art
         new(Load("tiles/beacon"), Load("backgrounds/beacon_wall"), new("b7b0af"),
             [Prop.Brazier, Prop.WarDrum, Prop.SpearRack, Prop.Shrub, Prop.Supplies, Prop.Catapult], [Prop.TornBanner, Prop.IronLantern],
             new([new("d8b078"), new("f0dcb0")], new(18, 8), new(2, 1), 10)),
+        new(Load("tiles/leitai"), Load("backgrounds/ginkgo_court"), new("e0cfa6"),
+            [Prop.Ginkgo, Prop.ArenaGong, Prop.LionHead, Prop.LeafPile, Prop.TrainingDummy, Prop.StoneWeights], [Prop.SilkBall, Prop.Bunting],
+            new([new("f0b830"), new("d89020")], new(-12, 22), new(3, 2), 14)),
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map)) % Themes.Length];
