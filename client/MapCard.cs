@@ -41,17 +41,18 @@ public static partial class MapCard
     public partial class Thumb : Control
     {
         /// <summary>一格畫成幾個像素。畫框大小固定，比框高的地圖裁掉最上面幾格，不縮小以免變糊。</summary>
-        private readonly int Cell;
-        private Vector2 Frame => new(60 * Cell, 34 * Cell);
+        private readonly int Cell, Tall;
+        private Vector2 Frame => new(60 * Cell, Tall * Cell);
         private ArenaMap? _map;
         /// <summary>沒有地圖時畫的字。</summary>
         public string Mark { private get; init; } = "?";
 
         public Thumb() : this(3) { }
 
-        public Thumb(int cell)
+        /// <param name="tall">畫框高幾格。</param>
+        public Thumb(int cell, int tall = 34)
         {
-            Cell = cell;
+            (Cell, Tall) = (cell, tall);
             MouseFilter = MouseFilterEnum.Ignore;
             CustomMinimumSize = Frame + new Vector2(4, 4);
             SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -85,7 +86,7 @@ public static partial class MapCard
             DrawTextureRectRegion(theme.Backdrop, inner, new Rect2(0, art.Y - height, art.X, height));
             // 夜景太暗，墨線畫上去看不見，改用紙色
             Color line = IsDark(theme.Backdrop) ? Palette.PaperShade : Palette.Ink;
-            int hidden = Math.Max(0, _map.Height - 34), pad = Math.Max(0, 34 - _map.Height), left = (60 - _map.Width) / 2;
+            int hidden = Math.Max(0, _map.Height - Tall), pad = Math.Max(0, Tall - _map.Height), left = (60 - _map.Width) / 2;
             for (int y = hidden; y < _map.Height; y++)
                 for (int x = 0; x < _map.Width; x++)
                 {
