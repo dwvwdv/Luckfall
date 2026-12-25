@@ -234,7 +234,9 @@ public partial class Hud : CanvasLayer
 
     public void Refresh(MatchSnapshot s)
     {
-        _help.Text = Help();
+        string help = Help();
+        // 改用手把後字變短，墨條要跟著縮回來才會置中
+        if (_help.Text != help) { _help.Text = help; _strip.ResetSize(); }
         _strip.Visible = _overlay != null || Watching || ++_refreshes < HelpTicks;
         int seconds = (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
         // 最後十秒直接在時鐘牌上放大倒數，不擋住場上的人

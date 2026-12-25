@@ -24,6 +24,8 @@ public partial class Main : Node
     private Updater? _updater;
     private double _accumulator;
     private Buttons _latched, _walk, _sent;
+    /// <summary>關選單時還按著的鍵。放開之前不算，免得按 B 返回時順便放了技能。</summary>
+    private Buttons _stale;
     /// <summary>觀戰時看全場，還是拉近看一個人。</summary>
     private bool _whole = true;
     private bool _bombAgain;
@@ -494,6 +496,7 @@ public partial class Main : Node
         if (_hud == null || _finished) return;
         _menuOpen = !_menuOpen;
         if (_menuOpen) _hud.ShowPause(); else _hud.CloseOverlay();
+        _stale = PlayerInput.Held();
     }
 
     public override void _Input(InputEvent e)
@@ -506,7 +509,7 @@ public partial class Main : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e.IsActionPressed(PlayerInput.Menu)) ToggleMenu();
+        if (_menuOpen ? PlayerInput.IsBack(e) : e.IsActionPressed(PlayerInput.Menu)) ToggleMenu();
     }
 
     public override void _Process(double delta)
@@ -517,10 +520,11 @@ public partial class Main : Node
         if (_menuOpen && _session == null) return;
 
         // 記住兩個 tick 之間按過又放開的鍵，快速點按才不會漏掉
-        Buttons held = _menuOpen ? Buttons.None : PlayerInput.Held();
+        _stale &= PlayerInput.Held();
+        Buttons held = _menuOpen ? Buttons.None : PlayerInput.Held() & ~_stale;
         if (!_menuOpen && !_finished && PlayerInput.Shouted() is { } line) _match.Say(line);
-        _latched |= _menuOpen ? Buttons.None : held | PlayerInput.Tapped();
-        _bombAgain |= !_menuOpen && PlayerInput.BombTapped();
+        _latched |= _menuOpen ? Buttons.None : held | PlayerInput.Tapped() & ~_stale;
+        _bombAgain |= !_menuOpen && !_stale.HasFlag(Buttons.Bomb) && PlayerInput.BombTapped();
         _accumulator += Math.Min(delta, .25) * _dev.Speed;
         // 觀戰時跳躍鍵沒有別的用途
         if (_view != null && !_menuOpen && !_finished && _session?.Client.Watching == true && PlayerInput.Tapped().HasFlag(Buttons.Jump)) _view.Whole = _whole = !_whole;
