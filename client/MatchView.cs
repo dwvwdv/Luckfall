@@ -560,7 +560,8 @@ public partial class MatchView : Node2D
         Color color = Palette.Players[p.Id];
         // 剛被炸到時整個人閃白，混戰裡才看得出炸中了誰；之後才接無敵的閃爍
         bool struck = _struck.TryGetValue(p.Id, out float hit) && _time - hit < .13f;
-        if (!struck && p.Protected && (int)(_time * 16) % 2 == 0) color.A = .35f;
+        // 閃亮而不是閃到透明，剛站起來的人才找得到自己；腳下的色圈一直都在
+        bool blink = !struck && p.Protected && (int)(_time * 16) % 2 == 0;
         // 腳下色圈對應氣運榜顏色，同造型的玩家也分得出來
         Effects.DrawFoot(this, feet, color);
         // 背在身後，看得出誰手上有特殊爆竹
@@ -569,7 +570,7 @@ public partial class MatchView : Node2D
         // 剛被炸到的那一下左右抖動
         Vector2 body = struck ? feet + new Vector2((int)(_time * 60) % 2 == 0 ? 2 : -2, 0) : feet;
         DrawSetTransform(body.Round(), 0, Stretch(p.Id));
-        Art.DrawPlayer(this, p, Vector2.Zero, _time, struck ? new Color(4, 4, 4) : new Color(1, 1, 1, color.A), pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color, feet.X);
+        Art.DrawPlayer(this, p, Vector2.Zero, _time, struck ? new Color(4, 4, 4) : blink ? new Color(1.8f, 1.8f, 1.8f, .75f) : Colors.White, pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color, feet.X);
         DrawSetTransform(Vector2.Zero);
 
         if (p.Id == _localId && _now.SkillCooldown > 0) Effects.DrawCooldown(this, feet, 1 - (float)_now.SkillCooldown / p.Profession.Info().CooldownTicks);
