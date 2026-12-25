@@ -199,10 +199,12 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _place.Text = $"場地「{map.Name}」：{MapCard.Blurb(lobby.MapIndex)}";
         _thumb.Show(map);
         Control? focus = GetViewport().GuiGetFocusOwner();
-        for (int i = 0; i < _seats.Length; i++)
+        // 分隊時同隊的排在一起，紅隊在上；平常照進房順序
+        int[] order = [.. Enumerable.Range(0, lobby.Seats.Length).OrderBy(i => lobby.Seats[i].Team)];
+        for (int row = 0; row < _seats.Length; row++)
         {
-            _seats[i].Visible = i < lobby.Seats.Length;
-            if (_seats[i].Visible) _seats[i].Show(lobby.Seats[i], i, i == lobby.HostSeat, i == lobby.LocalSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
+            _seats[row].Visible = row < order.Length;
+            if (row < order.Length && order[row] is var i) _seats[row].Show(lobby.Seats[i], i, i == lobby.HostSeat, i == lobby.LocalSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
         }
         // 焦點所在的請離按鈕跟著座位消失時，手把不能沒有落點
         if (focus is { } f && IsAncestorOf(f) && !f.IsVisibleInTree()) _ready.GrabFocus();
@@ -217,6 +219,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         /// <summary>按過一次，再按才真的請離，免得手滑。</summary>
         private bool _armed;
         private bool _mine;
+        private int _team;
 
         public Seat() : this(_ => { }) { }
 
@@ -251,12 +254,18 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
 
         public override void _Draw()
         {
+            // 整列鋪上隊伍的淡色，左緣一條深色，兩隊一眼就分開
+            if (_team != Teams.None)
+            {
+                DrawRect(new(-6, 0, Size.X + 12, Size.Y), new Color(Palette.Team(_team), .12f));
+                DrawRect(new(-6, 0, 4, Size.Y), Palette.Team(_team));
+            }
             if (_mine) DrawRect(new(-6, 0, Size.X + 12, Size.Y), new Color(Palette.Gold, .4f));
         }
 
         public void Show(LobbySeat s, int index, bool host, bool mine, bool canEvict)
         {
-            if (_mine != mine) { _mine = mine; QueueRedraw(); }
+            if (_mine != mine || _team != s.Team) { (_mine, _team) = (mine, s.Team); QueueRedraw(); }
             // 前面有人離開時整列會換成別人，不能沿用剛才的確認
             if (_armed && _name.Text != s.Name) Arm(false);
             _evict.Visible = canEvict;
