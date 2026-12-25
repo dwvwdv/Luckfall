@@ -78,7 +78,7 @@ public partial class MatchView : Node2D
         _map = map;
         _prev = _now = first;
         _localId = localId;
-        _fx.NameCulprit = !Staged;
+        (_fx.NameCulprit, _fx.Wet) = (!Staged, InWater);
         _font = ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
         _backdrop = new(map) { ZIndex = -20 };
         AddChild(_backdrop);
@@ -310,7 +310,8 @@ public partial class MatchView : Node2D
                 case EventKind.MatchEnded: audio.Play(Audio.Sound.Finish); break;
                 case EventKind.Exploded:
                     bool big = (Trick)e.Amount == Trick.Big;
-                    audio.Play(Audio.Sound.Explode, at, big ? .68f : 1);
+                    // 水裡的爆炸悶一些
+                    audio.Play(Audio.Sound.Explode, at, (big ? .68f : 1) * (InWater(V(e.Pos)) ? .82f : 1));
                     // 大爆竹多一聲低沉的鼓，隔著半個畫面也聽得出來
                     if (big) audio.Play(Audio.Sound.Drum, at, .6f);
                     break;
@@ -433,8 +434,10 @@ public partial class MatchView : Node2D
             _splashes.Add(surface);
             _fx.Splash(surface, drops);
         }
-        bool InWater(Vector2 p) => _map.WaterAt(ArenaMap.ToTile(p.X), ArenaMap.ToTile(p.Y));
     }
+
+    /// <summary>整張在水底時，氣泡柱裡也算。</summary>
+    private bool InWater(Vector2 p) => _map.Sunken || _map.WaterAt(ArenaMap.ToTile(p.X), ArenaMap.ToTile(p.Y));
 
     private static int Second(int ticks) => (ticks + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
 
