@@ -359,7 +359,7 @@ public partial class Main : Node
         if (_session?.Client.Lobby is not { LengthLocked: false } l) return null;
         string[] why = [.. new[]
         {
-            l.Arena != "" ? "用了自己做的場地" : "",
+            l.Arena != "" ? "不是內建場地" : "",
             l.Settings.Teamed ? "分成兩隊" : "",
             l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks ? "改過時間" : "",
             !l.Settings.Bots && l.Seats.Length < MatchSim.MinPlayers ? $"不到 {MatchSim.MinPlayers} 人" : "",
