@@ -355,13 +355,23 @@ public partial class Main : Node
         return $"{place}　{Ui.LengthText(_dev.MatchSeconds ?? _settings.MatchSeconds)}　電腦：{BotTuning.All[(int)(_dev.Bots ?? _settings.BotLevel)].Name}";
     }
 
+    private static bool Won(MatchSnapshot s, PlayerView me) =>
+        s.Teamed ? s.TeamLuck(me.Team) > s.TeamLuck(Teams.Other(me.Team)) : s.Ranking().First(r => r.PlayerId == me.Id).Rank == 1;
+
+    /// <summary>生涯成績單機與連線都算。要在 <see cref="KeepSolo"/> 之前記，第一次才不會把這一局算兩遍。</summary>
+    private void KeepCareer(MatchSnapshot s)
+    {
+        if (_dev.Demo || _drafting || _session?.Client.Watching == true) return;
+        PlayerView me = s.Players[_match!.LocalId];
+        Career.Add(me, Won(s, me));
+    }
+
     /// <summary>記下單機的成績；展示與自己做的場地不算：場地隨時會改，名字也可能和內建的一樣。</summary>
     private void KeepSolo(Hud hud, MatchSnapshot s)
     {
         if (_session != null || _dev.Demo || _match!.Map.Look != _match.Map && _daily == null) return;
         PlayerView me = s.Players[_match.LocalId];
-        bool won = s.Teamed ? s.TeamLuck(me.Team) > s.TeamLuck(Teams.Other(me.Team)) : s.Ranking().First(r => r.PlayerId == me.Id).Rank == 1;
-        hud.ShowRecord(SoloRecords.Add(_daily ?? _match.Map.Name, _daily != null ? "今日場地" : _match.Map.Name, _dev.MatchSeconds ?? _settings.MatchSeconds, _dev.Bots ?? _settings.BotLevel, me.Luck, won));
+        hud.ShowRecord(SoloRecords.Add(_daily ?? _match.Map.Name, _daily != null ? "今日場地" : _match.Map.Name, _dev.MatchSeconds ?? _settings.MatchSeconds, _dev.Bots ?? _settings.BotLevel, me.Luck, Won(s, me)));
         if (_daily != null) Compare(hud, _daily, _match.Map, hud.Record);
     }
 
@@ -515,7 +525,7 @@ public partial class Main : Node
             if (_session?.Client is { RoundTripMs: { } ms } client) _hud.ShowConnection(ms, client.SnapshotLoss);
             _hud.AdvanceCoach(input, now);
             _hud.ShowCovered(_session?.Client.Covered == true && now.Phase == MatchPhase.Playing);
-            if (now.Phase == MatchPhase.Finished) { _finished = true; KeepSolo(_hud, now); _hud.ShowResult(now); TellRecord(_hud); }
+            if (now.Phase == MatchPhase.Finished) { _finished = true; KeepCareer(now); KeepSolo(_hud, now); _hud.ShowResult(now); TellRecord(_hud); }
             if (_dev.OnTick(this, now.Tick, _finished)) break;
         }
         _view?.Render(_finished ? 1 : (float)(_accumulator / MatchConfig.Dt), (float)delta);
