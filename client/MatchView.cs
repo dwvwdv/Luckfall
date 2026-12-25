@@ -468,6 +468,7 @@ public partial class MatchView : Node2D
         if (_leader >= 0) Effects.DrawAura(this, PlayerPos(_leader), _time);
         foreach (PlayerView p in _now.Players) if (p.Id != _localId) DrawPlayer(p);
         DrawPlayer(_now.Players[_localId]);
+        _fx.DrawGrabs(this, PlayerPos);
         Effects.DrawReady(this, PlayerPos(_localId), _now.Players[_localId].Profession, _time - _ready);
         DrawNames();
         _fx.DrawAbove(this, _font);
