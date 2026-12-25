@@ -23,8 +23,8 @@ public static class Art
     public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum");
     private static readonly Texture2D ItemRims = Rim(Items, 16);
 
-    /// <summary>快照看不出來、要由呼叫端依事件指定的動作。放爆竹與施法播完會自動回到 Auto。</summary>
-    public enum Pose { Auto, Throw, Cast, Victory }
+    /// <summary>快照看不出來、要由呼叫端依事件指定的動作。Victory 會一直歡呼；其餘播完一次就回到 Auto，Cheer 只有站著才做。</summary>
+    public enum Pose { Auto, Throw, Cast, Victory, Cheer }
     public enum Item { Firecracker, Coin, Ingot }
     /// <summary>scenery.png 的格子順序，每列 8 格。</summary>
     public enum Prop
@@ -120,6 +120,7 @@ public static class Art
             _ when pose == Pose.Cast && step < 7 => (5, Math.Min(step, 5)),
             { OnGround: false } => (2, p.Vel.Y < -120 ? 3 : p.Vel.Y < 120 ? 4 : 5),
             _ when running => (1, stride),
+            _ when pose == Pose.Cheer && poseTime * 9 < 7 => (6, (int)(poseTime * 9)),
             _ => (0, (int)(t * 4) % 4),
         };
         // 寬度給負值即水平翻轉
