@@ -30,6 +30,7 @@ public partial class SoloMenu(Settings settings) : Panel
 
     public override void _Ready()
     {
+        settings.Ease();
         // 上次開了新的一格卻沒畫完
         if (ArenaStore.Slot(settings.Map) is { } empty && _own[empty] == null) settings.Map = -1;
         VBoxContainer box = Ui.Screen(this);
@@ -204,6 +205,7 @@ public partial class SoloMenu(Settings settings) : Panel
     private void Recall()
     {
         _record.Text = SoloRecords.Tell(_shown == ArenaStore.Daily ? SoloRecords.Today : _shown < 0 ? null : Maps.All[_shown].Name, settings.MatchSeconds, settings.BotLevel);
+        if (settings.Eased) _record.Text = "第一次玩，先從四個人打起";
         _rivals.Text = "";
         if (_shown != ArenaStore.Daily || _today == null || Scores == null) return;
         var now = (settings.MatchSeconds, settings.BotLevel);

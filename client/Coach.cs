@@ -103,7 +103,7 @@ public partial class Coach(Settings settings, Profession profession, int localId
         });
         if (step < _steps.Length) { Prompt(); return; }
         Say("都會了！時間到時氣運最多的人贏，頭上有金冠的就是榜首");
-        settings.TutorialDone = true;
+        settings.Graduate();
         settings.Save();
     }
 }
