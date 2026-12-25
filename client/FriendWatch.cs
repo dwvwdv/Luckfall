@@ -34,6 +34,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     /// <summary>每位好友最後一次在線上是什麼時候；隔了一陣子才再出現的人才值得提示。</summary>
     private readonly Dictionary<string, ulong> _seen = [];
     private const ulong AwayMsec = 10 * 60 * 1000;
+    /// <summary>送出好友邀請、還在等對方答應的人。「線上配對」頁也用同一份，才不會兩邊各說一次。</summary>
+    private static readonly HashSet<string> Asked = [];
     private string _notice = "";
     private double _untilPoll, _shown;
     private bool _active, _polling, _joining;
@@ -112,6 +114,15 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         if (!side) Bottom = _card.Position.Y + size.Y;
     }
 
+    /// <summary>和上一份名單比，有人答應了你的好友邀請就回傳要說的話；這次開遊戲之前就答應的不提。</summary>
+    internal static string? Accepted(Friend[] friends)
+    {
+        string[] names = [.. friends.Where(f => f.State == "friend" && Asked.Contains(f.Id)).Select(f => f.Name)];
+        Asked.Clear();
+        Asked.UnionWith(friends.Where(f => f.State == "asked").Select(f => f.Id));
+        return names.Length == 0 ? null : $"{string.Join("、", names.Take(3))}{(names.Length > 3 ? $" 等 {names.Length} 人" : "")} 答應了你的好友邀請";
+    }
+
     private async void Poll()
     {
         _polling = true;
@@ -138,6 +149,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             // 有邀請或申請要處理時，那個比較重要
             if (host != null) return;
             foreach (Friend f in online) _seen[f.Id] = now;
+            // 剛答應的人多半也剛上線，只說這件事就好
+            if (Accepted(friends) is { } accepted) { (_notice, _shown) = (accepted, 0); return; }
             if (back.Length > 0) (_notice, _shown) = (back.Length <= 3 ? $"{string.Join("、", back)} 在線上" : $"{string.Join("、", back[..3])} 等 {back.Length} 位好友在線上", 0);
         }
         // 在背後做的事，失敗不打擾玩家，晚點再試
