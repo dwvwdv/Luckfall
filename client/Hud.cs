@@ -52,6 +52,8 @@ public partial class Hud : CanvasLayer
     public bool Instant { get; init; }
     /// <summary>這一局的最佳一炸，與播放它的方法；播完才翻結算。</summary>
     public Highlight? Highlight { get; init; }
+    /// <summary>這局最常炸自己與最常被自己炸的人。</summary>
+    public Func<((int Id, int Times)? By, (int Id, int Times)? On)>? Rivals { get; init; }
     public Action<Highlight, Action>? Replay { get; init; }
     private Coach? _coach;
 
@@ -411,7 +413,16 @@ public partial class Hud : CanvasLayer
             table.AddChild(line);
             if (Online) again.Add((p, line.GetChild(0).GetChild<Label>(-1)));
         }
-        HBoxContainer board = Ui.Row(podium, table);
+        // 放在頒獎台底下的空位，整張紙牌不會變高
+        var rivals = new VBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkEnd };
+        rivals.AddThemeConstantOverride("separation", 2);
+        rivals.AddChild(podium);
+        if (!Watching && Rivals?.Invoke() is var (by, on))
+        {
+            if (by is { } foe) rivals.AddChild(Ui.Centered($"{s.Players[foe.Id].Name} 炸你 {foe.Times} 次", 24, Palette.Players[foe.Id]));
+            if (on is { } prey) rivals.AddChild(Ui.Centered($"你炸 {s.Players[prey.Id].Name} {prey.Times} 次", 24, Palette.Players[prey.Id]));
+        }
+        HBoxContainer board = Ui.Row(rivals, table);
         board.AddThemeConstantOverride("separation", 36);
         box.AddChild(board);
         // 自己或自己這隊贏了才灑，和其他名次的結算分得開
