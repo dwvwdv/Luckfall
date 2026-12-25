@@ -477,7 +477,7 @@ function lastSeen(nk: nkruntime.Nakama, ids: string[]): { [id: string]: number }
 function rpcFriends(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
   const code = friendCode(nk, id);
-  const p = parse(payload), busy = busiestServer(sameVersion(liveServers(nk), clientVersion(p.version)));
+  const p = parse(payload), live = liveServers(nk), servers = sameVersion(live, clientVersion(p.version)), busy = busiestServer(servers);
   setPlace(nk, id, p.inRoom === true ? "game" : "menu");
   const states: { [state: number]: string } = { 0: "friend", 1: "asked", 2: "asking" };
   const rows: FriendRow[] = [];
@@ -497,6 +497,7 @@ function rpcFriends(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   const seen = lastSeen(nk, rows.filter(function (r) { return r.place === "offline"; }).map(function (r) { return r.id; }));
   rows.forEach(function (r) { r.seen = seen[r.id] || 0; });
   return JSON.stringify({ code: code, friends: rows, online: countOnline(nk, [id], PRESENCE_SECONDS), playing: busy ? busy.open : 0,
+    rooms: live.length === 0 ? "none" : servers.length > 0 && !servers.some(hasRoom) ? "full" : "",
     searching: othersSearching(nk, id, clientVersion(p.version), p.searching === true) });
 }
 
