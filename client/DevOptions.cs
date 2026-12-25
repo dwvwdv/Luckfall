@@ -7,10 +7,11 @@ namespace Luckfall.Client;
 /// 命令列參數（放在 -- 之後）。
 /// 專用伺服器：--server --port=7777 --rooms=10 --per-ip=8。直接連線：--connect=位址 --port=7777 --name=名字 --room=房號 --ticket=票證。
 /// --online=後端位址 以一次性帳號登入並立刻配對。
+/// 自動更新內部使用：--apply-update=暫存資料夾、--update-failed=原因。--update-from=網址 改從別處取 update.json 與安裝檔，無畫面時也會更新。
 /// 開發用：--match-seconds=N 縮短伺服器對局、--demo 自動對戰、--seed=N、--speed=N、--profession=0..3、--map=0..8（伺服器也適用，省略則輪替）、
 /// --bots=0..2 電腦難度、
 /// --shots=資料夾 --shot-ticks=100,900 在指定 tick 截圖，結算畫面也會截一張後結束；
-/// --quit-on-finish 打完一場就結束，供 CI 使用。
+/// --quit-on-finish 打完一場就結束，和 --update-from 一起用時則是確認沒有新版就結束，供 CI 使用。
 /// </summary>
 public sealed class DevOptions
 {
@@ -35,6 +36,9 @@ public sealed class DevOptions
     /// <summary>連線展示模式等大廳到齊幾人才準備。</summary>
     public int ReadyAt { get; private init; }
     public bool QuitOnFinish { get; private init; }
+    public string? ApplyUpdate { get; private init; }
+    public string? UpdateFailed { get; private init; }
+    public string? UpdateFrom { get; private init; }
     private string? _shotDir;
     private HashSet<int> _shotTicks = [];
 
@@ -61,6 +65,9 @@ public sealed class DevOptions
             Profession = int.TryParse(Get("profession"), out int job) && job >= 0 && job < Professions.All.Count ? (Profession)job : null,
             ReadyAt = int.TryParse(Get("ready-at"), out int at) ? at : 1,
             MatchSeconds = int.TryParse(Get("match-seconds"), out int sec) && sec > 0 ? sec : null,
+            ApplyUpdate = Get("apply-update"),
+            UpdateFailed = Get("update-failed"),
+            UpdateFrom = Get("update-from"),
             _shotDir = Get("shots"),
             _shotTicks = [.. (Get("shot-ticks") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)],
         };

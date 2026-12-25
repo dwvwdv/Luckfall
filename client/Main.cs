@@ -19,6 +19,7 @@ public partial class Main : Node
     private Audio? _audio;
     private readonly Curtain _curtain = new();
     private DevOptions _dev = null!;
+    private Updater? _updater;
     private double _accumulator;
     private Buttons _latched, _walk, _sent;
     private bool _bombAgain;
@@ -34,6 +35,7 @@ public partial class Main : Node
     public override void _Ready()
     {
         _dev = DevOptions.Parse(OS.GetCmdlineUserArgs());
+        if (_dev.ApplyUpdate != null) { ApplyUpdate(_dev.ApplyUpdate); return; }
         if (_dev.Server) { RunDedicatedServer(); return; }
 
         RenderingServer.SetDefaultClearColor(Palette.Ink);
@@ -53,6 +55,9 @@ public partial class Main : Node
             friends.Joined += EnterRoom;
             AddChild(friends);
         }
+        // 從原始碼執行時由 git 更新
+        if (_dev.UpdateFrom != null || _dev is { Online: null, Connect: null, Demo: false } && DisplayServer.GetName() != "headless" && !OS.HasFeature("editor"))
+            AddChild(_updater = new(_dev.UpdateFrom, _dev.UpdateFailed, _dev.QuitOnFinish ? ok => GetTree().Quit(ok ? 0 : 1) : null));
         if (_dev.Online != null)
         {
             _settings.PlayerName = _dev.Name ?? _settings.PlayerName;
@@ -61,6 +66,16 @@ public partial class Main : Node
         else if (_dev.Connect != null) Join(_dev.Connect, _dev.Room);
         else if (_dev.Demo) StartSolo();
         else ShowMenu();
+    }
+
+    /// <summary>這個程序是剛下載的新版，只負責替換檔案，見 <see cref="UpdateInstaller"/>。</summary>
+    private async void ApplyUpdate(string work)
+    {
+        string version = Updater.Version;
+        int code = 0;
+        try { await Task.Run(() => UpdateInstaller.Apply(work, version)); }
+        catch (Exception e) { GD.PrintErr($"更新失敗：{e.Message}"); code = 1; }
+        GetTree().Quit(code);
     }
 
     /// <summary>留著參考，否則會被回收而收不到訊號。</summary>
@@ -105,6 +120,7 @@ public partial class Main : Node
         menu.OnlineRequested += () => ShowOnline(null);
         menu.MatchmakingRequested += () => ShowMatchmaking(null);
         SetMenu(menu);
+        _updater?.AtMenu(menu);
     }
 
     private void ShowOnline(string? notice)
@@ -260,7 +276,7 @@ public partial class Main : Node
 
     public override void _Input(InputEvent e)
     {
-        if (_dev.Server) return;
+        if (_dev.Server || _dev.ApplyUpdate != null) return;
         PlayerInput.Observe(e);
         if (e.IsActionPressed(PlayerInput.Fullscreen)) Ui.ToggleFullscreen(_settings);
     }

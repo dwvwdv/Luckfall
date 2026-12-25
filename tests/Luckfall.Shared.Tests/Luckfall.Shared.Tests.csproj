@@ -18,6 +18,7 @@
     <Compile Include="../../client/IMatchSource.cs" Link="IMatchSource.cs" />
     <Compile Include="../../client/LocalMatch.cs" Link="LocalMatch.cs" />
     <Compile Include="../../client/Backend/BackendClient.cs" Link="BackendClient.cs" />
+    <Compile Include="../../client/Update/UpdateInstaller.cs" Link="UpdateInstaller.cs" />
     <ProjectReference Include="../../shared/Luckfall.Shared.csproj" />
   </ItemGroup>
 </Project>

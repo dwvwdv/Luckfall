@@ -52,9 +52,10 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
         var left = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         left.AddThemeConstantOverride("separation", 14);
         left.AddChild(Ui.Picture(Ui.Image("title")));
-        left.AddChild(Slogan("沒有死亡，只有誰的運氣更好"));
+        left.AddChild(_slogan = Slogan("沒有死亡，只有誰的運氣更好"));
         const string goal = "時間到時，氣運最多的人贏";
-        Label about = Slogan(goal);
+        Label about = _about = Slogan(goal);
+        about.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         left.AddChild(about);
         if (notice != null)
         {
@@ -98,13 +99,41 @@ public partial class MainMenu(Settings settings, string? notice) : Panel
         center.AddChild(page);
         AddChild(center);
         // 版本不同不能連線，要讓朋友對得起來
-        Label version = Ui.Text($"版本 {ProjectSettings.GetSetting("application/config/version")}", 24, Palette.InkSoft, Palette.Paper);
+        Label version = Ui.Text($"版本 {Updater.Version}", 24, Palette.InkSoft, Palette.Paper);
         version.Position = new(16, 8);
         AddChild(version);
         // 往右先到職業與單機設定，否則會直接跳到最底下的音量
         solo.FocusNeighborRight = solo.GetPathTo(picker.Selected);
         online.FocusNeighborRight = online.GetPathTo(count);
         solo.GrabFocus();
+    }
+
+    private Label _slogan = null!, _about = null!;
+    private Button? _update;
+
+    /// <summary>在標題下放一個更新按鈕，取代那裡的標語。</summary>
+    /// <param name="why">為什麼沒有自動更新；空白就不說明。</param>
+    public void ShowUpdate(string text, string why, Action pressed)
+    {
+        ClearUpdate();
+        _update = Ui.Small(text, pressed);
+        (_update.CustomMinimumSize, _update.SizeFlagsHorizontal) = (new(320, 0), SizeFlags.ShrinkCenter);
+        _update.FocusEntered += Explain;
+        _update.MouseEntered += Explain;
+        _slogan.AddSibling(_update);
+        _slogan.Visible = false;
+        // 多了按鈕和一行說明，排緊一點才放得進 720
+        ((VBoxContainer)_slogan.GetParent()).AddThemeConstantOverride("separation", 8);
+        if (why != "") Explain();
+        void Explain() => _about.Text = why == "" ? "下載後會自動重新開啟" : why;
+    }
+
+    public void ClearUpdate()
+    {
+        _update?.QueueFree();
+        _update = null;
+        _slogan.Visible = true;
+        ((VBoxContainer)_slogan.GetParent()).AddThemeConstantOverride("separation", 14);
     }
 
     private void Go(Action? action)
