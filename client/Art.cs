@@ -30,7 +30,7 @@ public static class Art
     private const string Robe = "554648 594b4d 5e5052 4f4044 7c6d6d";
     private const int RobeY = 24;
     private static readonly Dictionary<(Profession, Color), Texture2D> Dyed = [];
-    public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum"), Awning = Load("tiles/awning"), Screen = Load("tiles/screen"), Vat = Load("tiles/vat");
+    public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum"), Awning = Load("tiles/awning"), Screen = Load("tiles/screen"), Vat = Load("tiles/vat"), BambooSpring = Load("tiles/bamboo_spring");
     /// <summary>曬著的染布，三色各一格，每格和 <see cref="Screen"/> 一樣大。</summary>
     public static readonly Texture2D DyedCloth = Load("tiles/dyed_cloth");
     private static readonly Texture2D ItemRims = Rim(Items, 16);
@@ -61,6 +61,8 @@ public static class Art
         ArenaGong, LionHead, TrainingDummy, Ginkgo, LeafPile, StoneWeights, SilkBall, Bunting,
         // 染坊：前六個立在地上，後兩個掛在平台下
         DyeVat, ClothBolts, YarnRack, IndigoBasket, PigmentJars, SpinningWheel, ClothLine, DyedStrips,
+        // 竹林：前六個立在地上，後兩個掛在平台下
+        Panda, BambooFountain, BambooShoots, BambooPoles, MossLantern, Guqin, WindChime, BambooLeaves,
     }
 
     /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右；擺飾分放在地上與掛在平台下的。Ambience 是環境聲的檔名。</summary>
@@ -109,6 +111,9 @@ public static class Art
         new(Load("tiles/dyeworks"), Load("backgrounds/dye_yard"), new("e2d8c7"),
             [Prop.DyeVat, Prop.ClothBolts, Prop.YarnRack, Prop.IndigoBasket, Prop.PigmentJars, Prop.SpinningWheel], [Prop.ClothLine, Prop.DyedStrips],
             new([new("5c7cba"), new("d8a040")], new(20, 12), new(2, 2), 12), "wind"),
+        new(Load("tiles/bamboo"), Load("backgrounds/bamboo_grove"), new("cfd9c2"),
+            [Prop.BambooFountain, Prop.BambooShoots, Prop.Panda, Prop.MossLantern, Prop.BambooPoles, Prop.Guqin], [Prop.BambooLeaves, Prop.WindChime],
+            new([new("6f9444"), new("a9b25c")], new(16, 20), new(4, 2), 14), "birds"),
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map.Look)) % Themes.Length];
