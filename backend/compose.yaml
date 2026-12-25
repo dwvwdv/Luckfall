@@ -67,7 +67,7 @@ services:
 
   # 只有 ./setup.sh 帶網域時才啟動
   https:
-    image: caddy:2.11.2-alpine
+    image: caddy:2.11.9-alpine
     profiles: [public]
     environment: { DOMAIN: "${DOMAIN:-}", SERVER_NAME: "${SERVER_NAME:-}", LUCKFALL_VERSION: "${LUCKFALL_VERSION:-}" }
     depends_on: { nakama: { condition: service_healthy } }
