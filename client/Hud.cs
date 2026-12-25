@@ -553,6 +553,7 @@ public partial class Hud : CanvasLayer
                     });
                     // 場地名最長三個字，再留票數的位置，數字變了按鈕才不會動
                     vote.CustomMinimumSize = new(140, 0);
+                    MapCard.PeekFrom(vote, maps[i].Map);
                     votes.Add(vote);
                     line.AddChild(vote);
                 }

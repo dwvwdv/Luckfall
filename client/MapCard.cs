@@ -38,6 +38,46 @@ public static partial class MapCard
         return found.Length == 0 ? "沒有機關，純比身手" : $"這張有：{string.Join("、", found)}";
     }
 
+    private static PanelContainer? _peek;
+
+    /// <summary>選到或指到這顆按鈕時，在上方浮出那張場地的縮圖與特色；離開就收起來。一次只開一張，滑鼠與鍵盤停在不同按鈕時看最後動的那個。</summary>
+    public static void PeekFrom(Button button, int index)
+    {
+        PanelContainer? card = null;
+        void Close()
+        {
+            if (card != null && _peek == card) { card.QueueFree(); _peek = null; }
+            card = null;
+        }
+        // 紙牌關掉時一起消失，不要留著已經釋放的
+        button.TreeExiting += Close;
+        void Open()
+        {
+            if (card != null && _peek == card) return;
+            _peek?.QueueFree();
+            var thumb = new Thumb { SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
+            thumb.Show(Maps.All[index]);
+            var box = new VBoxContainer();
+            box.AddThemeConstantOverride("separation", 8);
+            box.AddChild(thumb);
+            box.AddChild(Ui.Centered(Blurb(index), 24, Palette.Ink));
+            card = Ui.Plate(box);
+            // 脫離版面，紙牌才不會被撐開；不擋滑鼠，否則會在按鈕邊緣一閃一閃
+            (card.TopLevel, card.ZIndex, card.MouseFilter) = (true, 2, Control.MouseFilterEnum.Ignore);
+            box.MouseFilter = Control.MouseFilterEnum.Ignore;
+            _peek = card;
+            button.AddChild(card);
+            Rect2 from = button.GetGlobalRect();
+            Vector2 size = card.GetCombinedMinimumSize();
+            float right = button.GetViewportRect().Size.X - size.X - 8;
+            card.Position = new Vector2(Mathf.Clamp(from.GetCenter().X - size.X / 2, 8, right), from.Position.Y - size.Y - 8).Round();
+        }
+        button.FocusEntered += Open;
+        button.MouseEntered += Open;
+        button.FocusExited += Close;
+        button.MouseExited += () => { if (!button.HasFocus()) Close(); };
+    }
+
     public partial class Thumb : Control
     {
         /// <summary>一格畫成幾個像素。畫框大小固定，比框高的地圖裁掉最上面幾格，不縮小以免變糊。</summary>
