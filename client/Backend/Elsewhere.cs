@@ -75,7 +75,12 @@ public static class Elsewhere
     /// <summary>這台裝置在成績裡的代號。登入用的裝置編號等同密碼，不能拿來用。</summary>
     private static string Device()
     {
-        if (!Store.HasSectionKey(Me, "id")) Store.SetValue(Me, "id", Guid.NewGuid().ToString());
+        if (!Store.HasSectionKey(Me, "id"))
+        {
+            Store.SetValue(Me, "id", Guid.NewGuid().ToString());
+            // 先存再送：伺服器收下了、回覆卻沒送到時，重開後才不會用新代號把自己又算成別台
+            Store.Save(Path);
+        }
         return Store.GetValue(Me, "id").AsString();
     }
 
