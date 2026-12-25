@@ -320,7 +320,11 @@ public partial class Hud : CanvasLayer
         Label title = Ui.Centered(verdict, 60, s.Teamed && Lead(s) != 0 ? Palette.Team(won ? side : Teams.Other(side)) : Palette.Cinnabar);
         box.AddChild(title);
 
-        HBoxContainer podium = Ui.Row([.. ((int[])[1, 0, 2]).Where(i => i < top.Count).Select(i => Step(s.Players[top[i].PlayerId], top[i].Rank))]);
+        // 分隊贏的是整隊，全員一起上台；平手時照個人名次
+        int champions = !s.Teamed || Lead(s) == 0 ? Teams.None : won ? side : Teams.Other(side);
+        HBoxContainer podium = champions != Teams.None
+            ? Ui.Row(Stage([.. top.Select(r => s.Players[r.PlayerId]).Where(p => p.Team == champions)]))
+            : Ui.Row([.. ((int[])[1, 0, 2]).Where(i => i < top.Count).Select(i => Step(s.Players[top[i].PlayerId], top[i].Rank))]);
         podium.AddThemeConstantOverride("separation", 6);
         podium.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
 
@@ -418,6 +422,54 @@ public partial class Hud : CanvasLayer
         block.CustomMinimumSize = new(112, rank switch { 1 => 132, 2 => 100, _ => 72 });
         step.AddChild(block);
         return step;
+    }
+
+    /// <summary>獲勝的隊伍全員站在同一座台上，氣運最多的人戴皇冠。</summary>
+    /// <param name="members">依氣運由多到少。</param>
+    private static VBoxContainer Stage(PlayerView[] members)
+    {
+        var stage = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
+        stage.AddThemeConstantOverride("separation", 0);
+        stage.AddChild(new Squad(members));
+        Label name = Ui.Centered(Teams.Names[members[0].Team], 48, Palette.Paper);
+        name.VerticalAlignment = VerticalAlignment.Center;
+        PanelContainer block = Ui.Plate(name, "button", 8);
+        // 台面用隊伍的顏色，配上原本的木框
+        block.SelfModulate = Palette.Team(members[0].Team).Lightened(.35f) * 2.4f;
+        block.CustomMinimumSize = new(Squad.Width, 100);
+        stage.AddChild(block);
+        return stage;
+    }
+
+    /// <summary>一排一起歡呼的角色，放大三倍。</summary>
+    private sealed partial class Squad(PlayerView[] members) : Control
+    {
+        public const int Width = 348;
+        private const int Scaling = 3, Body = 32, Tall = 52;
+        private float _time;
+
+        public Squad() : this([]) { }
+
+        public override void _Ready() => (CustomMinimumSize, MouseFilter) = (new(Width, Tall * Scaling), MouseFilterEnum.Ignore);
+
+        public override void _Process(double delta)
+        {
+            _time += (float)delta;
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            DrawSetTransform(Vector2.Zero, 0, Vector2.One * Scaling);
+            float gap = members.Length < 2 ? 0 : Mathf.Min(Body, ((float)Width / Scaling - Body) / (members.Length - 1));
+            // 第一名在中間，其餘依序往左右排；從外往內畫，中間的人才不會被擋住
+            for (int i = members.Length - 1; i >= 0; i--)
+            {
+                float x = (float)Width / Scaling / 2 + (i % 2 == 0 ? -i / 2 : (i + 1) / 2) * gap - (members.Length % 2 == 0 ? gap / 2 : 0);
+                Art.DrawPlayer(this, members[i], new(x, Tall), _time, Colors.White, Art.Pose.Victory);
+                if (i == 0) Effects.DrawCrown(this, new(x, 9));
+            }
+        }
     }
 
     /// <summary>頒獎台上反覆做勝利動作的角色，放大三倍。</summary>
