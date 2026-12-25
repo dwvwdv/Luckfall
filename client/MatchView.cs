@@ -46,6 +46,8 @@ public partial class MatchView : Node2D
     /// <summary>自己奪下榜首時，氣運有這麼多、而且離上次夠久才喝采。</summary>
     private const int LeadWorthCheering = 130;
     private const float CheerEvery = 10;
+    /// <summary>背景偏暗或偏藍，朱砂色的爆炸範圍看不清楚。</summary>
+    private bool _murky;
     /// <summary>目前的榜首與上一位榜首，沒有則為 -1。並列時前者是 -1，後者不變。</summary>
     private int _leader = -1, _lastLeader = -1;
     private Vector2 _crownFrom;
@@ -96,6 +98,7 @@ public partial class MatchView : Node2D
             };
             _backdrop.Boomed += () => audio.Play(Audio.Sound.Firework, FarAway, (float)GD.RandRange(.8, 1.15));
         }
+        _murky = Art.ThemeOf(map).Dim || map.Sunken;
         if (Art.ThemeOf(map).Dim) AddChild(_glow = new GlowView(_arena.Decor) { ZIndex = -9 });
         AddChild(_scraps = new ScrapView(map) { ZIndex = -8 });
         AddChild(_screens = new ScreenView(map) { ZIndex = -7 });
@@ -103,9 +106,10 @@ public partial class MatchView : Node2D
         AddChild(new WindView(map) { ZIndex = -9 });
         AddChild(new BeltView(map) { ZIndex = -9 });
         AddChild(new GustView(map) { ZIndex = -8 });
-        AddChild(new WaterView(map, .34f) { ZIndex = -8 });
+        // 整張泡在水裡時，水色幾乎都放在人後面：總濃度不變，人物、名字與氣運才不會跟著發藍而認不出來
+        AddChild(new WaterView(map, map.Sunken ? .45f : .34f) { ZIndex = -8 });
         // 人的前面再蓋一層薄的，看起來才像泡在水裡
-        AddChild(new WaterView(map, .2f) { ZIndex = 1 });
+        AddChild(new WaterView(map, map.Sunken ? .05f : .2f) { ZIndex = 1 });
         AddChild(_hint = new GimmickHint(map) { ZIndex = 2, Remember = Playing });
         // 觀戰換人看時會重開畫面，維持原本的遠近，不要每次重新拉遠
         _away = Whole ? 1 : 0;
@@ -508,11 +512,11 @@ public partial class MatchView : Node2D
 
     public override void _Draw()
     {
-        foreach (ZoneView z in _now.Zones) Effects.DrawZone(this, z, _time);
+        foreach (ZoneView z in _now.Zones) Effects.DrawZone(this, z, _time, _murky);
         if (_now.PendingNatural is { } soon) Effects.DrawOmen(this, V(soon), _time);
         // 爆炸與碎屑畫在氣運、爆竹、角色底下，混戰時才看得到人
         _fx.DrawBelow(this);
-        foreach (BombView b in _now.Bombs) Effects.DrawReach(this, BombPos(b), b, _time, Art.ThemeOf(_map).Dim, Friendly(b));
+        foreach (BombView b in _now.Bombs) Effects.DrawReach(this, BombPos(b), b, _time, _murky, Friendly(b));
         foreach (OrbView o in _now.Orbs)
         {
             if (o.Life < 90 && o.Life % 8 < 3) continue;
