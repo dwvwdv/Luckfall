@@ -35,13 +35,18 @@ public static class ArenaMaker
 
     private static ArenaDraft Sketch(string name, Random rng)
     {
-        (int width, int height) = rng.Next(3) switch { 0 => (44, 26), 1 => (52, 26), _ => (56, 26) };
+        (int width, int height) = (rng.Next(3) switch { 0 => 44, 1 => 52, _ => 56 }, rng.Next(4) == 0 ? 30 : 26);
         ArenaDraft d = ArenaDraft.Blank(name, rng.Next(Maps.All.Count)).Resize(width, height);
         int half = width / 2, ground = height - 2;
         d.Paint(1, 1, half - 1, ground - 1, '.');
 
+        // 機關最多挑兩種，太多會看不懂
+        int[] picked = [.. Enumerable.Range(0, 9).OrderBy(_ => rng.Next()).Take(rng.Next(1, 3))];
+
         // 每一層由左往右排兩三座平台，留出上下走的空隙；上下層的空隙錯開才爬得上去
         var floors = new List<(int Left, int Right, int Y)>();
+        // 一半的場地中央比兩側高半層，看起來不會每張都是整齊的四排
+        int raised = rng.Next(2) == 0 ? half : rng.Next(half / 3, half * 2 / 3);
         for (int y = ground - Step; y > Step + 1; y -= Step)
         {
             int x = rng.Next(2) == 0 ? 1 : rng.Next(3, 7);
@@ -50,16 +55,16 @@ public static class ArenaMaker
                 int right = Math.Min(half - 1, x + rng.Next(5, 11));
                 // 剩一小截就接到中央，不留太窄的縫
                 if (half - 1 - right < 4 && rng.Next(2) == 0) right = half - 1;
-                char tile = rng.Next(5) switch { 0 => '#', 1 when rng.Next(2) == 0 => rng.Next(2) == 0 ? '>' : '<', _ => '=' };
-                d.Paint(x, y, right, y, tile);
-                floors.Add((x, right, y));
+                char tile = rng.Next(5) switch { 0 => '#', 1 when picked.Contains(3) => rng.Next(2) == 0 ? '>' : '<', _ => '=' };
+                int level = x >= raised ? y - Step / 2 : y;
+                d.Paint(x, level, right, level, tile);
+                floors.Add((x, right, level));
                 x = right + rng.Next(4, 8);
             }
         }
         if (floors.Count == 0) return d;
 
-        // 機關最多挑兩種，太多會看不懂
-        foreach (int gimmick in Enumerable.Range(0, 6).OrderBy(_ => rng.Next()).Take(rng.Next(1, 3)))
+        foreach (int gimmick in picked)
         {
             int x = rng.Next(3, half - 4);
             switch (gimmick)
@@ -72,6 +77,11 @@ public static class ArenaMaker
                 case 5:
                     foreach ((int left, int right, int y) in floors.OrderBy(_ => rng.Next()).Take(2)) d.Paint((left + right) / 2, y - 1, (left + right) / 2, y - 1, '|');
                     break;
+                case 6:
+                    // 兩層之間隔一道牆，這一層要繞上下走
+                    (int from, int to, int top) = floors[rng.Next(floors.Count)];
+                    for (int y = top + 1, wall = rng.Next(from, to); y < ground && d[wall, y] == '.' && d[wall + 1, y] == '.'; y++) d.Paint(wall, y, wall + 1, y, '#');
+                    break;
             }
         }
 
@@ -83,7 +93,21 @@ public static class ArenaMaker
             if (d[x, ground - 1] == '.' && d[x, ground] != 'O') { d.Paint(x, ground - 1, x, ground - 1, 'P'); x += 5; }
         foreach ((int x, int y) in Spots(2).DistinctBy(c => (c.Y, c.X / 8)))
             if (d[x, y - 2] is '.' or '^') d.Paint(x, y - 2, x, y - 2, 'L');
+
+        // 水和橫風填滿剩下的空隙，所以最後才放
+        if (picked.Contains(7)) Fill(d, ground - 3, 'w');
+        if (picked.Contains(8)) Fill(d, floors[rng.Next(floors.Count)].Y - 3, rng.Next(2) == 0 ? '}' : '{');
+        // 冰和水配看起來合理的外觀，其他機關哪裡都說得通
+        if (picked.Contains(7)) d.Look = Maps.All.IndexOf(rng.Next(2) == 0 ? Maps.Grotto : Maps.Ferry);
+        else if (picked.Contains(2)) d.Look = Maps.All.IndexOf(Maps.FrozenRiver);
         return d;
+    }
+
+    /// <summary>把連續三列的空格換成水或風。</summary>
+    private static void Fill(ArenaDraft d, int top, char tile)
+    {
+        for (int y = Math.Max(1, top); y < top + 3; y++)
+            for (int x = 1; x < d.Width / 2; x++) if (d[x, y] == '.') d.Paint(x, y, x, y, tile);
     }
 
     private static int Count(ArenaDraft d, char tile) => d.Rows.Sum(r => r.Count(c => c == tile));
