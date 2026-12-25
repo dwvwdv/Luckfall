@@ -15,10 +15,15 @@ public class BombPredictionTests(ITestOutputHelper output)
     private BombView[] Shown => _me.Current!.Bombs;
     private MatchSim Server => _net.Host.Sim!;
 
-    private void Start(int delay, int jitter = 0, float loss = 0)
+    private void Start(int delay, int jitter = 0, float loss = 0, Twist twist = Twist.None)
     {
         _net = new(new() { FillTo = 1, MapIndex = 0, LobbyTicks = 5, Match = new() { CountdownTicks = 5, MatchTicks = 60 * MatchConfig.TickRate } }) { Delay = delay, Jitter = jitter };
         _me = _net.Join("甲").Client;
+        if (twist != Twist.None)
+        {
+            while (_me.Lobby == null) _net.Tick();
+            _me.SetRoom(_me.Lobby.Settings with { Twist = twist });
+        }
         while (_me.Current?.Phase != MatchPhase.Playing) Tick(Buttons.None);
         for (int i = 0; i < 40; i++) Tick(Buttons.None);
         _net.Loss = loss;
@@ -155,6 +160,17 @@ public class BombPredictionTests(ITestOutputHelper output)
         for (int i = 0; i < 12; i++) Tick(Buttons.None);
         Tick(Buttons.Bomb);
         Assert.Empty(Shown);
+        Assert.Equal((limit, 0), _me.PredictedBombs);
+    }
+
+    [Fact]
+    public void Extra_bombs_of_a_twist_are_drawn_ahead_too()
+    {
+        Start(2, twist: Twist.Bombs);
+        int limit = Server.BombLimit(Server.Players[0]);
+        Assert.Equal(MatchSim.BombLimit(new(), Server.Players[0].Profession) + 2, limit);
+        for (int n = 0; n < limit; n++) { Tick(Buttons.Bomb); Assert.Equal(n + 1, Shown.Length); for (int i = 0; i < 6; i++) Tick(Buttons.None); }
+        Tick(Buttons.Bomb);
         Assert.Equal((limit, 0), _me.PredictedBombs);
     }
 

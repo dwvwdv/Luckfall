@@ -83,6 +83,8 @@ public partial class Hud : CanvasLayer
     public bool Drafting { private get; init; }
     /// <summary>正在闖關；一般的對局是 null。</summary>
     public Trail? Trail { private get; init; }
+    /// <summary>這一局的特別玩法，倒數時說明。</summary>
+    public Twist Twist { private get; init; }
     /// <summary>這一關是第幾關、前幾名才過，打完進度就往前走了，所以先記著。</summary>
     private int _stage, _need;
 
@@ -167,8 +169,17 @@ public partial class Hud : CanvasLayer
         _center.GrowHorizontal = Control.GrowDirection.Both;
         _root.AddChild(_center);
 
-        int index = Maps.All.IndexOf(map);
-        HBoxContainer title = Ui.Row(Ui.Text(map.Name, 36, Palette.Gold), Ui.Text(Trail != null ? $"第 {_stage} 關　{Trail.Goal(_need)}過關{(Trail.Now.Twist == Trail.Twist.None ? "" : $"　{Trail.Describe(Trail.Now.Twist).Name}：{Trail.Describe(Trail.Now.Twist).How}")}" : first.Teamed ? $"你是{Teams.Names[first.Players[localId].Team]}，比全隊的氣運總和" : index < 0 ? MapCard.Gimmicks(map) : MapCard.Blurb(index), 24, Palette.Paper));
+        // 有特別玩法時先說玩法，場地的特色玩過就知道
+        string About()
+        {
+            int index = Maps.All.IndexOf(map);
+            var (twist, how) = Twists.All[(int)Twist];
+            string special = Twist == Twist.None ? "" : $"{twist}：{how}";
+            if (Trail != null) return $"第 {_stage} 關　{Trail.Goal(_need)}過關{(special == "" ? "" : $"　{special}")}";
+            if (first.Teamed) return $"你是{Teams.Names[first.Players[localId].Team]}，比全隊的氣運總和{(special == "" ? "" : $"　{twist}")}";
+            return special != "" ? special : index < 0 ? MapCard.Gimmicks(map) : MapCard.Blurb(index);
+        }
+        HBoxContainer title = Ui.Row(Ui.Text(map.Name, 36, Palette.Gold), Ui.Text(About(), 24, Palette.Paper));
         title.AddThemeConstantOverride("separation", 18);
         _intro = Ui.Plate(title, "plate_dark", 16);
         // 自己站在低處就放上面，站在高處就放下面，不擋住自己

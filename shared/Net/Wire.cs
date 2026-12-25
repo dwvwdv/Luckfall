@@ -30,7 +30,7 @@ public readonly record struct HelloInfo(byte Version, ulong Token, Profession Pr
 /// <param name="Bots">用電腦補滿空位；關掉時只有真人，離線的人也不由電腦代打。</param>
 /// <param name="Teamed">分隊對戰，見 <see cref="Teams"/>。</param>
 /// <param name="Open">朋友房也讓線上配對的陌生人加入。</param>
-public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int MatchSeconds, int FillTo = MatchSim.MaxPlayers, bool Teamed = false, bool Bots = true, bool Open = false)
+public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int MatchSeconds, int FillTo = MatchSim.MaxPlayers, bool Teamed = false, bool Bots = true, bool Open = false, Twist Twist = Twist.None)
 {
     /// <summary>可選的對局秒數，預設見 <see cref="MatchConfig.MatchTicks"/>。</summary>
     public static readonly IReadOnlyList<int> Lengths = [3 * 60, 5 * 60, 8 * 60, 10 * 60];
@@ -63,7 +63,7 @@ public sealed record LobbyInfo(LobbySeat[] Seats, int SecondsLeft, int MapIndex,
 }
 /// <param name="Watching">收件者沒有下場，是跟著 LocalId 這個人觀戰。</param>
 /// <param name="Arena">同 <see cref="LobbyInfo.Arena"/>。</param>
-public sealed record MatchStartInfo(int LocalId, int MapIndex, PlayerCard[] Cards, bool Watching = false, string Arena = "")
+public sealed record MatchStartInfo(int LocalId, int MapIndex, PlayerCard[] Cards, bool Watching = false, string Arena = "", Twist Twist = Twist.None)
 {
     /// <summary>這一局的場地。代碼讀不出來時丟例外，由收封包的地方丟棄。</summary>
     public ArenaMap BuildMap() => Arena == "" ? Maps.All[MapIndex] : ArenaDraft.FromCode(Arena)?.Build() ?? throw new InvalidDataException("看不懂的場地代碼");
@@ -217,14 +217,17 @@ public static class Wire
         w.Write(s.Teamed);
         w.Write(s.Bots);
         w.Write(s.Open);
+        w.Write((byte)s.Twist);
     }
 
     private static RoomSettings ReadSettings(BinaryReader r)
     {
         byte map = r.ReadByte(), level = r.ReadByte();
         if (map != RotateMaps && map >= Maps.All.Count || level >= BotTuning.All.Count) throw new InvalidDataException("房間設定不合法");
-        return new(map == RotateMaps ? null : map, (BotLevel)level, r.ReadUInt16(), r.ReadByte(), r.ReadBoolean(), r.ReadBoolean(), r.ReadBoolean());
+        return new(map == RotateMaps ? null : map, (BotLevel)level, r.ReadUInt16(), r.ReadByte(), r.ReadBoolean(), r.ReadBoolean(), r.ReadBoolean(), ReadTwist(r));
     }
+
+    private static Twist ReadTwist(BinaryReader r) => (Twist)ReadCount(r, Twists.All.Count - 1);
 
     private static int ReadTeam(BinaryReader r)
     {
@@ -324,6 +327,7 @@ public static class Wire
         w.Write((byte)info.LocalId);
         w.Write((byte)info.MapIndex);
         w.Write(info.Watching);
+        w.Write((byte)info.Twist);
         WriteCode(w, info.Arena);
         WriteCards(w, info.Cards);
     });
@@ -332,10 +336,11 @@ public static class Wire
     {
         int id = r.ReadByte(), map = r.ReadByte();
         bool watching = r.ReadBoolean();
+        Twist twist = ReadTwist(r);
         string arena = ReadCode(r);
         PlayerCard[] cards = ReadRoster(r);
         if (id >= cards.Length || map >= Maps.All.Count) throw new InvalidDataException("對局資訊不合法");
-        return new(id, map, cards, watching, arena);
+        return new(id, map, cards, watching, arena, twist);
     }
 
     /// <summary>對局中有人接手電腦座位，名單改變。</summary>

@@ -10,8 +10,8 @@ internal sealed class BombPrediction
     private const int PatienceTicks = 45;
     /// <summary>預測與伺服器穿過密道的時間最多差這麼多 tick，再久就是走了不同側。</summary>
     private const int CrossingSlack = 4;
-    // 對局長度以外的規則不隨房間改變，所以不必由伺服器告知
-    private static readonly MatchConfig Rules = new();
+    /// <summary>除了對局長度，規則只隨玩法改變。</summary>
+    private MatchConfig _rules = new();
 
     private sealed class Entry
     {
@@ -72,9 +72,9 @@ internal sealed class BombPrediction
     public int Shown { get; private set; }
     public int Refused { get; private set; }
 
-    public void Reset(ArenaMap map, int localId)
+    public void Reset(ArenaMap map, int localId, Twist twist)
     {
-        (_map, _localId) = (map, localId);
+        (_map, _localId, _rules) = (map, localId, twist.Apply(new()));
         _entries.Clear();
         _seen.Clear();
         (_nextId, _lastPlaced, _lastTick, _early, _playhead, Shown, Refused) = (-1, int.MinValue / 2, 0, 0, 0, 0, 0);
@@ -89,7 +89,7 @@ internal sealed class BombPrediction
     /// <param name="slide">自己的角色畫面上偏離預測位置多少，爆竹才會從看到的腳邊出現。</param>
     public void Step(uint seq, Buttons input, bool pressed, bool stunned, in MotionState own, Vec2 slide, SnapshotPacket newest)
     {
-        _early = pressed ? Rules.BombBufferTicks + 1 : Math.Max(0, _early - 1);
+        _early = pressed ? _rules.BombBufferTicks + 1 : Math.Max(0, _early - 1);
         if (pressed) _pressed = input;
         if (_early == 0 || stunned) return;
         int at = Expected(newest, seq);
@@ -97,10 +97,10 @@ internal sealed class BombPrediction
         Trick trick = newest.State.Players[_localId].Trick;
         foreach (Entry e in _entries.Where(e => e.RealId == null)) { waiting++; if (e.Trick != Trick.None) trick = Trick.None; last = Math.Max(last, Expected(newest, e.Seq)); }
         int active = waiting + newest.State.Bombs.Count(b => b.OwnerId == _localId && newest.State.Tick + b.Fuse >= at);
-        if (at - last < Rules.BombCooldownTicks || active >= MatchSim.BombLimit(Rules, own.Profession)) return;
+        if (at - last < _rules.BombCooldownTicks || active >= MatchSim.BombLimit(_rules, own.Profession)) return;
         _early = 0;
 
-        foreach ((Body start, int fuse) in Tricks.Launch(trick, own, _pressed, _map, Rules))
+        foreach ((Body start, int fuse) in Tricks.Launch(trick, own, _pressed, _map, _rules))
         {
             Body body = start;
             var path = new Vec2[fuse + 1];
@@ -125,14 +125,14 @@ internal sealed class BombPrediction
             if (_seen.Add(b.Id))
             {
                 // 引信可能已被連鎖或符咒縮短，但一定晚於上一份還沒有它的快照
-                int fuse = _entries.Find(e => e.RealId == null && e.Trick == b.Trick)?.Fuse ?? Rules.BombFuseTicks;
+                int fuse = _entries.Find(e => e.RealId == null && e.Trick == b.Trick)?.Fuse ?? _rules.BombFuseTicks;
                 _lastPlaced = Math.Clamp(s.Tick - (fuse - 1 - b.Fuse), Math.Min(_lastTick + 1, s.Tick), s.Tick);
                 entry = _entries.Where(e => e.RealId == null && e.Trick == b.Trick && e.Seq <= packet.AckSeq).MinBy(e => Math.Abs(e.Placed - _lastPlaced));
                 if (entry != null) (entry.RealId, entry.Placed, entry.FirstSeen) = (b.Id, _lastPlaced, s.Tick);
             }
             if (entry != null) entry.Correct(s.Tick - entry.Placed + 1, b.Pos);
         }
-        uint grace = packet.Own.Stun > Rules.BombBufferTicks ? 0 : (uint)Rules.BombBufferTicks;
+        uint grace = packet.Own.Stun > _rules.BombBufferTicks ? 0 : (uint)_rules.BombBufferTicks;
         Refused += _entries.RemoveAll(e => e.RealId == null && (e.Seq + grace <= packet.AckSeq || s.Phase != MatchPhase.Playing));
         foreach (Entry e in _entries) if (e.RealId == null) e.Placed = Math.Max(s.Tick + 1, Expected(packet, e.Seq));
         _lastTick = s.Tick;

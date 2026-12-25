@@ -318,7 +318,7 @@ public partial class Main : Node
         (_daily, _trail) = (null, trail);
         _rules = (_dev.MatchSeconds ?? (trail != null ? Trail.Seconds : _settings.MatchSeconds), _dev.Bots ?? trail?.Now.Level ?? _settings.BotLevel);
         _match = new LocalMatch(map, trail != null ? Trail.Players : _settings.PlayerCount, _dev.Profession ?? _settings.Profession,
-            _rules.Level, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, Trail.Apply(trail?.Now.Twist ?? Trail.Twist.None, Length(_rules.Seconds)), trail == null && (_dev.Teams ?? _settings.Teamed));
+            _rules.Level, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, (trail?.Now.Twist ?? Twist.None).Apply(Length(_rules.Seconds)), trail == null && (_dev.Teams ?? _settings.Teamed));
     }
 
     private void HostRoom()
@@ -380,7 +380,7 @@ public partial class Main : Node
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
         _audio?.Battle(Art.ThemeOf(_match.Map));
-        _hud = new() { Place = Where(), Drafting = _drafting, Trail = _session == null ? _trail : null, Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map, Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, NextMaps = () => _session?.Client.NextMaps ?? [], Highlight = _highlight = new(), Replay = PlayBest, Retake = best => new(_match!.Map, best, null, () => { }) { Small = true }, Rivals = () => _view?.Rivals ?? default };
+        _hud = new() { Place = Where(), Drafting = _drafting, Trail = _session == null ? _trail : null, Twist = _session?.Client.Twist ?? _trail?.Now.Twist ?? Twist.None, Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map, Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, NextMaps = () => _session?.Client.NextMaps ?? [], Highlight = _highlight = new(), Replay = PlayBest, Retake = best => new(_match!.Map, best, null, () => { }) { Small = true }, Rivals = () => _view?.Rivals ?? default };
         AddChild(_hud);
         _hud.Setup(_match!.Map, first, _match.LocalId);
         _curtain.Sweep();
@@ -446,6 +446,7 @@ public partial class Main : Node
         {
             l.Arena != "" ? "不是內建場地" : "",
             l.Settings.Teamed ? "分成兩隊" : "",
+            l.Settings.Twist != Twist.None ? "選了特別玩法" : "",
             !l.LengthLocked && l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks ? "改過時間" : "",
             !l.Settings.Bots && l.Seats.Length < MatchSim.MinPlayers ? $"不到 {MatchSim.MinPlayers} 人" : "",
         }.Where(t => t != "")];
