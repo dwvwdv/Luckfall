@@ -488,6 +488,7 @@ public partial class MatchView : Node2D
         _camera.Position = _camera.Position.DistanceTo(target) > ArenaMap.Teleport ? target : _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
         _away = ShakeOn ? Mathf.MoveToward(_away, Whole ? 1 : 0, delta * 3) : Whole ? 1 : 0;
         Survey(target);
+        ClearThumbs(delta);
         // 鏡頭的新位置要到這一格結束才生效；先更新，背景才不會用上一格的位置去鋪，在場地邊緣露出黑邊
         _camera.ForceUpdateScroll();
         _camera.Offset = new Vector2(GD.Randf() - .5f, GD.Randf() - .5f) * (ShakeOn ? _fx.Shake : 0);
@@ -500,6 +501,20 @@ public partial class MatchView : Node2D
             new(corner + new Vector2(view.X - BoardMargin, 0), BoardMargin, BoardHeight)]);
         QueueRedraw();
     }
+
+    /// <summary>用手指操作時，讓鏡頭能往兩邊牆外多移一點：人走到角落時，方向盤與按鈕才不會蓋住自己。</summary>
+    private void ClearThumbs(float delta)
+    {
+        // 方向盤右緣與放爆竹鈕左緣離畫面邊緣的距離，換算成場地的像素，見 TouchPad
+        const float Stick = 120, Pads = 165;
+        _thumbs = Mathf.MoveToward(_thumbs, Playing && !Whole && PlayerInput.UsingTouch ? 1 : 0, delta * 2);
+        if (Staged) return;
+        var (left, right) = Handheld.SafeSides(GetViewport());
+        _camera.LimitLeft = -(int)(_thumbs * (Stick + left / CloseUp));
+        _camera.LimitRight = (int)(_map.PixelWidth + Mathf.Lerp(BoardMargin, Pads + right / CloseUp, _thumbs));
+    }
+
+    private float _thumbs;
 
     /// <summary>裝不下整張場地時對準大家的中間，但正在看的人一定留在畫面裡。</summary>
     private Vector2 Crowd()
