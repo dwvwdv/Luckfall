@@ -29,6 +29,8 @@ public sealed class Settings
     /// <summary>自己開的房要不要用電腦補位，記住上次在大廳的選擇。單機一定有電腦。</summary>
     public bool RoomBots { get; set; } = true;
     public bool TutorialDone { get; set; }
+    /// <summary>上次開到主頁的版本，用來判斷是不是剛更新。第一次玩的人直接算看過，什麼都是新的。</summary>
+    public string Seen { get; set; } = Updater.Version;
 
     /// <summary>還在學的人先在最單純的場地和四個人打，一進場就被七個電腦圍著炸會來不及看教學。</summary>
     public bool Eased => !TutorialDone && Map == 0 && PlayerCount == EasyCount;
@@ -80,6 +82,7 @@ public sealed class Settings
         s.BotLevel = (BotLevel)Math.Clamp(file.GetValue("solo", "level", (int)s.BotLevel).AsInt32(), 0, BotTuning.All.Count - 1);
         int seconds = file.GetValue("solo", "seconds", s.MatchSeconds).AsInt32();
         if (RoomSettings.Lengths.Contains(seconds)) s.MatchSeconds = seconds;
+        s.Seen = file.GetValue("player", "seen", "").AsString();
         s.TutorialDone = file.GetValue("player", "tutorial_done", false).AsBool();
         s.RoomBots = file.GetValue("net", "bots", true).AsBool();
         s.Room = Wire.CleanRoom(file.GetValue("net", "room", "").AsString());
@@ -99,6 +102,7 @@ public sealed class Settings
         file.SetValue("player", "name", PlayerName);
         file.SetValue("player", "profession", (int)Profession);
         file.SetValue("player", "tutorial_done", TutorialDone);
+        file.SetValue("player", "seen", Seen);
         file.SetValue("net", "address", Address);
         file.SetValue("net", "room", Room);
         file.SetValue("net", "internet", OpenToInternet);
