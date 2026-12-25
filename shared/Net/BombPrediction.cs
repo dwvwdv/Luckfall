@@ -19,6 +19,9 @@ internal sealed class BombPrediction
         public required uint Seq;
         /// <summary>第 n 格是放下後第 n 個 tick 的位置，與伺服器同一套物理。</summary>
         public required Vec2[] Path;
+        public required Trick Trick;
+        /// <summary>放下後幾個 tick 爆炸。</summary>
+        public int Fuse => Path.Length - 1;
         /// <summary>伺服器在哪個 tick 放下；確認前是估計值。</summary>
         public int Placed;
         /// <summary>伺服器上的編號與第一次出現在快照的 tick；確認前為 null。</summary>
@@ -84,16 +87,20 @@ internal sealed class BombPrediction
     {
         int at = Expected(newest, seq);
         int waiting = 0, last = _lastPlaced;
-        foreach (Entry e in _entries.Where(e => e.RealId == null)) { waiting++; last = Math.Max(last, Expected(newest, e.Seq)); }
+        Trick trick = newest.State.Players[_localId].Trick;
+        foreach (Entry e in _entries.Where(e => e.RealId == null)) { waiting++; if (e.Trick != Trick.None) trick = Trick.None; last = Math.Max(last, Expected(newest, e.Seq)); }
         int active = waiting + newest.State.Bombs.Count(b => b.OwnerId == _localId && newest.State.Tick + b.Fuse >= at);
         if (at - last < Rules.BombCooldownTicks || active >= MatchSim.BombLimit(Rules, own.Profession)) return;
 
-        var body = BombState.Launch(own, input);
-        var path = new Vec2[Rules.BombFuseTicks + 1];
-        path[0] = body.Pos;
-        for (int i = 1; i < path.Length; i++) { body.Step(_map, BombState.Radius, BombState.Bounce, true); path[i] = body.Pos; }
-        _entries.Add(new() { Id = _nextId--, Seq = seq, Path = path, Placed = at, Offset = slide });
-        Shown++;
+        foreach ((Body start, int fuse) in Tricks.Launch(trick, own, input, _map, Rules))
+        {
+            Body body = start;
+            var path = new Vec2[fuse + 1];
+            path[0] = body.Pos;
+            for (int i = 1; i < path.Length; i++) { Tricks.Step(trick, ref body, _map); path[i] = body.Pos; }
+            _entries.Add(new() { Id = _nextId--, Seq = seq, Path = path, Trick = trick, Placed = at, Offset = slide });
+            Shown++;
+        }
     }
 
     /// <summary>收到更新的快照：認出自己的新爆竹；輸入已生效卻沒有爆竹，就是被拒絕了。</summary>
@@ -107,8 +114,9 @@ internal sealed class BombPrediction
             if (_seen.Add(b.Id))
             {
                 // 引信可能已被連鎖或符咒縮短，但一定晚於上一份還沒有它的快照
-                _lastPlaced = Math.Clamp(s.Tick - (Rules.BombFuseTicks - 1 - b.Fuse), Math.Min(_lastTick + 1, s.Tick), s.Tick);
-                entry = _entries.Where(e => e.RealId == null && e.Seq <= packet.AckSeq).MinBy(e => Math.Abs(e.Placed - _lastPlaced));
+                int fuse = _entries.Find(e => e.RealId == null && e.Trick == b.Trick)?.Fuse ?? Rules.BombFuseTicks;
+                _lastPlaced = Math.Clamp(s.Tick - (fuse - 1 - b.Fuse), Math.Min(_lastTick + 1, s.Tick), s.Tick);
+                entry = _entries.Where(e => e.RealId == null && e.Trick == b.Trick && e.Seq <= packet.AckSeq).MinBy(e => Math.Abs(e.Placed - _lastPlaced));
                 if (entry != null) (entry.RealId, entry.Placed, entry.FirstSeen) = (b.Id, _lastPlaced, s.Tick);
             }
             if (entry != null) entry.Correct(s.Tick - entry.Placed + 1, b.Pos);
@@ -137,12 +145,12 @@ internal sealed class BombPrediction
             if (refused || e.RealId != null && at < 0 && shown.Tick >= e.FirstSeen) { _entries.RemoveAt(i--); continue; }
 
             double realAge = playhead - e.Placed + 1;
-            double left = Math.Max(0, at >= 0 ? bombs[at].Fuse - (playhead - shown.Tick) : Rules.BombFuseTicks - realAge);
-            double end = at >= 0 ? realAge + left : Rules.BombFuseTicks;
+            double left = Math.Max(0, at >= 0 ? bombs[at].Fuse - (playhead - shown.Tick) : e.Fuse - realAge);
+            double end = at >= 0 ? realAge + left : e.Fuse;
             // 斷訊時整個世界停住，已確認的也跟著停
             if (moving || e.RealId == null) e.Age = end - (end - e.Age) * left / (left + 1);
             e.Offset += (e.Target - e.Offset) * .25f;
-            var view = new BombView(e.Id, _localId, e.At(e.Age) + e.Offset, Math.Max(1, (int)Math.Round(end - e.Age)));
+            var view = new BombView(e.Id, _localId, e.At(e.Age) + e.Offset, Math.Max(1, (int)Math.Round(end - e.Age)), e.Trick);
             if (at >= 0) bombs[at] = view; else bombs.Add(view);
         }
         shown.Bombs = [.. bombs];

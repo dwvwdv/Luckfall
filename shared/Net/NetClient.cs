@@ -284,6 +284,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         Vec2 Nearer(Vec2 x, Vec2 y) => t < 1 ? x : y;
         var bombs = b.Bombs.ToDictionary(x => x.Id);
         var orbs = b.Orbs.ToDictionary(x => x.Id);
+        var bags = b.Bags.ToDictionary(x => x.Id);
         MatchSnapshot near = t < 1 ? a : b;
         return new()
         {
@@ -292,6 +293,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
             Players = [.. near.Players.Select((p, i) => p with { Pos = Mix(a.Players[i].Pos, b.Players[i].Pos) })],
             Bombs = [.. near.Bombs.Select(x => t < 1 && bombs.TryGetValue(x.Id, out BombView y) ? x with { Pos = Mix(x.Pos, y.Pos) } : x)],
             Orbs = [.. near.Orbs.Select(x => t < 1 && orbs.TryGetValue(x.Id, out OrbView y) ? x with { Pos = Mix(x.Pos, y.Pos) } : x)],
+            Bags = [.. near.Bags.Select(x => t < 1 && bags.TryGetValue(x.Id, out BagView y) ? x with { Pos = Mix(x.Pos, y.Pos) } : x)],
         };
     }
 }

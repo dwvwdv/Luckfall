@@ -36,5 +36,10 @@ public sealed record MatchConfig
     public int DropPickupDelayTicks { get; init; } = 12;
     public int DropLifeTicks { get; init; } = 30 * TickRate;
     public int NaturalLifeTicks { get; init; } = 60 * TickRate;
+    /// <summary>平均每人多久分到一個福袋；人越多就掉得越密。0 為不掉。</summary>
+    public int BagTicksPerPlayer { get; init; } = 90 * TickRate;
+    public int BagFirstDelayTicks { get; init; } = 15 * TickRate;
+    public int BagLifeTicks { get; init; } = 25 * TickRate;
+    public int MaxBags { get; init; } = 3;
     public float PickupRadius { get; init; } = 14f;
 }

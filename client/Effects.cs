@@ -23,7 +23,7 @@ public sealed class Effects
     /// <summary>一串炸到兩人、三人、四人以上的喝采。</summary>
     private static readonly string[] Praises = ["一石二鳥！", "三陽開泰！", "滿堂紅！"];
 
-    private static readonly Texture2D Blast = Load("blast"), Reach = Load("reach"), Zone = Load("zone"), Taiji = Load("taiji"),
+    private static readonly Texture2D Blast = Load("blast"), Reach = Load("reach"), BigReach = Load("reach_big"), Zone = Load("zone"), Taiji = Load("taiji"),
         Ward = Load("ward"), Puff = Load("puff"), Pulse = Load("pulse"), Talisman = Load("talisman"), Spark = Load("spark"),
         Star = Load("star"), Crown = Load("crown"), Foot = Load("foot"), Badge = Load("badge");
     private static readonly Color LossColor = Palette.Cinnabar, DealtColor = new("c25a14"), GainColor = new("a86a00");
@@ -155,7 +155,11 @@ public sealed class Effects
         switch (e.Kind)
         {
             case EventKind.Exploded:
-                _clips.Add(new() { Sheet = Blast, First = 0, Count = BlastFrames, Frames = BlastFrames, Pos = at, Life = .56f, Flip = GD.Randf() < .5f });
+                void Burst(Vector2 pos, float life) => _clips.Add(new() { Sheet = Blast, First = 0, Count = BlastFrames, Frames = BlastFrames, Pos = pos, Life = life, Flip = GD.Randf() < .5f });
+                // 大爆竹往四周多炸一圈，剛好填滿它的範圍
+                if ((Trick)e.Amount == Trick.Big)
+                    for (int i = 0; i < 4; i++) Burst(at + Vector2.FromAngle(Mathf.Pi * (i + .5f) / 2) * 30, .5f + i * .06f);
+                Burst(at, .56f);
                 if (far < 260) Shake = Mathf.Max(Shake, far < 120 ? 7 : 4);
                 if (!near) break;
                 for (int i = 0; i < 5; i++) Scatter(BitKind.Spark, at, 230, .35f, Palette.Gold);
@@ -169,6 +173,13 @@ public sealed class Effects
             case EventKind.LuckPicked when near:
                 for (int i = 0; i < 3; i++) Scatter(BitKind.Spark, at, 70, .3f, Palette.Gold);
                 if (e.PlayerId == localId) Count(localId, e.Amount, at + new Vector2(0, -22), 12, GainColor, .7f);
+                break;
+            case EventKind.BagPicked when near:
+                for (int i = 0; i < 8; i++) Scatter(BitKind.Spark, at, 120, .4f, Palette.Gold);
+                if (e.PlayerId == localId) Say(((Trick)e.Amount).Name(), at + new Vector2(0, -36), Palette.Cinnabar);
+                break;
+            case EventKind.BagSpawned:
+                _clips.Add(new() { Sheet = Pulse, First = 0, Count = PulseFrames, Frames = PulseFrames, Pos = at, Life = .5f });
                 break;
             case EventKind.SkillUsed when near:
                 Profession job = (Profession)e.Amount;
@@ -335,17 +346,35 @@ public sealed class Effects
     }
 
     /// <summary>爆炸範圍：引信長時是淡虛線，快爆時變成閃爍的粗線。</summary>
-    public static void DrawReach(CanvasItem c, Vector2 at, int fuse, float time)
+    public static void DrawReach(CanvasItem c, Vector2 at, BombView b, float time)
     {
+        // 沖天炮一直在飛，畫圈反而誤導
+        if (b.Trick == Trick.Rocket) return;
+        int fuse = b.Fuse;
         float urgency = 1 - Mathf.Clamp(fuse / 48f, 0, 1);
         bool soon = fuse < 15;
         bool thick = soon && fuse % 4 < 2;
-        Sprite(c, Reach, 3, thick ? 2 : (int)(time * 6) % 2, at, new Color(Palette.Cinnabar, thick ? .9f : .3f + urgency * .4f));
+        Sprite(c, b.Trick == Trick.Big ? BigReach : Reach, 3, thick ? 2 : (int)(time * 6) % 2, at, new Color(Palette.Cinnabar, thick ? .9f : .3f + urgency * .4f));
     }
 
-    public static void DrawBomb(CanvasItem c, Vector2 at, int fuse, float time)
+    /// <param name="heading">沖天炮飛行的方向。</param>
+    public static void DrawBomb(CanvasItem c, Vector2 at, BombView b, Vector2 heading, float time)
     {
+        int fuse = b.Fuse;
         bool flash = fuse < 15 && fuse % 4 < 2;
+        if (b.Trick == Trick.Rocket)
+        {
+            // 圖本來朝上，尾巴拖一段火光
+            Art.DrawTrick(c, Trick.Rocket, at, null, Palette.Paper, heading.Y < 0 ? 0 : heading.X < 0 ? -90 : 90);
+            for (int i = 0; i < 3; i++) Sprite(c, Spark, 3, ((int)(time * 16) + i) % 3, at - heading * (11 + i * 6));
+            return;
+        }
+        if (b.Trick == Trick.Big)
+        {
+            Art.DrawTrick(c, Trick.Big, at + new Vector2(0, -3), flash ? new Color(3, 3, 3) : null, Palette.Paper);
+            Sprite(c, Spark, 3, (int)(time * 16) % 3, at + new Vector2(2, -12));
+            return;
+        }
         // 紙白描邊讓深紅的爆竹在暗色場地也看得見
         Art.DrawItem(c, Art.Item.Firecracker, at + new Vector2(0, -3), flash ? new Color(3, 3, 3) : null, Palette.Paper);
         Sprite(c, Spark, 3, (int)(time * 16) % 3, at + new Vector2(2, -11));

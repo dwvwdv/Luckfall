@@ -13,7 +13,7 @@ public partial class MatchView : Node2D
     private const int BoardHeight = 190;
     private readonly Effects _fx = new();
     private readonly ShoutBubbles _bubbles = new();
-    private readonly Dictionary<int, Vector2> _bombPrev = [], _orbPrev = [];
+    private readonly Dictionary<int, Vector2> _bombPrev = [], _orbPrev = [], _bagPrev = [];
     /// <summary>每人最近一次出手的動作與開始時間。</summary>
     private readonly Dictionary<int, (Art.Pose Pose, float Since)> _poses = [];
     /// <summary>每個人上次被炸到的時間。</summary>
@@ -75,6 +75,8 @@ public partial class MatchView : Node2D
         foreach (BombView b in _now.Bombs) _bombPrev[b.Id] = V(b.Pos);
         _orbPrev.Clear();
         foreach (OrbView o in _now.Orbs) _orbPrev[o.Id] = V(o.Pos);
+        _bagPrev.Clear();
+        foreach (BagView b in _now.Bags) _bagPrev[b.Id] = V(b.Pos);
         _prev = _now;
         _now = next;
         if (next.Phase == MatchPhase.Playing) _hint.Advance(next.Players[_localId]);
@@ -128,13 +130,14 @@ public partial class MatchView : Node2D
                 case EventKind.PlayerHit when e.PlayerId == _localId || e.OtherId == _localId: audio.Play(Audio.Sound.Hit, at); break;
                 case EventKind.LuckPicked when e.PlayerId == _localId: audio.PlayCoin(_time); break;
                 case EventKind.NaturalSpawned: audio.Play(Audio.Sound.Natural); break;
+                case EventKind.BagPicked: audio.Play(Audio.Sound.Bag, at); break;
                 case EventKind.Warded: audio.Play(Audio.Sound.Ward, at); break;
                 case EventKind.SkillUsed: audio.Play(Audio.Sound.SkillTalisman + e.Amount, at); break;
             }
         }
         // 沒有對應事件的動作，從前後兩份快照的差異判斷
         foreach (BombView b in _now.Bombs)
-            if (!_bombPrev.ContainsKey(b.Id)) audio.Play(Audio.Sound.Place, V(b.Pos) - ear);
+            if (!_bombPrev.ContainsKey(b.Id)) audio.Play(b.Trick == Trick.Rocket ? Audio.Sound.Rocket : Audio.Sound.Place, V(b.Pos) - ear);
         for (int i = 0; i < _now.Players.Length; i++)
             if (Bounced(i)) audio.Play(Audio.Sound.Drum, V(_now.Players[i].Pos) - ear);
         PlayerView was = _prev.Players[_localId], me = _now.Players[_localId];
@@ -181,7 +184,7 @@ public partial class MatchView : Node2D
         if (_now.PendingNatural is { } soon) Effects.DrawOmen(this, V(soon), _time);
         // 爆炸與碎屑畫在氣運、爆竹、角色底下，混戰時才看得到人
         _fx.DrawBelow(this);
-        foreach (BombView b in _now.Bombs) Effects.DrawReach(this, BombPos(b), b.Fuse, _time);
+        foreach (BombView b in _now.Bombs) Effects.DrawReach(this, BombPos(b), b, _time);
         foreach (OrbView o in _now.Orbs)
         {
             if (o.Life < 90 && o.Life % 8 < 3) continue;
@@ -189,7 +192,14 @@ public partial class MatchView : Node2D
             if (_orbPrev.TryGetValue(o.Id, out Vector2 p)) at = Between(p, at);
             Art.DrawItem(this, o.Value >= 5 ? Art.Item.Ingot : Art.Item.Coin, at + new Vector2(0, -4));
         }
-        foreach (BombView b in _now.Bombs) Effects.DrawBomb(this, BombPos(b), b.Fuse, _time);
+        foreach (BagView b in _now.Bags)
+        {
+            if (b.Life < 90 && b.Life % 8 < 3) continue;
+            Vector2 at = _bagPrev.TryGetValue(b.Id, out Vector2 p) ? Between(p, V(b.Pos)) : V(b.Pos);
+            // 輕輕上下浮動，和靜止的氣運分得開
+            Art.DrawTrick(this, Trick.None, at + new Vector2(0, -3 + Mathf.Sin(_time * 5 + b.Id) * 1.5f), null, Palette.Paper);
+        }
+        foreach (BombView b in _now.Bombs) Effects.DrawBomb(this, BombPos(b), b, Heading(b), _time);
         if (_leader >= 0) Effects.DrawAura(this, PlayerPos(_leader), _time);
         foreach (PlayerView p in _now.Players) if (p.Id != _localId) DrawPlayer(p);
         DrawPlayer(_now.Players[_localId]);
@@ -207,6 +217,14 @@ public partial class MatchView : Node2D
 
     private Vector2 BombPos(BombView b) => _bombPrev.TryGetValue(b.Id, out Vector2 p) ? Between(p, V(b.Pos)) : V(b.Pos);
 
+    /// <summary>飛行方向；剛出現那一格還沒有前一個位置，就用放的人面向的方向。</summary>
+    private Vector2 Heading(BombView b)
+    {
+        Vector2 move = _bombPrev.TryGetValue(b.Id, out Vector2 p) ? V(b.Pos) - p : Vector2.Zero;
+        if (move.Length() < 1) return new(_now.Players[b.OwnerId].Facing, 0);
+        return Mathf.Abs(move.X) > Mathf.Abs(move.Y) ? new(Mathf.Sign(move.X), 0) : new(0, Mathf.Sign(move.Y));
+    }
+
     private void DrawPlayer(PlayerView p)
     {
         Vector2 feet = PlayerPos(p.Id);
@@ -216,6 +234,8 @@ public partial class MatchView : Node2D
         if (!struck && p.Protected && (int)(_time * 16) % 2 == 0) color.A = .35f;
         // 腳下色圈對應氣運榜顏色，同造型的玩家也分得出來
         Effects.DrawFoot(this, feet, color);
+        // 背在身後，看得出誰手上有特殊爆竹
+        if (p.Trick != Trick.None) Art.DrawTrick(this, p.Trick, feet + new Vector2(-p.Facing * 11, -15), null, Palette.Paper);
         (Art.Pose pose, float since) = _poses.GetValueOrDefault(p.Id);
         Art.DrawPlayer(this, p, feet, _time, struck ? new Color(4, 4, 4) : new Color(1, 1, 1, color.A), pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color);
 

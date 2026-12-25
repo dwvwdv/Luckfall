@@ -120,8 +120,18 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
     private bool InDanger(MatchSim sim, Vec2 feet)
     {
         foreach (BombState b in sim.Bombs)
-            if (b.Fuse <= _tuning.NoticeFuse && MatchSim.BlastReaches(sim.Map, b.Body.Pos, feet, sim.Config.BlastRadius + 8)) return true;
+            if (b.Fuse <= _tuning.NoticeFuse && (b.Trick == Trick.Rocket ? InFlightPath(sim, b, feet)
+                : MatchSim.BlastReaches(sim.Map, b.Body.Pos, feet, sim.Config.Blast(b.Trick) + 8))) return true;
         return false;
+    }
+
+    /// <summary>沖天炮會飛過來撞到，或在終點炸到。</summary>
+    private bool InFlightPath(MatchSim sim, BombState b, Vec2 feet)
+    {
+        Vec2 dir = b.Body.Vel * (1 / Tricks.RocketSpeed), to = feet - new Vec2(0, PlayerMotion.Height / 2) - b.Body.Pos;
+        float reach = b.Fuse * Tricks.RocketSpeed * MatchConfig.Dt, along = to.X * dir.X + to.Y * dir.Y;
+        if (b.OwnerId != playerId && along > -10 && along < reach && (to - dir * along).Length < 24) return true;
+        return MatchSim.BlastReaches(sim.Map, b.Body.Pos + dir * reach, feet, sim.Config.BlastRadius + 8);
     }
 
     private int SafestNear(MatchSim sim, int here)
@@ -153,11 +163,11 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
     {
         foreach (BombState b in sim.Bombs)
         {
-            if (b.OwnerId != playerId || b.Fuse > _tuning.NoticeFuse) continue;
+            if (b.OwnerId != playerId || b.Trick == Trick.Rocket || b.Fuse > _tuning.NoticeFuse) continue;
             int at = here;
             for (int t = 0; at != goal && nav.Next(at, goal) is { } step; at = step.To)
                 if ((t += step.Ticks) > b.Fuse) break;
-            if (MatchSim.BlastReaches(sim.Map, b.Body.Pos, nav.Feet(at), sim.Config.BlastRadius)) return true;
+            if (MatchSim.BlastReaches(sim.Map, b.Body.Pos, nav.Feet(at), sim.Config.Blast(b.Trick))) return true;
         }
         return false;
     }
@@ -201,6 +211,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         float Crowded(Vec2 at) => 1 + .4f * Others(sim, at, 70);
         GatherPiles(sim);
         foreach ((Vec2 at, int value) in _piles) Consider(nav.NodeBelow(at), (6 + value * 4) / Crowded(at));
+        if (me.Trick == Trick.None) foreach (BagState b in sim.Bags) Consider(nav.NodeBelow(b.Body.Pos), 40 / Crowded(b.Body.Pos));
         // 算命師看得到別人還不知道的位置，值得提早去占
         if (sim.NaturalSeenBy(playerId) is { } soon) Consider(nav.NodeBelow(soon), me.Profession == Profession.FortuneTeller ? 60 : 30);
         if (_attackPause == 0 && _bored == 0 && me.ActiveBombs < sim.BombLimit(me))
