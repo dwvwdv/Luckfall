@@ -181,7 +181,7 @@ public class BackendTests
         for (int i = 0; i < 20; i++) s.Rooms.Tick();
         Assert.Single(s.Reports);
         // 結算後回大廳再打一場，這次乙中途離開
-        for (int i = 0; i < 15 * MatchConfig.TickRate; i++) s.Rooms.Tick();
+        for (int i = 0; i < new HostConfig().ResultTicks; i++) s.Rooms.Tick();
         s.Reports.Clear();
         a.SetReady(true);
         for (int i = 0; i < 31 * MatchConfig.TickRate && s.Rooms.Rooms.Single().Host.Sim == null; i++) s.Rooms.Tick();

@@ -40,6 +40,9 @@ public partial class Hud : CanvasLayer
     public Settings Settings { get; init; } = new();
     /// <summary>結算直接顯示完整結果，供自動截圖使用。</summary>
     public bool Instant { get; init; }
+    /// <summary>這一局的最佳一炸，與播放它的方法；播完才翻結算。</summary>
+    public Highlight? Highlight { get; init; }
+    public Action<Highlight, Action>? Replay { get; init; }
     private Coach? _coach;
 
     public event Action? RestartRequested, AgainRequested, MenuRequested, ResumeRequested;
@@ -300,7 +303,30 @@ public partial class Hud : CanvasLayer
         if (Instant) { OpenResult(s); return; }
         Tween pause = CreateTween();
         pause.TweenInterval(LastLook);
-        pause.TweenCallback(Callable.From(() => OpenResult(s)));
+        pause.TweenCallback(Callable.From(() =>
+        {
+            if (Highlight is not { Clip.Count: > 1 } best || Replay == null) { OpenResult(s); return; }
+            _root.Visible = false;
+            var who = Ui.Text(s.Players[best.PlayerId].Name, 36, Palette.Players[best.PlayerId].Lightened(.35f));
+            HBoxContainer line = Ui.Row(Ui.Text("本局最佳一炸", 36, Palette.Gold), who, Ui.Text($"一次炸到 {best.Victims} 人，打散 {best.Luck} 氣運", 24, Palette.Paper));
+            line.AddThemeConstantOverride("separation", 18);
+            PanelContainer banner = Ui.Plate(line, "plate_dark", 16);
+            banner.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 24);
+            banner.GrowHorizontal = Control.GrowDirection.Both;
+            AddChild(banner);
+            Label skip = Ui.Text("按任意鍵略過", 24, Palette.Paper, Palette.Ink);
+            skip.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterBottom, Control.LayoutPresetMode.Minsize, 16);
+            skip.GrowHorizontal = Control.GrowDirection.Both;
+            skip.GrowVertical = Control.GrowDirection.Begin;
+            AddChild(skip);
+            Replay(best, () =>
+            {
+                banner.QueueFree();
+                skip.QueueFree();
+                _root.Visible = true;
+                OpenResult(s);
+            });
+        }));
     }
 
     private void OpenResult(MatchSnapshot s)

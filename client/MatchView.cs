@@ -80,6 +80,12 @@ public partial class MatchView : Node2D
         _camera.MakeCurrent();
     }
 
+    /// <summary>重播時鏡頭要同時照顧到的地方。</summary>
+    public Vector2? Watch { private get; init; }
+
+    /// <summary>重播結束後把鏡頭拿回來。</summary>
+    public void Focus() => _camera.MakeCurrent();
+
     public void Advance(MatchSnapshot next, IReadOnlyList<GameEvent> events)
     {
         _bombPrev.Clear();
@@ -252,6 +258,7 @@ public partial class MatchView : Node2D
         _hurt = Mathf.Max(0, _hurt - delta * 2.2f);
         _fx.Update(delta);
         Vector2 target = PlayerPos(_localId) + new Vector2(0, -30);
+        if (Watch is { } spot) target = target.Lerp(spot, .7f);
         // 穿過密道時鏡頭直接切過去，不要橫掃整張圖
         _camera.Position = _camera.Position.DistanceTo(target) > ArenaMap.Teleport ? target : _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
         _camera.Offset = new Vector2(GD.Randf() - .5f, GD.Randf() - .5f) * _fx.Shake;
