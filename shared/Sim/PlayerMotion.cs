@@ -24,6 +24,8 @@ public struct MotionState
     public byte SpeedPercent;
     public ushort SkillCooldown;
     public byte Roll;
+    /// <summary>早按的技能還留幾格，用掉就歸零。翻滾在這裡用掉，其他職業的由 <see cref="MatchSim"/> 用掉。</summary>
+    public byte SkillBuffer;
 
     public readonly Vec2 Center => new(Pos.X, Pos.Y - PlayerMotion.Height / 2);
 }
@@ -61,9 +63,11 @@ public static class PlayerMotion
         if (dir != 0) s.Facing = (sbyte)dir;
         if (s.SkillCooldown > 0) s.SkillCooldown--;
         // 翻滾屬於移動，放在這裡才能被客戶端立即預測
-        bool skillPressed = input.HasFlag(Buttons.Skill) && !s.Prev.HasFlag(Buttons.Skill);
-        if (skillPressed && s.Profession == Profession.Commoner && s.SkillCooldown == 0)
+        // 早按看實際的按鍵，僵直快結束時按的才留得住
+        s.SkillBuffer = raw.HasFlag(Buttons.Skill) && !s.Prev.HasFlag(Buttons.Skill) ? (byte)(BufferTicks + 1) : (byte)Math.Max(0, s.SkillBuffer - 1);
+        if (s.SkillBuffer > 0 && s.Profession == Profession.Commoner && s.SkillCooldown == 0 && !stunned)
         {
+            s.SkillBuffer = 0;
             s.Roll = RollTicks;
             s.SkillCooldown = (ushort)Profession.Commoner.Info().CooldownTicks;
         }
@@ -77,7 +81,7 @@ public static class PlayerMotion
         float vy = s.Vel.Y;
         if (s.Roll > 0) { s.Roll--; vx = s.Facing * RollSpeed * speedScale; }
 
-        bool jumpPressed = input.HasFlag(Buttons.Jump) && !s.Prev.HasFlag(Buttons.Jump);
+        bool jumpPressed = raw.HasFlag(Buttons.Jump) && !s.Prev.HasFlag(Buttons.Jump);
         bool jumpReleased = !input.HasFlag(Buttons.Jump) && s.Prev.HasFlag(Buttons.Jump);
         if (s.OnGround) s.Coyote = CoyoteTicks; else if (s.Coyote > 0) s.Coyote--;
         if (jumpPressed) s.JumpBuffer = BufferTicks; else if (s.JumpBuffer > 0) s.JumpBuffer--;

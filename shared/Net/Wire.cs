@@ -68,7 +68,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 36;
+    public const byte Version = 38;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -375,7 +375,7 @@ public static class Wire
             w.Write(o.Pos.X); w.Write(o.Pos.Y); w.Write(o.Vel.X); w.Write(o.Vel.Y);
             w.Write(o.Facing); w.Write(o.OnGround); w.Write(o.Coyote); w.Write(o.JumpBuffer);
             w.Write(o.DropThrough); w.Write(o.Stun); w.Write((byte)o.Prev);
-            w.Write((byte)o.Profession); w.Write(o.SpeedPercent); w.Write(o.SkillCooldown); w.Write(o.Roll);
+            w.Write((byte)o.Profession); w.Write(o.SpeedPercent); w.Write(o.SkillCooldown); w.Write(o.Roll); w.Write(o.SkillBuffer);
         });
     }
 
@@ -423,7 +423,7 @@ public static class Wire
             Pos = new(r.ReadSingle(), r.ReadSingle()), Vel = new(r.ReadSingle(), r.ReadSingle()),
             Facing = r.ReadSByte(), OnGround = r.ReadBoolean(), Coyote = r.ReadByte(), JumpBuffer = r.ReadByte(),
             DropThrough = r.ReadByte(), Stun = r.ReadByte(), Prev = (Buttons)r.ReadByte(),
-            Profession = ReadProfession(r), SpeedPercent = r.ReadByte(), SkillCooldown = r.ReadUInt16(), Roll = r.ReadByte(),
+            Profession = ReadProfession(r), SpeedPercent = r.ReadByte(), SkillCooldown = r.ReadUInt16(), Roll = r.ReadByte(), SkillBuffer = r.ReadByte(),
         };
         return new(new()
         {

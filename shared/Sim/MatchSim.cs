@@ -122,14 +122,15 @@ public sealed class MatchSim
     {
         bool wasStunned = p.Stunned;
         p.Motion.SpeedPercent = InHostileZone(p) ? Professions.ZoneSpeedPercent : (byte)100;
-        bool skillReady = p.Motion.SkillCooldown == 0 && input.HasFlag(Buttons.Skill) && !p.Motion.Prev.HasFlag(Buttons.Skill);
+        int cooling = p.Motion.SkillCooldown;
         bool bombPressed = input.HasFlag(Buttons.Bomb) && !p.Motion.Prev.HasFlag(Buttons.Bomb);
         PlayerMotion.Step(ref p.Motion, input, Map);
         if (wasStunned && !p.Stunned) p.Protect = Config.ProtectTicks;
         else if (p.Protect > 0) p.Protect--;
         if (p.BombCooldown > 0) p.BombCooldown--;
         if (p.Ward > 0) p.Ward--;
-        if (skillReady && !wasStunned) UseSkill(p);
+        // 冷卻變長就是 PlayerMotion 裡剛翻滾
+        if (p.Motion.SkillCooldown > cooling || p.Motion.SkillBuffer > 0 && p.Motion.SkillCooldown == 0 && !wasStunned) UseSkill(p);
         p.BombBuffer = bombPressed ? Config.BombBufferTicks + 1 : Math.Max(0, p.BombBuffer - 1);
         if (bombPressed) p.BombInput = input;
         if (p.BombBuffer > 0 && !wasStunned) TryPlaceBomb(p, p.BombInput);
@@ -140,6 +141,7 @@ public sealed class MatchSim
 
     private void UseSkill(PlayerState p)
     {
+        p.Motion.SkillBuffer = 0;
         switch (p.Profession)
         {
             case Profession.TalismanAdept:
@@ -258,7 +260,7 @@ public sealed class MatchSim
         p.Motion.Stun = (byte)(p.Profession == Profession.Commoner ? Config.StunTicks * Professions.StunPercentCommoner / 100 : Config.StunTicks);
         p.Motion.Vel = new(side * Config.KnockbackSpeed, -Config.KnockbackSpeed * .9f);
         p.Motion.OnGround = false;
-        p.Motion.JumpBuffer = p.Motion.Coyote = 0;
+        p.Motion.JumpBuffer = p.Motion.Coyote = p.Motion.SkillBuffer = 0;
 
         foreach (int value in LuckMath.Split(drop, Config.MaxDropOrbs))
             _orbs.Add(new()
