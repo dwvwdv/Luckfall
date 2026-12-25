@@ -78,6 +78,8 @@ public sealed class Effects
     private readonly Dictionary<int, Chain> _chains = [];
     private float _time;
 
+    /// <summary>自己被炸時寫出是誰炸的；展示與重播裡沒有「自己」，不寫。</summary>
+    public bool NameCulprit { get; set; } = true;
     /// <summary>畫面震動幅度（世界像素）。</summary>
     public float Shake { get; private set; }
 
@@ -194,7 +196,7 @@ public sealed class Effects
                 bool mine = e.PlayerId == localId, dealt = e.OtherId == localId;
                 if (mine || dealt) Count(e.PlayerId, -e.Amount, at + new Vector2(0, -20), 24, mine ? LossColor : DealtColor, 1.1f);
                 // 八個人亂炸時看不出是誰炸的，寫上名字才有對象可以討回來
-                if (mine && e.OtherId >= 0) Say(e.OtherId == localId ? "炸到自己" : $"{now.Players[e.OtherId].Name} 炸的", at + new Vector2(0, -44), e.OtherId == localId ? Palette.InkSoft : Palette.Players[e.OtherId], 1.4f);
+                if (mine && NameCulprit && e.OtherId >= 0) Say(e.OtherId == localId ? "炸到自己" : $"{now.Players[e.OtherId].Name} 炸的", at + new Vector2(0, -44), e.OtherId == localId ? Palette.InkSoft : Palette.Players[e.OtherId], 1.4f);
                 else if (far < OthersRange) Count(e.PlayerId, -e.Amount, at + new Vector2(0, -20), 12, new(LossColor, .75f), .8f);
                 break;
             case EventKind.LuckPicked when near:
