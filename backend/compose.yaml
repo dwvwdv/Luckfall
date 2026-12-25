@@ -69,10 +69,10 @@ services:
   https:
     image: caddy:2.11.2-alpine
     profiles: [public]
-    environment: { DOMAIN: "${DOMAIN:-}" }
+    environment: { DOMAIN: "${DOMAIN:-}", SERVER_NAME: "${SERVER_NAME:-}", LUCKFALL_VERSION: "${LUCKFALL_VERSION:-}" }
     depends_on: { nakama: { condition: service_healthy } }
     ports: ["80:80", "443:443"]
-    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "./site:/srv:ro", "caddy:/data"]
     restart: unless-stopped
     logging: *logging
 
