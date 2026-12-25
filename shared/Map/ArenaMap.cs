@@ -38,9 +38,18 @@ public sealed class ArenaMap
     /// <summary>每面屏風的中心座標，順序即編號。</summary>
     public IReadOnlyList<Vec2> Screens { get; }
 
-    public ArenaMap(string name, IReadOnlyList<string> rows)
+    /// <summary>原本的字元圖，完整寬度。</summary>
+    public IReadOnlyList<string> Rows { get; }
+
+    /// <summary>沿用哪張場地的圖塊、遠景與擺飾；內建的場地就是自己。</summary>
+    public ArenaMap Look { get; }
+
+    /// <param name="look">玩家自己做的場地沒有專屬的圖，借用這一張的外觀。</param>
+    public ArenaMap(string name, IReadOnlyList<string> rows, ArenaMap? look = null)
     {
         Name = name;
+        Rows = rows;
+        Look = look ?? this;
         Height = rows.Count;
         Width = rows[0].Length;
         _tiles = new Tile[Width * Height];
@@ -74,7 +83,7 @@ public sealed class ArenaMap
                     case 'w': _water[y * Width + x] = true; break;
                     case '|':
                         // 上下相連的算同一面
-                        if (rows[y - 1][x] != '|') screens.Add(new((x + .5f) * TileSize, (y + ScreenRows / 2f) * TileSize));
+                        if (y == 0 || rows[y - 1][x] != '|') screens.Add(new((x + .5f) * TileSize, (y + ScreenRows / 2f) * TileSize));
                         break;
                     case 'P': players.Add(new((x + .5f) * TileSize, (y + 1) * TileSize)); break;
                     case 'L': luck.Add(new((x + .5f) * TileSize, (y + .5f) * TileSize)); break;
@@ -98,7 +107,10 @@ public sealed class ArenaMap
 
     /// <summary>只寫左半邊，右半邊鏡射，保證兩側公平。</summary>
     public static ArenaMap Mirrored(string name, params string[] leftHalf) =>
-        new(name, leftHalf.Select(r => r + new string(r.Reverse().Select(c => c switch { '>' => '<', '<' => '>', '}' => '{', '{' => '}', _ => c }).ToArray())).ToArray());
+        new(name, [.. leftHalf.Select(r => r + new string([.. r.Reverse().Select(Flip)]))]);
+
+    /// <summary>圖塊左右鏡射後的樣子，有方向的會反過來。</summary>
+    public static char Flip(char c) => c switch { '>' => '<', '<' => '>', '}' => '{', '{' => '}', _ => c };
 
     /// <summary>地圖外一律視為實心，任何實體都離不開場地。</summary>
     public Tile At(int x, int y) =>

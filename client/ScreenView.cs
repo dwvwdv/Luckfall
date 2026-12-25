@@ -57,7 +57,7 @@ public partial class ScreenView(ArenaMap map) : Node2D
     public override void _Draw()
     {
         // 同一列左右對稱的兩塊同色
-        bool cloth = map == Maps.Dyeworks;
+        bool cloth = map.Look == Maps.Dyeworks;
         for (int i = 0; i < _tilt.Length; i++)
         {
             float tilt = _tilt[i] * _tilt[i];

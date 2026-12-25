@@ -22,7 +22,12 @@ public sealed class LocalMatch : IMatchSource
     /// <param name="demo">展示模式：玩家 0 也交給 Bot。</param>
     public LocalMatch(ArenaMap map, int playerCount, Profession profession, BotLevel level, ulong seed, bool demo, MatchConfig config, bool teamed = false)
     {
-        if (!Navs.TryGetValue(map, out NavGraph? nav)) Navs[map] = nav = new(map);
+        if (!Navs.TryGetValue(map, out NavGraph? nav))
+        {
+            nav = new(map);
+            // 自己做的場地每次試玩都是新的一張，留著只會越積越多
+            if (Maps.All.Contains(map)) Navs[map] = nav;
+        }
         string[] names = [demo ? BotTrait.Cast[^1].Name : "你", .. BotTrait.Cast.Take(playerCount - 1).Select(c => c.Name)];
         _sim = new(map, names, seed, config,
             // 從玩家的下一個職業開始輪流，四種職業的人數才會平均
