@@ -425,20 +425,27 @@ public partial class Main : Node
         try
         {
             if (await backend.LatestMatch(before.History.FirstOrDefault()?.MatchId) is not { } match) return;
-            string text = $"這場不列入戰績：{why}";
+            string text = $"這場不列入戰績：{why}", rest = "";
             if (match.Ranked)
             {
                 PlayerStats now = backend.Profile!.Stats;
                 int? week = (await backend.Leaderboard("week_wins")).Own?.Rank;
-                text = $"列入戰績：真人對局 {now.Matches} 場　奪運 {now.Wins} 次{(week is { } r ? $"　本週第 {r} 名" : "")}{(now.BestLuck > before.Stats.BestLuck && before.Stats.Matches > 0 ? "　氣運新高！" : "")}";
+                rest = $"{(week is { } r ? $"　本週第 {r} 名" : "")}{(now.BestLuck > before.Stats.BestLuck && before.Stats.Matches > 0 ? "　氣運新高！" : "")}";
+                text = $"列入戰績：真人對局 {now.Matches} 場　奪運 {now.Wins} 次{rest}";
             }
             // 等回覆時可能已經開了下一局或離開
             if (IsInstanceValid(hud)) hud.ShowRecord(text);
             Acquaintance[] met = await backend.RecentPlayers(match.MatchId);
             if (met.Length == 0) return;
             Friend[] known = (await backend.Friends(inRoom: true)).Friends;
+            Acquaintance[] friends = [.. met.Where(m => known.Any(f => f.Id == m.Id && f.State == "friend"))];
             met = [.. met.Where(m => !known.Any(f => f.Id == m.Id && f.State != "asking"))];
             if (IsInstanceValid(hud)) hud.OfferFriends(met.Length, () => AskAll(backend, met));
+            if (!match.Ranked || friends.Length == 0) return;
+            FriendRecord[] records = await backend.FriendRecords();
+            // 只說最常一起打的那位，第一次同場沒有什麼好比；多一行會把按鈕擠出紙牌，所以取代總場數
+            if (records.Where(r => r.Matches > 1 && friends.Any(f => f.Id == r.Id)).MaxBy(r => r.Matches) is not { } old || !IsInstanceValid(hud)) return;
+            hud.ShowRecord($"列入戰績：和 {friends.First(f => f.Id == old.Id).Name} 同場 {old.Matches} 次　領先 {old.Ahead} 次{rest}");
         }
         catch (BackendException) { }
     }
