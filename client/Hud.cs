@@ -20,6 +20,8 @@ public partial class Hud : CanvasLayer
     private TugBar? _tug;
     private Panel? _overlay;
     private Keepsake? _keepsake;
+    /// <summary>存成圖片時寫的場地與設定，見 <see cref="Keepsake.Place"/>。</summary>
+    public string Place { private get; init; } = "";
     private PanelContainer _strip = null!, _covered = null!;
     private const int PraiseTicks = MatchConfig.TickRate;
     private int _praiseTicks;
@@ -459,6 +461,7 @@ public partial class Hud : CanvasLayer
         fresh.Visible = debut;
         Button? keep = KeepButton();
         if (keep != null) rivals.AddChild(keep);
+        Control[] extra = keep != null ? [keep] : [];
         HBoxContainer board = Ui.Row(rivals, table);
         board.AddThemeConstantOverride("separation", 36);
         box.AddChild(board);
@@ -510,11 +513,16 @@ public partial class Hud : CanvasLayer
                 // 焦點留在這裡，再按也沒有作用；移到旁邊的話，連按跳躍會誤觸離開
                 row.GetChild<Button>(0).Text = "已準備";
             }), ("離開房間", () => MenuRequested?.Invoke()), ("存成圖片", () => _keepsake!.Save()));
-            _keepsake = new(box, row) { Hide = keep };
+            _keepsake = new(box, row)
+            {
+                Hide = [wait, table.GetChild(0).GetChild(0).GetChild<Label>(-1), .. again.Select(a => a.Cell), .. extra],
+                Ready = () => shown,
+                Place = Place,
+            };
             _choices = row;
             if (_offer is { } offer) OfferFriends(offer.People, offer.Add);
         }
-        else _keepsake = new(box, AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()), ("存成圖片", () => _keepsake!.Save()))) { Hide = keep };
+        else _keepsake = new(box, AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()), ("存成圖片", () => _keepsake!.Save()))) { Hide = extra, Ready = () => shown, Place = Place };
     }
 
     /// <summary>後端算好之後，告訴玩家這場有沒有列入戰績。</summary>

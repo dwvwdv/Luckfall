@@ -54,6 +54,7 @@ public partial class SoloMenu(Settings settings) : Panel
         grid.AddThemeConstantOverride("v_separation", Gap);
         var group = new ButtonGroup();
         grid.AddChild(MapButton(-1, group));
+        grid.AddChild(MapButton(ArenaStore.Daily, group));
         grid.AddChild(MapButton(ArenaStore.Fresh, group));
         for (int i = 0; i < Maps.All.Count; i++) grid.AddChild(MapButton(i, group));
         // 空格只露一個，做好一張才出現下一格
@@ -85,7 +86,7 @@ public partial class SoloMenu(Settings settings) : Panel
         HBoxContainer body = Ui.Row(left, right);
         body.AddThemeConstantOverride("separation", 28);
         box.AddChild(body);
-        Button start = Ui.Dress(Ui.Button("開始", () => { if (settings.Map == ArenaStore.Fresh) _blurb.Text = "正在排場地，馬上就好……"; Go(StartRequested); }), Ui.Look.Main);
+        Button start = Ui.Dress(Ui.Button("開始", () => { if (settings.Map is ArenaStore.Fresh or ArenaStore.Daily) _blurb.Text = "正在排場地，馬上就好……"; Go(StartRequested); }), Ui.Look.Main);
         start.CustomMinimumSize = new(320, 0);
         box.AddChild(Ui.Row(Ui.Button("返回", () => Go(BackRequested)), start));
         start.GrabFocus();
@@ -101,11 +102,24 @@ public partial class SoloMenu(Settings settings) : Panel
         return b;
     }
 
+    private MapCard.Thumb _todayCell = null!;
+    private ArenaDraft? _today;
+
+    public override void _Process(double delta)
+    {
+        // 今日場地在背景排，排好了才畫得出縮圖
+        if (_today != null || FreshArena.Today() is not { IsCompletedSuccessfully: true, Result: { } draft }) return;
+        _today = draft;
+        _todayCell.Show(draft.Build());
+        if (_shown == ArenaStore.Daily) Describe(_shown);
+    }
+
     private Button MapButton(int index, ButtonGroup group)
     {
-        var thumb = new MapCard.Thumb(2) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", < -1 => "+", _ => "?" } };
+        var thumb = new MapCard.Thumb(2) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", ArenaStore.Daily => "今", < -1 => "+", _ => "?" } };
         thumb.Show(index >= 0 ? Maps.All[index] : ArenaStore.Slot(index) is { } slot ? _own[slot]?.Build() : null);
         if (ArenaStore.Slot(index) is { } own) _cells[own] = thumb;
+        if (index == ArenaStore.Daily) _todayCell = thumb;
         Button b = Ui.Button("", () => { settings.Map = index; Describe(index); ShowEdit(); });
         // 還沒選，移上去就先看得到名字與說明
         b.FocusEntered += () => Describe(index);
@@ -158,11 +172,16 @@ public partial class SoloMenu(Settings settings) : Panel
             (_place.Text, _blurb.Text) = ("全新場地", "每一局都現排一張沒人玩過的場地");
             return;
         }
+        if (map == ArenaStore.Daily)
+        {
+            (_place.Text, _blurb.Text) = (_today is { } d ? $"今日場地「{d.Name}」" : "今日場地", "每天一張，大家拿到的都一樣，和朋友比誰拿得多");
+            return;
+        }
         _place.Text = map < 0 ? "隨機" : Maps.All[map].Name;
         _blurb.Text = map < 0 ? "每一局隨機挑一張場地" : MapCard.Blurb(map);
     }
 
-    private void Recall() => _record.Text = SoloRecords.Tell(_shown < 0 ? null : Maps.All[_shown], settings.MatchSeconds, settings.BotLevel);
+    private void Recall() => _record.Text = SoloRecords.Tell(_shown == ArenaStore.Daily ? SoloRecords.Today : _shown < 0 ? null : Maps.All[_shown].Name, settings.MatchSeconds, settings.BotLevel);
 
     public override void _UnhandledInput(InputEvent e)
     {

@@ -5,7 +5,21 @@ namespace Luckfall.Client;
 /// <summary>現排的新場地。排一張要一兩秒，所以總是在背景先備好下一張。只從主執行緒呼叫。</summary>
 public static class FreshArena
 {
-    private static Task<ArenaDraft>? _next;
+    private static Task<ArenaDraft>? _next, _today;
+    private static DateTime _day;
+
+    /// <summary>今天的場地，用日期當種子，朋友之間可以比同一張誰拿得多。</summary>
+    public static Task<ArenaDraft> Today()
+    {
+        if (_today is null or { IsFaulted: true } || _day != DateTime.Today)
+        {
+            _day = DateTime.Today;
+            // 乘上大奇數把相鄰的日期打散，名字與場地才不會連著幾天都很像
+            ulong seed = (ulong)(_day.Year * 10000 + _day.Month * 100 + _day.Day) * 0x9E3779B97F4A7C15;
+            _today = Task.Run(() => ArenaMaker.Make(ArenaMaker.NameFor(seed), seed));
+        }
+        return _today;
+    }
 
     /// <summary>下一張新場地；還沒開始排就現在開始。</summary>
     public static Task<ArenaDraft> Prepare()

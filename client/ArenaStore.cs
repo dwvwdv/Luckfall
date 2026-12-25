@@ -14,6 +14,8 @@ public static class ArenaStore
     public static int MapOf(int slot) => -2 - slot;
     /// <summary><see cref="Settings.Map"/> 是這個值時，每一局都現排一張新場地。</summary>
     public const int Fresh = -2 - Slots;
+    /// <summary>今日場地：同一天每台電腦排出來的都是同一張。</summary>
+    public const int Daily = Fresh - 1;
     private const string Folder = "user://arenas";
     private static string Path(int slot) => $"{Folder}/{slot + 1}.txt";
 
