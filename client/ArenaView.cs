@@ -124,8 +124,8 @@ public partial class ArenaView(ArenaMap map) : Node2D
                     if (y % 4 == 0 && left != right) Place(theme.Hanging, hanging++, x + (left ? -1 : 1), y * S + 5, true);
                 }
                 if (tile != Tile.Solid) continue;
-                // 兩格高的空間才放得下，左右一格也要是同一片地面或天花板
-                if (Flat(x, y, -1) && !BesideScreen(x, y) && ++sinceStanding >= 5)
+                // 兩格高的空間才放得下，左右一格也要是同一片地面或天花板；會滾的地面上不擺，否則東西像浮著
+                if (Flat(x, y, -1) && map.BeltAt(x - 1, y) == 0 && map.BeltAt(x + 1, y) == 0 && !BesideScreen(x, y) && ++sinceStanding >= 5)
                 {
                     Place(theme.Standing, standing++, x, y * S, false);
                     sinceStanding = 0;

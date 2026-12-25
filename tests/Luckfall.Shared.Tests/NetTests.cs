@@ -199,7 +199,7 @@ public class NetTests(ITestOutputHelper output)
             played.Add(clients[0].Map);
             Assert.Equal(2, net.Host.Sim!.Players.Count);
         }
-        Assert.Equal([Maps.Grotto, Maps.Teahouse, Maps.Lanterns, Maps.FrozenRiver, Maps.Beacon, Maps.Leitai, Maps.Grotto], played);
+        Assert.Equal([Maps.Market, Maps.Grotto, Maps.Teahouse, Maps.Lanterns, Maps.FrozenRiver, Maps.Beacon, Maps.Leitai], played);
     }
 
     [Fact]
@@ -217,9 +217,9 @@ public class NetTests(ITestOutputHelper output)
 
         net.Tick(60);
         Assert.Same(Maps.Courtyard, Maps.All[host.Lobby!.MapIndex]);
-        Assert.Same(Maps.Grotto, Announced(s => s with { Bots = false }));
-        // 石窟人多也適合，不必再換
-        Assert.Same(Maps.Grotto, Announced(s => s with { Bots = true }));
+        Assert.Same(Maps.Market, Announced(s => s with { Bots = false }));
+        // 市集人多也適合，不必再換
+        Assert.Same(Maps.Market, Announced(s => s with { Bots = true }));
         // 房主指定的場地照他的意思
         int leitai = Maps.All.IndexOf(Maps.Leitai), beacon = Maps.All.IndexOf(Maps.Beacon);
         Assert.Same(Maps.Beacon, Announced(s => s with { Bots = false, MapIndex = beacon }));
