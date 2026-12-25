@@ -30,6 +30,8 @@ public partial class SoloMenu(Settings settings) : Panel
 
     public override void _Ready()
     {
+        // 上次開了新的一格卻沒畫完
+        if (ArenaStore.Slot(settings.Map) is { } empty && _own[empty] == null) settings.Map = -1;
         VBoxContainer box = Ui.Screen(this);
         box.AddChild(Ui.Centered("單機對戰", 48, Palette.Cinnabar));
 
@@ -63,10 +65,8 @@ public partial class SoloMenu(Settings settings) : Panel
         grid.AddChild(MapButton(ArenaStore.Daily, group));
         grid.AddChild(MapButton(ArenaStore.Fresh, group));
         for (int i = 0; i < Maps.All.Count; i++) grid.AddChild(MapButton(i, group));
-        // 空格只露一個，做好一張才出現下一格
-        int blank = Array.IndexOf(_own, null);
         for (int i = 0; i < ArenaStore.Slots; i++)
-            if (_own[i] != null || i == blank || ArenaStore.MapOf(i) == settings.Map) grid.AddChild(MapButton(ArenaStore.MapOf(i), group));
+            if (_own[i] != null) grid.AddChild(MapButton(ArenaStore.MapOf(i), group));
         // 頁面高度只放得下四列，再多就捲動，選到哪裡捲到哪裡
         var scroll = new ScrollContainer { FollowFocus = true, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         scroll.AddChild(grid);
@@ -83,9 +83,9 @@ public partial class SoloMenu(Settings settings) : Panel
         // 每張圖的說明長短不同，留好兩行才不會推擠版面
         (_blurb.AutowrapMode, _blurb.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(0, 60));
         right.AddChild(_blurb);
-        // 放在標題列右端，只有選到自己做的場地才看得到；位置一直留著，版面不會跳動
+        // 放在標題列右端；選到自己做的場地是編輯它，不然就是畫一張新的。刪除鍵的位置一直留著，版面不會跳動
         heading.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        heading.AddChild(_edit = Ui.Small("編輯", () => Go(() => EditRequested?.Invoke(ArenaStore.Slot(settings.Map)!.Value))));
+        heading.AddChild(_edit = Ui.Small("編輯", Edit));
         heading.AddChild(_delete = Ui.Small("刪除", Delete));
         _edit.CustomMinimumSize = _delete.CustomMinimumSize = new(96, 0);
         Describe(settings.Map);
@@ -144,10 +144,22 @@ public partial class SoloMenu(Settings settings) : Panel
         return b;
     }
 
+    /// <summary>第一個還沒用的格子；都滿了就是 -1。</summary>
+    private int Blank => Array.IndexOf(_own, null);
+
+    private void Edit()
+    {
+        int slot = ArenaStore.Slot(settings.Map) ?? Blank;
+        // 畫好回來時就選在新的這一張
+        settings.Map = ArenaStore.MapOf(slot);
+        Go(() => EditRequested?.Invoke(slot));
+    }
+
     private void ShowEdit()
     {
         int? slot = ArenaStore.Slot(settings.Map);
-        (_edit.Modulate, _edit.Disabled) = slot != null ? (Colors.White, false) : (Colors.Transparent, true);
+        _edit.Text = slot is { } own && _own[own] != null ? "編輯" : "畫新的";
+        (_edit.Modulate, _edit.Disabled) = slot != null || Blank >= 0 ? (Colors.White, false) : (Colors.Transparent, true);
         (_delete.Modulate, _delete.Disabled) = slot is { } s && _own[s] != null ? (Colors.White, false) : (Colors.Transparent, true);
         (_sure, _delete.Text) = (false, "刪除");
     }
@@ -172,7 +184,7 @@ public partial class SoloMenu(Settings settings) : Panel
         if (ArenaStore.Slot(map) is { } slot)
         {
             _place.Text = _own[slot] is { Name: not "" } draft ? draft.Name : ArenaEditor.NameOf(slot);
-            _blurb.Text = _own[slot] == null ? "自己畫一張場地，按「開始」動工" : "留在這裡的場地，按「編輯」就能改";
+            _blurb.Text = _own[slot] == null ? "這一格空出來了，按「畫新的」就能再畫一張" : "留在這裡的場地，按「編輯」就能改";
             return;
         }
         if (map == ArenaStore.Fresh)
