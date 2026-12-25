@@ -36,7 +36,8 @@ public sealed record Champions(string[] Names, int Score);
 /// <param name="Seen">離線的好友最後一次在選單或大廳的時間（Unix 秒，誤差約五分鐘）；0 表示不知道。</param>
 /// <param name="Reply">我邀請他之後的回應：waiting 還沒回、skipped 這次不來；沒有邀請就空白。</param>
 /// <param name="Waiting">房間還沒開打，正在大廳等人。</param>
-public sealed record Friend(string Id, string Name, string State, string Place, string Room, bool Open, long Seen = 0, string Reply = "", bool Waiting = false);
+/// <param name="Left">對局大約還有幾秒打完；0 表示不知道或沒有在打。</param>
+public sealed record Friend(string Id, string Name, string State, string Place, string Room, bool Open, long Seen = 0, string Reply = "", bool Waiting = false, int Left = 0);
 /// <summary>好友的總戰績與各職業戰績。</summary>
 public sealed record FriendProfile(PlayerStats Stats, JobStats[] Jobs);
 /// <summary>和一位好友同場的場數，以及我名次在前的場數。</summary>

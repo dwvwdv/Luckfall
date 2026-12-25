@@ -113,9 +113,12 @@ public class BackendTests
         (int c, NetClient b) = s.Join(Ticket(B, "乙", "R2"));
         b.SetReady(true);
         for (int i = 0; i < 10; i++) s.Rooms.Tick();
-        Assert.Equal([new(A, "R1"), new(B, "R2")], s.Rooms.Users.OrderBy(p => p.Room));
+        Assert.Equal([(A, "R1"), (B, "R2")], s.Rooms.Users.OrderBy(p => p.Room).Select(p => (p.Id, p.Room)));
+        long ends = s.Rooms.Users.First().Ends, now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        Assert.InRange(ends - now, 1, 20 * 60);
         s.Leave(c);
-        Assert.Equal([new(A, "R1")], s.Rooms.Users);
+        for (int i = 0; i < 3 * MatchConfig.TickRate; i++) s.Rooms.Tick();
+        Assert.Equal([new(A, "R1", Ends: ends)], s.Rooms.Users); // 同一局裡不變，才不會一直提早送心跳
         for (int i = 0; i < MatchSim.MaxPlayers - 1; i++) s.Join(Ticket(Guid.NewGuid(), "客", "R1"));
         Assert.Equal(MatchSim.MaxPlayers, s.Rooms.Users.Count());
         Assert.All(s.Rooms.Users, p => Assert.Equal("", p.Room)); // 滿了就不能加入
