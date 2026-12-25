@@ -305,6 +305,9 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
   await a.rpc("friends");
   assert.equal((await b.rpc("play", { from: a.id })).status, 404, "回到選單就不能加入");
 
+  const his = (await a.rpc("friend_profile", { id: b.id })).body;
+  assert.deepEqual([his.stats.matches, his.jobs.length], [1, 1]);
+  assert.equal((await a.rpc("friend_profile", { id: c.id })).status, 403, "不是好友看不到");
   assert.equal((await b.rpc("friend_remove", { id: a.id })).status, 200);
   assert.deepEqual([(await list(a)).friends, (await list(b)).friends], [[], []]);
   const auth = { Authorization: `Bearer ${a.token}` };

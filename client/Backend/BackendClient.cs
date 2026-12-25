@@ -36,6 +36,8 @@ public sealed record Champions(string[] Names, int Score);
 /// <param name="Reply">我邀請他之後的回應：waiting 還沒回、skipped 這次不來；沒有邀請就空白。</param>
 /// <param name="Waiting">房間還沒開打，正在大廳等人。</param>
 public sealed record Friend(string Id, string Name, string State, string Place, string Room, bool Open, long Seen = 0, string Reply = "", bool Waiting = false);
+/// <summary>好友的總戰績與各職業戰績。</summary>
+public sealed record FriendProfile(PlayerStats Stats, JobStats[] Jobs);
 /// <summary>和一位好友同場的場數，以及我名次在前的場數。</summary>
 public sealed record FriendRecord(string Id, int Matches, int Ahead);
 
@@ -179,6 +181,8 @@ public sealed class BackendClient
     public Task AcceptFriend(string id, CancellationToken cancel = default) => Guard(() => Call<Dictionary<string, string>>("friend_accept", new { id }, cancel));
 
     /// <summary>移除好友、收回或拒絕邀請。</summary>
+    public Task<FriendProfile> FriendProfile(string id, CancellationToken cancel = default) => Guard(() => Call<FriendProfile>("friend_profile", new { id }, cancel));
+
     public Task RemoveFriend(string id, CancellationToken cancel = default) => Guard(() => Call<Dictionary<string, string>>("friend_remove", new { id }, cancel));
 
     /// <summary>請好友到這個房號，三分鐘內有效。</summary>

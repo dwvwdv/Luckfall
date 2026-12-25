@@ -159,6 +159,19 @@ def footsteps():
     save("land", mix(.2, (0, 1, sweep(.2, 150, 65, 30) * env(.2, 24)), (0, .9, sole(.12, 1600) * env(.12, 40))), .32)
 
 
+def verdicts():
+    """公布名次時的短曲：奪冠一段，其他名次一句。和 home 同調，接得上配樂；用自己的亂數。"""
+    own = np.random.default_rng(81)
+    skin = lambda f: sweep(.4, f * 2.2, f, 38) * np.exp(-seconds(.4) * 10)
+    run = [(i * .11, .5 + i * .05, pluck(note(d), 1.6, .6, own)) for i, d in enumerate((5, 7, 8, 10, 12))]
+    chord = [(.62 + i * .025, .75, pluck(note(d), 2.6, .6, own)) for i, d in enumerate((5, 8, 10, 13, 15))]
+    drums = [(at, g, skin(f)) for at, g, f in ((0, .5, 110), (.22, .55, 110), (.44, .7, 110), (.62, 1, 70))]
+    tune = sing([(0, .3, 10), (.3, .3, 12), (.6, 1.8, 15)], 1, FLUTE, .1, own)
+    lead = [(.62, .16, tune * np.exp(-np.maximum(np.arange(len(tune)) / RATE - .8, 0) * 2.2))]
+    save("victory", mix(3.4, *run, *chord, *drums, *lead, (.62, .35, bell(2.7, 196, GONG, 2)), (.62, .2, bell(2, 1568, CHIME, 3)), (.86, .16, bell(2, 1976, CHIME, 3))), .7)
+    save("settled", mix(2.4, *[(at, g, pluck(note(d), 2, .35, own)) for at, g, d in ((0, .7, 9), (.24, .7, 7), (.5, .9, 5), (.52, .5, 0))], (.5, .1, bell(1.8, 784, CHIME, 3))), .4)
+
+
 def music():
     """16 小節循環：古箏旋律、低音與木魚。尾音繞回開頭，接點才不會斷。"""
     beat, bars = 60 / 104, 16
@@ -390,3 +403,4 @@ if __name__ == "__main__":
     ambience()
     footsteps()
     topple()
+    verdicts()
