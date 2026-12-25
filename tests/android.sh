@@ -14,7 +14,8 @@ launch() { # 參數以逗號隔開
 log() { adb logcat -d -s godot:V AndroidRuntime:E DEBUG:F DOTNET:V; }
 wait_for() { # 字樣 秒數
   for _ in $(seq "$2"); do ! log | grep -q "$1" || return 0; sleep 1; done
-  echo "等不到「$1」"; log | tail -80; adb exec-out screencap -p > "$shots/failed.png"; return 1
+  echo "等不到「$1」"; log | tail -80
+  echo "系統紀錄"; adb logcat -d -v time | grep -iE "luckfall|godot|ActivityManager|ActivityTaskManager|WindowManager|lowmemory|libc |vulkan|EGL" | tail -150; adb exec-out screencap -p > "$shots/failed.png"; return 1
 }
 # 模擬器的軟體繪圖裝不下 Godot 的 3D 著色器，這個 2D 遊戲用不到，不算錯
 clean() { ! log | grep -v "SceneShaderGLES3: Program linking failed\|ERROR: Method/function failed" | grep -E "ERROR|Exception|FATAL|檢查更新"; }
@@ -33,12 +34,17 @@ at() { echo "$(($1 * tall / 720)) $(($2 * tall / 720))"; }
 view=$((wide * 720 / tall))
 echo "螢幕 ${wide}x$tall，介面寬 $view"
 
-echo "自動打完一場"
+# 每一段都跑完才算總帳，一次看得到全部的問題
+bad=0
+part() { echo "$1"; "$2" & wait $! || { echo "沒過：$1"; bad=1; }; }
+
+demo() {
 launch "--,--demo,--seed=5,--speed=20,--quit-on-finish"
 wait_for MATCH_FINISHED 180
 clean
+}
 
-echo "和電腦上的伺服器連線打一場"
+online() {
 godot --headless -- --server --port=7800 --match-seconds=15 --quit-on-finish > server.log 2>&1 & server=$!
 sleep 5
 launch "--,--connect=10.0.2.2,--port=7800,--name=Phone,--demo,--quit-on-finish"
@@ -46,8 +52,9 @@ wait_for MATCH_FINISHED 120
 clean
 wait $server
 cat server.log
+}
 
-echo "用手指操作"
+fingers() {
 launch
 sleep 15
 shot 1-menu
@@ -69,3 +76,9 @@ adb shell am start -n $app/com.godot.game.GodotAppLauncher; sleep 4
 shot 7-resumed
 adb shell pidof $app
 clean
+}
+
+part "用手指操作" fingers
+part "自動打完一場" demo
+part "和電腦上的伺服器連線打一場" online
+exit $bad
