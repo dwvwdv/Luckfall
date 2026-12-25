@@ -18,6 +18,7 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
     private readonly VBoxContainer _root = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
     private LineEdit _field = null!;
     private PanelContainer _entry = null!, _log = null!;
+    private readonly StyleBoxFlat _ink = Ui.Box(Palette.Ink, 0);
     private Control? _before;
     private float _time;
 
@@ -37,7 +38,7 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
 
         _box.AddThemeConstantOverride("separation", 2);
         _log = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
-        StyleBoxFlat ink = Ui.Box(new Color(Palette.Ink, .78f), 0);
+        StyleBoxFlat ink = _ink;
         (ink.ContentMarginLeft, ink.ContentMarginRight, ink.ContentMarginTop, ink.ContentMarginBottom) = (12, 12, 6, 8);
         _log.AddThemeStyleboxOverride("panel", ink);
         _log.AddChild(_box);
@@ -141,8 +142,11 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
             any |= label.Visible;
         }
         _log.Visible = any;
-        Vector2 size = new(PanelWidth, _root.GetCombinedMinimumSize().Y);
+        Rect2? area = dock();
+        Vector2 size = new(area?.Size.X ?? PanelWidth, _root.GetCombinedMinimumSize().Y);
         _root.Size = size;
-        _root.Position = dock() is { } area ? new(area.GetCenter().X - PanelWidth / 2, area.End.Y - size.Y - 10) : new(16, BelowStatus);
+        _root.Position = area is { } a ? new(a.Position.X, a.End.Y - size.Y) : new(16, BelowStatus);
+        // 疊在選單的字上面要不透明才看得清楚；對局中透一點，才看得到後面的人
+        _ink.BgColor = new(Palette.Ink, area == null ? .78f : 1);
     }
 }

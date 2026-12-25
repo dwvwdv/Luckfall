@@ -239,8 +239,10 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
 
 public partial class LobbyMenu(NetSession session, Settings settings, Func<string> hint, Func<string, Control>? invite = null) : Panel
 {
-    /// <summary>聊天疊在座位表下半，人少時那裡是空的。</summary>
-    public Rect2 ChatArea => _table.GetGlobalRect();
+    /// <summary>聊天疊在座位表下半；人多時那裡坐滿了，改疊在職業說明上，才看得到誰準備好了。</summary>
+    public Rect2 ChatArea => (Lobby?.Seats.Length > RoomyTable ? _picker : (Control)_table).GetGlobalRect();
+    private const int RoomyTable = 4;
+    private ProfessionPicker _picker = null!;
     private PanelContainer _table = null!;
     private Label _status = null!, _place = null!, _tip = null!;
     /// <summary>這一局的場地，不是房主的人也看得到。</summary>
@@ -268,9 +270,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         seats.AddThemeConstantOverride("separation", 0);
         _seats = [.. Enumerable.Range(0, MatchSim.MaxPlayers).Select(_ => new Seat(name => { session.Client.Evict(name); _ready.GrabFocus(); }) { Visible = false })];
         foreach (Seat seat in _seats) seats.AddChild(seat);
-        var picker = new ProfessionPicker(settings);
-        picker.Picked += p => { if (session.Client.State == NetState.Lobby) session.Client.Pick(p); };
-        HBoxContainer middle = Ui.Row(_table = Ui.Plate(seats, "inset", 12), picker);
+        _picker = new(settings);
+        _picker.Picked += p => { if (session.Client.State == NetState.Lobby) session.Client.Pick(p); };
+        HBoxContainer middle = Ui.Row(_table = Ui.Plate(seats, "inset", 12), _picker);
         middle.AddThemeConstantOverride("separation", 28);
         box.AddChild(middle);
         _map = Setting("場地", s => s with { MapIndex = s.MapIndex is not { } m ? 0 : m + 1 < Maps.All.Count ? m + 1 : null });

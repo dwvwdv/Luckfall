@@ -121,7 +121,7 @@ public partial class Hud : CanvasLayer
         _covered.Visible = false;
         _root.AddChild(_covered);
 
-        _help = Ui.Text(PlayerInput.HelpText, 24, Palette.PaperShade);
+        _help = Ui.Text(PlayerInput.HelpText(Online), 24, Palette.PaperShade);
         PanelContainer strip = _strip = Ui.Plate(_help);
         // 半透明墨條壓在地面圖塊上，只留一行字的高度
         StyleBoxFlat ink = Ui.Box(new Color(Palette.Ink, .82f), 0);
@@ -141,7 +141,7 @@ public partial class Hud : CanvasLayer
 
     public void Refresh(MatchSnapshot s)
     {
-        _help.Text = PlayerInput.HelpText;
+        _help.Text = PlayerInput.HelpText(Online);
         _strip.Visible = _overlay != null || ++_refreshes < HelpTicks;
         int seconds = (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
         // 最後十秒直接在時鐘牌上放大倒數，不擋住場上的人
@@ -446,7 +446,7 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>結算時聊天放在頒獎台上方的空白。</summary>
-    public Rect2 ChatArea => new((_root.Size - new Vector2(1050, 720)) / 2, new(400, 250));
+    public Rect2 ChatArea => new((_root.Size - new Vector2(1050, 720)) / 2, new(400, 236));
 
     public void CloseOverlay() { _overlay?.QueueFree(); (_overlay, _refreshAgain) = (null, null); }
 
