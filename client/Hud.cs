@@ -166,6 +166,8 @@ public partial class Hud : CanvasLayer
     /// <summary>時鐘與左上角的狀態牌下方；站在最上層時改用畫面下方。</summary>
     public const int PlateTop = 180;
     private const int PlateLow = 590;
+    /// <summary>剩這麼多秒開始最後衝刺：喊一聲，並加入戰鼓。</summary>
+    public const int RushSeconds = 30;
 
     /// <summary>自己一次炸到好幾個人，在中央喝采一下。</summary>
     public void Praise(string text) => (_praise, _praiseTicks) = (text, PraiseTicks);
@@ -179,6 +181,7 @@ public partial class Hud : CanvasLayer
         bool closing = s.Phase == MatchPhase.Playing && seconds <= 10;
         string clock = closing ? $"{seconds}" : $"{seconds / 60}:{seconds % 60:00}";
         if (closing && clock != _timer.Text) _tick = 1;
+        if (s.Phase == MatchPhase.Playing && seconds == RushSeconds && _timer.Text == "0:31") Praise("最後三十秒！");
         _timer.Text = clock;
         _timer.LabelSettings.FontSize = closing ? 72 : 48;
         _timer.LabelSettings.FontColor = seconds <= 60 ? Palette.Cinnabar : Palette.Ink;

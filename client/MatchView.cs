@@ -101,12 +101,19 @@ public partial class MatchView : Node2D
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) _hurt = 1;
         if (_audio != null)
         {
+            _audio.Rush = next.Phase == MatchPhase.Playing && Second(next.TicksLeft) <= Hud.RushSeconds;
             PlaySounds(events, _audio);
             // 炸到越多人鼓聲越高
             if (_fx.ChainGrew > 0) _audio.Play(Audio.Sound.Drum, default, .9f + _fx.ChainGrew * .15f);
             else if (_overtake != null) _audio.Play(Audio.Sound.Drum, default, _side > 0 ? 1.4f : .7f);
             else if (_tookLead) _audio.Play(Audio.Sound.Drum, default, 1.4f);
         }
+    }
+
+    /// <summary>中途離開對局時，戰鼓不能跟回主選單。</summary>
+    public override void _ExitTree()
+    {
+        if (_audio != null) _audio.Rush = false;
     }
 
     /// <summary>分隊時比較兩隊總和，超過對方的那一刻喊出來。勢均力敵時會來回換，隔一段時間才喊下一次。</summary>
