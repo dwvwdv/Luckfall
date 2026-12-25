@@ -139,9 +139,10 @@ public partial class Audio(Settings settings) : Node
     {
         float volume = settings.SoundVolume * Mathf.Pow(Mathf.Max(0, 1 - offset.Length() / Range), 1.5f);
         if (volume < .01f) return;
-        // 輪流使用；全滿時蓋掉最舊的一個
-        AudioStreamPlayer voice = _voices[_next];
-        _next = (_next + 1) % Voices;
+        // 先找空著的，間歇泉這類長的聲音才不會響到一半被切掉；全滿時照順序蓋掉一個
+        int free = Enumerable.Range(0, Voices).Select(i => (_next + i) % Voices).FirstOrDefault(i => !_voices[i].Playing, _next);
+        AudioStreamPlayer voice = _voices[free];
+        _next = (free + 1) % Voices;
         voice.Stream = _streams[(int)sound];
         voice.VolumeLinear = volume;
         voice.PitchScale = pitch * (float)GD.RandRange(.96, 1.04);
