@@ -1,0 +1,21 @@
+using System.Text.RegularExpressions;
+using Luckfall.Shared;
+
+namespace Luckfall.Client;
+
+/// <summary>傳給朋友的一行邀請，含伺服器與房號，貼上就能進來，不必先換伺服器再輸入房號。</summary>
+public static partial class RoomInvite
+{
+    /// <summary>整行貼上時的長度上限。</summary>
+    public const int MaxLength = 200;
+
+    public static string Text(string room, string server) => $"來玩奪運！複製這一行，貼到「線上配對」的房號欄：{room}@{server}";
+
+    /// <returns>伺服器是原文，還沒檢查過。不是邀請就回傳 null。</returns>
+    public static (string Room, string Server)? Parse(string text) =>
+        Pattern().Match(text) is { Success: true } m && Wire.CleanRoom(m.Groups[1].Value) is { Length: > 0 } room ? (room, m.Groups[2].Value) : null;
+
+    // 房號前後可能黏著說明文字或標點，網址只收會出現的字元
+    [GeneratedRegex(@"([\p{L}\p{N}]{1,6})@((?:https?://)?[A-Za-z0-9.\-\[\]:]*[A-Za-z0-9\]])")]
+    private static partial Regex Pattern();
+}
