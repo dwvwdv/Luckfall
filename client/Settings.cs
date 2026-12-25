@@ -26,6 +26,8 @@ public sealed class Settings
     public BotLevel BotLevel { get; set; } = BotLevel.Easy;
     /// <summary>單機的對局秒數，也是自己開房時的初始值。</summary>
     public int MatchSeconds { get; set; } = new MatchConfig().MatchTicks / MatchConfig.TickRate;
+    /// <summary>自己開的房要不要用電腦補位，記住上次在大廳的選擇。單機一定有電腦。</summary>
+    public bool RoomBots { get; set; } = true;
     public bool TutorialDone { get; set; }
     /// <summary>0–1。</summary>
     public float SoundVolume { get; set; } = .8f;
@@ -58,6 +60,7 @@ public sealed class Settings
         int seconds = file.GetValue("solo", "seconds", s.MatchSeconds).AsInt32();
         if (RoomSettings.Lengths.Contains(seconds)) s.MatchSeconds = seconds;
         s.TutorialDone = file.GetValue("player", "tutorial_done", false).AsBool();
+        s.RoomBots = file.GetValue("net", "bots", true).AsBool();
         s.Room = Wire.CleanRoom(file.GetValue("net", "room", "").AsString());
         s.OldKeys = !file.HasSectionKey("input", "keyboard") && file.HasSectionKey("input", "keys");
         s.Keys = file.GetValue("input", s.OldKeys ? "keys" : "keyboard", "").AsString();
@@ -77,6 +80,7 @@ public sealed class Settings
         file.SetValue("net", "address", Address);
         file.SetValue("net", "room", Room);
         file.SetValue("net", "internet", OpenToInternet);
+        file.SetValue("net", "bots", RoomBots);
         file.SetValue("solo", "players", PlayerCount);
         file.SetValue("solo", "teamed", Teamed);
         file.SetValue("solo", "map", Map);

@@ -22,14 +22,19 @@ public readonly record struct HelloInfo(byte Version, ulong Token, Profession Pr
 /// <summary>房主可以改的對局設定。</summary>
 /// <param name="MapIndex">固定的地圖；null 為每局輪替。</param>
 /// <param name="FillTo">開局時用電腦補到這個人數；真人比這個多時就不補。</param>
+/// <param name="Bots">用電腦補滿空位；關掉時只有真人，離線的人也不由電腦代打。</param>
 /// <param name="Teamed">分隊對戰，見 <see cref="Teams"/>。</param>
-public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int MatchSeconds, int FillTo = MatchSim.MaxPlayers, bool Teamed = false)
+public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int MatchSeconds, int FillTo = MatchSim.MaxPlayers, bool Teamed = false, bool Bots = true)
 {
     /// <summary>可選的對局秒數，預設見 <see cref="MatchConfig.MatchTicks"/>。</summary>
     public static readonly IReadOnlyList<int> Lengths = [3 * 60, 5 * 60, 8 * 60, 10 * 60];
 
     /// <summary>設定按鈕每按一次換到的下一個長度。</summary>
     public static int NextLength(int seconds) => Lengths.FirstOrDefault(l => l > seconds, Lengths[0]);
+
+    /// <summary>電腦按鈕每按一次的下一個選項：三種難度，接著是不要電腦，再繞回來。</summary>
+    public RoomSettings NextBots() => !Bots ? this with { Bots = true, BotLevel = BotLevel.Easy }
+        : BotLevel == BotLevel.Hard ? this with { Bots = false } : this with { BotLevel = BotLevel + 1 };
 
     /// <summary>人數按鈕每按一次的下一個選項：個人戰 4 到 8 人，接著是分隊 2 對 2 到 4 對 4，再繞回來。</summary>
     public static (int Players, bool Teamed) NextFill(int players, bool teamed)
@@ -58,7 +63,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 30;
+    public const byte Version = 31;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -187,13 +192,14 @@ public static class Wire
         w.Write((ushort)s.MatchSeconds);
         w.Write((byte)s.FillTo);
         w.Write(s.Teamed);
+        w.Write(s.Bots);
     }
 
     private static RoomSettings ReadSettings(BinaryReader r)
     {
         byte map = r.ReadByte(), level = r.ReadByte();
         if (map != RotateMaps && map >= Maps.All.Count || level >= BotTuning.All.Count) throw new InvalidDataException("房間設定不合法");
-        return new(map == RotateMaps ? null : map, (BotLevel)level, r.ReadUInt16(), r.ReadByte(), r.ReadBoolean());
+        return new(map == RotateMaps ? null : map, (BotLevel)level, r.ReadUInt16(), r.ReadByte(), r.ReadBoolean(), r.ReadBoolean());
     }
 
     private static int ReadTeam(BinaryReader r)
