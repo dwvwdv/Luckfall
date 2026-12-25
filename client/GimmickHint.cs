@@ -101,7 +101,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         else if (Nearest(me.Pos) is { } spot)
         {
             (_topic, text) = !_known.Contains(Topic.Screen) && ScreenBeside(me.Pos) >= 0 ? (Topic.Screen, $"{(map.Look == Maps.Dyeworks ? "染布" : "屏風")}擋得住爆炸，炸到會倒")
-                : map.WindAt(spot.X, spot.Y) ? (Topic.Wind, $"按住 {Key(Buttons.Jump)} 乘風而上")
+                : map.WindAt(spot.X, spot.Y) ? (Topic.Wind, $"按住 {Key(Buttons.Jump)} {(WaterView.Sunken(map) ? "順著氣泡往上" : "乘風而上")}")
                 : map.BeltAt(spot.X, spot.Y) != 0 ? (Topic.Belt, "地面會滾，帶著人和爆竹走")
                 : map.IceAt(spot.X, spot.Y) ? (Topic.Ice, "冰上煞不住，爆竹也會滑走")
                 : map.WaterAt(spot.X, spot.Y) ? (Topic.Water, "水裡走得慢，但跳得更高")

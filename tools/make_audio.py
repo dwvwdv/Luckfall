@@ -397,6 +397,22 @@ def ambience():
     ambient("fire", length, [(0, .16, roar / roar.std() * swell((2, .25, 0), (5, .2, 1))), *scatter(110, 1.3, crackle)])
 
 
+def deep():
+    """海底：低沉的水聲慢慢起伏，偶爾冒一串氣泡。"""
+    length = 12
+    own = np.random.default_rng(83)
+    t = seconds(length)
+    noise = own.uniform(-1, 1, len(t))
+    low = lowpass(lowpass(noise, 320), 320)
+    swell = 1 + .35 * np.sin(2 * np.pi * t / length) + .2 * np.sin(2 * np.pi * 3 * t / length + 1)
+
+    def bubbles():
+        # 氣泡越往上越小，音高跟著往上
+        base = own.uniform(320, 620)
+        return mix(1.2, *((i * own.uniform(.07, .12), own.uniform(.5, 1), sweep(.07, base * (1 + i * .12), base * (1.5 + i * .12), 20) * np.hanning(len(seconds(.07)))) for i in range(own.integers(3, 8))))
+    ambient("deep", length, [(0, .5, low / low.std() * swell), *((own.uniform(0, length), own.uniform(1.2, 2.4), bubbles()) for _ in range(14))])
+
+
 def ambient(name, length, layers, level=.1):
     """環境聲統一成相同的平均響度，峰值太高的壓下來。"""
     x = mix(length + 2, *layers)
@@ -434,6 +450,7 @@ if __name__ == "__main__":
     night()
     home()
     ambience()
+    deep()
     footsteps()
     topple()
     verdicts()

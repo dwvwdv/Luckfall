@@ -441,8 +441,39 @@ public static class Maps
         "########OO####>>>>>>",
         "####################");
 
+    /// <summary>海底的龍宮：整張泡在水裡，跳得高、落得慢，樓層隔得比別處遠。左右海床隆起，中央兩道氣泡柱帶人上樓。</summary>
+    public static readonly ArenaMap DragonPalace = ArenaMap.Mirrored("龍宮",
+        "########################",
+        "#wwwwwwwwwwwwwwwwwwwwwww",
+        "#wwwwwwwwwwwwwwwwwwwwwww",
+        "#wwwwwwwwwwwwwwwwwwwwwww",
+        "#wwwwwwwwwwwwwwwwwwwwwww",
+        "#wwwwwwwwwwwwwwwwwwwwwLw",
+        "#wwwwwwwwwwwwwwwwwwwwwww",
+        "#wwwwwwPwwwwwwwwwLwwwwww",
+        "#wwww======wwww=====wwww",
+        "#wwwwwwwwwwwwwwwwwwwwwww",
+        "#wwwwwwwwwwwwwwwwwwwwwww",
+        "#wwwwwwwwwwwwwwwwwwwwwww",
+        "#wwwwwwwwwwwwwwwwwwwwwww",
+        "#wwLwwwwwwwPwwwwwwwwwwLw",
+        "#=====www======wwwww====",
+        "#wwwwwwwwwwwwwwwwww^^www",
+        "#wwwwwwwwwwwwwwwwww^^www",
+        "#wwwwwwwwwwwwwwwwww^^www",
+        "#wwwwwwwwwwwwwwwwww^^www",
+        "#wwwwwwwwwwwwPwwwww^^www",
+        "#wwwwwwwwww======ww^^www",
+        "#wLwPwwwwwwwwwwwwww^^www",
+        "#######wwwwwwwwwwww^^www",
+        "#######wwwwwwwwwwww^^www",
+        "#######wwwwLwwwwwww^^wLw",
+        "#######wwwwwwwwwPww^^www",
+        "########################",
+        "########################");
+
     /// <summary>順序即網路上的編號，只能往後加。輪替的順序見 <see cref="MapOrder"/>。</summary>
-    public static readonly List<ArenaMap> All = [Courtyard, Market, Cliff, Grotto, Ferry, Teahouse, Stage, Lanterns, FrozenRiver, Beacon, Leitai, Dyeworks, BambooGrove, NewYearEve];
+    public static readonly List<ArenaMap> All = [Courtyard, Market, Cliff, Grotto, Ferry, Teahouse, Stage, Lanterns, FrozenRiver, Beacon, Leitai, Dyeworks, BambooGrove, NewYearEve, DragonPalace];
 
     /// <summary>兩、三人局還算熱鬧的場地，每人每分鐘命中都在 2.2 以上；其餘的人少時太空。</summary>
     private static readonly ArenaMap[] ForFew = [Market, Grotto, Teahouse, Lanterns, FrozenRiver, Beacon, Leitai, NewYearEve];

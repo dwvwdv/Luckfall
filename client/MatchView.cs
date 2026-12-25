@@ -22,6 +22,7 @@ public partial class MatchView : Node2D
     private readonly ShoutBubbles _bubbles = new();
     private readonly Dictionary<int, Vector2> _bombPrev = [], _orbPrev = [], _bagPrev = [];
     private readonly List<Vector2> _splashes = [];
+    private bool _sunken;
     private readonly Dictionary<int, float> _gusted = [];
     /// <summary>每人最近一次出手的動作與開始時間。</summary>
     private readonly Dictionary<int, (Art.Pose Pose, float Since)> _poses = [];
@@ -75,7 +76,7 @@ public partial class MatchView : Node2D
     public void Setup(ArenaMap map, MatchSnapshot first, int localId, Audio? audio)
     {
         _audio = audio;
-        _map = map;
+        (_map, _sunken) = (map, WaterView.Sunken(map));
         _prev = _now = first;
         _localId = localId;
         _fx.NameCulprit = !Staged;
@@ -408,6 +409,8 @@ public partial class MatchView : Node2D
     private void FindSplashes()
     {
         _splashes.Clear();
+        // 整張在水裡就沒有水面可以穿過，進出氣泡柱不算
+        if (_sunken) return;
         var chest = new Vector2(0, -PlayerMotion.Height / 2);
         for (int i = 0; i < _now.Players.Length; i++) Check(V(_prev.Players[i].Pos) + chest, V(_now.Players[i].Pos) + chest, 12);
         foreach (BombView b in _now.Bombs)

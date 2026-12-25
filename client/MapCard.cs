@@ -23,6 +23,7 @@ public static partial class MapCard
         "曬著的染布擋得住爆炸，踩染缸或乘風上樓",
         "竹台高低錯落，踩竹床上樓，林梢有橫風",
         "街門相通，爆竹往牌樓下滾，兩、三人對打最熱鬧",
+        "整張在水底，跳得高、落得慢，順著氣泡上樓",
     ];
 
     public static string Blurb(int index) => Blurbs[index];
