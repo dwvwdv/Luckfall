@@ -175,9 +175,17 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     {
         if (_joining || _host is not { } host) return;
         _skipped.Add((host.Id, host.Room));
+        if (host.Room != "") Decline(host.Id);
         _host = null;
         // 還有別人的邀請就馬上接著顯示
         _untilPoll = 0;
+    }
+
+    /// <summary>告訴邀請的人不用等。沒送到也沒關係，邀請三分鐘後就過期。</summary>
+    private async void Decline(string from)
+    {
+        try { await _backend!.SkipInvite(from, _closed.Token); }
+        catch (Exception e) when (e is BackendException or OperationCanceledException) { }
     }
 
     public override void _UnhandledInput(InputEvent e)

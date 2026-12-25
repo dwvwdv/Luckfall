@@ -312,7 +312,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             if (f.Room != "") cells.Add(Act("加入", "yes", () => Run("進房中……", async () => Matched?.Invoke(_backend, await _backend.AcceptInvite(f.Id, _closed.Token)))));
             else if (f.State == "asking") cells.Add(Act("答應", "yes", () => Do("處理中……", async () => { await _backend.AcceptFriend(f.Id, _closed.Token); return $"和 {f.Name} 成為好友"; })));
             else if (f.Open) cells.Add(Act("加入", "yes", () => Run("進房中……", async () => Matched?.Invoke(_backend, await _backend.JoinFriend(f.Id, _closed.Token)))));
-            else if (f.Place == "menu") cells.Add(Act("邀請進房", "yes", () => Invite(f)));
+            else if (InvitePanel.CanInvite(f)) cells.Add(Act("邀請進房", "yes", () => Invite(f)));
             cells.Add(Act(f.State switch { "asking" => "拒絕", "asked" => "收回", _ => "移除" }, "no", () =>
             {
                 if (f.State == "friend" && removing != f.Id) { removing = f.Id; Say($"要移除 {f.Name} 的話再按一次", true); return; }
@@ -621,6 +621,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
     internal static (string Text, Color Color) Whereabouts(Friend f) => f.Place switch
     {
+        "menu" when f.Reply == "skipped" => ("這次不來", Palette.InkSoft),
+        "menu" when f.Reply == "waiting" => ("等對方回覆", Palette.Jade),
         "menu" => ("在線上", Palette.Jade),
         "game" => ("對局中", Palette.Ink),
         _ => (f.Seen == 0 ? "離線" : $"離線　{Ago(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - f.Seen)}", Palette.InkSoft),

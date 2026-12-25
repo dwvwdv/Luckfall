@@ -54,9 +54,10 @@ interface GameServer { id: string; host: string; port: number; rooms: number; ma
 interface Handoff { host: string; port: number; room: string; ticket: string; cert: string }
 interface ReportedPlayer { userId: string | null; name: string; profession: number; luck: number; rank: number; hits: number; taken: number; left: boolean; idle: boolean }
 /** state：friend 互為好友、asked 我送出的、asking 對方送來的。room 是對方邀請我去的房號，open 表示對方的房間還有空位、可以直接加入。 */
-interface FriendRow { id: string; name: string; state: string; place: string; room: string; open: boolean; seen: number }
+interface FriendRow { id: string; name: string; state: string; place: string; room: string; open: boolean; seen: number; reply: string }
 /** 房裡發出的邀請會記下是哪一台，因為配對的房間不是用房號決定在哪台。 */
-interface Invite { room: string; server: string }
+/** skipped：對方按了「略過」，讓邀請的人知道不用等。 */
+interface Invite { room: string; server: string; skipped?: boolean }
 interface Report { matchId: string; map: number; seconds: number; casual: boolean; players: ReportedPlayer[] }
 
 function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, initializer: nkruntime.Initializer) {
@@ -82,6 +83,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerRpc("friend_accept", rpcFriendAccept);
   initializer.registerRpc("friend_remove", rpcFriendRemove);
   initializer.registerRpc("friend_invite", rpcFriendInvite);
+  initializer.registerRpc("friend_skip", rpcFriendSkip);
   initializer.registerRpc("report_match", rpcReportMatch);
   initializer.registerRpc("server_heartbeat", rpcServerHeartbeat);
 
@@ -425,12 +427,13 @@ function rpcFriends(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   friendsOf(nk, id).forEach(function (f) {
     const state = states[f.state || 0], user = f.user;
     if (!state || !user) return;
-    const mutual = state === "friend", invite = mutual ? readInvite(nk, id, user.userId) : null;
+    const mutual = state === "friend", invite = mutual ? readInvite(nk, id, user.userId) : null, mine = mutual ? readInvite(nk, user.userId, id) : null;
     rows.push({
       id: user.userId, name: user.displayName || DEFAULT_NAME, state: state,
       place: mutual ? nk.localcacheGet("place:" + user.userId, "offline") : "",
       room: invite ? invite.room : "",
       open: mutual && openRoom(nk, user.userId) !== null, seen: 0,
+      reply: mine === null ? "" : mine.skipped ? "skipped" : "waiting",
     });
   });
   markSeen(nk, id);
@@ -548,8 +551,19 @@ function rpcFriendInvite(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: n
   // 只認得登記過的伺服器，不能把好友帶去別的地方
   const p = parse(payload), here = liveServers(nk).filter(function (s) { return s.host === p.host && s.port === p.port; })[0];
   if (p.host && !here) throw fail(nkruntime.Codes.UNAVAILABLE, "找不到這台遊戲伺服器");
+  const last = readInvite(nk, target, id);
+  if (last !== null && last.skipped && last.room === room) throw fail(nkruntime.Codes.ABORTED, "對方這次不來，晚點再邀請");
   const invite: Invite = { room: room, server: here ? here.id : "" };
   nk.localcachePut(inviteKey(target, id), JSON.stringify(invite), INVITE_SECONDS);
+  return "{}";
+}
+
+/** 略過好友的邀請。邀請留著，三分鐘內改變主意還是能從「好友」頁加入。 */
+function rpcFriendSkip(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx), from = friendId(payload), invite = readInvite(nk, id, from);
+  if (invite === null || invite.skipped) return "{}";
+  invite.skipped = true;
+  nk.localcachePut(inviteKey(id, from), JSON.stringify(invite), INVITE_SECONDS);
   return "{}";
 }
 

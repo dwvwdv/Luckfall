@@ -33,7 +33,8 @@ public sealed record Champions(string[] Names, int Score);
 /// <param name="Room">對方邀請我去的房號，沒有就空白。</param>
 /// <param name="Open">對方在房間裡而且還有空位，可以直接加入。</param>
 /// <param name="Seen">離線的好友最後一次在選單或大廳的時間（Unix 秒，誤差約五分鐘）；0 表示不知道。</param>
-public sealed record Friend(string Id, string Name, string State, string Place, string Room, bool Open, long Seen = 0);
+/// <param name="Reply">我邀請他之後的回應：waiting 還沒回、skipped 這次不來；沒有邀請就空白。</param>
+public sealed record Friend(string Id, string Name, string State, string Place, string Room, bool Open, long Seen = 0, string Reply = "");
 /// <summary>和一位好友同場的場數，以及我名次在前的場數。</summary>
 public sealed record FriendRecord(string Id, int Matches, int Ahead);
 
@@ -184,6 +185,9 @@ public sealed class BackendClient
     public Task InviteFriend(string id, string room, string host = "", int port = 0, CancellationToken cancel = default) =>
         Guard(() => Call<Dictionary<string, string>>("friend_invite", new { id, room, host, port }, cancel));
 
+    /// <summary>略過好友的邀請，對方會看到不用等。</summary>
+    public Task SkipInvite(string from, CancellationToken cancel = default) => Guard(() => Call<Dictionary<string, string>>("friend_skip", new { id = from }, cancel));
+
     /// <summary>接受好友的邀請，直接進他那間房。</summary>
     public Task<Handoff> AcceptInvite(string from, CancellationToken cancel = default) => Guard(() => Call<Handoff>("play", new { from, version = Wire.Version }, cancel), "邀請已經過期，請對方再邀請一次");
 
@@ -260,6 +264,7 @@ public sealed class BackendClient
                 8 => "嘗試太多次，請稍後再試",
                 9 => "其中一方的好友已經滿 50 人",
                 7 => "對方最近拒絕過，或已經不是好友",
+                10 => "對方這次不來，晚點再邀請",
                 6 => "這個信箱已經被別的帳號使用",
                 16 => "帳號或密碼不對",
                 _ => $"後端拒絕了這個操作（{e.StatusCode}）",
