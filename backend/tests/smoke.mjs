@@ -387,6 +387,13 @@ test("伺服器名稱與公告照 .env，太長會截斷", async () => {
   assert.deepEqual((await (await login("甲")).rpc("profile")).body.server, { name: cut(env.SERVER_NAME, 12), notice: cut(env.SERVER_NOTICE, 40) });
 });
 
+test("看得到有幾人正在找對手", async () => {
+  const [a, b] = await Promise.all(["甲", "乙"].map(login));
+  const looking = async (u, searching, version = 201) => (await u.rpc("friends", { searching, version })).body.searching;
+  assert.deepEqual([await looking(a, true), await looking(b, false), await looking(b, false, 202), await looking(a, true)], [0, 1, 0, 0], "看得到同版本有人在找，不含自己");
+  assert.deepEqual([await looking(a, false), await looking(b, false)], [0, 0], "取消就不算");
+});
+
 test("線上人數含選單與對局中的人，同一人只算一次", async () => {
   const [a, b] = await Promise.all(["甲", "乙"].map(login));
   const online = async u => (await u.rpc("friends")).body.online;

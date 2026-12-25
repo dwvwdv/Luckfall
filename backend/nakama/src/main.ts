@@ -337,6 +337,7 @@ function onMatched(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunti
   nk.notificationsSend(matches.map(function (m) {
     const id = m.presence.userId;
     setPlace(nk, id, "game");
+    othersSearching(nk, id, version, false);
     return { code: NOTIFY_MATCHED, subject: "matched", content: handoff(ctx, nk, server, id, names[id] || DEFAULT_NAME, room, true) as any, persistent: false, userId: id };
   }));
   logger.info("配對成功：%d 人，房號 %s", matches.length, room);
@@ -388,6 +389,18 @@ function countOnline(nk: nkruntime.Nakama, ids: string[], seconds: number): numb
   ids.forEach(function (id) { until[id] = now + seconds * 1000; });
   if (ids.length > 0) nk.localcachePut("online", JSON.stringify(until), PLAYING_SECONDS);
   return Object.keys(until).length;
+}
+
+/** 同版本裡除了自己有幾人正在找對手。searching 是自己現在是不是在找。 */
+function othersSearching(nk: nkruntime.Nakama, id: string, version: number, searching: boolean): number {
+  const key = "searching:" + version, now = Date.now(), until: { [id: string]: number } = JSON.parse(nk.localcacheGet(key, "{}"));
+  Object.keys(until).forEach(function (other) { if (until[other] <= now) delete until[other]; });
+  const known = until[id] !== undefined;
+  delete until[id];
+  const others = Object.keys(until).length;
+  if (searching) until[id] = now + PRESENCE_SECONDS * 1000;
+  if (searching || known) nk.localcachePut(key, JSON.stringify(until), PRESENCE_SECONDS);
+  return others;
 }
 
 function inviteKey(to: string, from: string): string { return "invite:" + to + ":" + from; }
@@ -462,7 +475,8 @@ function rpcFriends(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   markSeen(nk, id);
   const seen = lastSeen(nk, rows.filter(function (r) { return r.place === "offline"; }).map(function (r) { return r.id; }));
   rows.forEach(function (r) { r.seen = seen[r.id] || 0; });
-  return JSON.stringify({ code: code, friends: rows, online: countOnline(nk, [id], PRESENCE_SECONDS), playing: busy ? busy.open : 0 });
+  return JSON.stringify({ code: code, friends: rows, online: countOnline(nk, [id], PRESENCE_SECONDS), playing: busy ? busy.open : 0,
+    searching: othersSearching(nk, id, clientVersion(p.version), p.searching === true) });
 }
 
 /** 最近幾場同場的真人，新的在前，不含自己與已經刪除的帳號。指定 only 就只看那一場。 */

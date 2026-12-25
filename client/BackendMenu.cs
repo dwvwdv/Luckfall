@@ -22,6 +22,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private double _untilPoll;
     /// <summary>除了自己以外還有幾人在線上；還不知道時為 null。</summary>
     private int? _others;
+    private int _searching;
     /// <summary>連不上現在這台的原因；連上時是 null。</summary>
     private string? _offline;
     /// <summary>還沒看過的伺服器公告。</summary>
@@ -178,7 +179,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         if (unfinished != null) message ??= "剛才的對局可能還沒打完，現在由電腦代打";
         if (me.Outdated) message ??= BackendClient.WrongVersion;
         if (message == null && me.Email == "" && account.ShouldRemind(s.Matches)) message = $"已經打了 {s.Matches} 場，帳號還只存在這台電腦。到「帳號」綁定信箱，換電腦才找得回來";
-        string Summary() => Crowd() + (s.Matches == 0 ? "還沒有真人對局的戰績" : $"真人對局 {s.Matches} 場　奪運 {s.Wins} 次　最高氣運 {s.BestLuck}");
+        string Summary() => _searching > 0 ? $"有 {_searching} 人正在找對手，按「開始配對」就能一起打" : Crowd() + (s.Matches == 0 ? "還沒有真人對局的戰績" : $"真人對局 {s.Matches} 場　奪運 {s.Wins} 次　最高氣運 {s.BestLuck}");
         string summary = Summary();
         // 只說一次，之後在「選擇伺服器」看得到
         string? news = message == null ? _news : null;
@@ -544,8 +545,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         _polling = true;
         try
         {
-            FriendList list = await _backend!.Friends(cancel: _closed.Token);
+            FriendList list = await _backend!.Friends(cancel: _closed.Token, searching: _search != null);
             // 等回覆時可能已經換頁或離開；正在做別的事時留到下一次，免得舊名單蓋掉新的
+            _searching = list.Searching;
             _others = list.Online > 0 ? list.Online - 1 : null;
             if (_watch == page && !_busy && !_closed.IsCancellationRequested) page(list);
         }

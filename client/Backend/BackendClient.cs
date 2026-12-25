@@ -43,7 +43,8 @@ public sealed record FriendRecord(string Id, int Matches, int Ahead);
 
 /// <param name="Online">現在總共幾人在線上，含自己；後端還沒更新時是 0。</param>
 /// <param name="Playing">現在直接進場會遇到幾個真人；0 表示只有電腦。</param>
-public sealed record FriendList(string Code, Friend[] Friends, int Online = 0, int Playing = 0);
+/// <param name="Searching">除了自己，現在有幾人正在找對手。</param>
+public sealed record FriendList(string Code, Friend[] Friends, int Online = 0, int Playing = 0, int Searching = 0);
 /// <summary>最近同場過的真人。</summary>
 public sealed record Acquaintance(string Id, string Name);
 /// <summary>配對結果：要連到哪台遊戲伺服器、哪個房間、入場票證，以及那台伺服器的憑證。</summary>
@@ -160,7 +161,9 @@ public sealed class BackendClient
 
     /// <summary>好友名單與自己的代碼。定時呼叫，好友才看得到你在線上。</summary>
     /// <param name="inRoom">已經在房間裡，好友看到的是「對局中」而不是「在線上」。</param>
-    public Task<FriendList> Friends(bool inRoom = false, CancellationToken cancel = default) => Guard(() => Call<FriendList>("friends", new { inRoom, version = Wire.Version }, cancel));
+    /// <param name="searching">正在找對手，別人會看到有人在等。</param>
+    public Task<FriendList> Friends(bool inRoom = false, CancellationToken cancel = default, bool searching = false) =>
+        Guard(() => Call<FriendList>("friends", new { inRoom, searching, version = Wire.Version }, cancel));
 
     /// <summary>用代碼送出好友邀請，回傳對方的名字。</summary>
     public Task<string> AddFriend(string code, CancellationToken cancel = default) =>
