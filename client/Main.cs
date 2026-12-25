@@ -183,6 +183,7 @@ public partial class Main : Node
         _menu = menu;
         if (menu == null) return;
         AddChild(menu);
+        _audio?.Home();
         _curtain.Sweep();
     }
 
@@ -258,6 +259,7 @@ public partial class Main : Node
         _view = new();
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
+        _audio?.Battle(Art.ThemeOf(_match.Map));
         _hud = new() { Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, Highlight = _highlight = new(), Replay = PlayBest };
         AddChild(_hud);
         _hud.Setup(_match!.Map, first, _match.LocalId);
