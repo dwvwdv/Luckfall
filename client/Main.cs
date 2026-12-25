@@ -270,8 +270,27 @@ public partial class Main : Node
             }
             // 等回覆時可能已經開了下一局或離開
             if (IsInstanceValid(hud)) hud.ShowRecord(text);
+            Acquaintance[] met = await backend.RecentPlayers(match.MatchId);
+            if (met.Length == 0) return;
+            Friend[] known = (await backend.Friends(inRoom: true)).Friends;
+            met = [.. met.Where(m => !known.Any(f => f.Id == m.Id && f.State != "asking"))];
+            if (IsInstanceValid(hud)) hud.OfferFriends(met.Length, () => AskAll(backend, met));
         }
         catch (BackendException) { }
+    }
+
+    /// <summary>向同場的人送好友申請，回傳結果。有人不收時照樣送其他人的。</summary>
+    private static async Task<string> AskAll(BackendClient backend, Acquaintance[] met)
+    {
+        List<string> asked = [];
+        string problem = "";
+        foreach (Acquaintance a in met)
+        {
+            try { await backend.AddRecent(a.Id); asked.Add(a.Name); }
+            catch (BackendException e) { problem = $"{a.Name}：{e.Message}"; }
+        }
+        if (asked.Count == 0) return problem;
+        return $"已邀請 {(asked.Count > 2 ? $"{asked.Count} 人" : string.Join("、", asked))} 當好友，等對方答應{(problem == "" ? "" : $"。{problem}")}";
     }
 
     private void CloseMatchView()

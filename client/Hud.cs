@@ -34,6 +34,10 @@ public partial class Hud : CanvasLayer
     /// <summary>這場會送到後端，結算時留一行給 <see cref="ShowRecord"/>。</summary>
     public bool Recorded { private get; init; }
     private Label? _record;
+    /// <summary>後端常比結算畫面還早回覆，先留著，翻出來時再放上去。</summary>
+    private string _recordText = "";
+    private (int People, Func<Task<string>> Add)? _offer;
+    private HBoxContainer? _choices;
     /// <summary>連線結算時這個人要不要再來一局，見 <see cref="NetClient.WantsAgain"/>。</summary>
     public Func<int, bool?> WantsAgain { get; init; } = _ => null;
     private Action? _refreshAgain;
@@ -350,7 +354,7 @@ public partial class Hud : CanvasLayer
         // 自己或自己這隊贏了才灑，和其他名次的結算分得開
         Action cheer = () => { if (won) _overlay!.AddChild(new Fortune()); };
         if (Instant) cheer(); else Reveal(title, table, podium, cheer);
-        if (Recorded) box.AddChild(_record = Ui.Centered("", 24, Palette.Jade));
+        if (Recorded) box.AddChild(_record = Ui.Centered(_recordText, 24, Palette.Jade));
         if (Online)
         {
             Label wait = Ui.Centered("", 24, Palette.InkSoft);
@@ -380,6 +384,8 @@ public partial class Hud : CanvasLayer
                 // 焦點留在這裡，再按也沒有作用；移到旁邊的話，連按跳躍會誤觸離開
                 row.GetChild<Button>(0).Text = "已準備";
             }), ("離開房間", () => MenuRequested?.Invoke()));
+            _choices = row;
+            if (_offer is { } offer) OfferFriends(offer.People, offer.Add);
         }
         else AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()));
     }
@@ -387,7 +393,28 @@ public partial class Hud : CanvasLayer
     /// <summary>後端算好之後，告訴玩家這場有沒有列入戰績。</summary>
     public void ShowRecord(string text)
     {
+        _recordText = text;
         if (_record != null) _record.Text = text;
+    }
+
+    /// <summary>同場的真人還不是好友時，可以當場一起加；剛打完最想加，之後就要到好友頁找。</summary>
+    /// <param name="add">全部送出後回傳要告訴玩家的話。</param>
+    public void OfferFriends(int people, Func<Task<string>> add)
+    {
+        if (people == 0) return;
+        if (_choices == null) { _offer = (people, add); return; }
+        Button ask = null!;
+        ask = Ui.Button($"加好友（{people} 人）", async () =>
+        {
+            // 按鈕收掉後焦點要有地方去，手把才有東西可按
+            _choices.GetChild<Button>(0).GrabFocus();
+            ask.QueueFree();
+            string done = await add();
+            if (IsInstanceValid(this)) ShowRecord(done);
+        });
+        // 剛翻出結算時其他按鈕還不能按，免得誤觸；一起等
+        ask.Disabled = _choices.GetChild<Button>(0).Disabled;
+        _choices.AddChild(ask);
     }
 
     /// <summary>從最後一名往上逐列揭曉，頒獎台跟著第三、二、一名亮起，最後才公布自己的名次。</summary>

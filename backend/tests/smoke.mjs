@@ -304,6 +304,9 @@ test("可以直接加最近同場過的人，沒同場過的不行", async () =>
   assert.equal((await a.rpc("friend_add", { id: b.id })).status, 404, "還沒同場過");
   await report(match(player(a.id, 1, 5), player(null, 2, 3), player(b.id, 3, 1)));
   await report(match(player(c.id, 1, 5), player(a.id, 2, 3), player(b.id, 3, 1)));
+  const last = (await a.rpc("profile")).body.history[0].matchId;
+  assert.equal((await a.rpc("recent_players", { matchId: last })).body.players.length, 2);
+  assert.deepEqual((await a.rpc("recent_players", { matchId: randomUUID() })).body.players, [], "只看指定的那一場");
   const seen = await recent(a);
   assert.deepEqual(seen.map(p => p.name).sort(), ["丙", "乙"].sort(), "不含自己與電腦，也不重複");
   assert.deepEqual(Object.keys(seen[0]).sort(), ["id", "name"]);
