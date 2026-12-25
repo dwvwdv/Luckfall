@@ -95,15 +95,13 @@ public static class PlayerInput
         _ => false,
     };
 
-    public static string HelpText
+    /// <param name="chat">這一局能打字聊天。</param>
+    public static string HelpText(bool chat)
     {
-        get
-        {
-            string jump = NameOf(Buttons.Jump), bomb = NameOf(Buttons.Bomb), toss = NameOf(Throw), skill = NameOf(Buttons.Skill);
-            return UsingPad
-                ? $"左類比 移動　{jump} 跳　下+{jump} 下平台　{bomb} 放爆竹　{toss} 拋出　{skill} 技能　右類比 喊話　Start 選單"
-                : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 移動　{jump} 跳　{NameOf(Buttons.Down)}+{jump} 下平台　{bomb} 放爆竹　{toss} 拋出　{skill} 技能　{ShoutKeyNames()} 喊話　Esc 選單";
-        }
+        string jump = NameOf(Buttons.Jump), bomb = NameOf(Buttons.Bomb), toss = NameOf(Throw), skill = NameOf(Buttons.Skill);
+        return UsingPad
+            ? $"左類比 移動　{jump} 跳　下+{jump} 下平台　{bomb} 放爆竹　{toss} 拋出　{skill} 技能　右類比 喊話　Start 選單"
+            : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 移動　{jump} 跳　{NameOf(Buttons.Down)}+{jump} 下平台　{bomb} 放爆竹　{toss} 拋出　{skill} 技能　{ShoutKeyNames()} 喊話　{(chat ? "Enter 聊天　" : "")}Esc 選單";
     }
 
     public static void Register(Settings settings)
