@@ -30,6 +30,13 @@ public class RoomInviteTests
     [InlineData("AB3D@")]
     public void Ordinary_room_codes_are_not_invites(string text) => Assert.Null(RoomInvite.Parse(text));
 
+    [Theory]
+    [InlineData("來玩奪運：AB3D@play.example.com", true)]
+    [InlineData("bob12@gmail.com", false)]
+    [InlineData("奪運好玩嗎", false)]
+    [InlineData("", false)]
+    public void Clipboard_needs_to_mention_the_game(string text, bool expected) => Assert.Equal(expected, RoomInvite.IsFromFriend(text));
+
     [Fact]
     public void Lowercase_codes_work() => Assert.Equal(("AB3D", "a.b"), RoomInvite.Parse("ab3d@a.b。"));
 }

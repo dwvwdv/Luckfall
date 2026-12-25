@@ -63,12 +63,12 @@
   try { room = decodeURIComponent(location.hash.slice(1)).toUpperCase(); } catch { }
   if (/^[\p{L}\p{N}]{1,6}$/u.test(room)) {
     document.getElementById("join").textContent = `二、朋友在房號 ${room} 等你`;
-    document.getElementById("how").textContent = "在遊戲按「線上配對」，把這一行貼到「房號」欄再按「進房」。第一次玩就按「填伺服器網址」貼上，也會直接進房：";
+    document.getElementById("how").textContent = "先按「複製」，再打開遊戲的「線上配對」，就會問你要不要加入。沒有出現的話，把它貼到「房號」欄，或第一次玩時的「填伺服器網址」：";
     address.textContent = `${room}@${address.textContent}`;
     document.getElementById("play").hidden = true;
-  }
+  } else room = "";
   copy.onclick = async () => {
-    try { await navigator.clipboard.writeText(address.textContent); copy.textContent = "已複製"; }
+    try { await navigator.clipboard.writeText(room ? `來玩奪運：${address.textContent}` : address.textContent); copy.textContent = "已複製"; }
     catch { getSelection().selectAllChildren(address); copy.textContent = "已選取，請按 Ctrl+C"; }
   };
 </script>

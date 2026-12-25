@@ -33,7 +33,9 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         _all.Visible = false;
         box.AddChild(Ui.Row(_all, _back = Ui.Button("返回", Close), Ui.Button("複製邀請", () =>
         {
-            DisplayServer.ClipboardSet(RoomInvite.Text(room, AccountFile.Show(backend.Url), backend.Server.Page && backend.Url.StartsWith("https://") ? backend.Url : ""));
+            string text = RoomInvite.Text(room, AccountFile.Show(backend.Url), backend.Server.Page && backend.Url.StartsWith("https://") ? backend.Url : "");
+            DisplayServer.ClipboardSet(text);
+            BackendMenu.SeenClip = text;
             Say($"已複製，傳給朋友貼到「線上配對」的房號欄就能進來（房號 {room}）");
         })));
         _back.GrabFocus();
