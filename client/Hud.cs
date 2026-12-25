@@ -28,6 +28,9 @@ public partial class Hud : CanvasLayer
 
     /// <summary>連線對局不能暫停或重開，選單只留必要選項。</summary>
     public bool Online { get; init; }
+    /// <summary>這場會送到後端，結算時留一行給 <see cref="ShowRecord"/>。</summary>
+    public bool Recorded { private get; init; }
+    private Label? _record;
     /// <summary>連線結算時這個人要不要再來一局，見 <see cref="NetClient.WantsAgain"/>。</summary>
     public Func<int, bool?> WantsAgain { get; init; } = _ => null;
     private Action? _refreshAgain;
@@ -286,6 +289,7 @@ public partial class Hud : CanvasLayer
         // 自己奪冠才灑，和其他名次的結算分得開
         Action cheer = () => { if (mine == 1) _overlay!.AddChild(new Fortune()); };
         if (Instant) cheer(); else Reveal(title, table, podium, cheer);
+        if (Recorded) box.AddChild(_record = Ui.Centered("", 24, Palette.Jade));
         if (Online)
         {
             Label wait = Ui.Centered("", 24, Palette.InkSoft);
@@ -317,6 +321,12 @@ public partial class Hud : CanvasLayer
             }), ("離開房間", () => MenuRequested?.Invoke()));
         }
         else AddButtons(box, ResultDelay, ("再來一局", () => RestartRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()));
+    }
+
+    /// <summary>後端算好之後，告訴玩家這場有沒有列入戰績。</summary>
+    public void ShowRecord(string text)
+    {
+        if (_record != null) _record.Text = text;
     }
 
     /// <summary>從最後一名往上逐列揭曉，頒獎台跟著第三、二、一名亮起，最後才公布自己的名次。</summary>

@@ -24,6 +24,8 @@ public partial class Main : Node
     private Buttons _latched, _walk, _sent;
     private bool _bombAgain;
     private bool _menuOpen, _finished;
+    /// <summary>目前的房間是從後端進來的才有。</summary>
+    private BackendClient? _backend;
     private int _shownMatch;
     /// <summary>離開目前這間房後回到哪一頁。</summary>
     private Action<string?> _leaveRoom = null!;
@@ -149,6 +151,7 @@ public partial class Main : Node
             LeaveEverything();
             Connect(r.Host, "", r.Port, "", r.Cert, r.Token, room => new InvitePanel(backend, room, r.Host, r.Port));
             _leaveRoom = ShowMatchmaking;
+            _backend = backend;
         };
         menu.DirectRequested += () => ShowOnline(null);
         menu.BackRequested += ShowMenu;
@@ -160,6 +163,7 @@ public partial class Main : Node
     {
         LeaveEverything();
         Connect(h.Host, h.Room, h.Port, h.Ticket, h.Cert, invite: room => new InvitePanel(backend, room, h.Host, h.Port));
+        _backend = backend;
         _hint = () => _session?.Client.Lobby is { LengthLocked: false } l && l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks ? "改過時間的對局不列入戰績" : "";
         _leaveRoom = ShowMatchmaking;
     }
@@ -238,7 +242,7 @@ public partial class Main : Node
         _view = new();
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
-        _hud = new() { Online = _session != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id) };
+        _hud = new() { Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id) };
         AddChild(_hud);
         _hud.Setup(_match!.Map, first, _match.LocalId);
         _curtain.Sweep();
@@ -247,6 +251,26 @@ public partial class Main : Node
         _hud.AgainRequested += () => _session?.Client.SetReady(true);
         _hud.MenuRequested += ShowMenu;
         _hud.ResumeRequested += ToggleMenu;
+    }
+
+    /// <summary>結算時說明這場有沒有列入戰績。只是附帶的資訊，讀不到就不說。</summary>
+    private async void TellRecord(Hud hud)
+    {
+        if (_backend is not { Profile: { } before } backend) return;
+        try
+        {
+            if (await backend.LatestMatch(before.History.FirstOrDefault()?.MatchId) is not { } match) return;
+            string text = "這場不列入戰績，至少兩名真人、時間沒改過才算";
+            if (match.Ranked)
+            {
+                PlayerStats now = backend.Profile!.Stats;
+                int? week = (await backend.Leaderboard("week_wins")).Own?.Rank;
+                text = $"列入戰績：真人對局 {now.Matches} 場　奪運 {now.Wins} 次{(week is { } r ? $"　本週第 {r} 名" : "")}{(now.BestLuck > before.Stats.BestLuck && before.Stats.Matches > 0 ? "　氣運新高！" : "")}";
+            }
+            // 等回覆時可能已經開了下一局或離開
+            if (IsInstanceValid(hud)) hud.ShowRecord(text);
+        }
+        catch (BackendException) { }
     }
 
     private void CloseMatchView()
@@ -264,7 +288,7 @@ public partial class Main : Node
         _session?.QueueFree();
         _chat?.QueueFree();
         _server?.QueueFree();
-        (_session, _server, _match, _chat) = (null, null, null, null);
+        (_session, _server, _match, _chat, _backend) = (null, null, null, null, null);
     }
 
     private void ToggleMenu()
@@ -317,7 +341,7 @@ public partial class Main : Node
             if (_session?.Client is { RoundTripMs: { } ms } client) _hud.ShowConnection(ms, client.SnapshotLoss);
             _hud.AdvanceCoach(input, now);
             _hud.ShowCovered(_session?.Client.Covered == true && now.Phase == MatchPhase.Playing);
-            if (now.Phase == MatchPhase.Finished) { _finished = true; _hud.ShowResult(now); }
+            if (now.Phase == MatchPhase.Finished) { _finished = true; _hud.ShowResult(now); TellRecord(_hud); }
             if (_dev.OnTick(this, now.Tick, _finished)) break;
         }
         _view?.Render(_finished ? 1 : (float)(_accumulator / MatchConfig.Dt), (float)delta);
