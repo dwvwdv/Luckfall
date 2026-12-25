@@ -25,7 +25,7 @@ public sealed partial class BotBrain
         if (_tuning.Fumble > 0 && _rng.NextFloat() < _tuning.Fumble) choice = free ? _rng.Range(-1, 1) : 0;
         // 催符快好時，符師會很快補上第二顆，一次引爆兩顆
         bool pairs = me.Profession == Profession.TalismanAdept && me.ActiveBombs == 0 && me.Motion.SkillCooldown < 30;
-        _attackPause = (int)((pairs ? _rng.Range(14, 26) : _rng.Range(32, 112)) * _tuning.PauseScale * SparsePause(sim));
+        _attackPause = (int)((pairs ? _rng.Range(14, 26) : _rng.Range(32, 112)) * _tuning.PauseScale * _trait.Pause * SparsePause(sim));
         _rethink = 0;
         if (choice == 0)
         {
