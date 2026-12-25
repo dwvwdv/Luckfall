@@ -64,9 +64,11 @@ public sealed class BackendClient
     public const string ServerKey = "luckfall";
     private const int MatchedCode = 100, NoServerCode = 101;
     public const string WrongVersion = "遊戲版本和線上伺服器不同。回主選單會自動更新；已是最新版就要等伺服器換版";
+    private const string Expired = "登入已經失效，請返回主選單再進來一次";
     private const string NoServer = "目前沒有可用的遊戲伺服器";
     private readonly Nakama.Client _client;
     private ISession? _session;
+    private string? _device;
 
     public Profile? Profile { get; private set; }
     public ServerCard Server => (Profile?.Server ?? new("", "")).Clean();
@@ -83,6 +85,7 @@ public sealed class BackendClient
     public Task SignIn(string deviceId, string firstName, CancellationToken cancel = default) => Guard(async () =>
     {
         _session = await _client.AuthenticateDeviceAsync(deviceId, canceller: cancel);
+        _device = deviceId;
         await Load(cancel);
         if (Profile!.Name == "") await Rename(firstName, cancel);
     });
@@ -93,6 +96,7 @@ public sealed class BackendClient
     {
         try { _session = await _client.AuthenticateDeviceAsync(deviceId, create: false, canceller: cancel); }
         catch (ApiResponseException e) when (e.StatusCode == 404) { return false; }
+        _device = deviceId;
         await Load(cancel);
         return true;
     });
@@ -139,8 +143,7 @@ public sealed class BackendClient
     public Task DeleteAccount(CancellationToken cancel = default) => Guard(async () =>
     {
         await Call<Dictionary<string, string>>("delete_account", new { }, cancel);
-        _session = null;
-        Profile = null;
+        (_session, _device, Profile) = (null, null, null);
     });
 
     /// <summary>改用信箱帳號，並把新的裝置編號綁上去，下次開啟就會自動登入。</summary>
@@ -148,9 +151,9 @@ public sealed class BackendClient
     {
         ISession session = await _client.AuthenticateEmailAsync(email, password, create: false, canceller: cancel);
         await _client.LinkDeviceAsync(session, newDeviceId, canceller: cancel);
-        _session = session;
+        (_session, _device) = (session, newDeviceId);
         await Load(cancel);
-    });
+    }, denied: "帳號或密碼不對");
 
     /// <summary>最近對局裡的某一場，所有人的結果，依名次排好。</summary>
     public Task<PastPlayer[]> MatchDetail(string matchId, CancellationToken cancel = default) =>
@@ -252,15 +255,23 @@ public sealed class BackendClient
 
     private async Task<T> Call<T>(string rpc, object payload, CancellationToken cancel)
     {
-        IApiRpc reply = await _client.RpcAsync(_session!, rpc, JsonSerializer.Serialize(payload, JsonSerializerOptions.Web), canceller: cancel);
-        return Parse<T>(reply.Payload);
+        string body = JsonSerializer.Serialize(payload, JsonSerializerOptions.Web);
+        try { return Parse<T>((await _client.RpcAsync(_session!, rpc, body, canceller: cancel)).Payload); }
+        // 伺服器換過密鑰，或還原了備份：用同一個裝置編號重新登入，玩家不必離開再進來
+        catch (ApiResponseException e) when (e.StatusCode == 401 && _device != null)
+        {
+            // 還原的備份比帳號還舊時會找不到，重新進來才會建立新的
+            try { _session = await _client.AuthenticateDeviceAsync(_device, create: false, canceller: cancel); }
+            catch (ApiResponseException none) when (none.StatusCode == 404) { throw new BackendException(Expired, none); }
+            return Parse<T>((await _client.RpcAsync(_session, rpc, body, canceller: cancel)).Payload);
+        }
     }
 
     private static T Parse<T>(string json) => JsonSerializer.Deserialize<T>(json, JsonSerializerOptions.Web) ?? throw new JsonException("空的回覆");
 
-    private static Task Guard(Func<Task> action) => Guard(async () => { await action(); return true; });
+    private static Task Guard(Func<Task> action, string denied = Expired) => Guard(async () => { await action(); return true; }, denied: denied);
 
-    private static async Task<T> Guard<T>(Func<Task<T>> action, string notFound = "找不到這個帳號")
+    private static async Task<T> Guard<T>(Func<Task<T>> action, string notFound = "找不到這個帳號", string denied = Expired)
     {
         try { return await action(); }
         catch (ApiResponseException e)
@@ -275,7 +286,7 @@ public sealed class BackendClient
                 7 => "對方最近拒絕過，或已經不是好友",
                 10 => "對方這次不來，晚點再邀請",
                 6 => "這個信箱已經被別的帳號使用",
-                16 => "帳號或密碼不對",
+                16 => denied,
                 _ => $"後端拒絕了這個操作（{e.StatusCode}）",
             }, e);
         }
