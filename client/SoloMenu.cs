@@ -20,6 +20,8 @@ public partial class SoloMenu(Settings settings) : Panel
     private readonly ArenaDraft?[] _own = [.. Enumerable.Range(0, ArenaStore.Slots).Select(ArenaStore.Load)];
     private Button _edit = null!, _delete = null!;
     private bool _sure;
+    /// <summary>剛從新手的設定換回一般的，說一聲；動過任何選項就不再提。</summary>
+    private bool _grown;
     private readonly Dictionary<string, BotLevel> _wins = SoloRecords.Wins();
     private readonly MapCard.Thumb[] _cells = new MapCard.Thumb[ArenaStore.Slots];
 
@@ -31,7 +33,7 @@ public partial class SoloMenu(Settings settings) : Panel
 
     public override void _Ready()
     {
-        settings.Ease();
+        _grown = settings.Ease();
         // 上次開了新的一格卻沒畫完
         if (ArenaStore.Slot(settings.Map) is { } empty && _own[empty] == null) settings.Map = -1;
         VBoxContainer box = Ui.Screen(this);
@@ -108,7 +110,7 @@ public partial class SoloMenu(Settings settings) : Panel
     private Button Cycle(Func<string> text, Action next)
     {
         Button b = null!;
-        b = Ui.Small(text(), () => { next(); b.Text = text(); Recall(); });
+        b = Ui.Small(text(), () => { _grown = false; next(); b.Text = text(); Recall(); });
         // 字數會變，留好最長的寬度
         b.CustomMinimumSize = new(192, 0);
         return b;
@@ -132,7 +134,7 @@ public partial class SoloMenu(Settings settings) : Panel
         thumb.Show(index >= 0 ? Maps.All[index] : ArenaStore.Slot(index) is { } slot ? _own[slot]?.Build() : null);
         if (ArenaStore.Slot(index) is { } own) _cells[own] = thumb;
         if (index == ArenaStore.Daily) _todayCell = thumb;
-        Button b = Ui.Button("", () => { settings.Map = index; Describe(index); ShowEdit(); });
+        Button b = Ui.Button("", () => { _grown = false; settings.Map = index; Describe(index); ShowEdit(); });
         // 還沒選，移上去就先看得到名字與說明
         // 手指可能只是按著捲動清單，不算在看這一張
         void Peek() { if (!PlayerInput.UsingTouch) Describe(index); }
@@ -216,6 +218,7 @@ public partial class SoloMenu(Settings settings) : Panel
         if (settings.Twist != Twist.None)
             _record.Text = _shown == ArenaStore.Daily ? "今日場地一律用一般玩法，才好比較" : $"{Twists.All[(int)settings.Twist].How}；不留紀錄";
         if (settings.Eased && settings.Twist == Twist.None) _record.Text = "第一次玩，先從四個人打起";
+        if (_grown) _record.Text = "都會了，換八個人、隨機場地試試；人數可以改";
         _rivals.Text = "";
         if (_shown != ArenaStore.Daily || _today == null || Scores == null) return;
         var now = (settings.MatchSeconds, settings.BotLevel);
