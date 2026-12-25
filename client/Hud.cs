@@ -68,6 +68,8 @@ public partial class Hud : CanvasLayer
     /// <summary>再做一份同樣的重播，拍成動圖用。</summary>
     public Func<Highlight, Replay>? Retake { get; init; }
     private Coach? _coach;
+    private TouchPad _touch = null!;
+    private bool _over;
 
     /// <summary>從場地編輯器試玩：暫停與結算都能回去繼續改。</summary>
     public bool Drafting { private get; init; }
@@ -87,7 +89,7 @@ public partial class Hud : CanvasLayer
 
     /// <summary>結算時投給第幾個候選。</summary>
     public event Action<int>? VoteRequested;
-    public event Action? RestartRequested, AgainRequested, SetupRequested, MenuRequested, ResumeRequested;
+    public event Action? RestartRequested, AgainRequested, SetupRequested, MenuRequested, ResumeRequested, ChatRequested;
 
     public void Setup(ArenaMap map, MatchSnapshot first, int localId)
     {
@@ -190,6 +192,10 @@ public partial class Hud : CanvasLayer
         _root.AddChild(_covered);
 
         _watched = first.Players[localId].Name;
+        _touch = new(job, Watching, Online);
+        _touch.MenuRequested += () => ResumeRequested?.Invoke();
+        _touch.ChatRequested += () => ChatRequested?.Invoke();
+        _root.AddChild(_touch);
         _help = Ui.Text(Help(), 24, Palette.PaperShade);
         PanelContainer strip = _strip = Ui.Plate(_help);
         // 半透明墨條壓在地面圖塊上，只留一行字的高度
@@ -208,6 +214,11 @@ public partial class Hud : CanvasLayer
     /// <summary>站在最上層時，教學與代打的牌子會蓋住自己，改放到畫面下方。</summary>
     public void MakeRoom(Rect2 me)
     {
+        _touch.MakeRoom(me);
+        // 讓開瀏海；轉個方向瀏海就換邊
+        var (left, right) = Handheld.SafeSides(GetViewport());
+        (_root.OffsetLeft, _root.OffsetRight) = (left, -right);
+        me.Position -= _root.Position;
         foreach (Control? plate in (Control?[])[_coach, _covered])
         {
             if (plate == null || !IsInstanceValid(plate) || !plate.Visible) continue;
@@ -237,7 +248,8 @@ public partial class Hud : CanvasLayer
         string help = Help();
         // 改用手把後字變短，墨條要跟著縮回來才會置中
         if (_help.Text != help) { _help.Text = help; _strip.ResetSize(); }
-        _strip.Visible = _overlay != null || Watching || ++_refreshes < HelpTicks;
+        _strip.Visible = _overlay != null || Watching || ++_refreshes < HelpTicks && !PlayerInput.UsingTouch;
+        _over = s.Phase == MatchPhase.Finished;
         int seconds = (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
         // 最後十秒直接在時鐘牌上放大倒數，不擋住場上的人
         bool closing = s.Phase == MatchPhase.Playing && seconds <= 10;
@@ -270,6 +282,7 @@ public partial class Hud : CanvasLayer
         _trick.Modulate = trick == Trick.None ? Colors.Transparent : Colors.White;
 
         ProfessionInfo job = s.Players[_localId].Profession.Info();
+        _touch.Refresh(trick, (float)s.SkillCooldown / job.CooldownTicks);
         _cooldown.MaxValue = job.CooldownTicks;
         _cooldown.Value = job.CooldownTicks - s.SkillCooldown;
         _skill.Text = s.SkillCooldown == 0 ? $"{job.Skill}　可用" : $"{job.Skill}　{(s.SkillCooldown - 1) / MatchConfig.TickRate + 1} 秒";
@@ -325,6 +338,7 @@ public partial class Hud : CanvasLayer
     public override void _Process(double delta)
     {
         _refreshAgain?.Invoke();
+        _touch.Visible = PlayerInput.UsingTouch && _overlay == null && !_over;
         Art.AnimatePortrait(_portrait, _cheer += (float)delta, _dazed);
         if (_tick > 0)
         {
@@ -406,7 +420,7 @@ public partial class Hud : CanvasLayer
             _root.Visible = false;
             HBoxContainer line = Caption(best, s.Players[best.PlayerId].Name, 36);
             line.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-            Label skip = Ui.Text("按任意鍵略過", 24, Palette.InkSoft.Lightened(.4f));
+            Label skip = Ui.Text(PlayerInput.UsingTouch ? "點一下略過" : "按任意鍵略過", 24, Palette.InkSoft.Lightened(.4f));
             skip.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterRight, Control.LayoutPresetMode.Minsize, 24);
             skip.GrowHorizontal = Control.GrowDirection.Begin;
             // 上下黑邊從畫面外滑進來

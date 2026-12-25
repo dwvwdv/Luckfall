@@ -9,7 +9,7 @@ public partial class Coach(Settings settings, Profession profession, int localId
     private const int MinTicks = 45, PraiseTicks = 15, FarewellTicks = 120;
     private readonly (Func<string> Text, Func<Buttons, MatchSnapshot, bool> Done)[] _steps =
     [
-        (() => PlayerInput.UsingPad ? "推左類比走動" : $"按 {Key(Buttons.Left)} / {Key(Buttons.Right)} 走動", (b, _) => (b & (Buttons.Left | Buttons.Right)) != 0),
+        (() => PlayerInput.UsingTouch ? "推左下的圓盤走動" : PlayerInput.UsingPad ? "推左類比走動" : $"按 {Key(Buttons.Left)} / {Key(Buttons.Right)} 走動", (b, _) => (b & (Buttons.Left | Buttons.Right)) != 0),
         (() => $"按 {Key(Buttons.Jump)} 跳上平台，按久一點跳更高", (b, _) => b.HasFlag(Buttons.Jump)),
         (() => $"按 {Key(Buttons.Bomb)} 放下爆竹，然後跑開，別炸到自己", (b, _) => b.HasFlag(Buttons.Bomb)),
         (() => $"按 {Key(PlayerInput.Throw)} 把爆竹往前拋出去", (b, _) => b.HasFlag(PlayerInput.Throw)),

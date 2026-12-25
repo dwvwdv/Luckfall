@@ -187,7 +187,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             (_agreed, _undone) = (_agreed && ready, false);
             session.Client.SetReady(ready);
         }), Ui.Look.Main);
-        HBoxContainer actions = Ui.Row(_ready, Ui.Button("聊天（Enter）", () => ChatRequested?.Invoke()), Ui.Button("離開", () => LeaveRequested?.Invoke()));
+        HBoxContainer actions = Ui.Row(_ready, Ui.Button(PlayerInput.UsingTouch ? "聊天" : "聊天（Enter）", () => ChatRequested?.Invoke()), Ui.Button("離開", () => LeaveRequested?.Invoke()));
         if (invite != null)
         {
             actions.AddChild(Ui.Button("邀請好友", () => { if (Lobby is { } l) AddChild(invite(l.Room)); }));

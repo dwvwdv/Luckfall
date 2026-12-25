@@ -53,7 +53,7 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
         _root.AddChild(_people);
 
         _field = Ui.Field("", Chat.MaxLength, _ => { });
-        _field.PlaceholderText = "說點什麼，Enter 送出";
+        _field.PlaceholderText = Handheld.Is ? "說點什麼" : "說點什麼，Enter 送出";
         _field.TextSubmitted += Submit;
         // 用滑鼠點到別的地方就當作不說了
         _field.FocusExited += () => Close(false);
@@ -192,7 +192,7 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
         Rect2? area = dock();
         Vector2 size = new(area?.Size.X ?? PanelWidth, _root.GetCombinedMinimumSize().Y);
         _root.Size = size;
-        _root.Position = area is { } a ? new(a.Position.X, a.End.Y - size.Y) : new(16, BelowStatus);
+        _root.Position = area is { } a ? new(a.Position.X, a.End.Y - size.Y) : new(16 + Handheld.SafeSides(GetViewport()).Left, BelowStatus);
         // 疊在選單的字上面要不透明才看得清楚；對局中透一點，才看得到後面的人
         _ink.BgColor = new(Palette.Ink, area == null ? .78f : 1);
     }

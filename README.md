@@ -16,6 +16,23 @@
 
 給朋友看的說明在 [docs/試玩說明.txt](docs/試玩說明.txt)，下載檔裡也有一份。
 
+## 安卓版
+
+需要 Android 7 以上、64 位元（arm64）的手機。操作鈕會出現在畫面上，接藍牙手把或鍵盤時自動收起；可以和同一版本的電腦版連線。
+
+自己匯出（要有 Android SDK 的 `build-tools;36.1.0`、`platforms;android-36`、`cmdline-tools;latest`，Java 17 以上，與 Godot 的安卓匯出範本）：
+
+```bash
+ANDROID_HOME=~/Android/Sdk tools/export_android.sh build/android/Luckfall.apk
+```
+
+CI 每次都會匯出，並在模擬器上實際玩一次（`tests/android.sh`）。要隨版本一起發布，先在 repo 的 Settings → Secrets and variables → Actions 設定：
+
+- `ANDROID_KEYSTORE_BASE64`：簽章金鑰檔的 base64，金鑰別名要叫 `luckfall`
+- `ANDROID_KEYSTORE_PASSWORD`：它的密碼
+
+沒有設定時只發布電腦版。金鑰遺失或換掉後，已經安裝的人就不能直接更新，要先移除再裝，請自己另外備份，不要放進 repo。
+
 ## 發布與自動更新
 
 改 `project.godot` 的 `config/version` 並合併到 master，就會自動發布：先由「映像」把同版本的伺服器放上 GHCR，再由「發布」把那個 commit 通過 CI 的 Windows 與 Linux 版公開到 [Releases](https://github.com/dwvwdv/Luckfall/releases)。中途失敗時，修好後在 Actions 手動執行「發布」。
@@ -26,6 +43,7 @@
 - 按「這次先不更新」可以略過；沒有網路時直接照常玩。
 - 新版的連線協定不同，而玩家現在選用的線上伺服器還沒換版時，會先不更新，等伺服器換好；想先換的人可以按「現在更新」。
 - 替換由下載好的新版執行，它在這台電腦上跑不起來就不會動到舊版；替換到一半失敗，或新版一開就異常結束，會還原並重開舊版。
+- 安卓不能自己替換，有新版時主選單會出現下載按鈕，由瀏覽器下載後安裝。
 - 更新只信任這個 repo 的 Release。能發布 Release 的人就能把程式送到所有玩家的電腦，GitHub 帳號請開啟兩步驟驗證。
 - 遊戲不會自動換回舊版。發布了有問題的版本時，把它改成 pre-release 就不會再有人更新到它，再發布一個版本號更高的修正版。
 

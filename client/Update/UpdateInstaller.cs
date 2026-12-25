@@ -15,7 +15,7 @@ public sealed record UpdateFile(string Name, long Size, string Sha256);
 
 /// <summary>每個 Release 附的 update.json。</summary>
 /// <param name="Protocol">這一版的 Wire.Version；和線上伺服器不同就連不進去。</param>
-/// <param name="Files">以平台（windows、linux）查安裝檔。</param>
+/// <param name="Files">以平台（windows、linux、android）查安裝檔。</param>
 public sealed partial record UpdateManifest(string Version, int Protocol, Dictionary<string, UpdateFile> Files)
 {
     private const long MaxSize = 1L << 30;
@@ -50,6 +50,9 @@ public sealed class UpdateSource : IDisposable
     // 整包下載可能要好幾分鐘，所以只限制多久沒有進度
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private readonly string? _folder;
+
+    /// <summary>某一版的安裝檔在哪裡，給瀏覽器下載用。</summary>
+    public static string LinkTo(UpdateManifest manifest, UpdateFile file) => $"{Releases}/download/v{manifest.Version}/{file.Name}";
 
     /// <param name="folder">測試用：放著 update.json 與安裝檔的網址。</param>
     public UpdateSource(string? folder = null)

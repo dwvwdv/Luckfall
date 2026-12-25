@@ -34,6 +34,8 @@ public static class PlayerInput
 
     /// <summary>最近一次操作來自手把。提示文字據此切換。</summary>
     public static bool UsingPad { get; private set; }
+    /// <summary>最近一次操作來自觸控，對局中要顯示操作鈕。</summary>
+    public static bool UsingTouch { get; private set; } = Handheld.Is;
     private static int _device;
     /// <summary>玩家開了手把震動。</summary>
     public static bool RumbleOn { get; set; }
@@ -42,6 +44,8 @@ public static class PlayerInput
     /// <param name="strength">0–1。</param>
     public static void Rumble(float strength, float seconds)
     {
+        // 手機的馬達就在手裡，同樣的長度會覺得太久
+        if (UsingTouch && RumbleOn) Input.VibrateHandheld((int)(seconds * 300), strength);
         if (UsingPad && RumbleOn) Input.StartJoyVibration(_device, strength, strength * strength, seconds);
     }
 
@@ -53,12 +57,26 @@ public static class PlayerInput
 
     public static void Observe(InputEvent e)
     {
-        if (e is InputEventJoypadButton or InputEventJoypadMotion { AxisValue: > .5f or < -.5f }) (UsingPad, _device) = (true, e.Device);
-        else if (e is InputEventKey or InputEventMouseButton) UsingPad = false;
+        if (e is InputEventJoypadButton or InputEventJoypadMotion { AxisValue: > .5f or < -.5f }) (UsingPad, UsingTouch, _device) = (true, false, e.Device);
+        else if (e is InputEventScreenTouch) (UsingPad, UsingTouch) = (false, true);
+        // 點螢幕時 Godot 會再送一次假的滑鼠
+        else if (e is InputEventKey key && !FromScreen(key) || e is InputEventMouseButton { Device: not (int)InputEvent.DeviceIdEmulation }) (UsingPad, UsingTouch) = (false, false);
     }
 
+    /// <summary>手機上的返回鍵與螢幕鍵盤也會送出按鍵，那不是接了實體鍵盤。</summary>
+    private static bool FromScreen(InputEventKey key) => Handheld.Is && (key.PhysicalKeycode is Key.None or Key.Escape || DisplayServer.VirtualKeyboardGetHeight() > 0);
+
+    /// <summary>螢幕上那顆按鈕寫的字。</summary>
+    public static string TouchName(Buttons button) => button switch
+    {
+        Buttons.Left => "圓盤←", Buttons.Right => "圓盤→", Buttons.Down => "圓盤↓",
+        Buttons.Jump => "跳", Buttons.Bomb => "放", Throw => "拋", _ => "技",
+    };
+
+    public static string ShoutAction(int line) => ShoutSticks[line].Name;
+
     /// <summary>目前裝置上某個動作的鍵名。</summary>
-    public static string NameOf(Buttons button) => NameOf(button, UsingPad);
+    public static string NameOf(Buttons button) => UsingTouch ? TouchName(button) : NameOf(button, UsingPad);
 
     public static string NameOf(Buttons button, bool pad)
     {
@@ -96,7 +114,7 @@ public static class PlayerInput
     /// <summary>接受好友邀請的鍵。玩家把它改給別的動作時就讓給那個動作，只能用滑鼠按。</summary>
     private static bool JoinFree(bool pad) => pad ? Pad.ActionFor((int)JoyButton.Back) < 0 : Keys.ActionFor((int)Key.F2) < 0;
 
-    public static string? JoinKeyName => !JoinFree(UsingPad) ? null : UsingPad ? PadName(JoyButton.Back) : "F2";
+    public static string? JoinKeyName => UsingTouch || !JoinFree(UsingPad) ? null : UsingPad ? PadName(JoyButton.Back) : "F2";
 
     public static bool IsJoin(InputEvent e) => e switch
     {
@@ -112,13 +130,14 @@ public static class PlayerInput
     public static string HelpText(bool chat)
     {
         string jump = NameOf(Buttons.Jump), bomb = NameOf(Buttons.Bomb), toss = NameOf(Throw), skill = NameOf(Buttons.Skill);
+        if (UsingTouch) return "左邊圓盤走動，按「跳」跳躍；圓盤往下推再按「跳」，會穿下平台";
         return UsingPad
             ? $"左類比 移動　{jump} 跳　下+{jump} 下平台　{bomb} 放爆竹　{toss} 拋出　{skill} 技能　右類比 喊話　Start 選單"
             : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 移動　{jump} 跳　{NameOf(Buttons.Down)}+{jump} 下平台　{bomb} 放爆竹　{toss} 拋出　{skill} 技能　{ShoutKeyNames()} 喊話　{(chat ? "Enter 聊天　" : "")}Esc 選單";
     }
 
     /// <summary>觀戰時能按的鍵。</summary>
-    public static string WatchText() => UsingPad
+    public static string WatchText() => UsingTouch ? "左下箭頭 換人看　右下 遠近" : UsingPad
         ? $"左類比 換人看　{NameOf(Buttons.Jump)} 遠近　Start 選單"
         : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 換人看　{NameOf(Buttons.Jump)} 遠近　Enter 聊天　Esc 選單";
 

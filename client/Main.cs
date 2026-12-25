@@ -57,7 +57,8 @@ public partial class Main : Node
         if (DisplayServer.GetName() != "headless")
         {
             AddChild(_audio = new Audio(_settings));
-            if (_settings.Fullscreen) Ui.ApplyFullscreen(_settings);
+            if (Handheld.Is) AddChild(new KeyboardRoom());
+            else if (_settings.Fullscreen) Ui.ApplyFullscreen(_settings);
             Input.SetCustomMouseCursor(Ui.Image("cursor"), Input.CursorShape.Arrow, new(2, 2));
             MatchView.ShakeOn = _settings.Shake;
         }
@@ -360,6 +361,7 @@ public partial class Main : Node
         _hud.MenuRequested += ShowMenu;
         _hud.SetupRequested += _setup;
         _hud.ResumeRequested += ToggleMenu;
+        _hud.ChatRequested += () => _chat?.Open();
     }
 
     /// <summary>誰在哪張場地打的；單機再加上會影響氣運高低的設定。</summary>
@@ -506,6 +508,13 @@ public partial class Main : Node
         _stale = PlayerInput.Held();
     }
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMGoBackRequest) Handheld.PressBack();
+        // 接電話或切到別的程式時，單機先暫停
+        else if (what == NotificationApplicationPaused && _match != null && _session == null && !_menuOpen && !_dev.Demo) ToggleMenu();
+    }
+
     public override void _Input(InputEvent e)
     {
         if (_dev.Server || _dev.ApplyUpdate != null) return;
@@ -516,6 +525,8 @@ public partial class Main : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
+        // 主頁上沒有東西可以關了，手機的返回鍵就是離開
+        if (Handheld.Is && _menu is MainMenu && e.IsActionPressed(PlayerInput.Menu)) GetTree().Quit();
         if (_menuOpen ? PlayerInput.IsBack(e) : e.IsActionPressed(PlayerInput.Menu)) ToggleMenu();
     }
 
