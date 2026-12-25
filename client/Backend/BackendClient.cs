@@ -84,6 +84,7 @@ public sealed class BackendClient
     public const string WrongVersion = "遊戲版本和線上伺服器不同。回主選單會自動更新；已是最新版就要等伺服器換版";
     private const string Expired = "登入已經失效，請返回主選單再進來一次";
     private const string Banned = "這個帳號已被伺服器的管理者停用";
+    private const string NoFeature = "這台伺服器還是舊版，沒有這個功能。請架設的人更新";
     private const string NoServer = "目前沒有可用的遊戲伺服器";
     private readonly Nakama.Client _client;
     private ISession? _session;
@@ -303,7 +304,7 @@ public sealed class BackendClient
         catch (ApiResponseException e)
         {
             // HTTP 5xx 時 SDK 不解析內容，GrpcStatusCode 一律是 -1，只能看 HTTP 狀態
-            throw new BackendException(e.StatusCode == 501 ? WrongVersion : e.StatusCode == 503 ? NoServer : e.Message.Contains("banned") ? Banned : e.GrpcStatusCode switch
+            throw new BackendException(e.StatusCode == 501 ? WrongVersion : e.StatusCode == 503 ? NoServer : e.Message.Contains("banned") ? Banned : e.Message.Contains("RPC function not found") ? NoFeature : e.GrpcStatusCode switch
             {
                 3 => "格式不正確。密碼至少要 8 個字",
                 5 => notFound,
