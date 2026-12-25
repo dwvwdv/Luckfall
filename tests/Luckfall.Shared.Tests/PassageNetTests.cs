@@ -16,7 +16,7 @@ public class PassageNetTests
         _me = _net.Join("甲").Client;
         while (_me.Current?.Phase != MatchPhase.Playing) Tick(Buttons.None);
         // 搬到地面左側洞口旁，等客戶端跟上
-        OnServer.Pos = new(ArenaMap.TileSize + fromWall, 32 * ArenaMap.TileSize);
+        OnServer.Pos = new(ArenaMap.TileSize + fromWall, (Maps.Grotto.Height - 2) * ArenaMap.TileSize);
         OnServer.Vel = Vec2.Zero;
         for (int i = 0; i < 40; i++) Tick(Buttons.None);
         Assert.True(_me.Current!.Players[0].Pos.DistanceTo(OnServer.Pos) < .1f);
