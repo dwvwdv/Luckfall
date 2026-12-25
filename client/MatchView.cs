@@ -385,6 +385,8 @@ public partial class MatchView : Node2D
         // 穿過密道時鏡頭直接切過去，不要橫掃整張圖
         _camera.Position = _camera.Position.DistanceTo(target) > ArenaMap.Teleport ? target : _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
         Survey(target);
+        // 鏡頭的新位置要到這一格結束才生效；先更新，背景才不會用上一格的位置去鋪，在場地邊緣露出黑邊
+        _camera.ForceUpdateScroll();
         _camera.Offset = new Vector2(GD.Randf() - .5f, GD.Randf() - .5f) * (ShakeOn ? _fx.Shake : 0);
         _backdrop.Follow(_camera.GetScreenCenterPosition(), GetViewportRect().Size / Zoom, Zoom != CloseUp);
         float dusk = _backdrop.Fade(_now.TicksLeft);
