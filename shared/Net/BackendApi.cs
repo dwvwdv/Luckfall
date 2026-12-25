@@ -34,6 +34,10 @@ public sealed record ServerInfo(Guid Id, string Host, int Port, int Rooms, int M
     public int Open { get; init; }
 }
 
+/// <param name="Problem">成功時為 null，否則是原因。</param>
+/// <param name="Banned">還在這台上、但帳號已經被停用的人。</param>
+public sealed record HeartbeatResult(string? Problem, Guid[] Banned);
+
 /// <summary>遊戲伺服器呼叫後端的入口。</summary>
 public sealed class BackendApi(string url, string httpKey, HttpMessageHandler? handler = null) : IDisposable
 {
@@ -45,17 +49,22 @@ public sealed class BackendApi(string url, string httpKey, HttpMessageHandler? h
     public Action<string>? Log { private get; init; }
     public TimeSpan FirstDelay { private get; init; } = TimeSpan.FromSeconds(1);
 
+    /// <param name="read">收下時怎麼讀回覆。</param>
     /// <returns>成功時為 null，否則是原因與再送有沒有用。</returns>
-    private async Task<(string Problem, bool Retry)?> Post<T>(string rpc, T payload)
+    private async Task<(string Problem, bool Retry)?> Post<T>(string rpc, T payload, Action<string>? read = null)
     {
         try
         {
             using HttpResponseMessage r = await _http.PostAsJsonAsync($"{url.TrimEnd('/')}/v2/rpc/{rpc}?unwrap&http_key={Uri.EscapeDataString(httpKey)}", payload, JsonSerializerOptions.Web, _stop.Token).ConfigureAwait(false);
-            if (r.IsSuccessStatusCode) return null;
+            if (r.IsSuccessStatusCode)
+            {
+                read?.Invoke(await r.Content.ReadAsStringAsync(_stop.Token).ConfigureAwait(false));
+                return null;
+            }
             // 這幾種是內容或密鑰不對，再送也一樣
             return ($"HTTP {(int)r.StatusCode}", r.StatusCode is not (HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound));
         }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { return (e.GetType().Name, !_stop.IsCancellationRequested); }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or JsonException) { return (e.GetType().Name, !_stop.IsCancellationRequested); }
     }
 
     /// <summary>在背景重送直到後端收下。後端以 MatchId 去重，重送不會重複計算。</summary>
@@ -73,8 +82,13 @@ public sealed class BackendApi(string url, string httpKey, HttpMessageHandler? h
     }
 
     /// <summary>回報伺服器還活著。失敗不重送，下一次心跳會補上。</summary>
-    /// <returns>成功時為 null，否則是原因。</returns>
-    public async Task<string?> Heartbeat(ServerInfo info) => (await Post("server_heartbeat", info).ConfigureAwait(false))?.Problem;
+    public async Task<HeartbeatResult> Heartbeat(ServerInfo info)
+    {
+        Guid[] banned = [];
+        // 1.0.9 以前的後端不回名單
+        string? problem = (await Post("server_heartbeat", info, body => banned = JsonSerializer.Deserialize<HeartbeatResult>(body, JsonSerializerOptions.Web)?.Banned ?? []).ConfigureAwait(false))?.Problem;
+        return new(problem, banned);
+    }
 
     public void Dispose()
     {

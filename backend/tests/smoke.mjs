@@ -519,12 +519,16 @@ test("停用的帳號從排行榜消失，恢復後名次也回來", async () =>
   assert.equal((await b.rpc("ban", { code })).status, 403);
   assert.equal((await play()).body.ranked, true);
   assert.equal(await shown(), true);
+  const banned = async () => (await beat({ players: [{ id: a.id, room: "" }, { id: b.id, room: "" }] })).body.banned;
+  assert.deepEqual(await banned(), []);
   await ban(false);
+  assert.deepEqual(await banned(), [b.id], "遊戲伺服器才知道要請誰離開");
   assert.equal(await shown(), false);
   // 停用時還在打的那一局照樣收下，但不會讓他回到榜上
   assert.equal((await play()).body.ranked, true);
   assert.equal(await shown(), false);
   await ban(true);
+  assert.deepEqual(await banned(), []);
   assert.equal(await shown(), true);
 });
 

@@ -248,12 +248,13 @@ public class BackendTests
     {
         public readonly List<string> Bodies = [];
         public Uri? Url;
+        public string Reply = "{}";
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
         {
             Url = request.RequestUri;
             Bodies.Add(await request.Content!.ReadAsStringAsync(cancel));
-            return new(replies[Math.Min(Bodies.Count, replies.Length) - 1]);
+            return new(replies[Math.Min(Bodies.Count, replies.Length) - 1]) { Content = new StringContent(Reply) };
         }
     }
 
@@ -278,11 +279,14 @@ public class BackendTests
         var http = new FakeBackend(HttpStatusCode.ServiceUnavailable, HttpStatusCode.OK);
         using var api = new BackendApi("http://nakama:7350", "k", http);
         var info = new ServerInfo(A, "game.test", 7777, 1, 10, "CERT", [new(A, "R1")]);
-        Assert.Equal("HTTP 503", await api.Heartbeat(info));
-        Assert.Null(await api.Heartbeat(info));
+        Assert.Equal("HTTP 503", (await api.Heartbeat(info)).Problem);
+        // 舊後端只回空的內容
+        Assert.Equal((null, 0), await api.Heartbeat(info) is var ok ? (ok.Problem, ok.Banned.Length) : default);
         Assert.Equal("/v2/rpc/server_heartbeat?unwrap&http_key=k", http.Url!.PathAndQuery);
         Assert.Equal(10, JsonDocument.Parse(http.Bodies[1]).RootElement.GetProperty("maxRooms").GetInt32());
         Assert.Equal(A, JsonDocument.Parse(http.Bodies[1]).RootElement.GetProperty("players")[0].GetProperty("id").GetGuid());
+        http.Reply = $$"""{"banned":["{{A}}"]}""";
+        Assert.Equal([A], (await api.Heartbeat(info)).Banned);
     }
 
     [Fact]

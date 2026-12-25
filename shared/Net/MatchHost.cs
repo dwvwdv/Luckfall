@@ -306,6 +306,15 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         SendLobby();
     }
 
+    /// <summary>請這個帳號離開，打到一半就由電腦接手，也不能再用原本的憑證重連。不在這間房就沒事。</summary>
+    public void Remove(Guid user)
+    {
+        if (_seats.Find(s => s.UserId == user && s.Connection != null) is not { Connection: { } c } seat) return;
+        seat.Token = _rng.NextULong();
+        Disconnected(c);
+        Refuse(c, RejectReason.Evicted);
+    }
+
     /// <summary>內容是陌生人給的，而且最壞要算 0.1 秒，所以放到背景檢查，別間房才不會跟著頓。</summary>
     private void Propose(string code, Seat from)
     {

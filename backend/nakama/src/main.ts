@@ -280,9 +280,12 @@ function rpcBan(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.
   if (!target) throw fail(nkruntime.Codes.NOT_FOUND, "沒有這個好友代碼");
   if (p.off === true) {
     nk.usersUnbanId([target.userId]);
+    nk.localcacheDelete("banned:" + target.userId);
     rankFromStats(nk, [target.userId]);
   } else {
     nk.usersBanId([target.userId]);
+    // 還在房裡的話，遊戲伺服器下次登記時會請他離開
+    nk.localcachePut("banned:" + target.userId, "1", 86400);
     ["wins", "week_wins", "best_luck"].forEach(function (board) { nk.leaderboardRecordDelete(board, target.userId); });
   }
   logger.info("帳號 %s 已%s", target.userId, p.off === true ? "恢復" : "停用");
@@ -320,7 +323,7 @@ function rpcServerHeartbeat(ctx: nkruntime.Context, logger: nkruntime.Logger, nk
     });
     if (dead.length > 0) nk.storageDelete(dead.map(function (o) { return { collection: o.collection, key: o.key, userId: SYSTEM_USER }; }));
   }
-  return "{}";
+  return JSON.stringify({ banned: (s.players || []).map(function (p: { id: string }) { return p.id; }).filter(function (p: string) { return nk.localcacheGet("banned:" + p, "") !== ""; }) });
 }
 
 /** 條件由伺服器決定，只採用客戶端的版本：不同版本的人不能同場。 */

@@ -183,4 +183,33 @@ public class EvictTests
         Assert.Equal(RejectReason.Evicted, b.Rejection);
         Assert.Equal(RejectReason.Barred, invited.Join("", "10.0.0.2", ticket: "乙").Client.Rejection);
     }
+
+    [Fact]
+    public void A_banned_account_loses_its_seat_even_during_a_match()
+    {
+        Guid troll = Guid.NewGuid();
+        var used = new HashSet<string>();
+        // 票證只能用一次，和真的一樣
+        var net = new Net(3, t => used.Add(t) ? new(t == "搗蛋" ? troll : Guid.NewGuid(), t, "ROOM", Matched: true) : null);
+        NetClient other = net.Join("", "10.0.0.1", ticket: "甲").Client;
+        (int c, NetClient bad) = net.Join("", "10.0.0.2", ticket: "搗蛋");
+        net.Rooms.Remove(Guid.NewGuid());
+        Assert.Equal(2, net.Rooms.HumanCount);
+        other.SetReady(true);
+        bad.SetReady(true);
+        net.Tick(3 * Second);
+        Assert.Equal((NetState.Playing, NetState.Playing), (other.State, bad.State));
+        ulong token = bad.Token;
+
+        net.Rooms.Remove(troll);
+        Assert.Equal(RejectReason.Evicted, bad.Rejection);
+        Assert.DoesNotContain(troll, net.Rooms.Users.Select(u => u.Id));
+        // 還沒斷線時後端又提一次也沒關係
+        net.Rooms.Remove(troll);
+        net.Tick(20);
+        Assert.Contains(c, net.Kicked);
+        Assert.Equal((NetState.Playing, 1), (other.State, net.Rooms.HumanCount));
+        // 舊的座位憑證與用過的票證都進不來
+        Assert.Equal(RejectReason.BadToken, net.Join("", "10.0.0.2", token, ticket: "搗蛋").Client.Rejection);
+    }
 }

@@ -16,7 +16,7 @@ public class BackendClientTests : IAsyncLifetime
     private readonly BackendApi _api = new(BackendFactAttribute.Url, Environment.GetEnvironmentVariable("LUCKFALL_HTTP_KEY") ?? "");
     private readonly ServerInfo _server = new(Guid.NewGuid(), "game.test", 7999, 0, 5, "CERT", []);
 
-    public async Task InitializeAsync() { if (BackendFactAttribute.Url != "") Assert.Null(await _api.Heartbeat(_server)); }
+    public async Task InitializeAsync() { if (BackendFactAttribute.Url != "") Assert.Null((await _api.Heartbeat(_server)).Problem); }
 
     public async Task DisposeAsync()
     {
