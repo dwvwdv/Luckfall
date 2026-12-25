@@ -318,7 +318,7 @@ public partial class Main : Node
         (_daily, _trail) = (null, trail);
         _rules = (_dev.MatchSeconds ?? (trail != null ? Trail.Seconds : _settings.MatchSeconds), _dev.Bots ?? trail?.Now.Level ?? _settings.BotLevel);
         _match = new LocalMatch(map, trail != null ? Trail.Players : _settings.PlayerCount, _dev.Profession ?? _settings.Profession,
-            _rules.Level, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, Length(_rules.Seconds), trail == null && (_dev.Teams ?? _settings.Teamed));
+            _rules.Level, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, Trail.Apply(trail?.Now.Twist ?? Trail.Twist.None, Length(_rules.Seconds)), trail == null && (_dev.Teams ?? _settings.Teamed));
     }
 
     private void HostRoom()
