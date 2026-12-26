@@ -70,6 +70,8 @@ public static class Art
         FanCoral, PearlClam, CoralLantern, StoneTurtle, SunkenChest, Kelp, JellyfishLantern, PearlStrings,
         // 溫泉：前六個立在地上，後兩個掛在平台下
         MapleBonsai, BathBucket, SpringSpout, BathTubs, Capybara, SpringEggs, Towels, MapleBranch,
+        // 雲海：前六個立在地上，後兩個掛在平台下
+        PeachTree, JadeRabbit, CraneStatue, MoonLamp, PillFurnace, ArmillarySphere, JadePendant, StarString,
     }
 
     /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右；擺飾分放在地上與掛在平台下的。Ambience 是環境聲的檔名。</summary>
@@ -135,6 +137,9 @@ public static class Art
         new(Load("tiles/hot_spring"), Load("backgrounds/hot_spring"), new("dbb3be"),
             [Prop.Capybara, Prop.MapleBonsai, Prop.SpringSpout, Prop.BathTubs, Prop.SpringEggs, Prop.BathBucket], [Prop.Towels, Prop.MapleBranch],
             new([new("d8583c"), new("e8964c")], new(-10, 18), new(3, 2), 14), "brook") { Flowing = true },
+        new(Load("tiles/cloud_sea"), Load("backgrounds/cloud_sea"), new("4a4a72"),
+            [Prop.JadeRabbit, Prop.PeachTree, Prop.CraneStatue, Prop.MoonLamp, Prop.PillFurnace, Prop.ArmillarySphere], [Prop.JadePendant, Prop.StarString],
+            new([new("f4f0ff"), new("f8e0a0")], new(8, -5), new(2, 2), 8, Twinkle: true), "wind"),
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map.Look)) % Themes.Length];

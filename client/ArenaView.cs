@@ -54,7 +54,8 @@ public partial class ArenaView(ArenaMap map) : Node2D
             {
                 Tile tile = map.At(x, y);
                 if (tile == Tile.Solid) DrawSolid(x, y);
-                else if (tile == Tile.OneWay)
+                // 雲台會動，自己畫
+                else if (tile == Tile.OneWay && !map.CloudAt(x, y))
                 {
                     bool left = map.At(x - 1, y) == Tile.OneWay, right = map.At(x + 1, y) == Tile.OneWay;
                     Blit(x, y, !left ? 5 : !right ? 7 : 6);
@@ -142,7 +143,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
             for (int x = 1; x < map.Width / 2; x++)
             {
                 Tile tile = map.At(x, y);
-                if (tile == Tile.OneWay)
+                if (tile == Tile.OneWay && !map.CloudAt(x, y))
                 {
                     bool left = map.At(x - 1, y) == Tile.OneWay, right = map.At(x + 1, y) == Tile.OneWay;
                     if (y % 4 == 0 && left != right) Place(theme.Hanging, hanging++, x + (left ? -1 : 1), y * S + 5, true);
@@ -200,6 +201,9 @@ public partial class WindView(ArenaMap map) : Node2D
     private readonly List<Rect2> _columns = [.. Columns(map, map.WindAt)];
     /// <summary>整張在水裡的話，氣流是一串串氣泡。</summary>
     private readonly bool _bubbles = map.Sunken;
+    /// <summary>天色亮的場地上白色風紋看不清楚，旁邊加一道深色。</summary>
+    private readonly bool _bright = !Art.ThemeOf(map).Dim;
+    private static readonly Color Shade = new("1f5a55");
     private float _time;
 
     public WindView() : this(Maps.Courtyard) { }
@@ -226,17 +230,38 @@ public partial class WindView(ArenaMap map) : Node2D
         QueueRedraw();
     }
 
+    /// <summary>緩緩上升的箭頭，不必踩進去就知道風往上吹。</summary>
+    private void Arrows(Rect2 c)
+    {
+        const float Gap = 72;
+        const int Half = 7;
+        float middle = Mathf.Round(c.GetCenter().X);
+        for (float up = Mathf.PosMod(_time * 40, Gap); up < c.Size.Y - Half; up += Gap)
+        {
+            float fade = Mathf.Min(1, Mathf.Min(up, c.Size.Y - up) / 40), y = Mathf.Round(c.End.Y - up);
+            for (int k = 0; k < Half; k++)
+                foreach (float x in (float[])[middle - k - 1, middle + k])
+                {
+                    DrawRect(new Rect2(x, y + k, 1, 5), new Color(Shade, .7f * fade));
+                    DrawRect(new Rect2(x, y + k, 1, 3), new Color(1, 1, 1, .8f * fade));
+                }
+        }
+    }
+
     public override void _Draw()
     {
         foreach (Rect2 c in _columns)
         {
-            DrawRect(c, new Color(_bubbles ? WaterView.Foam : Palette.Jade, .16f));
-            int count = (int)(c.Size.Y / 11);
-            for (int i = 0; i < count; i++)
+            DrawRect(c, _bubbles ? new Color(WaterView.Foam, .16f) : _bright ? new Color(Shade, .2f) : new Color(Palette.Jade, .2f));
+            if (!_bubbles) Arrows(c);
+            // 快慢分五組，同一組在整條柱子上平均排開，才不會擠成一團、另一截空著
+            const int Groups = 5;
+            int each = Math.Max(1, (int)(c.Size.Y / 11 / Groups));
+            for (int i = 0; i < each * Groups; i++)
             {
-                // 每條風紋的位置、長度與快慢固定，只隨時間往上循環
-                float speed = Speed * (.8f + i * 7 % 5 * .1f), length = 12 + i * 5 % 4 * 5;
-                float travelled = Mathf.PosMod(_time * speed + i * .618f % 1 * c.Size.Y, c.Size.Y);
+                int group = i % Groups;
+                float speed = Speed * (.8f + group * .1f), length = 12 + i * 5 % 4 * 5;
+                float travelled = Mathf.PosMod(_time * speed + (i / Groups + group * .38f) / each * c.Size.Y, c.Size.Y);
                 float x = c.Position.X + 3 + i * 7 % ((int)c.Size.X - 5), y = c.End.Y - travelled;
                 float fade = Mathf.Min(1, Mathf.Min(travelled, c.Size.Y - travelled) / 40);
                 if (_bubbles)
@@ -244,12 +269,17 @@ public partial class WindView(ArenaMap map) : Node2D
                     float sway = Mathf.Sin(_time * 3 + i) * 2;
                     WaterView.DrawBubble(this, new Vector2(x + sway, y).Round(), i % 4 == 0 ? 5 : i % 2 == 0 ? 3 : 2, fade);
                 }
-                else if (i % 5 == 0)
+                else if (i % 7 == 0)
                 {
                     float sway = Mathf.Sin(_time * 5 + i) * 4;
                     DrawRect(new Rect2(new Vector2(x + sway, y).Round(), new(3, 2)), new Color(Palette.Jade, .8f * fade));
                 }
-                else DrawRect(new Rect2(new Vector2(x, y).Round(), new(i % 3 == 0 ? 2 : 1, Mathf.Min(length, c.End.Y - y))), new Color(1, 1, 1, .85f * fade));
+                else
+                {
+                    var streak = new Rect2(new Vector2(x, y).Round(), new(i % 3 == 0 ? 2 : 1, Mathf.Min(length, c.End.Y - y)));
+                    if (_bright) DrawRect(new Rect2(streak.Position + new Vector2(streak.Size.X, 1), new(1, streak.Size.Y)), new Color(Shade, .6f * fade));
+                    DrawRect(streak, new Color(1, 1, 1, .85f * fade));
+                }
             }
         }
     }
@@ -452,11 +482,14 @@ public partial class GustView(ArenaMap map) : Node2D
         foreach ((Rect2 area, int dir) in _streams)
         {
             DrawRect(area, new Color(Sand, .1f));
-            int count = (int)(area.Size.X * area.Size.Y / 800);
-            for (int i = 0; i < count; i++)
+            // 和上升氣流一樣分組平均排開
+            const int Groups = 5;
+            int each = Math.Max(1, Mathf.RoundToInt(area.Size.X * area.Size.Y / 800 / Groups));
+            for (int i = 0; i < each * Groups; i++)
             {
-                float speed = Speed * (.75f + i * 7 % 5 * .12f), length = i % 3 == 0 ? 3 : 16 + i * 5 % 4 * 9;
-                float travelled = Mathf.PosMod(_time * speed + i * .618f % 1 * area.Size.X, area.Size.X);
+                int group = i % Groups;
+                float speed = Speed * (.75f + group * .12f), length = i % 3 == 0 ? 3 : 16 + i * 5 % 4 * 9;
+                float travelled = Mathf.PosMod(_time * speed + (i / Groups + group * .38f) / each * area.Size.X, area.Size.X);
                 float lead = dir > 0 ? area.Position.X + travelled : area.End.X - travelled;
                 float y = area.Position.Y + 2 + i * 17 % ((int)area.Size.Y - 4) + Mathf.Sin(travelled * .03f + i) * 2;
                 // 兩端淡入淡出，尾巴不超出風區

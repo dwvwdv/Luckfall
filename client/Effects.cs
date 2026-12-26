@@ -196,6 +196,18 @@ public sealed class Effects
         for (int i = 0; i < 6; i++) Scatter(BitKind.Spark, at, 110, .35f, Palette.Gold);
     }
 
+    /// <summary>有人走過密道：進去的洞口捲起塵土，出來的洞口多一圈金光，兩邊的人都看得到他從哪裡到了哪裡。</summary>
+    public void Slip(Vector2 from, Vector2 to)
+    {
+        // 洞口在兩側牆上，塵土都往場內噴
+        float inward = Mathf.Sign(from.X - to.X);
+        foreach (var (feet, side) in ((Vector2, float)[])[(from, -inward), (to, inward)])
+            for (int i = 0; i < 4; i++) Dust(feet - new Vector2(0, i * 7), side * (30 + i * 25));
+        Vector2 body = to - new Vector2(0, PlayerMotion.Height / 2);
+        _clips.Add(new() { Sheet = Pulse, First = 0, Count = PulseFrames, Frames = PulseFrames, Pos = body, Life = .35f });
+        for (int i = 0; i < 8; i++) Scatter(BitKind.Spark, body, 130, .4f, Palette.Gold);
+    }
+
     /// <summary>沖天炮飛過留下的煙，每個 tick 補一段。</summary>
     public void Smoke(Vector2 at, Vector2 heading)
     {
@@ -647,6 +659,26 @@ public sealed class Effects
         Vector2 at = (feet + new Vector2(20, 4 - rise * 22)).Round();
         c.DrawTextureRectRegion(sheet, new Rect2(at - new Vector2(size / 4, size / 4), size / 2, size / 2), new Rect2((int)job * size, 0, size, size),
             new Color(1, 1, 1, Mathf.Min(1, (1 - age / Life) * 3)));
+    }
+
+    /// <summary>鏡頭切到密道另一頭時，四個角框往自己身上收，一眼找得到人。範圍圈都是圓的，用角框才不會看成爆炸範圍。</summary>
+    /// <param name="age">走過密道後幾秒。</param>
+    public static void DrawFound(CanvasItem c, Vector2 feet, float age)
+    {
+        const float Life = .7f, Close = .3f;
+        const int Arm = 8;
+        if (age >= Life) return;
+        float far = Mathf.Lerp(60, 16, 1 - Mathf.Pow(1 - Mathf.Min(1, age / Close), 3)), alpha = Mathf.Min(1, (Life - age) / Life * 3);
+        Vector2 body = feet - new Vector2(0, PlayerMotion.Height / 2);
+        foreach (int x in (int[])[-1, 1])
+            foreach (int y in (int[])[-1, 1])
+            {
+                Vector2 corner = (body + new Vector2(x, y) * far).Round();
+                var across = new Rect2(corner, new(-x * Arm, y * 2));
+                var down = new Rect2(corner, new(x * 2, -y * Arm));
+                foreach (Rect2 bar in (Rect2[])[across, down]) c.DrawRect(bar.Abs().Grow(1), new Color(Palette.Ink, alpha));
+                foreach (Rect2 bar in (Rect2[])[across, down]) c.DrawRect(bar.Abs(), new Color(Palette.Paper, alpha));
+            }
     }
 
     public static void DrawWard(CanvasItem c, Vector2 body, float time) => Sprite(c, Ward, WardFrames, (int)(time * 14) % WardLoop, body);

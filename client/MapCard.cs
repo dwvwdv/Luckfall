@@ -25,6 +25,7 @@ public static partial class MapCard
         "街門相通，爆竹往牌樓下滾，兩、三人對打最熱鬧",
         "整張在水底，跳得高、落得慢，順著氣泡上樓",
         "間歇泉每隔幾秒一起噴，把人和爆竹沖上屋頂",
+        "雲台每隔幾秒會散開，上下兩層輪流，別站太久",
     ];
 
     public static string Blurb(int index) => Blurbs[index];
@@ -35,7 +36,7 @@ public static partial class MapCard
         string all = string.Concat(map.Rows);
         string[] found = [.. new (string Chars, string Name)[]
         {
-            ("O", "大鼓"), ("^", map.Sunken ? "氣泡柱" : "上升氣流"), ("><", "滾貨道"), ("@", "密道"), ("~", "冰面"), ("w", map.Sunken ? "整張在水底" : "水"), ("!", "間歇泉"), ("{}", "橫風"), ("|", "屏風"),
+            ("O", "大鼓"), ("^", map.Sunken ? "氣泡柱" : "上升氣流"), ("><", "滾貨道"), ("@", "密道"), ("~", "冰面"), ("w", map.Sunken ? "整張在水底" : "水"), ("!", "間歇泉"), ("*", "雲台"), ("{}", "橫風"), ("|", "屏風"),
         }.Where(g => all.AsSpan().ContainsAny(g.Chars)).Select(g => g.Name)];
         return found.Length == 0 ? "沒有機關，純比身手" : $"這張有：{string.Join("、", found)}";
     }
@@ -145,7 +146,7 @@ public static partial class MapCard
                     switch (_map.At(x, y))
                     {
                         case Tile.Solid: DrawRect(cell, _map.IceAt(x, y) ? ArenaView.Ice : _map.BeltAt(x, y) != 0 || _map.PassageAt(x, y) ? Palette.Gold : line); break;
-                        case Tile.OneWay: DrawRect(cell with { Size = new(Cell, Cell - 1) }, line); break;
+                        case Tile.OneWay: DrawRect(cell with { Size = new(Cell, Cell - 1) }, _map.CloudAt(x, y) ? new Color(1, 1, 1, .9f) : line); break;
                         case Tile.Drum: DrawRect(cell, Palette.Cinnabar); break;
                     }
                 }

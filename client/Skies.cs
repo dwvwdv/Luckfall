@@ -134,12 +134,12 @@ public partial class SettleView(ArenaMap map, Weather weather) : Node2D
 
     public SettleView() : this(Maps.Courtyard, Weather.Usual) { }
 
-    /// <summary>上面是空的地面；鼓、滾貨道、冰面與屏風底下不算，那些要一眼認得出來。</summary>
+    /// <summary>上面是空的地面；鼓、滾貨道、冰面、雲台與屏風底下不算，那些要一眼認得出來。</summary>
     private static IEnumerable<Vector2I> Tops(ArenaMap map)
     {
         for (int y = 1; y < map.Height; y++)
             for (int x = 1; x < map.Width - 1; x++)
-                if (map.At(x, y) is Tile.Solid or Tile.OneWay && map.At(x, y - 1) == Tile.Empty && !map.WaterAt(x, y - 1) && !map.IceAt(x, y) && map.BeltAt(x, y) == 0) yield return new(x, y);
+                if (map.At(x, y) is Tile.Solid or Tile.OneWay && map.At(x, y - 1) == Tile.Empty && !map.WaterAt(x, y - 1) && !map.IceAt(x, y) && !map.CloudAt(x, y) && map.BeltAt(x, y) == 0) yield return new(x, y);
     }
 
     public override void _Ready() => SetProcess(weather == Weather.Rain);
