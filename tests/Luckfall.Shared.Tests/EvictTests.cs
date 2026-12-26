@@ -212,4 +212,28 @@ public class EvictTests
         // 舊的座位憑證與用過的票證都進不來
         Assert.Equal(RejectReason.BadToken, net.Join("", "10.0.0.2", token, ticket: "搗蛋").Client.Rejection);
     }
+
+    [Fact]
+    public void The_same_account_on_another_device_takes_the_seat_and_the_first_one_stops_trying()
+    {
+        Guid me = Guid.NewGuid();
+        var net = new Net(3, t => new(t == "友" ? Guid.NewGuid() : me, t, "ROOM"));
+        NetClient friend = net.Join("", "10.0.0.9", ticket: "友").Client;
+        (int c, NetClient pc) = net.Join("", "10.0.0.1", ticket: "我");
+        ulong token = pc.Token;
+
+        NetClient phone = net.Join("", "10.0.0.2", ticket: "我").Client;
+        Assert.Equal((NetState.Rejected, RejectReason.Moved), (pc.State, pc.Rejection));
+        Assert.Equal(NetState.Lobby, phone.State);
+        Assert.Equal(["友", "我"], friend.Lobby!.Seats.Select(s => s.Name));
+        net.Tick(20);
+        Assert.Contains(c, net.Kicked);
+        Assert.Equal(2, net.Rooms.HumanCount);
+
+        // 先前那台睡著、醒來才重連也搶不回去；自己這台斷線重連照常
+        Assert.NotEqual(token, phone.Token);
+        NetClient again = net.Join("", "10.0.0.2", phone.Token, ticket: "我").Client;
+        Assert.Equal((NetState.Lobby, phone.Token), (again.State, again.Token));
+        Assert.NotEqual(NetState.Rejected, phone.State);
+    }
 }

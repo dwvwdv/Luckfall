@@ -209,6 +209,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     {
         if (_away.Find(s => token != 0 && s.Token == token || user != null && s.UserId == user) is not { } seat) return null;
         _away.Remove(seat);
+        if (seat.Token != token) seat.Token = NewToken();
         // 名字可能已經被後來的人用了
         seat.Name = UniqueName(seat.GivenName);
         return seat;
@@ -411,8 +412,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (user != null) seat ??= _seats.Find(s => s.UserId == user);
         if (seat != null)
         {
-            // 重連：舊連線若還掛著就換掉
-            if (seat.Connection is { } old) Kick(old);
+            // 重連：舊連線若還掛著就換掉。從另一台裝置進來的話要說清楚，不然先前那台會自動重連，兩台搶個不停
+            if (seat.Connection is { } old) { if (seat.Token == hello.Token) Kick(old); else Refuse(old, RejectReason.Moved); }
+            if (seat.Token != hello.Token) seat.Token = NewToken();
             seat.Inputs.Clear();
             (seat.AckSeq, seat.Last, seat.Idle) = (0, Buttons.None, 0);
         }
@@ -422,7 +424,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             seat = Return(hello.Token, user);
             if (seat == null)
             {
-                seat = new() { Name = UniqueName(hello.Name), GivenName = hello.Name, Token = BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8)) | 1, UserId = user, Order = _joined++ };
+                seat = new() { Name = UniqueName(hello.Name), GivenName = hello.Name, Token = NewToken(), UserId = user, Order = _joined++ };
                 (seat.Profession, seat.Title, seat.Team) = (hello.Profession, hello.Title, Teams.Smaller(_seats.Select(s => s.Team)));
             }
             int at = _seats.FindIndex(s => s.Order > seat.Order);
@@ -450,6 +452,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         foreach (Seat s in _seats)
             if (s != seat && s.Connection is { } c) Send(c, Wire.Roster(_cards), true);
     }
+
+    private static ulong NewToken() => BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8)) | 1;
 
     /// <summary>沒有電腦代打時，讓大家看得出這個人是離線才不動。重新進來時，名單由 <see cref="Join"/> 送。</summary>
     private void Mark(Seat seat, bool away)

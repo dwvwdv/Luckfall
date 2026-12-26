@@ -341,8 +341,10 @@ function beforeMatchmakerAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, n
   add.minCount = 2;
   add.maxCount = MAX_PLAYERS;
   const version = "v" + clientVersion(Number((add.stringProperties || {}).version));
-  add.query = "+properties.version:" + version;
-  add.stringProperties = { version: version };
+  // 同一個帳號在兩台裝置上配對時，不會配到自己
+  const me = "u" + (ctx.userId || "").replace(/-/g, "");
+  add.query = "+properties.version:" + version + " -properties.user:" + me;
+  add.stringProperties = { version: version, user: me };
   add.numericProperties = {};
   delete add.countMultiple;
   return envelope;

@@ -141,6 +141,7 @@ public partial class NetSession(string host, int port, Settings settings, string
                         RejectReason.BadToken => "這台伺服器只收線上配對的玩家，或入場憑證已過期",
                         RejectReason.Evicted => "你被請離了這間房",
                         RejectReason.Barred => "你或同一個網路的人剛被請離這間房，請過一分鐘再試",
+                        RejectReason.Moved => "你的帳號在另一台裝置進了這間房，這台先離開",
                         _ => "伺服器拒絕連線",
                     };
                 }

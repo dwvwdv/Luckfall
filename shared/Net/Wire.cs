@@ -12,6 +12,8 @@ public enum RejectReason : byte
     Evicted,
     /// <summary>自己或同一個網路的人剛被請離，還不能進這間房。</summary>
     Barred,
+    /// <summary>同一個帳號在另一台裝置進了這間房，座位換給那一台。</summary>
+    Moved,
 }
 
 /// <param name="Away">離線了而且沒有電腦代打，角色會站在原地。</param>
