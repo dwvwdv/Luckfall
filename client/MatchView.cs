@@ -610,14 +610,14 @@ public partial class MatchView : Node2D
     }
 
     /// <summary>自己（從頭上的名字到腳）在畫面上占的範圍，讓介面避開。</summary>
-    public Rect2 LocalOnScreen
-    {
-        get
-        {
-            Vector2 feet = (PlayerPos(_localId) - _camera.GetScreenCenterPosition()) * Zoom + GetViewportRect().Size / 2;
-            return new(feet - new Vector2(40, 100), new(80, 110));
-        }
-    }
+    public Rect2 LocalOnScreen => new(ToScreen(PlayerPos(_localId)) - new Vector2(40, 100), new(80, 110));
+
+    /// <summary>場上的人與爆竹在畫面上的範圍；介面蓋住他們時要變淡。</summary>
+    public IReadOnlyList<Rect2> OnScreen() =>
+        [.. _now.Players.Select(p => new Rect2(ToScreen(PlayerPos(p.Id)) - new Vector2(16, 56), new(32, 56))),
+            .. _now.Bombs.Select(b => new Rect2(ToScreen(BombPos(b)) - new Vector2(12, 12), new(24, 24)))];
+
+    private Vector2 ToScreen(Vector2 at) => (at - _camera.GetScreenCenterPosition()) * Zoom + GetViewportRect().Size / 2;
 
     private Vector2 PlayerPos(int id) => Between(V(_prev.Players[id].Pos), V(_now.Players[id].Pos));
 

@@ -669,7 +669,7 @@ public partial class Main : Node
             if (_dev.OnTick(this, now.Tick, _finished)) break;
         }
         _view?.Render(_finished ? 1 : (float)(_accumulator / MatchConfig.Dt), (float)delta);
-        if (_view != null) _hud?.MakeRoom(_view.LocalOnScreen);
+        if (_view != null) _hud?.MakeRoom(_view.LocalOnScreen, _view.OnScreen());
     }
 
     /// <returns>false 表示這一幀不需要推進對局。</returns>

@@ -131,6 +131,7 @@ public partial class Hud : CanvasLayer
         clock.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 12);
         clock.GrowHorizontal = Control.GrowDirection.Both;
         _root.AddChild(clock);
+        _solid.Add(clock);
 
         Profession job = first.Players[localId].Profession;
         _own = Ui.Text("", 36, Palette.Cinnabar);
@@ -169,12 +170,14 @@ public partial class Hud : CanvasLayer
         PanelContainer own = Ui.Plate(status);
         own.Position = new(16, 12);
         _root.AddChild(own);
+        _solid.Add(own);
         if (Couch)
         {
             // 兩個人的一樣大，分在時鐘兩邊
             own.Visible = false;
             _pair = [new(localId, job), new(Partner, first.Players[Partner].Profession)];
             foreach (CouchPlate plate in _pair) _root.AddChild(plate);
+            _solid.AddRange(_pair);
             _pair[0].Position = new(16, 12);
             _pair[1].SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 12);
             (_pair[1].OffsetLeft, _pair[1].OffsetRight) = (66, 66);
@@ -229,6 +232,7 @@ public partial class Hud : CanvasLayer
         foreach (BoardRow row in _rows) _places.AddChild(row);
         list.AddChild(_places);
         _root.AddChild(board);
+        _solid.Add(board);
 
         // 和教學提示同一個位置，代打時教學先收起
         _covered = Ui.Plate(Ui.Centered("電腦代打中，按任一操作鍵接手", 24, Palette.Paper), "plate_dark", 16);
@@ -257,13 +261,27 @@ public partial class Hud : CanvasLayer
         Refresh(first);
     }
 
-    /// <summary>站在最上層時，教學與代打的牌子會蓋住自己，改放到畫面下方。</summary>
-    public void MakeRoom(Rect2 me)
+    /// <summary>時鐘、狀態牌與氣運榜：位置固定，後面有人或爆竹時變淡。</summary>
+    private readonly List<Control> _solid = [];
+    private const float SeeThrough = .35f, FadePerSecond = 5;
+
+    /// <summary>站在最上層時，教學與代打的牌子會蓋住自己，改放到畫面下方；固定的牌子則變淡，看得到後面。</summary>
+    /// <param name="others">場上的人與爆竹在畫面上的範圍。</param>
+    public void MakeRoom(Rect2 me, IReadOnlyList<Rect2> others)
     {
         _touch.MakeRoom(me);
         // 讓開瀏海；轉個方向瀏海就換邊
         var (left, right) = Handheld.SafeSides(GetViewport());
         (_root.OffsetLeft, _root.OffsetRight) = (left, -right);
+        foreach (Control plate in _solid)
+        {
+            // 已經變淡的要離遠一點才變回來，免得在邊緣一直閃
+            Rect2 area = plate.GetGlobalRect().Grow(plate.SelfModulate.A < 1 ? 12 : 0);
+            float alpha = Mathf.MoveToward(plate.SelfModulate.A, others.Any(r => area.Intersects(r)) ? SeeThrough : 1, FadePerSecond * (float)GetProcessDeltaTime());
+            // 主要是底牌變淡，字只淡一點，名次與氣運還讀得到
+            if (alpha < 1 != plate.SelfModulate.A < 1) Trace(plate, alpha < 1);
+            (plate.SelfModulate, plate.Modulate) = (new(1, 1, 1, alpha), new(1, 1, 1, (3 + alpha) / 4));
+        }
         me.Position -= _root.Position;
         foreach (Control? plate in (Control?[])[_coach, _covered])
         {
@@ -274,6 +292,19 @@ public partial class Hud : CanvasLayer
             if (hidden != low) plate.Position = new(plate.Position.X, hidden ? PlateLow : PlateTop);
         }
     }
+
+    /// <summary>底牌變淡時，沒有描邊的字補上紙色描邊，在昏暗的場地上才讀得到。</summary>
+    private static void Trace(Node plate, bool on)
+    {
+        foreach (Node child in plate.GetChildren())
+        {
+            if (child is Label { LabelSettings: { } look } && look.OutlineSize == (on ? 0 : FadedOutline))
+                (look.OutlineSize, look.OutlineColor) = (on ? FadedOutline : 0, Palette.Paper);
+            Trace(child, on);
+        }
+    }
+
+    private const int FadedOutline = 7;
 
     /// <summary>時鐘與左上角的狀態牌下方；站在最上層時改用畫面下方。</summary>
     public const int PlateTop = 180;
