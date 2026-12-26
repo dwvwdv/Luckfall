@@ -182,7 +182,7 @@ public partial class Hud : CanvasLayer
             if (first.Teamed) return $"你是{Teams.Names[first.Players[localId].Team]}，比全隊的氣運總和{(special == "" ? "" : $"　{twist}")}";
             return special != "" ? special : index < 0 ? MapCard.Gimmicks(map) : MapCard.Blurb(index);
         }
-        HBoxContainer title = Ui.Row(Ui.Text(map.Name, 36, Palette.Gold), Ui.Text(About(), 24, Palette.Paper));
+        HBoxContainer title = Ui.Row(Ui.Text(Skies.Title(map), 36, Palette.Gold), Ui.Text(About(), 24, Palette.Paper));
         title.AddThemeConstantOverride("separation", 18);
         _intro = Ui.Plate(title, "plate_dark", 16);
         // 自己站在低處就放上面，站在高處就放下面，不擋住自己
