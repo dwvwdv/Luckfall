@@ -9,7 +9,7 @@ public static class Flourish
     public const int Size = 9;
     private static readonly Texture2D Sheet = GD.Load<Texture2D>("res://assets/fx/flourish.png");
     /// <summary>圖的順序，見 tools/make_fx.py 的 flourish。</summary>
-    private static readonly string[] Order = [Titles.Peaceful, Titles.Lucky, Titles.Bomber, Titles.Unlucky, Titles.Passing, Titles.Collector, Titles.Tourist, .. Titles.Mastery.Take(4), Titles.Conqueror, Titles.Mastery[4]];
+    private static readonly string[] Order = [Titles.Peaceful, Titles.Lucky, Titles.Bomber, Titles.Unlucky, Titles.Passing, Titles.Collector, Titles.Tourist, .. Titles.Mastery.Take(4), Titles.Conqueror, Titles.Mastery[4], Titles.Champion];
 
     /// <summary>這個稱號是第幾格；沒戴就是空的。</summary>
     public static int? Of(string title) => Array.IndexOf(Order, title) is >= 0 and var i ? i : null;

@@ -65,7 +65,7 @@ public static class Ui
         if (rounds == 0 || ranked.Length == 0) return "";
         string List(IEnumerable<(string Name, int Score)> some) => string.Join("、", some.Select(p => $"{p.Name} {p.Score}"));
         if (rounds < games) return $"系列賽 {rounds}／{games} 局：{List(ranked.Take(Math.Max(most, 1)))}";
-        string[] champions = [.. ranked.TakeWhile(p => p.Score == ranked[0].Score).Select(p => p.Name)];
+        string[] champions = series.Champions;
         string rest = List(ranked.Skip(champions.Length).Take(most));
         return $"總冠軍 {string.Join("、", champions)}，{games} 局累計 {ranked[0].Score}{(rest == "" ? "" : $"　{rest}")}";
     }

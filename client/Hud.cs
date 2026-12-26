@@ -617,17 +617,16 @@ public partial class Hud : CanvasLayer
         string own = titles[_localId];
         bool debut = own != "" && !Watching && !Couch && !Drafting && !Instant && TitleBook.Keep(own);
         string news = string.Join("、", ((string[])[Mastered, debut ? own : ""]).Where(t => t != ""));
-        // 一個都還沒戴的人多半不知道可以戴
-        bool bare = news != "" && Settings.Title == "";
         Label fresh = Ui.Centered("", 24, Palette.Cinnabar), tip = Ui.Centered("", 24, Palette.Jade);
+        List<Label> told = [];
         if (!Watching && Rivals?.Invoke() is var (by, on))
         {
             List<(string Text, Color Color)> tales = [];
             if (by is { } foe) tales.Add(($"{s.Players[foe.Id].Name} 炸你 {foe.Times} 次", Palette.Players[foe.Id]));
             if (Dodges?.Invoke() is >= DodgesWorthTelling and var dodges) tales.Add(($"驚險閃過 {dodges} 次", Palette.Jade));
             if (on is { } prey) tales.Add(($"你炸 {s.Players[prey.Id].Name} {prey.Times} 次", Palette.Players[prey.Id]));
-            // 底下最多兩行，再多紙牌會超出畫面；有新稱號就讓給它
-            foreach (var (text, color) in tales.Take(bare ? 0 : news == "" ? 2 : 1)) rivals.AddChild(Ui.Centered(text, 24, color));
+            told = [.. tales.Select(t => Ui.Centered(t.Text, 24, t.Color))];
+            foreach (Label tale in told) rivals.AddChild(tale);
         }
         if (Couch && !s.Teamed)
         {
@@ -637,9 +636,16 @@ public partial class Hud : CanvasLayer
         }
         // 揭曉後才寫，免得先說出輸贏
         rivals.AddChild(fresh);
-        fresh.Visible = news != "";
         rivals.AddChild(tip);
-        tip.Visible = bare;
+        void MakeRoom()
+        {
+            fresh.Visible = news != "";
+            // 一個都還沒戴的人多半不知道可以戴
+            tip.Visible = news != "" && Settings.Title == "";
+            // 底下最多兩行，再多紙牌會超出畫面；有新稱號就讓給它
+            for (int i = 0; i < told.Count; i++) told[i].Visible = i < (tip.Visible ? 0 : fresh.Visible ? 1 : 2);
+        }
+        MakeRoom();
         Button? keep = KeepButton();
         if (keep != null) rivals.AddChild(keep);
         // 只對自己有用的，存成圖片時藏起來
@@ -653,7 +659,11 @@ public partial class Hud : CanvasLayer
         board.AddThemeConstantOverride("separation", 36);
         box.AddChild(board);
         // 自己或自己這隊贏了才灑，和其他名次的結算分得開
-        bool shown = false;
+        bool shown = false, crowned = false;
+        void ShowNews()
+        {
+            if (news != "") (fresh.Text, tip.Text) = ($"新稱號：{news}", "到稱號簿戴上看看");
+        }
         Action cheer = () =>
         {
             shown = true;
@@ -664,7 +674,7 @@ public partial class Hud : CanvasLayer
             _settled = true;
             tally.Visible = s.Teamed;
             if (!Online && _record != null) _record.Text = _recordText;
-            if (news != "") (fresh.Text, tip.Text) = ($"新稱號：{news}", "到稱號簿戴上看看");
+            ShowNews();
             Audio.Instance?.Home();
             Audio.Instance?.Play(mineToo ? Audio.Sound.Victory : Audio.Sound.Settled);
         };
@@ -727,6 +737,17 @@ public partial class Hud : CanvasLayer
                     bool? wants = WantsAgain(p.Id);
                     cell.Text = wants switch { true => "好", false => "……", null => "" };
                     cell.LabelSettings.FontColor = wants == true ? Palette.Jade : Palette.InkSoft;
+                }
+                // 總冠軍比結算晚一點才從伺服器送到
+                if (!crowned && !Watching && Series().Crowns(s.Players[_localId].Name))
+                {
+                    crowned = true;
+                    if (TitleBook.Keep(Titles.Champion))
+                    {
+                        news = news == "" ? Titles.Champion : $"{news}、{Titles.Champion}";
+                        MakeRoom();
+                        if (shown) ShowNews();
+                    }
                 }
                 // 名次揭曉之後才顯示，不然會先說出是誰贏
                 (string, int)[] wins = shown ? [.. again.Select(a => (a.Player.Name, Wins(a.Player.Id)))] : [];

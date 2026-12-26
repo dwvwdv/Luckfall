@@ -250,6 +250,7 @@ public class NoBotsTests
             PlayRound(all, 50);
             total += _host.Sim!.Players[1].Luck;
             Assert.Equal((round, 3, ("客2", total)), (all[0].Series.Rounds, all[0].Series.Games, all[0].Series.Standings[0]));
+            Assert.Equal(round == 3, all[1].Series.Crowns("客2"));
             Tick(80);
             Assert.Equal((round, ("客2", total)), (all[0].Lobby!.Series!.Rounds, all[0].Lobby!.Series!.Standings[0]));
             // 換玩法或時間接著算；離線又回來分數還在
@@ -269,6 +270,10 @@ public class NoBotsTests
             Tick(10);
             Assert.Equal((round, ("客2", total)), (all[0].Lobby!.Series!.Rounds, all[0].Lobby!.Series!.Standings[0]));
         }
+        SeriesInfo over = all[0].Lobby!.Series!;
+        Assert.False(over.Crowns(over.Standings[1].Name));
+        Assert.False((over with { Standings = [("客2", 9)] }).Crowns("客2"));
+        Assert.False((over with { Standings = [("客2", 9), ("客", 9)] }).Crowns("客2"));
         // 再開局就是新的一輪
         PlayRound(all, 0);
         Assert.Equal((1, _host.Sim!.Players[1].Luck), (all[0].Series.Rounds, all[0].Series.Standings.Single(s => s.Name == "客2").Score));

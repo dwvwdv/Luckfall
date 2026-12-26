@@ -68,6 +68,12 @@ public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int
 public sealed record SeriesInfo(int Rounds, int Games, (string Name, int Score)[] Standings)
 {
     public static readonly SeriesInfo None = new(0, 0, []);
+
+    /// <summary>總冠軍，同分並列；還沒打完時是空的。</summary>
+    public string[] Champions => Games > 0 && Rounds == Games && Standings.Length > 0 ? [.. Standings.TakeWhile(p => p.Score == Standings[0].Score).Select(p => p.Name)] : [];
+
+    /// <summary>得到總冠軍的稱號；只有自己一個人或全部同分時不算。</summary>
+    public bool Crowns(string name) => Champions is var top && top.Length < Standings.Length && top.Contains(name);
 }
 /// <param name="MapIndex">這一局的地圖；輪替時也會先公布。</param>
 /// <param name="SecondsLeft">0 表示還沒開始倒數。</param>

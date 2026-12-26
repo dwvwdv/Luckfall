@@ -281,6 +281,8 @@ def flourish():
         ["kk.......", "kskkkk...", "ksrrrrkk.", "ksrgrrrrk", "ksrrrrkk.", "kskkkk...", "ksk......", "ksk......", "kkk......"],
         # 皮影的花臉
         [".kkkkkkk.", "kvvvrvvvk", "kvpprppvk", "kppprpppk", "kpkkpkkpk", "kpppppppk", "kvppkppvk", ".kvrrrvk.", "..kkkkk.."],
+        # 金冠
+        ["....k....", ".k.kgk.k.", "kgkkgkkgk", "kggkgkggk", "kgggggggk", "kgrgpgrgk", "kgggggggk", "ksssssssk", ".kkkkkkk."],
     )])
 
 
