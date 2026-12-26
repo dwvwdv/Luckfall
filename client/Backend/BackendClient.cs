@@ -62,7 +62,12 @@ public sealed record FriendRecord(string Id, int Matches, int Ahead);
 /// <param name="Searching">除了自己，現在有幾人正在找對手。</param>
 /// <param name="Rooms">none 是沒有遊戲主機在線上，full 是房間都開滿了，平常是空白。</param>
 /// <param name="Plan">我告訴好友幾點會來（Unix 秒），沒約是 0。</param>
-public sealed record FriendList(string Code, Friend[] Friends, int Online = 0, int Playing = 0, int Searching = 0, string Rooms = "", long Plan = 0);
+/// <param name="Open">房主開放路人加入的房間；後端還沒更新時是 null。</param>
+public sealed record FriendList(string Code, Friend[] Friends, int Online = 0, int Playing = 0, int Searching = 0, string Rooms = "", long Plan = 0, OpenRoom[]? Open = null);
+/// <param name="Name">房裡的其中一人。</param>
+/// <param name="Waiting">還在大廳等人；否則是對局中，進去接手一名電腦。</param>
+/// <param name="Left">這一局大約還剩幾秒。</param>
+public sealed record OpenRoom(string Server, string Room, string Name, int Players, bool Waiting, int Left = 0);
 /// <summary>好友或自己在今日場地拿過的最高氣運。</summary>
 public sealed record DailyScore(string Name, int Luck, bool Me);
 /// <summary>送出好友邀請的結果。</summary>
@@ -275,6 +280,9 @@ public sealed class BackendClient
 
     /// <summary>不用等邀請，直接去好友現在的房間。</summary>
     public Task<Handoff> JoinFriend(string id, CancellationToken cancel = default) => Guard(() => Call<Handoff>("play", new { from = id, version = Wire.Version }, cancel), "對方的房間滿了，或已經離開");
+
+    /// <summary>進開放路人加入的房間。</summary>
+    public Task<Handoff> Join(OpenRoom room, CancellationToken cancel = default) => Guard(() => Call<Handoff>("play", new { room = room.Room, server = room.Server, version = Wire.Version }, cancel), "這間房已經滿了，或不再開放");
 
     /// <summary>不等配對直接進場；房號空白為公開房。</summary>
     public Task<Handoff> Play(string room, CancellationToken cancel = default) => Guard(() => PlayIn(room, cancel));
