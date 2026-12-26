@@ -179,7 +179,14 @@ jobs:
         env:
           LUCKFALL_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          tools/export_android.sh build/test/Luckfall-x86_64.apk x86_64
+          # 測試版和它的更新版要用同一把金鑰，系統才肯換
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.keystore" -storepass temporary -alias luckfall -keyalg RSA -validity 365 -dname "CN=Luckfall Test"
+          test_apk() { LUCKFALL_KEYSTORE="$RUNNER_TEMP/test.keystore" LUCKFALL_KEYSTORE_PASSWORD=temporary tools/export_android.sh "$1" x86_64; }
+          test_apk build/test/Luckfall-x86_64.apk
+          cp project.godot "$RUNNER_TEMP/project.godot"
+          sed -i 's#^config/version=.*#config/version="99.0.0"#' project.godot
+          test_apk build/test/newer.apk
+          cp "$RUNNER_TEMP/project.godot" project.godot
           if [ -n "$KEYSTORE" ]; then
             base64 -d <<< "$KEYSTORE" > "$RUNNER_TEMP/luckfall.keystore"
             export LUCKFALL_KEYSTORE="$RUNNER_TEMP/luckfall.keystore"
@@ -207,7 +214,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: tests/android.sh build/test/Luckfall-x86_64.apk shots
+          script: tests/android.sh build/test/Luckfall-x86_64.apk shots build/test/newer.apk
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: android-shots, path: shots, retention-days: 7, if-no-files-found: ignore }
