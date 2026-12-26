@@ -333,6 +333,40 @@ def night():
     loop("night", beat * 4 * bars, layers, 3)
 
 
+def stream():
+    """水邊、水底、雪地與竹林的配樂：以商音為主，笛子主奏，古箏的十六分音像流水。長度與速度必須和 music 相同。"""
+    beat, bars = 60 / 104, 16
+    own = np.random.default_rng(53)
+    phrases = [
+        [(0, 2.5, 6), (2.5, .5, 7), (3, 1, 8)], [(0, 1, 9), (1, .5, 8), (1.5, 2, 6)],
+        [(0, 1.5, 8), (1.5, .5, 9), (2, 1, 11), (3, 1, 9)], [(0, .5, 8), (.5, .5, 9), (1, 2.6, 8)],
+        [(0, 1.5, 11), (1.5, .5, 12), (2, 1, 11), (3, 1, 9)], [(0, 1, 8), (1, .5, 9), (1.5, .5, 8), (2, 1.6, 6)],
+        [(0, 1, 5), (1, 1, 6), (2, .5, 8), (2.5, .5, 7), (3, 1, 5)], [(0, 3, 6)],
+    ]
+    bass = [1, -1, 3, 1, 4, 3, 0, 1]
+    # 第二遍的前四小節笛子休息，換古箏奏同一段，聽起來像對答
+    lead = [(bar * 4 + b, held, d) for bar in range(bars) if not 8 <= bar < 12 for b, held, d in phrases[bar % 8]]
+    layers = [(0, .085, sing(lead, beat, FLUTE, .1, own))]
+    for bar in range(bars):
+        at, answer, low = bar * 4 * beat, 8 <= bar < 12, bass[bar % 8]
+        # 一起一伏的流水，每拍的頭一個音稍重
+        for step, d in enumerate((0, 2, 4, 5, 7, 5, 4, 2) * 2):
+            layers.append((at + step * .25 * beat, .2 if step % 4 == 0 else .11, pluck(note(low + 5 + d), .9, .3, own)))
+        if answer:
+            for b, held, d in phrases[bar % 8]:
+                layers.append((at + b * beat, .55, pluck(note(d), 2.4, .5, own)))
+                if held >= 1.5:  # 長音輪指
+                    layers += [(at + (b + .5 + i * .25) * beat, .2, pluck(note(d), .8, .4, own)) for i in range(int(held * 4) - 2)]
+        for b in (0, 2.5):
+            layers.append((at + b * beat, .65, pluck(note(low, 98.0), 2.4, .12, own)))
+        layers.append((at, .3, sweep(.4, 120, 60, 30) * np.exp(-seconds(.4) * 10)))
+        for b in (1, 2, 3.5):
+            layers.append((at + b * beat, .07, bell(.1, 900, [(1, 1), (2.3, .3)], 55)))
+        if bar % 4 == 0:
+            layers.append((at, .07, bell(3, 784, CHIME, 1.6)))
+    loop("stream", beat * 4 * bars, layers, 3, .58)
+
+
 def home():
     """主頁與大廳的配樂：慢板，笛子主奏，古箏只點幾個音。"""
     beat, bars = 60 / 69, 12
@@ -468,6 +502,7 @@ if __name__ == "__main__":
     drafts()
     rush()
     night()
+    stream()
     home()
     ambience()
     deep()

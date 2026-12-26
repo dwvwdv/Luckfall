@@ -2,6 +2,9 @@ using Godot;
 
 namespace Luckfall.Client;
 
+/// <summary>對局的配樂：明亮的場地、昏暗的場地、有水有雪或清幽的場地。</summary>
+public enum Tune { Day, Night, Stream }
+
 /// <summary>音效與背景音樂。音檔由 tools/make_audio.py 合成。</summary>
 public partial class Audio(Settings settings) : Node
 {
@@ -28,10 +31,14 @@ public partial class Audio(Settings settings) : Node
     private readonly AudioStreamPlayer _air = new();
     /// <summary>白天聽鳥叫的場地，黃昏時換成的蟲鳴。</summary>
     private readonly AudioStreamPlayer _evening = new();
-    /// <summary>明亮、昏暗場地的兩首配樂與戰鼓同長同速，一起播放，只調各自的音量。</summary>
-    private readonly AudioStreamSynchronized _score = new() { StreamCount = 3 };
-    private float _drums, _fight, _dark;
-    private bool _fighting, _dim;
+    /// <summary>各種場地的配樂與戰鼓同長同速，一起播放，只調各自的音量。順序同 <see cref="Tune"/>，最後是戰鼓。</summary>
+    private readonly AudioStreamSynchronized _score = new() { StreamCount = Tunes + 1 };
+    private static readonly int Tunes = Enum.GetValues<Tune>().Length;
+    /// <summary>每首配樂現在的份量，加起來是 1。</summary>
+    private readonly float[] _shares = new float[Tunes];
+    private float _drums, _fight;
+    private bool _fighting;
+    private Tune _tune;
     private int _next, _combo;
     private float _lastCoin = -1;
 
@@ -46,7 +53,7 @@ public partial class Audio(Settings settings) : Node
         // 多個爆炸同時響也不會破音
         AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = -1 });
         for (int i = 0; i < Voices; i++) AddChild(_voices[i] = new());
-        string[] tracks = ["music", "night", "rush"];
+        string[] tracks = ["music", "night", "stream", "rush"];
         for (int i = 0; i < tracks.Length; i++) _score.SetSyncStream(i, Track(tracks[i]));
         (_home.Stream, _battle.Stream) = (Track("home"), _score);
         AddChild(_home);
@@ -88,14 +95,14 @@ public partial class Audio(Settings settings) : Node
     public void Battle(Art.Theme arena, Weather weather)
     {
         string around = Skies.Ambience(arena, weather);
-        (_fighting, _dim) = (true, arena.Dim);
+        (_fighting, _tune) = (true, arena.Tune);
         _air.Stream = Track(around);
         _air.Play();
         Dusk = 0;
         _evening.Stream = around == "birds" ? Track("crickets") : null;
         if (_evening.Stream != null) _evening.Play();
         if (_fight > 0) return;
-        _dark = _dim ? 1 : 0;
+        for (int i = 0; i < Tunes; i++) _shares[i] = i == (int)_tune ? 1 : 0;
         _battle.Play();
     }
 
@@ -111,7 +118,7 @@ public partial class Audio(Settings settings) : Node
         float step = (float)delta / 1.5f;
         _drums = Mathf.MoveToward(_drums, Rush ? 1 : 0, step);
         _fight = Mathf.MoveToward(_fight, _fighting ? 1 : 0, step);
-        _dark = Mathf.MoveToward(_dark, _dim ? 1 : 0, step);
+        for (int i = 0; i < Tunes; i++) _shares[i] = Mathf.MoveToward(_shares[i], i == (int)_tune ? 1 : 0, step);
         Blend();
         if (_fight >= 1 && _home.Playing) _home.Stop();
         if (_fight <= 0 && _battle.Playing)
@@ -131,7 +138,7 @@ public partial class Audio(Settings settings) : Node
         _air.VolumeLinear = settings.SoundVolume * AirLevel * _fight * Mathf.Sqrt(1 - evening);
         _evening.VolumeLinear = settings.SoundVolume * AirLevel * _fight * Mathf.Sqrt(evening);
         _battle.PitchScale = 1 + _drums * .08f;
-        float[] volumes = [Mathf.Sqrt(1 - _dark), Mathf.Sqrt(_dark), _drums * DrumLevel];
+        float[] volumes = [.. _shares.Select(Mathf.Sqrt), _drums * DrumLevel];
         for (int i = 0; i < volumes.Length; i++) _score.SetSyncStreamVolume(i, Mathf.Max(Silent, Mathf.LinearToDb(volumes[i])));
     }
 
