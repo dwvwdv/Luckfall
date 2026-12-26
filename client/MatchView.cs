@@ -41,6 +41,8 @@ public partial class MatchView : Node2D
     private float _alpha, _time, _hurt;
     /// <summary>自己的技能最近一次冷卻完成的時間。</summary>
     private float _ready = float.NegativeInfinity;
+    /// <summary>自己上次走過密道的時刻。</summary>
+    private float _slipped = float.NegativeInfinity;
     /// <summary>皇冠飛到新榜首頭上要花的秒數。</summary>
     private const float CrownFlight = .5f;
     /// <summary>自己奪下榜首時，氣運有這麼多、而且離上次夠久才喝采。</summary>
@@ -219,6 +221,12 @@ public partial class MatchView : Node2D
         _dodged = !Staged && next.Phase == MatchPhase.Playing && _dodges.Advance(next, events, _localId);
         if (_dodged) _fx.Dodge(V(next.Players[_localId].Pos), V(next.Players[_localId].Vel));
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
+        for (int i = 0; i < next.Players.Length; i++)
+        {
+            if (!Slipped(i)) continue;
+            _fx.Slip(V(_prev.Players[i].Pos), V(next.Players[i].Pos));
+            if (i == _localId && !Staged) _slipped = _time;
+        }
         foreach (BombView b in next.Bombs)
         {
             if (b.Trick == Trick.None) continue;
@@ -398,8 +406,7 @@ public partial class MatchView : Node2D
         for (int i = 0; i < _now.Players.Length; i++)
         {
             PlayerView from = _prev.Players[i], to = _now.Players[i];
-            // 進場與換局不會讓高度剛好不變，只有密道會
-            if (MathF.Abs(to.Pos.X - from.Pos.X) > ArenaMap.Teleport && MathF.Abs(to.Pos.Y - from.Pos.Y) < ArenaMap.TileSize) audio.Play(Audio.Sound.Passage, V(to.Pos) - ear);
+            if (Slipped(i)) audio.Play(Audio.Sound.Passage, V(to.Pos) - ear);
             else if (Riding(to) && !Riding(from)) Gust(i, V(to.Pos) - ear, 1);
             // 橫風大家都在裡面走來走去，只有自己走進去才出聲，音高低一些
             else if (i == _localId && Windy(to) && !Windy(from)) Gust(i, default, .7f);
@@ -465,6 +472,13 @@ public partial class MatchView : Node2D
         if (_time - _gusted.GetValueOrDefault(id, -10) < 1.2f) return;
         _gusted[id] = _time;
         _audio?.Play(Audio.Sound.Whoosh, offset, pitch);
+    }
+
+    /// <summary>剛走過密道。進場與換局不會讓高度剛好不變，只有密道會。</summary>
+    private bool Slipped(int id)
+    {
+        Vec2 from = _prev.Players[id].Pos, to = _now.Players[id].Pos;
+        return MathF.Abs(to.X - from.X) > ArenaMap.Teleport && MathF.Abs(to.Y - from.Y) < ArenaMap.TileSize;
     }
 
     /// <summary>踩到大鼓的那一刻：只有鼓能讓上升速度遠超過跳躍。</summary>
@@ -614,6 +628,7 @@ public partial class MatchView : Node2D
         DrawPlayer(_now.Players[_localId]);
         _fx.DrawGrabs(this, PlayerPos);
         Effects.DrawReady(this, PlayerPos(_localId), _now.Players[_localId].Profession, _time - _ready);
+        Effects.DrawFound(this, PlayerPos(_localId), _time - _slipped);
         DrawNames();
         _fx.DrawAbove(this, _font);
         Vector2 view = GetViewportRect().Size / Zoom;
