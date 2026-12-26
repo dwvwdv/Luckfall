@@ -191,15 +191,25 @@ jobs:
           signed=false
           if [ -n "$KEYSTORE" ]; then
             # 貼上時多帶的空白與換行不算錯
-            key="$RUNNER_TEMP/luckfall.keystore" password=$(tr -d '[:space:]' <<< "$PASSWORD")
-            opens() { keytool -list -keystore "$key" -storepass:env TRY -alias luckfall > /dev/null 2>&1; }
-            if ! tr -d '[:space:]' <<< "$KEYSTORE" | base64 -d > "$key" 2> /dev/null; then why="ANDROID_KEYSTORE_BASE64 不是完整的 base64"
-            elif [ "$(head -c 2 "$key" | od -An -tx1)" != " 30 82" ]; then why="ANDROID_KEYSTORE_BASE64 解開後不是金鑰檔"
-            # 檔案開頭寫著自己多長，貼一半的話對不起來
-            elif [ $((0x$(head -c 4 "$key" | tail -c 2 | od -An -tx1 | tr -d ' ') + 4)) != "$(stat -c %s "$key")" ]; then why="ANDROID_KEYSTORE_BASE64 沒有貼完整"
-            elif ! TRY=$password opens; then why="ANDROID_KEYSTORE_PASSWORD 打不開這把金鑰（$([ -n "$password" ] && echo 內容不符 || echo 沒有設定)）"
+            key="$RUNNER_TEMP/luckfall.keystore"
+            export LUCKFALL_KEYSTORE_PASSWORD=$(tr -d '\r\n' <<< "$PASSWORD")
+            ask() { keytool -J-Duser.language=en "$@" -keystore "$key" -storepass:env LUCKFALL_KEYSTORE_PASSWORD 2> /dev/null < /dev/null; }
+            tr -d '[:space:]' <<< "$KEYSTORE" | base64 -d > "$key" 2> /dev/null && whole=true || whole=false
+            # 自己產生的金鑰別名不一定叫 luckfall，拿第一把能簽章的
+            alias=$(ask -list -v | awk '/^Alias name: / { name = substr($0, 13) } /^Entry type: PrivateKeyEntry/ { print name; exit }')
+            case "$(head -c 4 "$key" | od -An -tx1 | tr -d ' ')" in
+              3082*) [ $((0x$(head -c 4 "$key" | tail -c 2 | od -An -tx1 | tr -d ' ') + 4)) = "$(stat -c %s "$key")" ] || whole=false ;; # 開頭寫著自己多長
+              feedfeed) ;;
+              *) whole=no ;;
+            esac
+            if [ $whole = no ]; then why="ANDROID_KEYSTORE_BASE64 解開後不是金鑰檔"
+            elif ! $whole; then why="ANDROID_KEYSTORE_BASE64 沒有貼完整"
+            elif [ -z "$LUCKFALL_KEYSTORE_PASSWORD" ]; then why="沒有設定 ANDROID_KEYSTORE_PASSWORD"
+            elif ! ask -list > /dev/null; then why="ANDROID_KEYSTORE_PASSWORD 打不開 ANDROID_KEYSTORE_BASE64 這把金鑰"
+            elif [ -z "$alias" ]; then why="ANDROID_KEYSTORE_BASE64 裡沒有能簽章的金鑰"
+            elif ! ask -certreq -alias "$alias" > /dev/null; then why="金鑰本身的密碼和檔案的密碼不同"
             else signed=true; fi
-            if $signed; then export LUCKFALL_KEYSTORE="$key" LUCKFALL_KEYSTORE_PASSWORD="$password"
+            if $signed; then export LUCKFALL_KEYSTORE="$key" LUCKFALL_KEYSTORE_ALIAS="$alias"
             # 簽章不能用時電腦版還是要能出版，只是這一版沒有安卓版
             else echo "::warning title=安卓版沒有正式簽章::$why，這次不會發布安卓版"; fi
           fi

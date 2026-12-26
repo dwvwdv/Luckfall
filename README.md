@@ -28,8 +28,8 @@ ANDROID_HOME=~/Android/Sdk tools/export_android.sh build/android/Luckfall.apk
 
 CI 每次都會匯出，並在模擬器上實際玩一次（`tests/android.sh`）。要隨版本一起發布，先在 repo 的 Settings → Secrets and variables → Actions 設定：
 
-- `ANDROID_KEYSTORE_BASE64`：簽章金鑰檔的 base64，金鑰別名要叫 `luckfall`
-- `ANDROID_KEYSTORE_PASSWORD`：它的密碼
+- `ANDROID_KEYSTORE_BASE64`：簽章金鑰檔（PKCS12 或 JKS）的 base64，別名不限，會用第一把能簽章的
+- `ANDROID_KEYSTORE_PASSWORD`：金鑰檔的密碼；金鑰本身的密碼要和它相同
 
 沒有設定時只發布電腦版。金鑰遺失或換掉後，已經安裝的人就不能直接更新，要先移除再裝，請自己另外備份，不要放進 repo。
 
