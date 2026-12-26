@@ -310,4 +310,58 @@ public class ArenaCheckTests(ITestOutputHelper output)
         for (int x = 3; x < 13; x += 2) few.Paint(x, 23, x, 23, '|');
         Assert.Contains(ArenaCheck.Run(few), p => p.Text.Contains("最多 8 面"));
     }
+
+    [Fact]
+    public void Platforms_nobody_can_climb_are_pointed_out()
+    {
+        foreach (ArenaMap map in Maps.All)
+        {
+            var clock = Stopwatch.StartNew();
+            Assert.Empty(ArenaCheck.Unreached(map).Select(c => $"{map.Name} {c}"));
+            output.WriteLine($"{map.Name} {clock.ElapsedMilliseconds} ms");
+        }
+
+        // 編輯器畫的虛線就是跳得到的最高一列，再高一格就上不去
+        ArenaDraft draft = ArenaDraft.Blank("空");
+        int floor = Enumerable.Range(0, draft.Height).First(y => draft[4, y] == '#' && y > 0), top = floor - PlayerMotion.JumpRows;
+        for (int y = 1; y < floor; y++) draft.Paint(1, y, draft.Width - 2, y, '.');
+        draft.Paint(4, floor - 1, 4, floor - 1, 'P');
+        draft.Paint(8, top, 12, top, '=');
+        Assert.Empty(ArenaCheck.Unreached(draft.Build()));
+        draft.Paint(8, top, 12, top, '.');
+        draft.Paint(8, top - 1, 12, top - 1, '=');
+        Assert.Contains((10, top - 1), ArenaCheck.Unreached(draft.Build()));
+    }
+
+    [Fact]
+    public void Pieces_can_be_moved_as_one_block()
+    {
+        ArenaDraft draft = ArenaDraft.Blank("空");
+        string empty = string.Join("\n", draft.Rows);
+        draft.Paint(5, 10, 8, 10, '=');
+        draft.Paint(6, 11, 6, 11, '>');
+        Assert.True(draft.Move(4, 9, 9, 12, 3, 2));
+        Assert.Equal('.', draft[5, 10]);
+        Assert.Equal(('=', '=', '>'), (draft[8, 12], draft[11, 12], draft[9, 13]));
+        // 另一邊跟著搬，方向相反
+        Assert.Equal(('=', '<'), (draft[draft.Width - 1 - 8, 12], draft[draft.Width - 1 - 9, 13]));
+        // 拖出場外就停在牆邊，搬回來和原本一樣
+        Assert.Equal((-6, -10), draft.Reach(7, 11, 12, 14, -99, -99));
+        Assert.True(draft.Move(7, 11, 12, 14, -3, -2));
+        draft.Paint(5, 10, 8, 11, '.');
+        Assert.Equal(empty, string.Join("\n", draft.Rows));
+
+        // 跨過正中央的只能上下搬
+        int middle = draft.Width / 2;
+        draft.Paint(middle - 3, 10, middle - 1, 10, '=');
+        Assert.Equal((0, 2), draft.Reach(middle - 4, 10, middle + 3, 10, 5, 2));
+        // 框裡什麼都沒有就不算修改
+        Assert.False(draft.Move(3, 4, 5, 6, 2, 0));
+
+        // 搬走之後補回水
+        ArenaDraft deep = ArenaDraft.From(Maps.All.IndexOf(Maps.DragonPalace), "水底");
+        int row = Enumerable.Range(1, deep.Height).First(y => Enumerable.Range(1, 15).Any(x => deep[x, y] == '='));
+        Assert.True(deep.Move(1, row, 15, row, 0, 1));
+        Assert.DoesNotContain(deep.Rows, line => line.Contains('.'));
+    }
 }

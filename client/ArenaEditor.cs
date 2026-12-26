@@ -17,6 +17,7 @@ public partial class ArenaEditor(int slot) : Panel
         ('O', "大鼓", "踩上去彈得很高，兩格一面"),
         ('^', "上升氣流", "按住跳躍往上飛，至少七格高"),
         ('!', "間歇泉", "每八秒噴一次，把人和爆竹往上沖，至少七格高"),
+        ('*', "雲台", "像平台，但每八秒會散開一陣子，上下兩層輪流"),
         ('|', "屏風", "擋爆炸不擋人，左右共八面"),
         ('@', "密道", "畫在最左或最右的牆上，通到對面"),
         ('>', "往右滾", "會動的地面，人和爆竹都被帶著走"),
@@ -25,18 +26,19 @@ public partial class ArenaEditor(int slot) : Panel
         ('{', "往左吹", "橫風，推著人和爆竹走"),
         ('~', "冰面", "站在上面煞不住"),
         ('w', "水", "走得慢，但跳得更高；拉出一片會避開平台"),
+        (Stage.Hand, "搬移", "先框一塊，再從框裡拖到新位置"),
     ];
 
     private static readonly (int Width, int Height, string Name)[] Sizes = [(40, 24, "小"), (52, 26, "中"), (60, 34, "大")];
 
     private readonly Label _help = Ui.Text("", 24, Palette.InkSoft), _status = Ui.Text("", 24, Palette.Ink);
-    private readonly List<string> _undo = [];
+    private readonly List<string> _undo = [], _redo = [];
     private readonly Button[] _tools = new Button[Tools.Length];
     private int _tool;
     private ArenaDraft _draft = null!;
     private Stage _stage = null!;
     private LineEdit _name = null!;
-    private Button _play = null!, _back = null!, _look = null!, _size = null!, _trial = null!;
+    private Button _play = null!, _back = null!, _again = null!, _look = null!, _size = null!, _trial = null!;
     /// <summary>每改一次加一，電腦試打的結果回來時才知道是不是舊的。</summary>
     private int _edition;
 
@@ -63,9 +65,11 @@ public partial class ArenaEditor(int slot) : Panel
 
         _stage = new Stage { Tile = Tools[0].Tile };
         _stage.Painted += (from, to, tile) => Change(() => _draft.Paint(from.X, from.Y, to.X, to.Y, tile));
+        _stage.Moved += (from, to, by) => Change(() => _draft.Move(from.X, from.Y, to.X, to.Y, by.X, by.Y));
         _stage.Entered += () => Say(PlayerInput.UsingPad
-            ? "方向鍵移動，按住 A 拉出一塊，X 擦掉，LB／RB 換工具，Y 復原，B 回工具列"
-            : "方向鍵移動，按住 Enter 拉出一塊，Delete 擦掉，PageUp／PageDown 換工具，Ctrl+Z 復原，Esc 回工具列");
+            ? "方向鍵移動，按住 A 拉出一塊，X 擦掉，LB／RB 換工具，Y 復原，按下右搖桿重做，B 回工具列"
+            : "方向鍵移動，按住 Enter 拉出一塊，Delete 擦掉，PageUp／PageDown 換工具，Ctrl+Z 復原，Ctrl+Y 重做，Esc 回工具列");
+        _stage.Sampled += tile => Choose(Array.FindIndex(Tools, t => t.Tile == tile));
         _stage.Left += () => _tools[_tool].GrabFocus();
         HBoxContainer top = Ui.Row(_stage, Side());
         top.AddThemeConstantOverride("separation", 10);
@@ -77,12 +81,13 @@ public partial class ArenaEditor(int slot) : Panel
         page.AddChild(Ui.Row(
             Ui.Small("返回", () => BackRequested?.Invoke()),
             _back = Ui.Small("復原", Undo),
-            Ui.Small("換底稿", () => AddChild(new TemplatePicker(PickTemplate))),
+            _again = Ui.Small("重做", Redo),
+            Ui.Small("換底稿", () => AddChild(new TemplatePicker("從哪一張開始改", TemplatePicker.Random, TemplatePicker.Random, i => i < 0 ? ArenaDraft.Blank("").Build() : Maps.All[i], PickTemplate))),
             Ui.Small("複製代碼", Copy),
             Ui.Small("貼上代碼", Paste),
             _trial = Ui.Small("電腦試打", Trial),
             _play));
-        foreach (Control b in _play.GetParent().GetChildren().Cast<Control>()) b.CustomMinimumSize = new(164, 0);
+        foreach (Control b in _play.GetParent().GetChildren().Cast<Control>()) b.CustomMinimumSize = new(142, 0);
         Pick(0);
         Refresh();
         _tools[0].GrabFocus();
@@ -111,8 +116,8 @@ public partial class ArenaEditor(int slot) : Panel
             });
             b.CustomMinimumSize = new((SideWidth - 6) / 2, 0);
             (b.ToggleMode, b.ButtonGroup, b.ButtonPressed) = (true, group, i == 0);
-            foreach (string state in (string[])["pressed", "hover_pressed"]) b.AddThemeStyleboxOverride(state, Ui.Skin("main", 16, 8));
-            foreach (string state in (string[])["normal", "hover"]) b.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : "quiet_hover", 16, 8));
+            foreach (string state in (string[])["pressed", "hover_pressed"]) b.AddThemeStyleboxOverride(state, Ui.Skin("main", 16, 6));
+            foreach (string state in (string[])["normal", "hover"]) b.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : "quiet_hover", 16, 6));
             foreach (string state in (string[])["font_pressed_color", "font_hover_pressed_color"]) b.AddThemeColorOverride(state, Palette.Paper);
             grid.AddChild(b);
         }
@@ -128,7 +133,12 @@ public partial class ArenaEditor(int slot) : Panel
         _size.CustomMinimumSize = new(small, 0);
         foreach (string state in (string[])["normal", "hover", "pressed"]) _size.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 10, 8));
         side.AddChild(grid);
-        _look = Ui.Small("", () => Change(() => { _draft.Look = (_draft.Look + 1) % Maps.All.Count; return true; }));
+        _look = Ui.Small("", () => AddChild(new TemplatePicker("換成哪一張的樣子", 0, _draft.Look, Dressed, look => Change(() =>
+        {
+            if (_draft.Look == look) return false;
+            _draft.Look = look;
+            return true;
+        }))));
         _look.CustomMinimumSize = new(SideWidth - small - 6, 0);
         foreach (string state in (string[])["normal", "hover", "pressed"]) _look.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 10, 8));
         HBoxContainer whole = Ui.Row(_look, _size);
@@ -154,8 +164,17 @@ public partial class ArenaEditor(int slot) : Panel
         if (!edit()) return;
         _undo.Add(before);
         if (_undo.Count > Undos) _undo.RemoveAt(0);
+        _redo.Clear();
         Refresh();
         if (!ArenaStore.Save(slot, _draft)) Say("存檔失敗，請確認磁碟空間", true);
+    }
+
+    /// <summary>自己的場地換成另一張的外觀會是什麼樣子。</summary>
+    private ArenaMap Dressed(int look)
+    {
+        ArenaDraft copy = ArenaDraft.FromCode(_draft.ToCode())!;
+        copy.Look = look;
+        return copy.Build();
     }
 
     private void Replace(ArenaDraft draft) => Change(() => { _draft = draft; return true; });
@@ -178,11 +197,17 @@ public partial class ArenaEditor(int slot) : Panel
         Say("排好了，不喜歡就再換一次底稿");
     }
 
-    private void Undo()
+    private void Undo() => Step(_undo, _redo);
+
+    private void Redo() => Step(_redo, _undo);
+
+    /// <summary>從一疊拿回上一個樣子，現在的樣子放到另一疊。</summary>
+    private void Step(List<string> from, List<string> to)
     {
-        if (_undo.Count == 0) return;
-        _draft = ArenaDraft.FromCode(_undo[^1])!;
-        _undo.RemoveAt(_undo.Count - 1);
+        if (from.Count == 0) return;
+        to.Add(_draft.ToCode());
+        _draft = ArenaDraft.FromCode(from[^1])!;
+        from.RemoveAt(from.Count - 1);
         Refresh();
         ArenaStore.Save(slot, _draft);
     }
@@ -222,11 +247,15 @@ public partial class ArenaEditor(int slot) : Panel
         _edition++;
         List<ArenaCheck.Problem> problems = ArenaCheck.Run(_draft);
         _stage.Show(_draft);
-        _stage.Highlight(problems.Count > 0 ? problems[0].Cells : [], Palette.Cinnabar);
-        if (problems.Count == 0) Say("沒有問題，可以開打");
+        IReadOnlyList<(int X, int Y)> lone = problems.Count == 0 ? ArenaCheck.Unreached(_draft.Build()) : [];
+        if (problems.Count > 0) _stage.Highlight(problems[0].Cells, Palette.Cinnabar);
+        else _stage.Highlight(lone, Palette.Gold);
+        if (lone.Count > 0) Say("可以開打，但標出來的平台沒有路上得去");
+        else if (problems.Count == 0) Say("沒有問題，可以開打");
         else Say(problems.Count == 1 ? problems[0].Text : $"{problems[0].Text}（還有 {problems.Count - 1} 個問題）", true);
         _play.Disabled = _trial.Disabled = problems.Count > 0;
         _back.Disabled = _undo.Count == 0;
+        _again.Disabled = _redo.Count == 0;
         _size.Text = $"{Sizes.Last(s => s.Width <= Math.Max(_draft.Width, Sizes[0].Width)).Name}型";
         _look.Text = $"外觀：{Maps.All[_draft.Look].Name}";
         if (_name.Text != _draft.Name && !_name.HasFocus()) _name.Text = _draft.Name;
@@ -235,6 +264,8 @@ public partial class ArenaEditor(int slot) : Panel
     public override void _UnhandledInput(InputEvent e)
     {
         if (PlayerInput.IsBack(e)) BackRequested?.Invoke();
+        else if (e is InputEventKey { Pressed: true } redo && redo.IsCommandOrControlPressed() && (redo.Keycode == Key.Y || redo.Keycode == Key.Z && redo.ShiftPressed)
+            || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.RightStick }) Redo();
         else if (e is InputEventKey { Pressed: true, Keycode: Key.Z } key && key.IsCommandOrControlPressed() || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.Y }) Undo();
         else if (e is InputEventKey { Pressed: true, Keycode: Key.Pagedown } or InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.RightShoulder }) Turn(1);
         else if (e is InputEventKey { Pressed: true, Keycode: Key.Pageup } or InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.LeftShoulder }) Turn(-1);
@@ -245,9 +276,11 @@ public partial class ArenaEditor(int slot) : Panel
     }
 
     /// <summary>不離開場地就換到前後一個工具。</summary>
-    private void Turn(int by)
+    private void Turn(int by) => Choose((_tool + by + Tools.Length) % Tools.Length);
+
+    private void Choose(int tool)
     {
-        int tool = (_tool + by + Tools.Length) % Tools.Length;
+        if (tool < 0) return;
         _tools[tool].ButtonPressed = true;
         if (!_stage.HasFocus()) _tools[tool].GrabFocus();
         Pick(tool);
@@ -287,8 +320,21 @@ public partial class ArenaEditor(int slot) : Panel
         /// <summary>按了返回，不再操作場地。</summary>
         public event Action? Left;
 
-        public char Tile { get; set; }
+        /// <summary>不是圖塊，是搬移工具。</summary>
+        public const char Hand = 'M';
+        private char _tile;
+        public char Tile
+        {
+            get => _tile;
+            set => (_tile, _held) = (value, null);
+        }
+        /// <summary>搬移工具框住的一塊。</summary>
+        private (Vector2I From, Vector2I To)? _held;
+        /// <summary>框好的一塊要搬多遠。</summary>
+        public event Action<Vector2I, Vector2I, Vector2I>? Moved;
         public event Action<Vector2I, Vector2I, char>? Painted;
+        /// <summary>滑鼠中鍵點了場地上的這種東西，想接著畫一樣的。</summary>
+        public event Action<char>? Sampled;
 
         private Vector2 Drawn => new Vector2(_draft!.Width, _draft.Height) * S * _zoom;
         private Vector2 Origin => ((Size - Drawn) / 2 + _shift).Round();
@@ -327,7 +373,7 @@ public partial class ArenaEditor(int slot) : Panel
 
         public void Show(ArenaDraft draft)
         {
-            _draft = draft;
+            (_draft, _held) = (draft, null);
             if (_at.X >= 0) _at = _at.Clamp(Vector2I.Zero, new(draft.Width - 1, draft.Height - 1));
             _world?.QueueFree();
             ArenaMap map = draft.Build();
@@ -341,6 +387,7 @@ public partial class ArenaEditor(int slot) : Panel
             _world.AddChild(new BeltView(map) { ZIndex = -9 });
             _world.AddChild(new GustView(map) { ZIndex = -8 });
             _world.AddChild(new GeyserView(map) { ZIndex = -8 });
+            _world.AddChild(new CloudView(map) { ZIndex = -9 });
             _world.AddChild(new WaterView(map, .5f) { ZIndex = map.Sunken ? -11 : -8 });
             _world.AddChild(new ScreenView(map) { ZIndex = -7 });
             _frame.AddChild(_world);
@@ -443,9 +490,31 @@ public partial class ArenaEditor(int slot) : Panel
             {
                 char tile = Brush;
                 (_from, _erasing, _keyed) = (null, false, false);
-                Painted?.Invoke(from, _at, tile);
+                Finish(from, tile);
             }
             return true;
+        }
+
+        /// <summary>從 <paramref name="from"/> 拉到游標所在的格子，放開了。</summary>
+        private void Finish(Vector2I from, char tile)
+        {
+            if (tile != Hand) { Painted?.Invoke(from, _at, tile); return; }
+            if (_held is { } held && Within(held, from))
+            {
+                // 放下就不再框著：框裡可能多了原本在那裡的東西，再拖會一起帶走
+                _held = null;
+                Moved?.Invoke(held.From, held.To, Carry(held, from));
+            }
+            else _held = _draft!.Pieces(from.X, from.Y, _at.X, _at.Y).Any() ? (from, _at) : null;
+        }
+
+        private static bool Within((Vector2I From, Vector2I To) held, Vector2I at) =>
+            at.X >= Math.Min(held.From.X, held.To.X) && at.X <= Math.Max(held.From.X, held.To.X) && at.Y >= Math.Min(held.From.Y, held.To.Y) && at.Y <= Math.Max(held.From.Y, held.To.Y);
+
+        private Vector2I Carry((Vector2I From, Vector2I To) held, Vector2I from)
+        {
+            (int x, int y) = _draft!.Reach(held.From.X, held.From.Y, held.To.X, held.To.Y, _at.X - from.X, _at.Y - from.Y);
+            return new(x, y);
         }
 
         private Vector2I Cell(Vector2 at)
@@ -464,6 +533,11 @@ public partial class ArenaEditor(int slot) : Panel
                 if (wheel.Pressed) ZoomBy(wheel.ButtonIndex == MouseButton.WheelUp ? 1.25f : .8f, wheel.Position, wheel.Position);
                 _at = Cell(wheel.Position);
             }
+            else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Middle, Pressed: true } pick)
+            {
+                _at = Cell(pick.Position);
+                Sampled?.Invoke(_draft![_at.X, _at.Y]);
+            }
             else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right } click)
             {
                 _at = Cell(click.Position);
@@ -476,7 +550,7 @@ public partial class ArenaEditor(int slot) : Panel
                 else if (_from is { } from && _erasing == (click.ButtonIndex == MouseButton.Right))
                 {
                     _from = null;
-                    Painted?.Invoke(from, _at, Brush);
+                    Finish(from, Brush);
                     _erasing = false;
                 }
                 // 手指離開後沒有停在哪一格
@@ -516,13 +590,60 @@ public partial class ArenaEditor(int slot) : Panel
                         DrawString(font, at + new Vector2(2, 12), player ? "人" : "運", HorizontalAlignment.Left, -1, 12, player ? Palette.Paper : Palette.Ink);
                     }
                 foreach ((int x, int y) in stage._marked) Mark(x, y, stage._markColor);
+                if (stage._tile == Hand && !stage._erasing) { DrawHeld(draft); return; }
                 if (stage._at.X < 0) return;
                 Vector2I from = stage._from ?? stage._at, to = stage._at;
-                foreach ((int x, int y) in draft.Area(from.X, from.Y, to.X, to.Y, stage.Brush))
+                (int X, int Y)[] area = [.. draft.Area(from.X, from.Y, to.X, to.Y, stage.Brush)];
+                if (Floors.Contains(stage.Brush)) Reach(area, font);
+                foreach ((int x, int y) in area)
                 {
                     Mark(x, y, Palette.Gold);
                     Mark(draft.Width - 1 - x, y, new Color(Palette.Gold, .5f));
                 }
+            }
+
+            /// <summary>框住的一塊；拖著走時東西先畫在新位置。</summary>
+            private void DrawHeld(ArenaDraft draft)
+            {
+                if (stage._held is { } held && (stage._from is not { } grip || Within(held, grip)))
+                {
+                    Vector2I by = stage._from is { } from ? stage.Carry(held, from) : Vector2I.Zero;
+                    foreach ((int x, int y) in draft.Pieces(held.From.X, held.From.Y, held.To.X, held.To.Y))
+                    {
+                        Mark(x + by.X, y + by.Y, Palette.Gold);
+                        Mark(draft.Width - 1 - x - by.X, y + by.Y, new Color(Palette.Gold, .5f));
+                    }
+                    Frame(held.From + by, held.To + by);
+                }
+                else if (stage._at.X >= 0) Frame(stage._from ?? stage._at, stage._at);
+            }
+
+            private void Frame(Vector2I from, Vector2I to)
+            {
+                var box = new Rect2((Vector2)new Vector2I(Math.Min(from.X, to.X), Math.Min(from.Y, to.Y)) * S, (Vector2)((from - to).Abs() + Vector2I.One) * S);
+                DrawRect(box.Grow(1), Palette.Ink, false, 4);
+                DrawRect(box.Grow(1), Palette.Paper, false, 2);
+            }
+
+            /// <summary>踩得住的圖塊，畫的時候標出從上面跳得到多高。</summary>
+            private const string Floors = "=#~*><";
+
+            /// <summary>從這一塊起跳，上面的平台最高能擺在虛線那一列；左右長度是跳得到的距離。水裡跳得更高，不標。</summary>
+            private void Reach((int X, int Y)[] area, Font font)
+            {
+                if (area.Length == 0) return;
+                int top = area.Min(c => c.Y), row = top - PlayerMotion.JumpRows;
+                if (row < 1 || stage._draft![area[0].X, top - 1] == 'w') return;
+                int left = Math.Max(1, area.Min(c => c.X) - PlayerMotion.JumpRows), right = Math.Min(stage._draft.Width - 1, area.Max(c => c.X) + PlayerMotion.JumpRows + 1);
+                for (int x = left * S; x < right * S; x += 8)
+                {
+                    DrawRect(new Rect2(x, row * S - 1, 6, 4), Palette.Ink);
+                    DrawRect(new Rect2(x + 1, row * S, 4, 2), Palette.Paper);
+                }
+                const string Text = "跳得到這裡";
+                var at = new Vector2(left * S, row * S - 4);
+                DrawStringOutline(font, at, Text, HorizontalAlignment.Left, -1, 12, 4, Palette.Ink);
+                DrawString(font, at, Text, HorizontalAlignment.Left, -1, 12, Palette.Paper);
             }
 
             private void Mark(int x, int y, Color color)
@@ -533,13 +654,16 @@ public partial class ArenaEditor(int slot) : Panel
         }
     }
 
-    /// <summary>從空場地或內建場地改起；選了可以復原。</summary>
-    private partial class TemplatePicker(Action<int> picked) : Panel
+    /// <summary>看縮圖挑一張：從哪張改起，或借用哪張的外觀。選了可以復原。</summary>
+    /// <param name="first">從哪一項列起：<see cref="Random"/> 含隨機排與空場地，0 只有內建場地。</param>
+    /// <param name="current">一開始停在哪一項。</param>
+    /// <param name="preview">縮圖畫哪張場地；隨機排不會問。</param>
+    private partial class TemplatePicker(string title, int first, int current, Func<int, ArenaMap> preview, Action<int> picked) : Panel
     {
         public const int Random = -2;
         private Action _close = null!;
 
-        public TemplatePicker() : this(_ => { }) { }
+        public TemplatePicker() : this("", 0, 0, i => Maps.All[i], _ => { }) { }
 
         public override void _Ready()
         {
@@ -547,14 +671,14 @@ public partial class ArenaEditor(int slot) : Panel
             ZIndex = 60;
             _close = Ui.Cover(this);
             VBoxContainer box = Ui.Screen(this);
-            box.AddChild(Ui.Centered("從哪一張開始改", 48, Palette.Cinnabar));
-            var grid = new GridContainer { Columns = 6 };
+            box.AddChild(Ui.Centered(title, 48, Palette.Cinnabar));
+            var grid = new GridContainer { Columns = 7 };
             grid.AddThemeConstantOverride("h_separation", 12);
             grid.AddThemeConstantOverride("v_separation", 12);
-            for (int i = Random; i < Maps.All.Count; i++) grid.AddChild(Card(i));
+            for (int i = first; i < Maps.All.Count; i++) grid.AddChild(Card(i));
             box.AddChild(grid);
             box.AddChild(Ui.Row(Ui.Button("返回", _close)));
-            grid.GetChild<Control>(0).GetChild<Control>(1).GrabFocus();
+            grid.GetChild<Control>(current - first).GetChild<Control>(1).GrabFocus();
         }
 
         private PanelContainer Card(int map)
@@ -562,7 +686,7 @@ public partial class ArenaEditor(int slot) : Panel
             var card = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
             card.AddThemeConstantOverride("separation", 4);
             var thumb = new MapCard.Thumb(2);
-            thumb.Show(map == Random ? null : map < 0 ? ArenaDraft.Blank("").Build() : Maps.All[map]);
+            thumb.Show(map == Random ? null : preview(map));
             card.AddChild(thumb);
             card.AddChild(Ui.Centered(map == Random ? "隨機排" : map < 0 ? "空場地" : Maps.All[map].Name, 24, Palette.Ink));
             PanelContainer plate = Ui.Plate(card, "inset", 8);

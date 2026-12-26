@@ -141,6 +141,13 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         // 安全時不主動走進即將爆炸的範圍；馬上另找目標，別在旁邊乾等
         if (!danger && InDanger(sim, nav.Feet(edge.To))) { _rethink = Math.Min(_rethink, 3); return Buttons.None; }
 
+        // 要去的雲台到時候散著：快聚起來就等一下，不然先往別處走走
+        if (!danger && Absent(sim, edge) is > 0 and var wait)
+        {
+            if (wait > 20) (_goal, _rethink, _retreat) = (_rng.Range(0, nav.Count - 1), wait, 0);
+            return Buttons.None;
+        }
+
         if (edge.Kind != NavGraph.Kind.Walk)
         {
             float off = nav.Feet(here).X - me.Motion.Pos.X;
@@ -152,6 +159,14 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         _edge = edge;
         _edgeTick = 0;
         return edge.Input(_edgeTick++);
+    }
+
+    /// <summary>照這條路跳過去時，那裡的雲台還要幾個 tick 才聚起來；踩得到就是 0。</summary>
+    private int Absent(MatchSim sim, in NavGraph.Edge edge)
+    {
+        (int x, int y) = (ArenaMap.ToTile(nav.Feet(edge.To).X), ArenaMap.ToTile(nav.Feet(edge.To).Y));
+        int then = sim.Tick + edge.Ticks;
+        return sim.Map.CloudAt(x, y) && Cloud.Gone(then, y) ? Cloud.Period - (int)Cloud.Phase(then, y) : 0;
     }
 
     private bool InDanger(MatchSim sim, Vec2 feet)
