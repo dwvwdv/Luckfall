@@ -31,13 +31,19 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         // 不在線上、或還沒加好友的人，用聊天軟體傳一行邀請最快
         _all = Ui.Dress(Ui.Button("全部邀請", InviteAll), Ui.Look.Main);
         _all.Visible = false;
+        string server = AccountFile.Show(backend.Url), page = backend.Server.Page && backend.Url.StartsWith("https://") ? backend.Url : "";
+        // 網址太長時排不出來，就只留複製
+        Button scan = Ui.Button("手機掃碼", () => { });
+        if (QrCode.Make(RoomInvite.Scan(room, server, page)) is { } code)
+            scan.Pressed += () => AddChild(new QrPanel(code, $"房號 {room}", [page != "" ? "用手機的相機掃，照著打開的網頁做就能進來" : "用手機的相機掃，把出現的那行字複製起來", "再打開遊戲的「線上配對」，就會問要不要加入"]));
+        else scan.Visible = false;
         box.AddChild(Ui.Row(_all, _back = Ui.Button("返回", Close), Ui.Button("複製邀請", () =>
         {
-            string text = RoomInvite.Text(room, AccountFile.Show(backend.Url), backend.Server.Page && backend.Url.StartsWith("https://") ? backend.Url : "");
+            string text = RoomInvite.Text(room, server, page);
             DisplayServer.ClipboardSet(text);
             BackendMenu.SeenClip = text;
             Say($"已複製，傳給朋友貼到「線上配對」的房號欄就能進來（房號 {room}）");
-        })));
+        }), scan));
         _back.GrabFocus();
     }
 

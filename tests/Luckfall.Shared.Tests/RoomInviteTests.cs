@@ -37,6 +37,16 @@ public class RoomInviteTests
     [InlineData("", false)]
     public void Clipboard_needs_to_mention_the_game(string text, bool expected) => Assert.Equal(expected, RoomInvite.IsFromFriend(text));
 
+    [Theory]
+    [InlineData("http://203.0.113.5:7350", "")]
+    [InlineData("a.b", "https://a.b/")]
+    public void Scanned_text_leads_to_the_room(string server, string page)
+    {
+        string text = RoomInvite.Scan("福運", server, page);
+        if (page != "") Assert.Equal("https://a.b/#%E7%A6%8F%E9%81%8B", text);
+        else { Assert.True(RoomInvite.IsFromFriend(text)); Assert.Equal(("福運", server), RoomInvite.Parse(text)); }
+    }
+
     [Fact]
     public void Lowercase_codes_work() => Assert.Equal(("AB3D", "a.b"), RoomInvite.Parse("ab3d@a.b。"));
 
