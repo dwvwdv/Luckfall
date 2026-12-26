@@ -137,7 +137,7 @@ public partial class MatchView : Node2D
         AddChild(new WaterView(map, map.Sunken ? .45f : .34f) { ZIndex = map.Sunken ? -11 : -8 });
         // 人的前面再蓋一層薄的，看起來才像泡在水裡
         AddChild(new WaterView(map, map.Sunken ? .05f : .2f) { ZIndex = 1 });
-        AddChild(_hint = new GimmickHint(map) { ZIndex = 2, Remember = Playing });
+        AddChild(_hint = new GimmickHint(map) { ZIndex = 2, Remember = Playing, NameOf = Couch ? new CouchPilot(0).NameOf : PlayerInput.NameOf });
         // 觀戰換人看時會重開畫面，維持原本的遠近，不要每次重新拉遠
         _away = Whole ? 1 : 0;
         Zoom = CloseUp;
@@ -224,6 +224,7 @@ public partial class MatchView : Node2D
         FindLeader();
         _overtake = Overtaken();
         if (!Staged) KeepGrudge(events);
+        (_fx.Partner, _fx.Everywhere) = (Partner, Whole);
         _fx.Advance(_prev, next, events, _localId);
         _dodged = !Staged && next.Phase == MatchPhase.Playing && _dodges.Advance(next, events, _localId);
         if (_dodged) _fx.Dodge(V(next.Players[_localId].Pos), V(next.Players[_localId].Vel));
@@ -245,13 +246,13 @@ public partial class MatchView : Node2D
         if (!Staged && !Watching) Rumble(events);
         if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0) _ready = _time;
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId) && !Whole) _hurt = 1;
-        Scored = _tookLead || events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == _localId && e.PlayerId != _localId);
+        Scored = _tookLead || events.Any(e => e.Kind == EventKind.PlayerHit && Mine(e.OtherId) && e.PlayerId != e.OtherId);
         if (_audio != null)
         {
             _audio.Rush = next.Phase == MatchPhase.Playing && Second(next.TicksLeft) <= Hud.RushSeconds;
             PlaySounds(events, _audio);
             // 炸到越多人鼓聲越高
-            if (_fx.ChainGrew > 0 && !Couch) _audio.Play(Audio.Sound.Drum, default, .9f + _fx.ChainGrew * .15f);
+            if (_fx.ChainGrew > 0) _audio.Play(Audio.Sound.Drum, default, .9f + _fx.ChainGrew * .15f);
             else if (_overtake != null) _audio.Play(Audio.Sound.Drum, default, _side > 0 ? 1.4f : .7f);
             else if (_avenged && !Couch || _tookLead) _audio.Play(Audio.Sound.Drum, default, 1.4f);
             else if (_lostLead && !Couch) _audio.Play(Audio.Sound.Drum, default, .7f);
@@ -326,7 +327,7 @@ public partial class MatchView : Node2D
     /// <summary>兩隊剛換人領先、自己剛炸到好幾個人、剛奪下或丟掉榜首時的大字，沒有就是 null。</summary>
     public string? Praise =>
         _overtake != null ? _overtake
-        : _fx.ChainGrew > 0 && !Couch ? Whose(_localId) + Effects.Praise(_fx.ChainGrew)
+        : _fx.ChainGrew > 0 ? Whose(_fx.ChainOwner) + Effects.Praise(_fx.ChainGrew)
         : _avenged && !Couch ? Whose(_localId) + "報仇！"
         : _tookLead ? Whose(_leader) + "登上榜首！"
         : _lostLead && !Couch ? "榜首被搶走了！"

@@ -11,6 +11,7 @@ public partial class CouchPlate(int id, Profession job) : PanelContainer
     private readonly AtlasTexture _portrait = Art.Portrait(job, id);
     private float _time = 1;
     private bool _dazed;
+    private int _landed;
 
     public CouchPlate() : this(0, default) { }
 
@@ -40,6 +41,9 @@ public partial class CouchPlate(int id, Profession job) : PanelContainer
     {
         PlayerView p = s.Players[id];
         _dazed = p.Stunned;
+        // 炸到人就歡呼一次
+        if (p.HitsLanded > _landed) _time = 0;
+        _landed = p.HitsLanded;
         _luck.Text = $"{p.Luck}";
         _place.Text = $"第 {s.Ranking().First(r => r.PlayerId == id).Rank} 名";
         string name = p.Profession.Info().Skill;

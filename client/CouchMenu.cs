@@ -80,6 +80,7 @@ public partial class CouchMenu(Settings settings) : Panel
         _wait = _sides.All(s => s.Ready) ? _wait + (float)delta : 0;
         if (_wait < Beat) return;
         SetProcess(false);
+        if (settings.Map is ArenaStore.Fresh or ArenaStore.Daily) _wiring.Text = "正在排場地，馬上就好……";
         settings.Save();
         StartRequested?.Invoke();
     }
