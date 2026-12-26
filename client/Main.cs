@@ -387,10 +387,11 @@ public partial class Main : Node
         SetMenu(null);
         if (_session != null) Alert();
         Palette.Assign([.. first.Players.Select(p => p.Team)]);
+        Skies.Today = _dev.Weather ?? Skies.Pick(_match!.Map, _session == null ? GD.Randi() : Skies.Roll(_match.Map, first.Tick, DateTimeOffset.UtcNow));
         _view = new() { Lead = () => _session?.Client.Lead ?? 0, Whole = _session?.Client.Watching == true && _whole, Teaching = () => _hud?.Teaching == true || _session?.Client.Watching == true, TitleOf = id => _session?.Client.TitleOf(id) ?? (id == _match!.LocalId ? _settings.Title : ""), Playing = !_dev.Demo && _session?.Client.Watching != true };
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
-        _audio?.Battle(Art.ThemeOf(_match.Map));
+        _audio?.Battle(Art.ThemeOf(_match.Map), Skies.On(_match.Map));
         _hud = new() { Place = Where(), Drafting = _drafting, Trail = _session == null ? _trail : null, Twist = _session?.Client.Twist ?? _rules.Twist, Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map, Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, NextMaps = () => _session?.Client.NextMaps ?? [], Highlight = _highlight = new(), Replay = PlayBest, Retake = best => new(_match!.Map, best, null, () => { }) { Small = true }, Rivals = () => _view?.Rivals ?? default, Dodges = () => _view?.Dodges ?? 0 };
         AddChild(_hud);
         _hud.Setup(_match!.Map, first, _match.LocalId);
@@ -529,6 +530,7 @@ public partial class Main : Node
 
     private void CloseMatchView()
     {
+        Skies.Today = Weather.Usual;
         _replay?.QueueFree();
         _replay = null;
         _view?.QueueFree();

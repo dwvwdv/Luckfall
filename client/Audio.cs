@@ -85,13 +85,14 @@ public partial class Audio(Settings settings) : Node
     public float Dusk { get; set; }
 
     /// <summary>換成對局的曲子與場地的環境聲；上一首已經淡完才從頭開始。</summary>
-    public void Battle(Art.Theme arena)
+    public void Battle(Art.Theme arena, Weather weather)
     {
+        string around = Skies.Ambience(arena, weather);
         (_fighting, _dim) = (true, arena.Dim);
-        _air.Stream = Track(arena.Ambience);
+        _air.Stream = Track(around);
         _air.Play();
         Dusk = 0;
-        _evening.Stream = arena.Ambience == "birds" ? Track("crickets") : null;
+        _evening.Stream = around == "birds" ? Track("crickets") : null;
         if (_evening.Stream != null) _evening.Play();
         if (_fight > 0) return;
         _dark = _dim ? 1 : 0;

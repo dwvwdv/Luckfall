@@ -31,7 +31,7 @@ public partial class Practice(ArenaMap map, Twist twist, Settings settings, Func
         frame.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(frame);
         frame.AddChild(_port);
-        Audio.Instance?.Battle(Art.ThemeOf(map));
+        Audio.Instance?.Battle(Art.ThemeOf(map), Skies.On(map));
         Open();
     }
 

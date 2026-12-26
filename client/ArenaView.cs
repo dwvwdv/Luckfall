@@ -550,6 +550,7 @@ public partial class WaterView(ArenaMap map, float alpha) : Node2D
 public partial class Backdrop(ArenaMap map) : Node2D
 {
     private readonly Art.Theme _theme = Art.ThemeOf(map);
+    private readonly Weather _weather = Skies.On(map);
     private const float Parallax = .3f, DuskSeconds = 120;
     private static readonly Color Dusk = new(.92f, .78f, .78f);
     private Vector2 _size;
@@ -594,9 +595,10 @@ public partial class Backdrop(ArenaMap map) : Node2D
     public float Fade(int ticksLeft)
     {
         foreach (FireworkView f in _fireworks) f.Left = (float)ticksLeft / MatchConfig.TickRate;
-        if (_theme.Dim) return 0;
+        Color sky = Skies.Tint(_weather);
+        if (_theme.Dim) { Modulate = sky; return 0; }
         float dusk = Mathf.Clamp(1 - ticksLeft / (DuskSeconds * MatchConfig.TickRate), 0, 1);
-        Modulate = Colors.White.Lerp(Dusk, dusk);
+        Modulate = sky * Colors.White.Lerp(Dusk, dusk);
         return dusk;
     }
 

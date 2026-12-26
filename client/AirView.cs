@@ -15,7 +15,7 @@ public partial class AirView(ArenaMap map) : Node2D
 {
     /// <summary>平均幾格放一片。</summary>
     private const int TilesPerMote = 12;
-    private readonly Air _air = Art.ThemeOf(map).Air;
+    private readonly Air _air = Skies.Air(map, Skies.On(map));
     private float _time;
 
     public AirView() : this(Maps.Courtyard) { }

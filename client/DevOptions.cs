@@ -39,6 +39,8 @@ public sealed class DevOptions
     public int ReadyAt { get; private init; }
     /// <summary>分隊對戰；沒指定就照設定。</summary>
     public bool? Teams { get; private init; }
+    /// <summary>指定天候；沒指定就用抽的。</summary>
+    public Weather? Weather { get; private init; }
     public bool QuitOnFinish { get; private init; }
     public string? ApplyUpdate { get; private init; }
     public string? UpdateFailed { get; private init; }
@@ -69,6 +71,7 @@ public sealed class DevOptions
             Editor = int.TryParse(Get("editor"), out int slot) && slot > 0 && slot <= ArenaStore.Slots ? slot - 1 : null,
             Profession = int.TryParse(Get("profession"), out int job) && job >= 0 && job < Professions.All.Count ? (Profession)job : null,
             ReadyAt = int.TryParse(Get("ready-at"), out int at) ? at : 1,
+            Weather = int.TryParse(Get("weather"), out int sky) && Enum.IsDefined((Weather)sky) ? (Weather)sky : null,
             MatchSeconds = int.TryParse(Get("match-seconds"), out int sec) && sec > 0 ? sec : null,
             Teams = Get("teams") is { } teams ? teams != "0" : null,
             ApplyUpdate = Get("apply-update"),

@@ -90,7 +90,10 @@ public partial class MatchView : Node2D
         _backdrop = new(map) { ZIndex = -20 };
         AddChild(_backdrop);
         AddChild(new AirView(map) { ZIndex = -15 });
+        Weather weather = Skies.On(map);
+        if (weather == Weather.Mist) AddChild(new MistView(map) { ZIndex = -14 });
         AddChild(_arena = new ArenaView(map) { ZIndex = -10 });
+        if (weather is Weather.Rain or Weather.Snow) AddChild(new SettleView(map, weather) { ZIndex = -9 });
         if (audio != null)
         {
             // 每次高低略有不同，像不同的鈴
