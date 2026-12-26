@@ -34,6 +34,14 @@ public class DemoTests
     }
 
     [Fact]
+    public void Jumping_to_the_upper_cloud_beats_waiting_on_the_lower_one()
+    {
+        MatchSim sim = Run(Find("雲台"));
+        Assert.Equal((5 * ArenaMap.TileSize, 13 * ArenaMap.TileSize), ((int)sim.Players[0].Motion.Pos.Y, (int)sim.Players[1].Motion.Pos.Y));
+        Assert.All(sim.Players, p => Assert.True(p.Motion.OnGround));
+    }
+
+    [Fact]
     public void The_formation_gathers_luck() => Assert.True(Run(Find("陣師")).Players[0].Luck > 100);
 
     [Fact]

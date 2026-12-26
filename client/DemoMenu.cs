@@ -23,12 +23,18 @@ public partial class DemoMenu(Profession first) : Panel
         var top = new List<Control>();
         foreach (var (name, lessons) in Demo.Chapters)
         {
-            var list = new VBoxContainer { Visible = false };
-            list.AddThemeConstantOverride("separation", 8);
+            // 一排放得下八個，再多就排兩欄
+            var list = new GridContainer { Visible = false, Columns = lessons.Length > 8 ? 2 : 1 };
+            list.AddThemeConstantOverride("h_separation", 8);
+            list.AddThemeConstantOverride("v_separation", 8);
             lists.AddChild(list);
             var group = new ButtonGroup();
             Button[] buttons = [.. lessons.Select(d => Choice(Ui.Small(d.Name, () => { }), group, () => Play(d)))];
-            foreach (Button b in buttons) list.AddChild(b);
+            foreach (Button b in buttons)
+            {
+                (b.CustomMinimumSize, b.SizeFlagsHorizontal) = (new(0, b.CustomMinimumSize.Y), SizeFlags.ExpandFill);
+                list.AddChild(b);
+            }
             top.Add(Choice(Ui.Button(name, () => { }), tabs, () =>
             {
                 foreach (Control other in lists.GetChildren().Cast<Control>()) other.Visible = other == list;
