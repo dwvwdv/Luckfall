@@ -102,16 +102,18 @@ public sealed class Effects
 
     private static Texture2D Load(string name) => GD.Load<Texture2D>($"res://assets/fx/{name}.png");
 
-    /// <summary>兩人同機時 2P 的編號，否則為 -1。</summary>
-    public int Partner { private get; set; } = -1;
+    /// <summary>幾個人看著這個畫面；不只一個時，編號從 0 起都是。</summary>
+    public int Crew { private get; set; } = 1;
+    private bool Ours(int id, int localId) => id == localId || Crew > 1 && id >= 0 && id < Crew;
     /// <summary>正在看全場，離得再遠的也要畫。</summary>
     public bool Everywhere { private get; set; }
 
-    /// <summary>坐在這台電腦前的人離那裡多遠；兩人同機時算近的那個。</summary>
+    /// <summary>坐在這台電腦前的人離那裡多遠；多人同機時算最近的那個。</summary>
     private float Far(Vector2 at, MatchSnapshot now, int localId)
     {
         float far = at.DistanceTo(V(now.Players[localId].Pos));
-        return Partner < 0 ? far : Mathf.Min(far, at.DistanceTo(V(now.Players[Partner].Pos)));
+        for (int i = 1; i < Crew; i++) far = Mathf.Min(far, at.DistanceTo(V(now.Players[i].Pos)));
+        return far;
     }
 
     public void Advance(MatchSnapshot prev, MatchSnapshot now, IReadOnlyList<GameEvent> events, int localId)
@@ -177,7 +179,7 @@ public sealed class Effects
         chain.Last = _time;
         if (!chain.Victims.Add(e.PlayerId) || chain.Victims.Count < 2) return;
         // 自己的由 Hud 用大字顯示；頭上那一塊這時擠滿傷害數字，站在角落還會被牌子蓋住
-        if (e.OtherId == localId || e.OtherId == Partner) { (ChainGrew, ChainOwner) = (chain.Victims.Count, e.OtherId); return; }
+        if (Ours(e.OtherId, localId)) { (ChainGrew, ChainOwner) = (chain.Victims.Count, e.OtherId); return; }
         string text = Praise(chain.Victims.Count);
         if (chain.Praise is { } open) { (open.Text, open.Age) = (text, 0); return; }
         Vector2 at = V(e.Pos) + new Vector2(0, -44);
@@ -296,7 +298,7 @@ public sealed class Effects
     {
         Vector2 at = V(e.Pos);
         float far = Far(at, now, localId);
-        bool near = Everywhere || far < Nearby, own = e.PlayerId == localId || e.PlayerId == Partner;
+        bool near = Everywhere || far < Nearby, own = Ours(e.PlayerId, localId);
         switch (e.Kind)
         {
             case EventKind.Exploded:
@@ -316,7 +318,7 @@ public sealed class Effects
                 if (Flourish.Of(TitleOf(e.PlayerId)) is { } frame) Bloom(at, frame, (Trick)e.Amount == Trick.Big);
                 break;
             case EventKind.PlayerHit:
-                bool mine = own, dealt = e.OtherId == localId || e.OtherId == Partner;
+                bool mine = own, dealt = Ours(e.OtherId, localId);
                 if (mine || dealt) Count(e.PlayerId, -e.Amount, at + new Vector2(0, -20), 24, mine ? LossColor : DealtColor, 1.1f);
                 else if (far < OthersRange) Count(e.PlayerId, -e.Amount, at + new Vector2(0, -20), 12, new(LossColor, .75f), .8f);
                 // 八個人亂炸時看不出是誰炸的，寫上名字才有對象可以討回來
@@ -326,8 +328,8 @@ public sealed class Effects
                 _grabs.Add(new(e.Amount >= 5 ? Art.Item.Ingot : Art.Item.Coin, at + new Vector2(0, -4), e.PlayerId, _time));
                 for (int i = 0; i < 3; i++) Scatter(BitKind.Spark, at, 70, .3f, Palette.Gold);
                 // 從名字與皇冠上面開始往上飄，才不會和名字疊在一起
-                // 兩人共用畫面時寫在撿到的地方：分身替本尊撿的寫在本尊頭上，對面就看出誰是真的
-                if (own) Count(e.PlayerId, e.Amount, (Partner < 0 ? V(now.Players[e.PlayerId].Pos) : at) + new Vector2(0, -56), 12, GainColor, .7f);
+                // 共用畫面時寫在撿到的地方：分身替本尊撿的寫在本尊頭上，對面就看出誰是真的
+                if (own) Count(e.PlayerId, e.Amount, (Crew == 1 ? V(now.Players[e.PlayerId].Pos) : at) + new Vector2(0, -56), 12, GainColor, .7f);
                 break;
             case EventKind.BagPicked when near:
                 _grabs.Add(new(null, at + new Vector2(0, -3), e.PlayerId, _time));
@@ -352,7 +354,7 @@ public sealed class Effects
             case EventKind.DecoyGone when near:
                 Vanish(at, 12);
                 // 炸了半天是假的，要說一聲；自己的分身替自己挨了一下也值得知道
-                bool fooled = e.OtherId == localId || e.OtherId == Partner;
+                bool fooled = Ours(e.OtherId, localId);
                 if (fooled && e.PlayerId != e.OtherId) Say("是分身！", at + new Vector2(0, -32), Palette.InkSoft, 1.1f);
                 else if (own && e.OtherId >= 0 && e.OtherId != e.PlayerId) Say("騙到了！", at + new Vector2(0, -32), Palette.Jade, 1.1f);
                 break;

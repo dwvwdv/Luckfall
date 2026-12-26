@@ -9,21 +9,28 @@ public static class Palette
     public static readonly Color Paper = new("e6dcc3"), PaperShade = new("cfc2a3"), Ink = new("1d1b22"),
         InkSoft = new("4a4650"), Cinnabar = new("b8382c"), Jade = new("2f8574"), Gold = new("e0a030");
 
+    // 明暗也錯開，紅綠色弱的人才分得出來。要改顏色時，先算過紅色弱、綠色弱看到的差距。
     private static readonly Color[] Solo =
     [
-        new("c8392b"), new("2f6fb0"), new("2f8574"), new("d08a1d"),
-        new("7d4aa0"), new("4f7a2a"), new("b5507f"), new("3d8fa8"),
+        new("c8392b"), new("2f6fb0"), new("348b7c"), new("d88518"),
+        new("573898"), new("75b18a"), new("8d1e40"), new("4aa4eb"),
     ];
     /// <summary>分隊時同隊的人用相近的顏色，一眼看得出敵我，又分得出是誰。</summary>
     private static readonly Color[][] Sides =
     [
-        [], [new("c8392b"), new("d9652a"), new("b5406a"), new("a3402f"), new("cc8a35")],
-        [new("2f6fb0"), new("2f93a8"), new("5358b8"), new("2b5a8c"), new("4a9ad0")],
+        [], [new("c8392b"), new("6a3b0f"), new("9e3452"), new("c9715b"), new("c89308")],
+        [new("2f6fb0"), new("3fb6c8"), new("4e46a6"), new("6fa4f8"), new("0c93ce")],
     ];
     private static readonly Color[] Now = [.. Solo];
 
     /// <summary>這一局每個人的顏色，索引即玩家編號或大廳座位。</summary>
     public static IReadOnlyList<Color> Players => Now;
+    /// <summary>寫在紙上的字用的顏色：太亮的壓暗，才讀得清楚。</summary>
+    public static Color Written(int player)
+    {
+        Color c = Now[player];
+        return c.Darkened(Mathf.Max(0, 1 - .47f / c.Luminance));
+    }
     public static Color Team(int team) => Sides[team][0];
 
     /// <summary>進大廳與開局時依隊伍重新分配顏色。</summary>

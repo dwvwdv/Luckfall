@@ -181,12 +181,13 @@ public partial class Main : Node
         SetMenu(menu);
     }
 
-    /// <summary>兩人同機各贏幾局；回到準備頁就重算。</summary>
-    private readonly int[] _duel = new int[2];
-    /// <summary>接下來的單機要兩個人玩。</summary>
+    /// <summary>多人同機各贏幾局；回到準備頁就重算。</summary>
+    private readonly int[] _duel = new int[CouchPilot.Most];
+    /// <summary>接下來的單機要幾個人一起玩。</summary>
     private bool _couch;
-    /// <summary>2P 的按鍵；只有兩人同機的對局裡才有。</summary>
-    private InputLatch? _partner;
+    /// <summary>2P 起每個人的按鍵；只有多人同機的對局裡才有。</summary>
+    private InputLatch[] _guests = [];
+    private int Crew => _guests.Length + 1;
 
     private void ShowCouch()
     {
@@ -359,9 +360,9 @@ public partial class Main : Node
         (_daily, _trail) = (null, trail);
         _rules = (_dev.MatchSeconds ?? (trail != null ? Trail.Seconds : _settings.MatchSeconds), _dev.Bots ?? trail?.Now.Level ?? _settings.BotLevel, trail?.Now.Twist ?? twist);
         bool couch = trail?.Pair ?? _couch;
-        if (couch) (_keys, _partner) = (new(new CouchPilot(0)), new(new CouchPilot(1)));
+        if (couch) (_keys, _guests) = (new(new CouchPilot(0)), [.. Enumerable.Range(1, CouchPilot.Crew - 1).Select(i => new InputLatch(new CouchPilot(i)))]);
         _match = new LocalMatch(map, couch ? CouchMenu.Players(_settings) : trail != null ? Trail.Players : _settings.PlayerCount, _dev.Profession ?? _settings.Profession,
-            _rules.Level, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, _rules.Twist.Apply(Length(_rules.Seconds)), couch ? _settings.Couch == CouchMode.Allies : trail == null && (_dev.Teams ?? _settings.Teamed), couch ? _settings.Partner : null);
+            _rules.Level, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, _rules.Twist.Apply(Length(_rules.Seconds)), couch ? _settings.Couch == CouchMode.Allies : trail == null && (_dev.Teams ?? _settings.Teamed), couch ? _settings.Guests[..(CouchPilot.Crew - 1)] : null);
     }
 
     private void HostRoom()
@@ -421,15 +422,15 @@ public partial class Main : Node
         if (_session != null) Alert();
         Palette.Assign([.. first.Players.Select(p => p.Team)]);
         Skies.Today = _dev.Weather ?? Skies.Pick(_match!.Map, _session == null ? GD.Randi() : Skies.Roll(_match.Map, first.Tick, DateTimeOffset.UtcNow));
-        _view = new() { Lead = () => _session?.Client.Lead ?? 0, Whole = _partner != null || _session?.Client.Watching == true && _whole, Partner = _partner != null ? 1 : -1, PartnerCooldown = PartnerCooldown, Teaching = () => _hud?.Teaching == true || _session?.Client.Watching == true, TitleOf = TitleOf, Playing = !_dev.Demo && _session?.Client.Watching != true, Watching = _session?.Client.Watching == true };
+        _view = new() { Lead = () => _session?.Client.Lead ?? 0, Whole = Crew > 1 || _session?.Client.Watching == true && _whole, Crew = Crew, Cooldown = Cooldown, Teaching = () => _hud?.Teaching == true || _session?.Client.Watching == true, TitleOf = TitleOf, Playing = !_dev.Demo && _session?.Client.Watching != true, Watching = _session?.Client.Watching == true };
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
         _audio?.Battle(Art.ThemeOf(_match.Map), Skies.On(_match.Map));
-        _hud = new() { Partner = _partner != null ? 1 : -1, PartnerCooldown = PartnerCooldown, Exchange = () => _view?.Exchange ?? default, Place = Where(), Drafting = _drafting, Trail = _session == null ? _trail : null, Twist = _session?.Client.Twist ?? _rules.Twist, Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map, Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, Series = () => _session?.Client.Series ?? SeriesInfo.None, NextMaps = () => _session?.Client.NextMaps ?? [], Highlight = _highlight = new(), Replay = PlayBest, Retake = best => new(_match!.Map, best, null, () => { }) { Small = true, TitleOf = TitleOf, Signed = _session == null && _partner == null && !_dev.Demo ? (_match.LocalId, _settings.PlayerName) : null }, Rivals = _partner != null ? null : () => _view?.Rivals ?? default, Dodges = () => _view?.Dodges ?? 0 };
+        _hud = new() { Crew = Crew, Cooldown = Cooldown, Exchange = () => _view?.Exchange ?? [], Place = Where(), Drafting = _drafting, Trail = _session == null ? _trail : null, Twist = _session?.Client.Twist ?? _rules.Twist, Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map, Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, Series = () => _session?.Client.Series ?? SeriesInfo.None, NextMaps = () => _session?.Client.NextMaps ?? [], Highlight = _highlight = new(), Replay = PlayBest, Retake = best => new(_match!.Map, best, null, () => { }) { Small = true, TitleOf = TitleOf, Signed = _session == null && Crew == 1 && !_dev.Demo ? (_match.LocalId, _settings.PlayerName) : null }, Rivals = Crew > 1 ? null : () => _view?.Rivals ?? default, Dodges = () => _view?.Dodges ?? 0 };
         AddChild(_hud);
         _hud.Setup(_match!.Map, first, _match.LocalId);
         _curtain.Sweep();
-        if (!_dev.Demo && _partner == null && !_settings.TutorialDone && _session?.Client.Watching != true) _hud.StartCoach(first.Players[_match.LocalId].Profession);
+        if (!_dev.Demo && Crew == 1 && !_settings.TutorialDone && _session?.Client.Watching != true) _hud.StartCoach(first.Players[_match.LocalId].Profession);
         _hud.RestartRequested += _again;
         _hud.AgainRequested += () => _session?.Client.SetReady(true);
         _hud.VoteRequested += choice => _session?.Client.Vote(choice);
@@ -440,7 +441,7 @@ public partial class Main : Node
         _hud.ChatRequested += () => Callable.From(() => { _chat?.Open(); }).CallDeferred();
     }
 
-    private int PartnerCooldown() => (_match as LocalMatch)?.PartnerCooldown ?? 0;
+    private int Cooldown(int id) => (_match as LocalMatch)?.Cooldown(id) ?? 0;
 
     /// <summary>誰在哪張場地打的；單機再加上會影響氣運高低的設定。</summary>
     private string Where()
@@ -448,8 +449,8 @@ public partial class Main : Node
         string place = _daily != null ? $"今日場地「{_match!.Map.Name}」" : _match!.Map.Name;
         if (_session?.Client.Watching == true) return place;
         // 表格裡自己那列只寫「你」，傳給朋友看時要認得出是誰
-        place = $"{(_partner != null ? "兩人同機" : _settings.PlayerName)}　{place}";
-        if (_session != null || _partner != null && _settings.Couch == CouchMode.Duel) return place;
+        place = $"{(Crew > 1 ? $"{CouchPilot.People(Crew)}同機" : _settings.PlayerName)}　{place}";
+        if (_session != null || Crew > 1 && _settings.Couch == CouchMode.Duel) return place;
         if (_trail != null) return $"{place}　闖關第 {_trail.Passed + 1} 關　{Trail.Tell(_trail.Passed)}";
         return $"{place}　{Ui.LengthText(_rules.Seconds)}　電腦：{BotTuning.All[(int)_rules.Level].Name}{(_rules.Twist == Twist.None ? "" : $"　{Twists.All[(int)_rules.Twist].Name}")}";
     }
@@ -460,7 +461,7 @@ public partial class Main : Node
     /// <summary>生涯成績單機與連線都算。要在 <see cref="KeepSolo"/> 之前記，第一次才不會把這一局算兩遍。</summary>
     private void KeepCareer(MatchSnapshot s)
     {
-        if (_dev.Demo || _drafting || _partner != null || _session?.Client.Watching == true) return;
+        if (_dev.Demo || _drafting || Crew > 1 || _session?.Client.Watching == true) return;
         PlayerView me = s.Players[_match!.LocalId];
         _hud!.Mastered = Career.Add(me, Won(s, me));
     }
@@ -468,7 +469,7 @@ public partial class Main : Node
     /// <summary>記下單機的成績；展示、特別玩法與自己做的場地不算：場地隨時會改，名字也可能和內建的一樣。</summary>
     private void KeepSolo(Hud hud, MatchSnapshot s)
     {
-        if (_session != null || _dev.Demo || _partner != null || _match!.Map.Look != _match.Map && _daily == null) return;
+        if (_session != null || _dev.Demo || Crew > 1 || _match!.Map.Look != _match.Map && _daily == null) return;
         PlayerView me = s.Players[_match.LocalId];
         // 特別玩法的氣運不能和一般的比，不留紀錄；闖關的進度照算
         if (_rules.Twist == Twist.None) hud.ShowRecord(SoloRecords.Add(_daily ?? _match.Map.Name, _daily != null ? "今日場地" : _match.Map.Name, _rules.Seconds, _rules.Level, me.Luck, Won(s, me)));
@@ -478,15 +479,15 @@ public partial class Main : Node
         if (_daily != null) Compare(hud, _daily, _match.Map, hud.Record);
     }
 
-    /// <summary>兩人同機不記成績，只寫這一輪各贏幾局；一起闖關時記下進度。</summary>
+    /// <summary>多人同機不記成績，只寫這一輪各贏幾局；一起闖關時記下進度。</summary>
     private void KeepDuel(Hud hud, MatchSnapshot s)
     {
-        if (_partner == null || s.Teamed) return;
+        if (Crew == 1 || s.Teamed) return;
         List<RankEntry> ranking = s.Ranking();
-        int first = ranking.First(r => r.PlayerId == 0).Rank, second = ranking.First(r => r.PlayerId == 1).Rank;
-        if (_trail != null) { hud.ShowRecord(_trail.Finish(Math.Min(first, second))); return; }
-        if (first != second) _duel[first < second ? 0 : 1]++;
-        hud.ShowRecord($"1P 贏過 {_duel[0]} 局　2P 贏過 {_duel[1]} 局");
+        RankEntry[] ours = [.. ranking.Where(r => r.PlayerId < Crew)];
+        if (_trail != null) { hud.ShowRecord(_trail.Finish(ours[0].Rank)); return; }
+        if (ours[0].Rank != ours[1].Rank) _duel[ours[0].PlayerId]++;
+        hud.ShowRecord(string.Join("　", _duel.Take(Crew).Select((won, i) => $"{i + 1}P 贏過 {won} 局")));
     }
 
     /// <summary>今日場地打完，補上在好友之間排第幾。</summary>
@@ -588,7 +589,7 @@ public partial class Main : Node
         (_view, _hud) = (null, null);
         (_menuOpen, _finished, _accumulator) = (false, false, 0);
         _keys.Clear();
-        _partner?.Clear();
+        foreach (InputLatch g in _guests) g.Clear();
     }
 
     private void LeaveEverything()
@@ -599,7 +600,7 @@ public partial class Main : Node
         _chat?.QueueFree();
         _server?.QueueFree();
         (_session, _server, _match, _chat, _backend) = (null, null, null, null, null);
-        (_keys, _partner) = (new(), null);
+        (_keys, _guests) = (new(), []);
     }
 
     private void ToggleMenu()
@@ -608,7 +609,7 @@ public partial class Main : Node
         _menuOpen = !_menuOpen;
         if (_menuOpen) _hud.ShowPause(); else _hud.CloseOverlay();
         _keys.Forget();
-        _partner?.Forget();
+        foreach (InputLatch g in _guests) g.Forget();
     }
 
     public override void _Notification(int what)
@@ -642,10 +643,10 @@ public partial class Main : Node
         if (_menuOpen && _session == null) return;
 
         _keys.Poll(_menuOpen);
-        _partner?.Poll(_menuOpen);
+        foreach (InputLatch g in _guests) g.Poll(_menuOpen);
         if (!_menuOpen && !_finished && PlayerInput.Shouted() is { } line)
         {
-            if (_partner != null) ((LocalMatch)_match).Say(CouchPilot.Shouter(), line);
+            if (Crew > 1) ((LocalMatch)_match).Say(CouchPilot.Shouter(), line);
             else _match.Say(line);
         }
         _accumulator += Math.Min(delta, .25) * _dev.Speed;
@@ -655,7 +656,7 @@ public partial class Main : Node
         {
             _accumulator -= MatchConfig.Dt;
             Buttons input = _keys.Next(_session != null && _dev.Demo ? DemoWalk() : null);
-            if (_partner != null) ((LocalMatch)_match).PartnerInput = _partner.Next();
+            for (int i = 0; i < _guests.Length; i++) ((LocalMatch)_match).GuestInputs[i] = _guests[i].Next();
             _match.Step(input);
             if (_match.Current is not { } now) continue;
             if (_view == null) OpenMatchView(now);
