@@ -177,7 +177,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
             foreach (int x in (int[])[cx - d, cx + d])
             {
                 if (!_known.Contains(Topic.Wind) && map.WindAt(x, floor - 1)) return new(x, floor - 1);
-                if (!_known.Contains(Topic.Geyser) && map.GeyserAt(x, floor - 1)) return new(x, floor - 1);
+                if (!_known.Contains(Topic.Geyser) && SpringBelow(x, floor - 1)) return new(x, floor - 1);
                 if (!_known.Contains(Topic.Drum) && map.At(x, floor) == Tile.Drum) return new(x, floor);
                 if (!_known.Contains(Topic.Passage) && map.PassageAt(x, floor - 1)) return new(x, floor - 1);
                 if (!_known.Contains(Topic.Cloud) && map.CloudAt(x, floor)) return new(x, floor);
@@ -186,6 +186,17 @@ public partial class GimmickHint(ArenaMap map) : Node2D
             }
         // 水和橫風都是一整片，排在最後才不會蓋過同一層的其他機關
         return !_known.Contains(Topic.Water) && InWater(feet) || !_known.Contains(Topic.Gust) && InGust(feet) ? new(cx, floor - 1) : null;
+    }
+
+    /// <summary>站在水柱會經過的地方，而且泉口就在下面不遠、畫面上看得到。</summary>
+    private bool SpringBelow(int x, int y)
+    {
+        const int Sight = 8;
+        if (!map.GeyserAt(x, y)) return false;
+        int bottom = y;
+        // 水柱穿得過平台
+        while (map.GeyserAt(x, bottom + 1) || map.GeyserAt(x, bottom + 2)) bottom++;
+        return bottom - y <= Sight;
     }
 
     /// <summary>同一層上最近的屏風；太遠為 -1。</summary>
