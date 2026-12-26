@@ -42,7 +42,7 @@ public partial class Coach(Settings settings, Profession profession, int localId
         SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop, LayoutPresetMode.Minsize, Hud.PlateTop);
         GrowHorizontal = GrowDirection.Both;
         Visible = false;
-        Show(0);
+        Show(Math.Clamp(settings.TutorialStep, 0, _steps.Length - 1));
     }
 
     /// <summary>每個 tick 呼叫一次。</summary>
@@ -101,7 +101,14 @@ public partial class Coach(Settings settings, Profession profession, int localId
             5 => Art.Icon(Art.Item.Coin),
             _ => Art.Head(profession),
         });
-        if (step < _steps.Length) { Prompt(); return; }
+        if (step < _steps.Length)
+        {
+            Prompt();
+            if (settings.TutorialStep == step) return;
+            settings.TutorialStep = step;
+            settings.Save();
+            return;
+        }
         Say("都會了！時間到時氣運最多的人贏，頭上有金冠的就是榜首");
         settings.TutorialDone = true;
         settings.Save();
