@@ -17,6 +17,8 @@ public partial class Replay(ArenaMap map, Highlight best, Audio? audio, Action d
     private float _time;
     /// <summary>拍成動圖用：畫面小，鏡頭拉遠一些，也不留上下黑邊。</summary>
     public bool Small { private get; init; }
+    /// <summary>見 <see cref="MatchView.Signed"/>。</summary>
+    public (int Id, string Name)? Signed { private get; init; }
     public bool Over { get; private set; }
 
     public Replay() : this(Maps.All[0], new(), null, () => { }) { }
@@ -27,7 +29,7 @@ public partial class Replay(ArenaMap map, Highlight best, Audio? audio, Action d
         bool Hits(int i) => best.Clip[i].Events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == best.PlayerId);
         int[] hits = [.. Enumerable.Range(0, best.Clip.Count).Where(Hits)];
         if (hits.Length > 0) (_hitFrom, _hitTo) = (hits[0] - Lead, hits[^1] + Trail);
-        _view = new() { Watch = new(best.Center.X, best.Center.Y), Closest = Small ? 2 : 3, TopBar = Small ? 0 : TopBar, BottomBar = Small ? Film.Bar : BottomBar };
+        _view = new() { Watch = new(best.Center.X, best.Center.Y), Closest = Small ? 2 : 3, TopBar = Small ? 0 : TopBar, BottomBar = Small ? Film.Bar : BottomBar, Signed = Signed };
         AddChild(_view);
         _view.Setup(map, best.Clip[0].State, best.PlayerId, audio);
     }

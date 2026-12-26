@@ -487,7 +487,8 @@ public partial class Hud : CanvasLayer
     private void OpenResult(MatchSnapshot s)
     {
         Func<Action<Gif>, Node>? film = Highlight is { Clip.Count: > 1 } best && Retake != null
-            ? done => new Film(Retake(best), Caption(best, s.Players[best.PlayerId].Name, 24), done) : null;
+            // 單機時表格裡的自己叫「你」，動圖是傳給朋友看的，要寫名字
+            ? done => new Film(Retake(best), Caption(best, best.PlayerId == _localId && !Online && !Instant ? Settings.PlayerName : s.Players[best.PlayerId].Name, 24), done) : null;
         _center.Text = "";
         List<RankEntry> ranking = s.Ranking();
         List<RankEntry> top = ranking;
