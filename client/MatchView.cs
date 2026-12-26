@@ -93,6 +93,7 @@ public partial class MatchView : Node2D
         Weather weather = Skies.On(map);
         if (weather == Weather.Mist) AddChild(new MistView(map) { ZIndex = -14 });
         AddChild(_arena = new ArenaView(map) { ZIndex = -10 });
+        if (BirdView.Lives(map)) AddChild(_birds = new(map) { ZIndex = -8 });
         if (weather is Weather.Rain or Weather.Snow) AddChild(new SettleView(map, weather) { ZIndex = -9 });
         if (audio != null)
         {
@@ -162,6 +163,7 @@ public partial class MatchView : Node2D
     private Vector2 Aim(Vector2 feet) => Watch is { } spot ? (feet + new Vector2(0, -30)).Lerp(spot, .7f) : feet + new Vector2(0, -30);
 
     private ArenaView _arena = null!;
+    private BirdView? _birds;
     private const float ChimeEvery = 1.5f;
     private float _chimeAfter;
     private static readonly float[] Chimes = [1, 1.125f, 1.25f, 1.5f];
@@ -197,6 +199,7 @@ public partial class MatchView : Node2D
             if (e.Kind != EventKind.Exploded) continue;
             bool big = (Trick)e.Amount == Trick.Big;
             _arena.Shake(V(e.Pos), big ? 1.5f : 1);
+            _birds?.Shake(V(e.Pos), big ? 1.5f : 1);
             _scraps.Scatter(V(e.Pos), big);
             // 關掉畫面震動的人多半也不想看到閃光
             if (ShakeOn) _glow?.Burst(V(e.Pos), big ? 1.5f : 1);
@@ -242,6 +245,7 @@ public partial class MatchView : Node2D
         {
             PlayerView was = _prev.Players[i], p = _now.Players[i];
             _arena.Brush(V(p.Pos) - new Vector2(0, PlayerMotion.Height / 2), V(p.Vel));
+            _birds?.Brush(V(p.Pos));
             if (!was.OnGround && p.OnGround && was.Vel.Y >= 150) _squash[i] = (_time, Mathf.Min(was.Vel.Y / 1600, .28f));
             else if (was.OnGround && !p.OnGround && p.Vel.Y < -150) _squash[i] = (_time, -.2f);
         }
