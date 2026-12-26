@@ -684,7 +684,7 @@ public partial class Hud : CanvasLayer
         {
             HBoxContainer row = AddButtons(box, ResultDelay, (Trail?.Onward(won) ?? "再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : Trail != null ? "闖關路線" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()), trend, ("存成圖片", () => _keepsake!.Save()));
             Shrink(row);
-            _keepsake = new(box, row) { Hide = extra, Ready = () => shown, Place = Place, Film = film };
+            _keepsake = new(box, row) { Name = Settings.PlayerName, Hide = extra, Ready = () => shown, Place = Place, Film = film };
         }
 
         // 五顆按鈕並排，字少的這顆縮窄才放得進紙牌

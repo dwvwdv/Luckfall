@@ -14,6 +14,8 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
     public Func<bool> Ready { private get; init; } = () => true;
     /// <summary>在哪裡、用什麼設定打的，寫在圖片底下，朋友才知道是不是同一種局。</summary>
     public string Place { private get; init; } = "";
+    /// <summary>自己的名字。畫面上叫「你」的地方，拍照時換成朋友看得懂的說法。</summary>
+    public string Name { private get; init; } = "";
     /// <summary>開始在背景拍最佳一炸，拍完交出動圖；這局沒有就是 null。</summary>
     public Func<Action<Gif>, Node>? Film { private get; init; }
     private string? _saved;
@@ -35,6 +37,10 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
         }
         Control paper = card;
         while (paper is not PanelContainer) paper = paper.GetParent<Control>();
+        List<(Label Line, string Text)> mine = Retell(paper);
+        // 名字比「你」長，等紙牌重新排好才知道按鈕在哪裡
+        await paper.ToSignal(paper.GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!GodotObject.IsInstanceValid(paper) || !paper.IsInsideTree()) return;
         Label mark = Ui.Centered($"{Place}\n奪運 Luckfall　{DateTime.Now:yyyy/M/d}", 24, Palette.InkSoft);
         mark.VerticalAlignment = VerticalAlignment.Center;
         // 紙牌的上一層會自動排版，加在再上一層才能自己擺位置
@@ -54,10 +60,27 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
         Rect2 area = view.GetFinalTransform() * paper.GetGlobalRect();
         var all = new Rect2I(Vector2I.Zero, shot.GetSize());
         shot = shot.GetRegion(new Rect2I((Vector2I)area.Position.Round(), (Vector2I)area.Size.Round()).Intersection(all));
+        foreach (var (line, text) in mine) line.Text = text;
         _saved = Write(shot);
         _press.Text = _saved == null ? "存不進去" : Film == null ? Stored : "動圖製作中";
         _busy = false;
         if (_saved != null && Film != null) paper.AddChild(Film(Develop));
+    }
+
+    /// <summary>名次表寫名字，底下的「炸你」寫「炸我」；傳出原本的字，拍完放回去。</summary>
+    private List<(Label, string)> Retell(Control paper)
+    {
+        List<(Label, string)> changed = [];
+        foreach (Label line in paper.FindChildren("*", nameof(Label), true, false).OfType<Label>())
+        {
+            string text = line.Text, told = text == "你" && Name != "" ? Name
+                : text.StartsWith("你炸 ") ? "我" + text[1..]
+                : text.Replace(" 炸你 ", " 炸我 ");
+            if (told == text) continue;
+            changed.Add((line, text));
+            line.Text = told;
+        }
+        return changed;
     }
 
     /// <summary>壓縮要一兩秒，放到背景做；這段時間離開也會存完。</summary>
