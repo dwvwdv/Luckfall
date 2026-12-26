@@ -125,6 +125,14 @@ public partial class ServerNode : Node
 
     public override void _ExitTree()
     {
+        // 說一聲再關，大家才不會以為是斷線而一直重連；掉了這一則也只是多等一下。
+        // 緊接著關的話，對方會同時收到斷線，還沒讀到就清掉了，所以隔幾幀
+        if (_rooms is { HumanCount: > 0 } && _peer.GetConnectionStatus() == MultiplayerPeer.ConnectionStatus.Connected)
+        {
+            Send((int)MultiplayerPeer.TargetPeerBroadcast, Wire.Reject(RejectReason.Closed), true);
+            _peer.Host.Flush();
+            Thread.Sleep(100);
+        }
         _peer.Close();
         _backend?.Dispose();
     }

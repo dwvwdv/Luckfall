@@ -14,6 +14,8 @@ public enum RejectReason : byte
     Barred,
     /// <summary>同一個帳號在另一台裝置進了這間房，座位換給那一台。</summary>
     Moved,
+    /// <summary>房主關掉遊戲，或伺服器正常關閉。</summary>
+    Closed,
 }
 
 /// <param name="Away">離線了而且沒有電腦代打，角色會站在原地。</param>
