@@ -142,6 +142,7 @@ public partial class NetSession(string host, int port, Settings settings, string
                         RejectReason.Evicted => "你被請離了這間房",
                         RejectReason.Barred => "你或同一個網路的人剛被請離這間房，請過一分鐘再試",
                         RejectReason.Moved => "你的帳號在另一台裝置進了這間房，這台先離開",
+                        RejectReason.Closed => cert != "" ? "遊戲伺服器關閉了，等一下再試" : "房主關掉了房間",
                         _ => "伺服器拒絕連線",
                     };
                 }
