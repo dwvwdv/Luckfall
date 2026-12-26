@@ -165,6 +165,26 @@ public class NoBotsTests
     }
 
     [Fact]
+    public void Someone_resting_is_still_resting_after_reconnecting()
+    {
+        NetClient[] all = [Join(), Join()];
+        all[1].Rest(true);
+        all[0].SetReady(true);
+        Tick(10);
+        Assert.True(all[1].Watching);
+        _host.Disconnected(2);
+        _clients.Remove(2);
+        Tick(30);
+        var back = new NetClient("客2", all[1].Token, Profession.Commoner) { Send = (p, _) => _host.Receive(2, p) };
+        _clients[2] = back;
+        _host.Connected(2);
+        back.Connected();
+        Tick(10);
+        Assert.Equal((NetState.Playing, true), (back.State, back.Watching)); // 有電腦可以接手，也不替他下場
+        Assert.DoesNotContain(_host.Sim!.Players, p => p.Name == "客2");
+    }
+
+    [Fact]
     public void A_match_needs_enough_people_who_are_not_resting()
     {
         NetClient[] all = [Join(), Join()];

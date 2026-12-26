@@ -347,15 +347,17 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         int team = lobby.Seats[lobby.LocalSeat].Team;
         _side.Visible = team != Teams.None;
         if (_side.Visible) _side.Text = $"換到{Teams.Names[Teams.Other(team)]}";
+        // 開打後的位置：先觀戰的人不下場，排在最後
+        int[] lineup = [.. Enumerable.Range(0, lobby.Seats.Length).OrderBy(i => lobby.Seats[i].Rest)];
         // 練習中的顏色由那一局決定
-        if (!IsInstanceValid(_playing)) Palette.Assign([.. lobby.Seats.Select(s => s.Team)]);
+        if (!IsInstanceValid(_playing)) Palette.Assign([.. lineup.Select(i => lobby.Seats[i].Team)]);
         // 兩隊人數不同時，電腦會補到一樣多
         int total = !room.Bots ? 0 : Math.Max(room.Teamed ? Teams.Total([.. playing.Select(s => s.Team)], room.FillTo) : room.FillTo, playing.Length);
         _fill.Disabled = !lobby.IsHost || lobby.FillLocked;
         bool alone = !room.Bots && (room.Teamed ? playing.Select(s => s.Team).Distinct().Count() : playing.Length) < 2;
         string start = playing.Length == 0 ? "大家都先觀戰，要有人下場才能開始" : alone ? lobby.Seats.Length > 1 && playing.Length < 2 ? "至少要兩個人下場才能開始" : room.Teamed && playing.Length > 1 ? "兩隊都要有人才能開始" : "等朋友加入，至少要兩個人"
             : lobby.SecondsLeft > 0 ? $"全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局"
-            : lobby.LengthLocked ? "有人準備後開始倒數"
+            : lobby.LengthLocked || lobby.Seats[lobby.HostSeat].Rest ? "有人準備後開始倒數"
             : lobby.IsHost ? "人到齊後按「準備」開始" : "等房主準備後開始";
         bool uneven = !room.Bots && room.Teamed && !alone && playing.Count(s => s.Team == Teams.Red) * 2 != playing.Length;
         _status.Text = $"房號 {lobby.Room}，{start}{(playing.Length < total ? $"，電腦補 {total - playing.Length} 人" : uneven ? "，兩隊人數不同就比平均氣運" : "，沒有電腦")}";
@@ -368,7 +370,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         for (int row = 0; row < _seats.Length; row++)
         {
             _seats[row].Visible = row < order.Length;
-            if (row < order.Length && order[row] is var i) _seats[row].Show(lobby.Seats[i], lobby.Seats.Take(i).Count(s => !s.Rest), i == lobby.HostSeat, i == lobby.LocalSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
+            if (row < order.Length && order[row] is var i) _seats[row].Show(lobby.Seats[i], Array.IndexOf(lineup, i), i == lobby.HostSeat, i == lobby.LocalSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
         }
         _vacant.Visible = lobby.Seats.Length == 1;
         // 不能改的設定只是文字，手把不該停在上面

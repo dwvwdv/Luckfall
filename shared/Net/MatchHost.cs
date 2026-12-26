@@ -239,10 +239,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     /// <summary>在房間最久而且在線的人。座位依加入順序排列。</summary>
     private int HostSeat => _seats.FindIndex(s => s.Connection != null);
 
-    /// <summary>沒有電腦時要有對手才能開局：至少兩個人，分隊時兩隊都要有人。</summary>
     /// <summary>下一局會下場的人。</summary>
     private IEnumerable<Seat> Players => _seats.Where(s => !s.Rest);
 
+    /// <summary>沒有電腦時要有對手才能開局：至少兩個人，分隊時兩隊都要有人。</summary>
     private bool EnoughPeople => _settings.Bots ? Players.Any() : Sides(Players) >= 2;
 
     /// <summary>這些人分成幾方：個人戰一人一方。</summary>
@@ -474,7 +474,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             if (Sim == null && _seats.Count == 1) _timer = config.LobbyTicks;
             // 對局中加入：接手目前氣運最少的電腦。結算畫面時加入則等下一局
             // 沒有電腦座位可接手，也是等下一局
-            if (Sim is { Phase: not MatchPhase.Finished } && _settings.Bots && BotToReplace(exclude: seat) is >= 0 and var bot)
+            // 先觀戰的人斷線又回來，還是觀戰
+            if (!seat.Rest && Sim is { Phase: not MatchPhase.Finished } && _settings.Bots && BotToReplace(exclude: seat) is >= 0 and var bot)
             {
                 seat.PlayerId = bot;
                 PlayerState taken = Sim.Players[seat.PlayerId];
