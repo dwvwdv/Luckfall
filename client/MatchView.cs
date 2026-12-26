@@ -35,6 +35,8 @@ public partial class MatchView : Node2D
     private bool _leftFoot;
     private const float SquashSeconds = .22f;
     private const int NameSize = 12;
+    /// <summary>倍率比這個小，頭上的名字就要放大才讀得到。</summary>
+    private const float Afar = 1.9f;
     private readonly List<Rect2> _names = [];
     private ArenaMap _map = null!;
     private MatchSnapshot _prev = null!, _now = null!;
@@ -803,18 +805,20 @@ public partial class MatchView : Node2D
         {
             string name = Signed is { } own && own.Id == p.Id ? own.Name : p.Away ? $"{p.Name}・離線" : p.Name;
             Color ink = p.Away ? Palette.InkSoft : Palette.Players[p.Id].Darkened(.3f);
-            Vector2 size = _font.GetStringSize(name, HorizontalAlignment.Left, -1, NameSize);
+            // 兩人同機的鏡頭常常拉得很遠，自己是哪一個要一眼看到
+            int font = Couch && Zoom < Afar && Mine(p.Id) ? NameSize * 2 : NameSize;
+            Vector2 size = _font.GetStringSize(name, HorizontalAlignment.Left, -1, font);
             string title = _time < _introduced && !Staged ? TitleOf(p.Id) : "";
-            float wide = _font.GetStringSize(title, HorizontalAlignment.Left, -1, NameSize).X, above = title == "" ? 0 : NameSize;
+            float wide = _font.GetStringSize(title, HorizontalAlignment.Left, -1, font).X, above = title == "" ? 0 : font;
             // 榜首連同皇冠、自己連同箭頭一起占位
             float crown = (p.Id == _leader ? 16 : Mine(p.Id) ? 9 : 0) + above;
             size.X = Mathf.Max(size.X, wide);
-            float inset = Mathf.Round((size.X - _font.GetStringSize(name, HorizontalAlignment.Left, -1, NameSize).X) / 2);
+            float inset = Mathf.Round((size.X - _font.GetStringSize(name, HorizontalAlignment.Left, -1, font).X) / 2);
             // 鏡頭到不了場地左緣以外，貼著左牆的人名字往內移才不會被切掉
             bool foe = p.Id == _grudge && (_grudgeUntil - _time > 2 || _time % .3f < .2f);
             // 「仇」字印排在名字左邊，一起占位
             int stamp = foe ? 16 : 0;
-            var box = new Rect2(Mathf.Max(2, Mathf.Round(feet.X - size.X / 2) - stamp), Mathf.Round(feet.Y - 45) - crown, size.X + stamp, NameSize + crown);
+            var box = new Rect2(Mathf.Max(2, Mathf.Round(feet.X - size.X / 2) - stamp), Mathf.Round(feet.Y - 33) - font - crown, size.X + stamp, font + crown);
             for (int i = 0; i < _names.Count; i++)
             {
                 if (!box.Intersects(_names[i])) continue;
@@ -827,22 +831,22 @@ public partial class MatchView : Node2D
             if (title != "")
             {
                 Vector2 over = new(box.Position.X + stamp + Mathf.Round((size.X - wide) / 2), at.Y - above);
-                DrawStringOutline(_font, over, title, HorizontalAlignment.Left, -1, NameSize, 4, Palette.Ink);
-                DrawString(_font, over, title, HorizontalAlignment.Left, -1, NameSize, Palette.Gold);
+                DrawStringOutline(_font, over, title, HorizontalAlignment.Left, -1, font, 4, Palette.Ink);
+                DrawString(_font, over, title, HorizontalAlignment.Left, -1, font, Palette.Gold);
             }
-            DrawStringOutline(_font, at, name, HorizontalAlignment.Left, -1, NameSize, 4, Palette.Paper);
-            DrawString(_font, at, name, HorizontalAlignment.Left, -1, NameSize, ink);
+            DrawStringOutline(_font, at, name, HorizontalAlignment.Left, -1, font, 4, Palette.Paper);
+            DrawString(_font, at, name, HorizontalAlignment.Left, -1, font, ink);
             if (foe)
             {
                 DrawRect(new Rect2(at.X - 16, at.Y - 11, 14, 14), Palette.Ink);
                 DrawRect(new Rect2(at.X - 15, at.Y - 10, 12, 12), Palette.Cinnabar);
-                DrawString(_font, new(at.X - 15, at.Y), "仇", HorizontalAlignment.Left, -1, NameSize, Palette.Paper);
+                DrawString(_font, new(at.X - 15, at.Y), "仇", HorizontalAlignment.Left, -1, font, Palette.Paper);
             }
             // 名字用氣運榜的顏色；自己另有箭頭，當上榜首時換成皇冠
-            if (Mine(p.Id) && p.Id != _leader && !Showcase) Effects.DrawMarker(this, new(feet.X, at.Y - 13 - above), Palette.Players[p.Id]);
+            if (Mine(p.Id) && p.Id != _leader && !Showcase) Effects.DrawMarker(this, new(feet.X, at.Y - font - 1 - above), Palette.Players[p.Id]);
             // 榜首標記：告訴所有人現在炸誰最值得
-            if (p.Id == _leader && decoy) Effects.DrawCrown(this, new Vector2(feet.X, at.Y - 18 - above + Mathf.Sin(_time * 4) * 2).Round());
-            else if (p.Id == _leader) DrawCrown(new(feet.X, at.Y - 18 - above + Mathf.Sin(_time * 4) * 2));
+            if (p.Id == _leader && decoy) Effects.DrawCrown(this, new Vector2(feet.X, at.Y - font - 6 - above + Mathf.Sin(_time * 4) * 2).Round());
+            else if (p.Id == _leader) DrawCrown(new(feet.X, at.Y - font - 6 - above + Mathf.Sin(_time * 4) * 2));
         }
     }
 
