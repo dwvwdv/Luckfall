@@ -461,7 +461,7 @@ public partial class Main : Node
             l.Settings.Teamed ? "分成兩隊" : "",
             l.Settings.Twist != Twist.None ? "選了特別玩法" : "",
             !l.LengthLocked && l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks ? "改過時間" : "",
-            !l.Settings.Bots && l.Seats.Length < MatchSim.MinPlayers ? $"不到 {MatchSim.MinPlayers} 人" : "",
+            !l.Settings.Bots && l.Seats.Count(s => !s.Rest) < MatchSim.MinPlayers ? $"不到 {MatchSim.MinPlayers} 人" : "",
         }.Where(t => t != "")];
         return why.Length == 0 ? null : string.Join("、", why);
     }

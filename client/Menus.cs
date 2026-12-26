@@ -118,7 +118,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     private readonly MapCard.Thumb _thumb = new();
     private Seat[] _seats = [];
     private Label _vacant = null!;
-    private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!, _side = null!, _open = null!, _twist = null!, _series = null!;
+    private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!, _side = null!, _open = null!, _twist = null!, _series = null!, _rest = null!;
 
     public event Action? LeaveRequested, ChatRequested;
     /// <summary>我在大廳等的時候有人進來。</summary>
@@ -159,6 +159,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         (_vacant.VerticalAlignment, _vacant.SizeFlagsVertical) = (VerticalAlignment.Center, SizeFlags.ExpandFill);
         seats.AddChild(_vacant);
         _picker = new(settings);
+        _rest = Ui.Small("", () => { if (Lobby is { } l) session.Client.Rest(!l.Seats[l.LocalSeat].Rest); });
+        _rest.CustomMinimumSize = new(124, 0);
+        // 疊在職業說明的右下角，那裡本來就空著，不會把整頁撐高
+        _picker.AddCorner(_rest);
         _picker.Picked += p => { if (session.Client.State == NetState.Lobby) session.Client.Pick(p); };
         HBoxContainer middle = Ui.Row(_table = Ui.Plate(seats, "inset", 12), _picker);
         middle.AddThemeConstantOverride("separation", 28);
@@ -217,8 +221,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     {
         string back = PlayerInput.UsingTouch ? "上方暫停鈕回大廳" : PlayerInput.UsingPad ? "Start 回大廳" : "Esc 回大廳";
         if (Lobby is not { } l) return $"練習中　連線中……　{back}";
-        int others = l.Seats.Length - 1, ready = l.Seats.Where((s, i) => i != l.LocalSeat && s.Ready).Count();
-        string state = others == 0 ? "還沒有人來" : ready == others ? "大家都準備好了，就等你" : $"大廳有 {l.Seats.Length} 人，{ready} 人準備好了";
+        // 先觀戰的人不必等
+        int others = l.Seats.Where((s, i) => i != l.LocalSeat && !s.Rest).Count(), ready = l.Seats.Where((s, i) => i != l.LocalSeat && s.Ready).Count();
+        string state = l.Seats.Length == 1 ? "還沒有人來" : ready == others ? "大家都準備好了，就等你" : $"大廳有 {l.Seats.Length} 人，{ready} 人準備好了";
         return $"練習中　{state}　{back}";
     }
 
@@ -299,12 +304,17 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         {
             _status.Text = session.Reconnecting ? $"和伺服器失去連線，重新連線中，還會試 {session.TriesLeft} 秒"
                 : session.Waiting ? "已經進房，大家正在看結算，馬上就能一起玩" : "連線中……";
-            _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = _open.Disabled = _twist.Disabled = _series.Disabled = true;
+            _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = _open.Disabled = _twist.Disabled = _series.Disabled = _rest.Disabled = true;
             return;
         }
         // 改設定會取消所有人的準備，所以以伺服器的狀態為準
         bool ready = lobby.Seats[lobby.LocalSeat].Ready;
-        _undone = !ready && (_undone || _agreed);
+        LobbySeat[] playing = [.. lobby.Seats.Where(s => !s.Rest)];
+        bool resting = lobby.Seats[lobby.LocalSeat].Rest;
+        _rest.Visible = !lobby.FillLocked;
+        _rest.Disabled = false;
+        _rest.Text = resting ? "改回下場" : "先觀戰";
+        _undone = !ready && !resting && (_undone || _agreed);
         _agreed = ready;
         RoomSettings room = lobby.Settings;
         _sinceArena += delta;
@@ -340,15 +350,15 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         // 練習中的顏色由那一局決定
         if (!IsInstanceValid(_playing)) Palette.Assign([.. lobby.Seats.Select(s => s.Team)]);
         // 兩隊人數不同時，電腦會補到一樣多
-        int total = !room.Bots ? 0 : Math.Max(room.Teamed ? Teams.Total([.. lobby.Seats.Select(s => s.Team)], room.FillTo) : room.FillTo, lobby.Seats.Length);
+        int total = !room.Bots ? 0 : Math.Max(room.Teamed ? Teams.Total([.. playing.Select(s => s.Team)], room.FillTo) : room.FillTo, playing.Length);
         _fill.Disabled = !lobby.IsHost || lobby.FillLocked;
-        bool alone = !room.Bots && (room.Teamed ? lobby.Seats.Select(s => s.Team).Distinct().Count() : lobby.Seats.Length) < 2;
-        string start = alone ? room.Teamed && lobby.Seats.Length > 1 ? "兩隊都要有人才能開始" : "等朋友加入，至少要兩個人"
+        bool alone = !room.Bots && (room.Teamed ? playing.Select(s => s.Team).Distinct().Count() : playing.Length) < 2;
+        string start = playing.Length == 0 ? "大家都先觀戰，要有人下場才能開始" : alone ? lobby.Seats.Length > 1 && playing.Length < 2 ? "至少要兩個人下場才能開始" : room.Teamed && playing.Length > 1 ? "兩隊都要有人才能開始" : "等朋友加入，至少要兩個人"
             : lobby.SecondsLeft > 0 ? $"全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局"
             : lobby.LengthLocked ? "有人準備後開始倒數"
             : lobby.IsHost ? "人到齊後按「準備」開始" : "等房主準備後開始";
-        bool uneven = !room.Bots && room.Teamed && !alone && lobby.Seats.Count(s => s.Team == Teams.Red) * 2 != lobby.Seats.Length;
-        _status.Text = $"房號 {lobby.Room}，{start}{(lobby.Seats.Length < total ? $"，電腦補 {total - lobby.Seats.Length} 人" : uneven ? "，兩隊人數不同就比平均氣運" : "，沒有電腦")}";
+        bool uneven = !room.Bots && room.Teamed && !alone && playing.Count(s => s.Team == Teams.Red) * 2 != playing.Length;
+        _status.Text = $"房號 {lobby.Room}，{start}{(playing.Length < total ? $"，電腦補 {total - playing.Length} 人" : uneven ? "，兩隊人數不同就比平均氣運" : "，沒有電腦")}";
         ArenaMap map = _arena.Map ?? Maps.All[lobby.MapIndex];
         _place.Text = $"場地「{map.Name}」：{(_arena.Map != null ? $"房主準備的，{MapCard.Gimmicks(_arena.Map)}" : MapCard.Blurb(lobby.MapIndex))}";
         _thumb.Show(map);
@@ -358,7 +368,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         for (int row = 0; row < _seats.Length; row++)
         {
             _seats[row].Visible = row < order.Length;
-            if (row < order.Length && order[row] is var i) _seats[row].Show(lobby.Seats[i], i, i == lobby.HostSeat, i == lobby.LocalSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
+            if (row < order.Length && order[row] is var i) _seats[row].Show(lobby.Seats[i], lobby.Seats.Take(i).Count(s => !s.Rest), i == lobby.HostSeat, i == lobby.LocalSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
         }
         _vacant.Visible = lobby.Seats.Length == 1;
         // 不能改的設定只是文字，手把不該停在上面
@@ -434,7 +444,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             _name.LabelSettings.FontColor = s.Team == Teams.None ? Palette.Ink : Palette.Team(s.Team);
             // 開打後的顏色照座位順序
             _head.Atlas = Art.Sheet(s.Profession, index);
-            (_name.Text, _state.Text) = (s.Name, (host ? "房主・" : "") + (s.Ready ? "已準備" : "等待中"));
+            (_name.Text, _state.Text) = (s.Name, (host ? "房主・" : "") + (s.Rest ? "觀戰" : s.Ready ? "已準備" : "等待中"));
             _state.LabelSettings.FontColor = s.Ready ? Palette.Jade : Palette.InkSoft;
             // 名字長、又有「請離」時放不下就不寫，整列不能變寬
             _title.Text = "";

@@ -136,6 +136,61 @@ public class NoBotsTests
     }
 
     [Fact]
+    public void Someone_resting_watches_and_nobody_waits_for_them()
+    {
+        NetClient[] all = [Join(), Join(), Join()];
+        all[0].SetRoom(all[0].Lobby!.Settings with { Bots = false });
+        all[0].Rest(true); // 房主自己先看
+        Tick(5);
+        Assert.Equal([true, false, false], all[1].Lobby!.Seats.Select(s => s.Rest));
+        all[1].SetReady(true);
+        all[2].SetReady(true);
+        Tick(10);
+        Assert.Equal(["客2", "客3"], _host.Sim!.Players.Select(p => p.Name));
+        Assert.Equal([true, false, false], all.Select(c => c.Watching));
+        Tick(41 * MatchConfig.TickRate);
+        // 下場的人都按了就開始，觀戰的人繼續看
+        all[1].SetReady(true);
+        all[2].SetReady(true);
+        Tick(5);
+        Assert.Equal(MatchPhase.Countdown, _host.Sim!.Phase);
+        Assert.Equal(2, _host.Sim.Players.Count);
+        Assert.True(all[0].Watching);
+        Tick(41 * MatchConfig.TickRate);
+        // 觀戰的人按「再來一局」就一起下場
+        foreach (NetClient c in all) c.SetReady(true);
+        Tick(5);
+        Assert.Equal(3, _host.Sim!.Players.Count);
+        Assert.False(all[0].Watching);
+    }
+
+    [Fact]
+    public void A_match_needs_enough_people_who_are_not_resting()
+    {
+        NetClient[] all = [Join(), Join()];
+        all[0].Rest(true);
+        Tick(5);
+        // 有電腦時一個人下場就能打，全部的人都觀戰就不開
+        all[1].Rest(true);
+        Tick(5);
+        all[0].Rest(false);
+        all[0].SetReady(true);
+        Tick(5);
+        Assert.Equal(MatchSim.MaxPlayers, _host.Sim!.Players.Count);
+        Assert.Equal([false, true], all.Select(c => c.Watching));
+        Tick(41 * MatchConfig.TickRate + 80);
+        all[0].Rest(true);
+        Tick(120 * MatchConfig.TickRate);
+        Assert.Equal((null, 0), (_host.Sim, all[0].Lobby!.SecondsLeft));
+        // 沒有電腦時，一個人下場不夠
+        all[0].SetRoom(all[0].Lobby!.Settings with { Bots = false });
+        all[1].SetReady(true);
+        Tick(120 * MatchConfig.TickRate);
+        Assert.Null(_host.Sim);
+        Assert.False(all[1].Lobby!.Seats[1].Rest);
+    }
+
+    [Fact]
     public void The_champion_stays_champion_after_leaving()
     {
         NetClient[] all = Start(2, series: 3);
@@ -330,6 +385,8 @@ public class NoBotsTests
         NetClient a = Join(room);
         a.SetRoom(a.Lobby!.Settings with { Bots = false });
         a.SetRoom(a.Lobby!.Settings with { Series = 3 });
+        a.Rest(true);
+        Assert.False(a.Lobby!.Seats[0].Rest);
         Assert.Equal((true, 0), (a.Lobby.Settings.Bots, a.Lobby.Settings.Series));
     }
 

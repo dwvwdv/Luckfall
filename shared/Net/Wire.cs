@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Luckfall.Shared;
 
-public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Side, Arena, Watch, Vote, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
+public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Side, Arena, Watch, Vote, Rest, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
 
 public enum RejectReason : byte 
 {
@@ -21,7 +21,8 @@ public enum RejectReason : byte
 public readonly record struct PlayerCard(string Name, Profession Profession, int Team = Teams.None, bool Away = false, int Title = 0);
 /// <param name="Wins">在這間房贏過幾局。</param>
 /// <param name="Title">戴著的稱號，見 <see cref="Titles.Worn"/>。</param>
-public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready, int Team = Teams.None, int Wins = 0, int Title = 0);
+/// <param name="Rest">這局先觀戰，開局不必等他。</param>
+public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready, int Team = Teams.None, int Wins = 0, int Title = 0, bool Rest = false);
 /// <param name="Room">房號；空字串為快速配對。</param>
 /// <param name="Ticket">後端簽發的票證；沒有後端時為空字串。</param>
 /// <param name="Title">戴著的稱號。只是好看，伺服器不查有沒有得過。</param>
@@ -259,6 +260,9 @@ public static class Wire
     public static byte[] Watch(int player) => Write(MessageKind.Watch, w => w.Write((byte)player));
     public static int ReadWatch(BinaryReader r, int players) => r.ReadByte() is var id && id < players ? id : throw new InvalidDataException($"沒有第 {id} 位玩家");
 
+    /// <summary>在大廳選擇先觀戰或改回下場；按準備或「再來一局」也會改回下場。</summary>
+    public static byte[] Rest(bool rest) => Write(MessageKind.Rest, w => w.Write(rest));
+
     /// <summary>結算時投票選下一張場地，內容是第幾個候選。</summary>
     public static byte[] Vote(int choice) => Write(MessageKind.Vote, w => w.Write((byte)choice));
     public static int ReadVote(BinaryReader r) => r.ReadByte() is var choice && choice < Ballot.Choices ? choice : throw new InvalidDataException($"沒有第 {choice} 個候選");
@@ -324,7 +328,7 @@ public static class Wire
         w.Write((byte)info.HostSeat);
         w.Write((byte)info.LocalSeat);
         w.Write((byte)info.Seats.Length);
-        foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write((byte)s.Profession); w.Write(s.Ready); w.Write((byte)s.Team); w.Write((byte)s.Wins); w.Write((byte)s.Title); }
+        foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write((byte)s.Profession); w.Write(s.Ready); w.Write((byte)s.Team); w.Write((byte)s.Wins); w.Write((byte)s.Title); w.Write(s.Rest); }
         WriteSeriesInfo(w, info.Series ?? SeriesInfo.None);
     });
 
@@ -338,7 +342,7 @@ public static class Wire
         string arena = ReadCode(r);
         int host = r.ReadByte(), local = r.ReadByte();
         var seats = new LobbySeat[ReadCount(r, MatchSim.MaxPlayers)];
-        for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean(), ReadTeam(r), r.ReadByte(), ReadTitle(r));
+        for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean(), ReadTeam(r), r.ReadByte(), ReadTitle(r), r.ReadBoolean());
         if (host >= seats.Length || local >= seats.Length) throw new InvalidDataException("座位不合法");
         return new(seats, seconds, map, room, settings, host, local, mapLocked, lengthLocked, fillLocked, canEvict, canOpen, arena, ReadSeriesInfo(r));
     }

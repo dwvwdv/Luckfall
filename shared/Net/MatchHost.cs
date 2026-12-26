@@ -80,6 +80,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         /// <summary>戴著的稱號，見 <see cref="Titles.Worn"/>。</summary>
         public int Title;
         public bool Ready;
+        /// <summary>先觀戰：開局不等他也不算人數，直到他改回來。</summary>
+        public bool Rest;
         /// <summary>選的隊伍；個人戰時也記著，但不使用。</summary>
         public int Team;
         /// <summary>沒有下場時跟著誰觀戰。</summary>
@@ -238,14 +240,17 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private int HostSeat => _seats.FindIndex(s => s.Connection != null);
 
     /// <summary>沒有電腦時要有對手才能開局：至少兩個人，分隊時兩隊都要有人。</summary>
-    private bool EnoughPeople => _settings.Bots || Sides(_seats) >= 2;
+    /// <summary>下一局會下場的人。</summary>
+    private IEnumerable<Seat> Players => _seats.Where(s => !s.Rest);
+
+    private bool EnoughPeople => _settings.Bots ? Players.Any() : Sides(Players) >= 2;
 
     /// <summary>這些人分成幾方：個人戰一人一方。</summary>
     private int Sides(IEnumerable<Seat> seats) => _settings.Teamed ? seats.Select(s => s.Team).Distinct().Count() : seats.Count();
 
     private bool Counting => EnoughPeople && config.Start switch
     {
-        LobbyStart.HostReady => HostSeat >= 0 && _seats[HostSeat].Ready,
+        LobbyStart.HostReady => HostSeat >= 0 && (_seats[HostSeat].Rest ? _seats.Exists(s => s.Ready) : _seats[HostSeat].Ready),
         LobbyStart.AnyReady => _seats.Exists(s => s.Ready),
         _ => true,
     };
@@ -264,12 +269,13 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 bool ready = r.ReadBoolean();
                 if (ready == seat.Ready) break;
                 seat.Ready = ready;
+                if (ready) seat.Rest = false;
                 SendLobby();
                 break;
             // 結算時按「再來一局」：不能送大廳名單，否則客戶端會提早離開結算畫面。按了就不能收回，每人最多引發一次廣播
             case MessageKind.Ready when seat != null && Sim!.Phase == MatchPhase.Finished:
                 if (!r.ReadBoolean() || seat.Ready) break;
-                seat.Ready = true;
+                (seat.Ready, seat.Rest) = (true, false);
                 _againStale = true;
                 break;
             // 每人每個 tick 最多引發一次廣播，因為名單合併到下一個 tick 才送
@@ -278,6 +284,13 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 if (vote >= _ballot.Length || vote == seat.Vote) break;
                 seat.Vote = vote;
                 _againStale = true;
+                break;
+            // 配對進來的房間是來打的，不能先觀戰
+            case MessageKind.Rest when seat != null && Sim == null:
+                bool rest = r.ReadBoolean();
+                if (rest == seat.Rest || config.LengthLocked) break;
+                (seat.Rest, seat.Ready) = (rest, false);
+                SendLobby();
                 break;
             case MessageKind.Pick when seat != null && Sim == null:
                 Profession pick = Wire.ReadPick(r);
@@ -526,7 +539,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         {
             if (_againStale) SendAgain();
             // 結算時才進來的人就是在等下一局，跟著一起開始
-            if (AgainAll) _seats.ForEach(s => s.Ready = true);
+            if (AgainAll) _seats.ForEach(s => s.Ready = !s.Rest);
             if (--_timer <= 0 || AgainAll) EndMatch();
         }
         else TickMatch();
@@ -566,7 +579,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         // 沒在倒數時繞一圈重來，名單仍每秒送一次
         if (--_timer <= 0 && !Counting) _timer = config.LobbyTicks;
         // 等場地檢查完再開局，但最多等到可以再送一次為止
-        if (EnoughPeople && (_checking == null || _ticks >= _arenaAllowedAt) && (_timer <= 0 || _seats.TrueForAll(s => s.Ready))) StartMatch();
+        if (EnoughPeople && (_checking == null || _ticks >= _arenaAllowedAt) && (_timer <= 0 || Players.All(s => s.Ready))) StartMatch();
         else if (_timer % MatchConfig.TickRate == 0 || _lobbyStale) SendLobby();
     }
 
@@ -581,7 +594,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _lobbyStale = _lobbyBudget < LobbyRefillTicks;
         if (_lobbyStale) return;
         _lobbyBudget -= LobbyRefillTicks;
-        var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready, _settings.Teamed ? s.Team : Teams.None, s.Wins, s.Title))],
+        var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready, _settings.Teamed ? s.Team : Teams.None, s.Wins, s.Title, s.Rest))],
             Counting ? Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 1, 255) : 0, _map, config.RoomCode,
             _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked, config.LengthLocked, CanEvict, config.CanOpen, _arena?.Code ?? "", Series);
         for (int i = 0; i < _seats.Count; i++)
@@ -598,9 +611,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     /// <summary>照現在的座位與設定，下一局含電腦會有幾人。</summary>
     private int HeadCount()
     {
-        if (!_settings.Bots) return _seats.Count;
-        int total = Math.Clamp(Math.Max(_settings.FillTo, _seats.Count), 1, MatchSim.MaxPlayers);
-        return _settings.Teamed ? Teams.Total([.. _seats.Select(s => s.Team)], total) : total;
+        int people = Players.Count();
+        if (!_settings.Bots) return people;
+        int total = Math.Clamp(Math.Max(_settings.FillTo, people), 1, MatchSim.MaxPlayers);
+        return _settings.Teamed ? Teams.Total([.. Players.Select(s => s.Team)], total) : total;
     }
 
     private void StartMatch()
@@ -608,7 +622,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         // 總成績留到大家看完，再開局才是新的一輪
         if (_rounds >= _settings.Series) RestartSeries();
         int total = HeadCount();
-        List<PlayerCard> cards = [.. _seats.Select(s => new PlayerCard(s.Name, s.Profession, _settings.Teamed ? s.Team : Teams.None, Title: s.Title))];
+        Seat[] players = [.. Players];
+        List<PlayerCard> cards = [.. players.Select(s => new PlayerCard(s.Name, s.Profession, _settings.Teamed ? s.Team : Teams.None, Title: s.Title))];
         // 電腦輪流補上目前最少人用的職業
         foreach (string bot in BotTrait.Cast.Select(b => b.Name).Where(b => !_seats.Exists(s => s.Name == b)).Take(total - cards.Count))
         {
@@ -624,16 +639,16 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         match = _settings.Twist.Apply(match);
         _endsAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + (match.CountdownTicks + match.MatchTicks) / MatchConfig.TickRate;
         Sim = new(Place, [.. _cards.Select(c => c.Name)], _rng.NextULong(), match, [.. _cards.Select(c => c.Profession)], [.. _cards.Select(c => c.Team)]);
-        _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, nav, _rng.NextULong(), _settings.BotLevel, i < _seats.Count ? null : BotTrait.Of(_cards[i].Name)))];
-        for (int i = 0; i < _seats.Count; i++)
+        _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, nav, _rng.NextULong(), _settings.BotLevel, i < players.Length ? null : BotTrait.Of(_cards[i].Name)))];
+        foreach (Seat s in _seats)
         {
-            Seat s = _seats[i];
             s.Ready = false;
-            (s.PlayerId, s.AckSeq, s.Last, s.BusySeconds, s.BusyAt, s.Idle) = (i, 0, Buttons.None, 0, -1, 0);
+            (s.PlayerId, s.AckSeq, s.Last, s.BusySeconds, s.BusyAt, s.Idle) = (Array.IndexOf(players, s), 0, Buttons.None, 0, -1, 0);
             s.Inputs.Clear();
-            SendStart(s);
         }
-        Log?.Invoke($"開局：{_seats.Count} 名玩家、{total - _seats.Count} 名電腦，地圖 {Place.Name}");
+        // 觀戰的人要跟著下場的人，所以等大家都排好才送
+        foreach (Seat s in _seats) SendStart(s);
+        Log?.Invoke($"開局：{players.Length} 名玩家、{total - players.Length} 名電腦，地圖 {Place.Name}");
     }
 
     private void SendStart(Seat s)

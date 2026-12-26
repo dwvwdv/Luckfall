@@ -110,6 +110,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     public void SetReady(bool ready) => Send(Wire.Ready(ready), true);
 
     /// <summary>結算時投給 <see cref="NextMaps"/> 裡的第幾張，可以改投。</summary>
+    public void Rest(bool rest) => Send(Wire.Rest(rest), true);
     public void Vote(int choice) => Send(Wire.Vote(choice), true);
 
     /// <summary>分隊對戰時換到另一隊。</summary>
