@@ -33,7 +33,9 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
         _summary.CustomMinimumSize = new(572, 68);
         var words = new VBoxContainer();
         words.AddThemeConstantOverride("separation", 0);
-        words.AddChild(_skill);
+        HBoxContainer head = Ui.Row(_skill, Ui.Link("▶ 看示範", ShowDemo));
+        head.Alignment = BoxContainer.AlignmentMode.Begin;
+        words.AddChild(head);
         words.AddChild(_summary);
         _icon.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         AddChild(Ui.Row(_icon, words));
@@ -64,6 +66,14 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
 
     /// <summary>選中的那張牌會動，其他人站著等。</summary>
     public override void _Process(double delta) => Art.AnimatePortrait(_portraits[settings.Profession], _chosen += (float)delta);
+
+    /// <summary>蓋在整頁上，不是排進職業牌底下。</summary>
+    private void ShowDemo()
+    {
+        Control page = this;
+        while (page.GetParentOrNull<Control>() is { } above) page = above;
+        page.AddChild(new DemoMenu(settings.Profession));
+    }
 
     private void Choose(Profession p)
     {

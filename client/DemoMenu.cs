@@ -4,11 +4,14 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>看示範：小場景裡照著排好的動作，把每個職業、特殊爆竹與場地機關演一遍。用的是對局真正的規則，不是動畫。</summary>
-public partial class DemoMenu : Panel
+/// <param name="first">一打開先演哪個職業。</param>
+public partial class DemoMenu(Profession first) : Panel
 {
     private Action _close = null!;
     private readonly Label _title = Ui.Centered("", 36, Palette.Cinnabar), _step = Ui.Centered("", 24, Palette.Ink);
     private readonly DemoStage _stage = new() { CustomMinimumSize = new(800, 448) };
+
+    public DemoMenu() : this(default) { }
 
     public override void _Ready()
     {
@@ -41,6 +44,7 @@ public partial class DemoMenu : Panel
         HBoxContainer body = Ui.Row(lists, right);
         body.AddThemeConstantOverride("separation", 28);
         box.AddChild(body);
+        ((Button)lists.GetChild(0).GetChild((int)first)).ButtonPressed = true;
         top[0].GrabFocus();
     }
 
