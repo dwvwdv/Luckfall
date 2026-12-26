@@ -798,6 +798,7 @@ public partial class MatchView : Node2D
     /// <summary>畫面外的榜首、對手、自然氣運與福袋，在畫面邊緣指出方向。只用快照裡本來就有的資訊。</summary>
     private void DrawPointers()
     {
+        _badges.Clear();
         if (_now.Phase != MatchPhase.Playing) return;
         Vector2 size = GetViewportRect().Size / Zoom;
         var view = new Rect2(_camera.GetScreenCenterPosition() - size / 2, size);
@@ -819,13 +820,23 @@ public partial class MatchView : Node2D
             Point(view, _now.Bags.Select(b => V(b.Pos)).MinBy(at => at.DistanceSquaredTo(me)), at => Art.DrawTrick(this, Trick.None, at));
     }
 
+    /// <summary>這一格已經畫了哪些指標，兩個之間至少隔多遠。</summary>
+    private readonly List<Vector2> _badges = [];
+    private const float BadgeRoom = 36;
+
     private void Point(Rect2 view, Vector2 target, Action<Vector2> icon)
     {
         if (view.HasPoint(target)) return;
         // 讓開上方的時鐘、右側的氣運榜與下方的操作說明
         float y = Mathf.Clamp(target.Y, view.Position.Y + 96, view.End.Y - 40);
         float right = y < view.Position.Y + BoardHeight ? BoardMargin + 26 : 26;
-        Vector2 at = new Vector2(Mathf.Clamp(target.X, view.Position.X + 26, view.End.X - right), y).Round(), dir = (target - at).Normalized();
+        Vector2 at = new Vector2(Mathf.Clamp(target.X, view.Position.X + 26, view.End.X - right), y).Round();
+        // 同一個方向有好幾個時沿著畫面邊緣排開，不疊在一起；往畫面中間讓才不會排出去
+        bool side = target.X < view.Position.X || target.X > view.End.X;
+        Vector2 step = side ? new(0, at.Y < view.GetCenter().Y ? 1 : -1) : new(at.X < view.GetCenter().X ? 1 : -1, 0);
+        while (_badges.Any(b => b.DistanceTo(at) < BadgeRoom)) at += step;
+        _badges.Add(at);
+        Vector2 dir = (target - at).Normalized();
         Effects.DrawBadge(this, at);
         Effects.DrawArrow(this, at + dir * 15, dir);
         icon(at);
