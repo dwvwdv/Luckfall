@@ -2,7 +2,7 @@ using Godot;
 
 namespace Luckfall.Client;
 
-/// <summary>會自己動的擺飾：玉兔搗藥、熊貓嚼竹葉、竹管的水往下流。附近爆炸時玉兔與熊貓愣住一會。純裝飾。</summary>
+/// <summary>會自己動的擺飾：玉兔搗藥、熊貓嚼竹葉、竹管的水往下流，火、煙與海草輕輕搖。附近爆炸時玉兔與熊貓愣住一會。純裝飾。</summary>
 public partial class LivelyView : Node2D
 {
     private const float BlastReach = 150, StartledSeconds = 1.6f;
@@ -20,13 +20,22 @@ public partial class LivelyView : Node2D
 
     private readonly List<Item> _items = [];
 
-    public static bool Moves(Art.Prop prop) => prop is Art.Prop.JadeRabbit or Art.Prop.Panda or Art.Prop.BambooFountain or Art.Prop.SpringSpout;
+    /// <summary>上半截會搖的擺飾：搖到第幾列為止、一秒幾格、最多偏幾像素。</summary>
+    private static readonly Dictionary<Art.Prop, (int Rows, float Rate, float Most)> Wavy = new()
+    {
+        [Art.Prop.Brazier] = (14, 11, 1), [Art.Prop.LotusLamp] = (10, 9, 1),
+        [Art.Prop.Steamer] = (8, 6, 1), [Art.Prop.SpringEggs] = (13, 6, 1), [Art.Prop.PillFurnace] = (10, 6, 1),
+        [Art.Prop.Kelp] = (27, 4, 2),
+    };
+    private const int Beats = 12;
+
+    public static bool Moves(Art.Prop prop) => Wavy.ContainsKey(prop) || prop is Art.Prop.JadeRabbit or Art.Prop.Panda or Art.Prop.BambooFountain or Art.Prop.SpringSpout;
 
     public void Add(Art.Prop prop, Vector2 foot) => _items.Add(new(prop, foot));
 
     public void Shake(Vector2 at, float force)
     {
-        foreach (Item i in _items) if (i.Foot.DistanceTo(at) < BlastReach * force) i.Startled = StartledSeconds;
+        foreach (Item i in _items) if (i.Prop is Art.Prop.JadeRabbit or Art.Prop.Panda && i.Foot.DistanceTo(at) < BlastReach * force) i.Startled = StartledSeconds;
     }
 
     public override void _Process(double delta)
@@ -56,7 +65,7 @@ public partial class LivelyView : Node2D
             case Art.Prop.Panda:
                 return i.Startled <= 0 && i.Time % 3.6f is < 1.5f and var bite ? (int)(bite / .15f) % 2 : 0;
             default:
-                return (int)(i.Time * 14) % 12;
+                return (int)(i.Time * (Wavy.TryGetValue(i.Prop, out var wave) ? wave.Rate : 14)) % Beats;
         }
     }
 
@@ -88,6 +97,9 @@ public partial class LivelyView : Node2D
                     Part(new(0, 0, 32, 32));
                     Drop(17, 14, 9, 2);
                     break;
+                default:
+                    Sway(Wavy[i.Prop].Rows, Wavy[i.Prop].Most);
+                    break;
             }
 
             void Part(Rect2 part, int up = 0) =>
@@ -98,6 +110,19 @@ public partial class LivelyView : Node2D
             {
                 Part(part, up);
                 if (up > 0) Part(new(part.Position.X, part.End.Y - up, part.Size.X, up));
+            }
+
+            // 底下不動，愈往上偏得愈多，波往上走；偏移相同的幾列一起畫
+            void Sway(int rows, float most)
+            {
+                Part(new(0, rows, 32, 32 - rows));
+                int Shift(int y) => Mathf.RoundToInt(Mathf.Sin(y * .55f + i.Frame * Mathf.Tau / Beats) * most * Mathf.Min(1, (rows - y) / (rows * .4f)));
+                for (int from = 0, y = 1; y <= rows; y++)
+                {
+                    if (y < rows && Shift(y) == Shift(from)) continue;
+                    DrawTextureRectRegion(Art.Scenery, new Rect2(at + new Vector2(Shift(from), from), new(32, y - from)), new Rect2(cell + new Vector2(0, from), new(32, y - from)), Faded);
+                    from = y;
+                }
             }
 
             // 水柱裡一段亮光往下流
