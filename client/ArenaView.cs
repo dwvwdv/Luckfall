@@ -196,6 +196,9 @@ public partial class ArenaView(ArenaMap map) : Node2D
         foreach (float at in map.Width - x * 2 < 3 ? [map.Width / 2f] : (float[])[x, map.Width - x])
         {
             var foot = new Vector2(at * S, y);
+            // 示範用的小場景左右不對稱，鏡射過去那邊不一定有東西可以掛、可以站
+            int row = ArenaMap.ToTile(hanging ? y - 1 : y);
+            if (map.At(ArenaMap.ToTile(foot.X - S / 2), row) == Tile.Empty || map.At(ArenaMap.ToTile(foot.X + S / 2 - 1), row) == Tile.Empty) continue;
             if (hanging) { _hung.Hang(prop, foot); continue; }
             _standing.Add((prop, foot));
             if (prop == Art.Prop.Capybara) _animals.Add(foot);

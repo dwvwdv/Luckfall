@@ -22,7 +22,7 @@ public sealed record Demo(string Name, string Title, (float X, int Floor)[] Star
     /// <summary>場地的樣子借用哪一張。</summary>
     public ArenaMap Look { get; init; } = Maps.Courtyard;
     /// <summary>在空場地上畫的東西：從第幾欄、第幾列開始，多寬多高，哪一種圖塊。</summary>
-    public (int X, int Y, int W, int H, char Tile)[] Pieces { get; init; } = [(4, 8, 4, 1, '='), (15, 8, 4, 1, '=')];
+    public (int X, int Y, int W, int H, char Tile)[] Pieces { get; init; } = [(4, 8, 4, 1, '='), (17, 8, 4, 1, '=')];
     /// <summary>開演前先空跑幾 tick，間歇泉才不用等太久。</summary>
     public int Skip { get; init; }
 
@@ -142,6 +142,9 @@ public sealed record Demo(string Name, string Title, (float X, int Floor)[] Star
                 [(0, "走進牆上的洞口"), (38, "會從場地另一邊的洞口出來")], 110) { Look = Maps.Grotto, Pieces = [(0, 10, 1, 3, '@'), (24, 10, 1, 3, '@')] },
             new("屏風", "機關・屏風", [(10, Floor), (15, Floor)], [new(10, 10, 1, Buttons.Left), new(22, 2, 1, Buttons.Bomb), new(26, 45, 1, Buttons.Right)],
                 [(0, "站在屏風後面，擋得住爆炸"), (76, "炸到會倒下，過一陣子才立回來")], 160) { Look = Maps.Teahouse, Pieces = [(11, 10, 1, 3, '|')] },
+            new("雲台", "機關・雲台", [(9, 9), (13, 9)], [new(55, 12, 0, Buttons.Jump)],
+                [(0, "雲台過一陣子就散開，上下兩層輪流"), (40, "雲在發抖就快跳走，樓上那朵正好聚起來"), (86, "來不及走，就會掉下去")], 165)
+                { Look = Maps.CloudSea, Skip = 80, Pieces = [(6, 9, 10, 1, '*'), (6, 5, 10, 1, '*')] },
         ]),
     ];
 }
