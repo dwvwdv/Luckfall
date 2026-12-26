@@ -122,7 +122,8 @@ clean
 
 # 結算存成圖片，再按一次把圖片與動圖傳給朋友
 picture() {
-launch "--,--demo,--seed=5,--speed=20,--match-seconds=60"
+# 有人一次炸到兩個人才有動圖；改了職業或電腦的打法後，這個種子可能要換一個有的
+launch "--,--demo,--seed=1,--speed=20,--match-seconds=60"
 sleep 75
 shot 13-result
 adb shell input tap $(at $((view / 2 + 441)) 595)

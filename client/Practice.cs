@@ -74,7 +74,7 @@ public partial class Practice(ArenaMap map, Twist twist, Settings settings, Func
             _hud.AdvanceCoach(input, now);
         }
         _view.Render((float)(_accumulator / MatchConfig.Dt), (float)delta);
-        _hud.MakeRoom(_view.LocalOnScreen);
+        _hud.MakeRoom(_view.LocalOnScreen, _view.OnScreen());
     }
 
     /// <summary>在畫面中央喊一聲，例如有人進房了。</summary>

@@ -102,18 +102,29 @@ public sealed class Effects
 
     private static Texture2D Load(string name) => GD.Load<Texture2D>($"res://assets/fx/{name}.png");
 
+    /// <summary>兩人同機時 2P 的編號，否則為 -1。</summary>
+    public int Partner { private get; set; } = -1;
+    /// <summary>正在看全場，離得再遠的也要畫。</summary>
+    public bool Everywhere { private get; set; }
+
+    /// <summary>坐在這台電腦前的人離那裡多遠；兩人同機時算近的那個。</summary>
+    private float Far(Vector2 at, MatchSnapshot now, int localId)
+    {
+        float far = at.DistanceTo(V(now.Players[localId].Pos));
+        return Partner < 0 ? far : Mathf.Min(far, at.DistanceTo(V(now.Players[Partner].Pos)));
+    }
+
     public void Advance(MatchSnapshot prev, MatchSnapshot now, IReadOnlyList<GameEvent> events, int localId)
     {
         ChainGrew = 0;
-        Vector2 ear = V(now.Players[localId].Pos);
-        foreach (GameEvent e in events) Spawn(e, now, ear, localId);
+        foreach (GameEvent e in events) Spawn(e, now, localId);
         foreach (GameEvent e in events)
-            if (e.Kind == EventKind.PlayerHit && e.OtherId >= 0 && e.OtherId != e.PlayerId) Extend(e, ear, localId);
+            if (e.Kind == EventKind.PlayerHit && e.OtherId >= 0 && e.OtherId != e.PlayerId) Extend(e, now, localId);
         for (int i = 0; i < now.Players.Length; i++)
         {
             PlayerView p = now.Players[i];
             Vector2 feet = V(p.Pos);
-            if (feet.DistanceTo(ear) > Nearby) continue;
+            if (!Everywhere && Far(feet, now, localId) > Nearby) continue;
             Vector2 mouth = feet - new Vector2(-p.Facing * 5, PlayerMotion.Height - 6);
             if (GD.Randf() < Breath && Wet(mouth)) Bubbles(mouth, 2, 8);
             if (p.Rolling)
@@ -122,32 +133,55 @@ public sealed class Effects
                 _ghosts.Add(new(p, RollTime(p.Id), _time));
                 if (p.OnGround) Dust(feet, -p.Facing * 40);
             }
-            if (!prev.Players[i].OnGround && p.OnGround && prev.Players[i].Vel.Y >= 150)
-            {
-                Dust(feet + new Vector2(-4, 0), -34);
-                Dust(feet + new Vector2(4, 0), 34);
-            }
+            if (!prev.Players[i].OnGround && p.OnGround && prev.Players[i].Vel.Y >= 150) Land(feet);
         }
+        // 分身也要吐泡、揚塵，不然看腳邊就知道是假的
+        foreach (DecoyView d in now.Decoys)
+        {
+            Vector2 feet = V(d.Pos), mouth = feet - new Vector2(-d.Facing * 5, PlayerMotion.Height - 6);
+            if (!Everywhere && Far(feet, now, localId) > Nearby) continue;
+            if (GD.Randf() < Breath && Wet(mouth)) Bubbles(mouth, 2, 8);
+            if (d.OnGround && Array.Find(prev.Decoys, o => o.Id == d.Id) is { Id: > 0, OnGround: false, Vel.Y: >= 150 }) Land(feet);
+        }
+    }
+
+    private void Land(Vector2 feet)
+    {
+        Dust(feet + new Vector2(-4, 0), -34);
+        Dust(feet + new Vector2(4, 0), 34);
+    }
+
+    /// <summary>皮影師的紙屑：靛藍的袍子與琥珀色的皮影。</summary>
+    private static readonly Color Robe = new("585baa"), Amber = new("e08a2c");
+
+    /// <summary>一陣輕煙加上幾片皮影碎片，分身出現與散掉時都用。</summary>
+    private void Vanish(Vector2 at, int scraps)
+    {
+        if (Wet(at)) Bubbles(at, 12, 90);
+        else for (int i = 0; i < 9; i++) Scatter(BitKind.Dust, at + new Vector2(0, (i % 3 - 1) * 7), 75, .6f, Palette.Paper);
+        for (int i = 0; i < scraps; i++) Scatter(BitKind.Paper, at, 130, 1, i % 2 == 0 ? Robe : Amber);
     }
 
     /// <summary>自己這一串剛剛又多炸到一人時，累計的人數；沒有就是 0。</summary>
     public int ChainGrew { get; private set; }
+    /// <summary>那一串是誰炸的；平常就是自己。</summary>
+    public int ChainOwner { get; private set; }
 
     public static string Praise(int victims) => Praises[Math.Min(victims, Praises.Length + 1) - 2];
 
     /// <summary>短時間內炸到兩人以上就喝采；催符接連引爆好幾顆也算同一串。</summary>
-    private void Extend(GameEvent e, Vector2 ear, int localId)
+    private void Extend(GameEvent e, MatchSnapshot now, int localId)
     {
         if (!_chains.TryGetValue(e.OtherId, out Chain? chain)) _chains[e.OtherId] = chain = new();
         if (_time - chain.Last > ChainWindow) { chain.Victims.Clear(); chain.Praise = null; }
         chain.Last = _time;
         if (!chain.Victims.Add(e.PlayerId) || chain.Victims.Count < 2) return;
         // 自己的由 Hud 用大字顯示；頭上那一塊這時擠滿傷害數字，站在角落還會被牌子蓋住
-        if (e.OtherId == localId) { ChainGrew = chain.Victims.Count; return; }
+        if (e.OtherId == localId || e.OtherId == Partner) { (ChainGrew, ChainOwner) = (chain.Victims.Count, e.OtherId); return; }
         string text = Praise(chain.Victims.Count);
         if (chain.Praise is { } open) { (open.Text, open.Age) = (text, 0); return; }
         Vector2 at = V(e.Pos) + new Vector2(0, -44);
-        if (at.DistanceTo(ear) > OthersRange) return;
+        if (Far(at, now, localId) > OthersRange) return;
         chain.Praise = new() { PlayerId = -1, Pos = Free(at, 12, text), Size = 12, Color = Palette.Players[e.OtherId], Life = 1, Text = text };
         _numbers.Add(chain.Praise);
     }
@@ -231,11 +265,11 @@ public sealed class Effects
         for (int i = 0; i < 10; i++) Scatter(BitKind.Spark, at, 120, .45f, Palette.Gold);
     }
 
-    private void Spawn(GameEvent e, MatchSnapshot now, Vector2 ear, int localId)
+    private void Spawn(GameEvent e, MatchSnapshot now, int localId)
     {
         Vector2 at = V(e.Pos);
-        float far = at.DistanceTo(ear);
-        bool near = far < Nearby;
+        float far = Far(at, now, localId);
+        bool near = Everywhere || far < Nearby, own = e.PlayerId == localId || e.PlayerId == Partner;
         switch (e.Kind)
         {
             case EventKind.Exploded:
@@ -255,22 +289,23 @@ public sealed class Effects
                 if (Flourish.Of(TitleOf(e.PlayerId)) is { } frame) Bloom(at, frame, (Trick)e.Amount == Trick.Big);
                 break;
             case EventKind.PlayerHit:
-                bool mine = e.PlayerId == localId, dealt = e.OtherId == localId;
+                bool mine = own, dealt = e.OtherId == localId || e.OtherId == Partner;
                 if (mine || dealt) Count(e.PlayerId, -e.Amount, at + new Vector2(0, -20), 24, mine ? LossColor : DealtColor, 1.1f);
                 else if (far < OthersRange) Count(e.PlayerId, -e.Amount, at + new Vector2(0, -20), 12, new(LossColor, .75f), .8f);
                 // 八個人亂炸時看不出是誰炸的，寫上名字才有對象可以討回來
-                if (mine && NameCulprit && e.OtherId >= 0) Say(e.OtherId == localId ? "炸到自己" : $"{now.Players[e.OtherId].Name} 炸的", at + new Vector2(0, -44), e.OtherId == localId ? Palette.InkSoft : Palette.Players[e.OtherId], 1.4f);
+                if (mine && NameCulprit && e.OtherId >= 0) Say(e.OtherId == e.PlayerId ? "炸到自己" : $"{now.Players[e.OtherId].Name} 炸的", at + new Vector2(0, -44), e.OtherId == e.PlayerId ? Palette.InkSoft : Palette.Players[e.OtherId], 1.4f);
                 break;
             case EventKind.LuckPicked when near:
                 _grabs.Add(new(e.Amount >= 5 ? Art.Item.Ingot : Art.Item.Coin, at + new Vector2(0, -4), e.PlayerId, _time));
                 for (int i = 0; i < 3; i++) Scatter(BitKind.Spark, at, 70, .3f, Palette.Gold);
                 // 從名字與皇冠上面開始往上飄，才不會和名字疊在一起
-                if (e.PlayerId == localId) Count(localId, e.Amount, ear + new Vector2(0, -56), 12, GainColor, .7f);
+                // 兩人共用畫面時寫在撿到的地方：分身替本尊撿的寫在本尊頭上，對面就看出誰是真的
+                if (own) Count(e.PlayerId, e.Amount, (Partner < 0 ? V(now.Players[e.PlayerId].Pos) : at) + new Vector2(0, -56), 12, GainColor, .7f);
                 break;
             case EventKind.BagPicked when near:
                 _grabs.Add(new(null, at + new Vector2(0, -3), e.PlayerId, _time));
                 for (int i = 0; i < 8; i++) Scatter(BitKind.Spark, at, 120, .4f, Palette.Gold);
-                if (e.PlayerId == localId) Say(((Trick)e.Amount).Name(), at + new Vector2(0, -36), Palette.Cinnabar);
+                if (own) Say(((Trick)e.Amount).Name(), at + new Vector2(0, -36), Palette.Cinnabar);
                 break;
             case EventKind.BagSpawned:
                 _clips.Add(new() { Sheet = Pulse, First = 0, Count = PulseFrames, Frames = PulseFrames, Pos = at, Life = .5f });
@@ -278,9 +313,21 @@ public sealed class Effects
             case EventKind.SkillUsed when near:
                 Profession job = (Profession)e.Amount;
                 if (job == Profession.TalismanAdept) CastTalismans(e.PlayerId, at, now);
+                if (job == Profession.ShadowPuppeteer)
+                {
+                    Vanish(at, 6);
+                    if (own) Count(e.PlayerId, -Professions.DecoyCost, at + new Vector2(0, -20), 12, LossColor, .8f);
+                }
                 // 只標自己的招式名，八個人同時出招才不會滿畫面是字
-                if (e.PlayerId == localId)
+                if (own)
                     Say(job.Info().Skill, at + new Vector2(0, -36), job == Profession.TalismanAdept ? Palette.Cinnabar : Palette.Jade);
+                break;
+            case EventKind.DecoyGone when near:
+                Vanish(at, 12);
+                // 炸了半天是假的，要說一聲；自己的分身替自己挨了一下也值得知道
+                bool fooled = e.OtherId == localId || e.OtherId == Partner;
+                if (fooled && e.PlayerId != e.OtherId) Say("是分身！", at + new Vector2(0, -32), Palette.InkSoft, 1.1f);
+                else if (own && e.OtherId >= 0 && e.OtherId != e.PlayerId) Say("騙到了！", at + new Vector2(0, -32), Palette.Jade, 1.1f);
                 break;
             case EventKind.Warded:
                 _clips.Add(new() { Sheet = Ward, First = WardLoop, Count = WardFrames - WardLoop, Frames = WardFrames, Pos = at, Life = .4f, Above = true });
@@ -410,13 +457,13 @@ public sealed class Effects
 
     /// <summary>剛撿到的氣運與福袋往那個人身上收，看得出是誰撿走的。</summary>
     /// <param name="feet">玩家現在的腳底位置。</param>
-    public void DrawGrabs(CanvasItem c, Func<int, Vector2> feet)
+    public void DrawGrabs(CanvasItem c, Func<int, Vector2, Vector2> feet)
     {
         foreach (Grab g in _grabs)
         {
             float t = (_time - g.Born) / GrabSeconds;
             // 先往上跳，後半才加速收進懷裡
-            Vector2 at = g.From.Lerp(feet(g.Owner) + new Vector2(0, -10), t * t) + new Vector2(0, -7 * Mathf.Sin(t * Mathf.Pi));
+            Vector2 at = g.From.Lerp(feet(g.Owner, g.From) + new Vector2(0, -10), t * t) + new Vector2(0, -7 * Mathf.Sin(t * Mathf.Pi));
             if (g.Item is { } item) Art.DrawItem(c, item, at);
             else Art.DrawTrick(c, Trick.None, at, null, Palette.Paper);
         }
@@ -587,6 +634,16 @@ public sealed class Effects
         Vector2 corner = feet.Round() + new Vector2(-Width / 2, 7);
         c.DrawRect(new Rect2(corner - Vector2.One, Width + 2, 4), Palette.Ink);
         c.DrawRect(new Rect2(corner, Mathf.Round(Width * ready), 2), new("8fd0b8"));
+    }
+
+    /// <summary>自己的分身還剩多久，畫在它腳下；顏色和冷卻條不同，才不會看錯。</summary>
+    /// <param name="left">剩下的比例，0 到 1。</param>
+    public static void DrawDecoyLife(CanvasItem c, Vector2 feet, float left)
+    {
+        const int Width = 14;
+        Vector2 corner = feet.Round() + new Vector2(-Width / 2, 7);
+        c.DrawRect(new Rect2(corner - Vector2.One, Width + 2, 3), new Color(Palette.Ink, .7f));
+        c.DrawRect(new Rect2(corner, Mathf.Round(Width * left), 1), Amber);
     }
 
     /// <summary>技能剛好可以用：圖示從腳邊冒到身旁再淡掉。</summary>

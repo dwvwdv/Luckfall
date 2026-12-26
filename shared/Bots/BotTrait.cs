@@ -13,7 +13,9 @@ public sealed record BotTrait(string Name, float Chase = 1, float Greed = 1, flo
         Brawler = new("好鬥", Chase: 2.2f, Greed: .9f, Crowd: .6f, Pause: .8f),
         Miser = new("貪財", Chase: .6f, Greed: 1.6f, Climb: 1.3f, Pause: 1.1f),
         Wary = new("謹慎", Chase: .7f, Crowd: 2.2f, Climb: 1.8f, Pause: 1.2f),
-        Reveler = new("愛湊熱鬧", Bags: 3, Crowd: .2f, Climb: .7f);
+        Reveler = new("愛湊熱鬧", Bags: 3, Crowd: .2f, Climb: .7f),
+        // 皮影師的分身：多去找人、氣運順路才撿，本尊才不會坐著收錢；撿不到福袋，跑去踩在上面會露餡
+        Shadow = new("分身", Greed: .2f, Bags: 0);
 
     public static readonly IReadOnlyList<BotTrait> All = [Brawler, Miser, Wary, Reveler];
 

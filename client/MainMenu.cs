@@ -8,7 +8,7 @@ public partial class MainMenu(Settings settings) : Panel
 {
     /// <summary>紙卷寬度。</summary>
     private const int Scroll = 472;
-    private const int ButtonWidth = 340;
+    private const int ButtonWidth = 368;
     private Label _slogan = null!, _about = null!;
     private Button? _update;
     /// <summary>上次從這裡進了哪一頁，返回時選取框停在原處。</summary>
@@ -44,7 +44,7 @@ public partial class MainMenu(Settings settings) : Panel
         const string goal = "時間到時，氣運最多的人贏";
         left.AddChild(_about = Slogan(goal));
         _about.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        Button solo = Entry(Ui.Dress(Ui.Button("單機對戰", () => Go(SoloRequested)), Ui.Look.Main), new Trail() is { Passed: > 0 } trail ? $"闖關走到第 {trail.Passed + 1} 關，還有 {trail.Incense} 炷香" : "選好職業與場地，和電腦打一場");
+        Button solo = Entry(Ui.Dress(Ui.Button("單機對戰", () => Go(SoloRequested)), Ui.Look.Main), new Trail() is { Passed: > 0 } trail ? $"闖關走到第 {trail.Passed + 1} 關，還有 {trail.Incense} 炷香" : Handheld.Is ? "選好職業與場地，和電腦打一場" : "和電腦打，或兩人用同一台玩");
         left.AddChild(solo);
         Button match = Entry(Ui.Button("線上配對", () => Go(MatchmakingRequested)), "自動找對手，或用房號約朋友");
         Button online = Entry(Ui.Button("連線對戰", () => Go(OnlineRequested)), "自己開房，或加入朋友的房間");
@@ -53,15 +53,18 @@ public partial class MainMenu(Settings settings) : Panel
         Button[] pages = [solo, match, online];
         foreach (Button page in pages) page.Pressed += () => _last = page.Text;
         HBoxContainer more = Ui.Row(
-            Entry(Ui.Small("設定", () => AddChild(new OptionsMenu(settings))), Handheld.Is ? "音量、震動與玩法說明" : "音量、自訂按鍵與玩法說明"),
+            Entry(Ui.Small("設定", () => AddChild(new OptionsMenu(settings))), Handheld.Is ? "音量與震動" : "音量、全螢幕與自訂按鍵"),
+            Entry(Ui.Small("玩法", () => AddChild(new RulesMenu())), "規則，還有職業與機關的示範"),
             Entry(Ui.Small("稱號簿", () => AddChild(new TitleBook(settings))), "生涯成績，與得過哪些稱號"),
             Entry(Ui.Small("離開", () => GetTree().Quit()), goal));
-        foreach (Control b in more.GetChildren().Cast<Control>()) b.CustomMinimumSize = new((ButtonWidth - 32) / 3, 0);
+        more.AddThemeConstantOverride("separation", 8);
+        // 四個排成和上面的按鈕一樣寬，字多的那個寬一點
+        foreach (Button b in more.GetChildren().Cast<Button>()) b.CustomMinimumSize = new((ButtonWidth - 24 - 24) / 4 + (b.Text.Length > 2 ? 24 : 0), 0);
         left.AddChild(more);
 
         // 版本不同不能連線，要讓朋友對得起來
         Control version = News.Latest is { } news
-            ? Link($"版本 {Updater.Version}　看新東西", () => AddChild(new NewsMenu(news)))
+            ? Ui.Link($"版本 {Updater.Version}　看新東西", () => AddChild(new NewsMenu(news)))
             : Ui.Text($"版本 {Updater.Version}", 24, Palette.InkSoft, Palette.Paper);
         version.Position = new(notch + (News.Latest == null ? 16 : 10), 8);
         AddChild(version);
@@ -70,21 +73,6 @@ public partial class MainMenu(Settings settings) : Panel
         if (News.Latest is { } latest && latest.Since(settings.Seen)) AddChild(new NewsMenu(latest));
         settings.Seen = Updater.Version;
         settings.Save();
-    }
-
-    /// <summary>角落的文字按鈕。沒有底板，才不會壓到標題的筆畫。</summary>
-    private static Button Link(string text, Action pressed)
-    {
-        Button b = Ui.Small(text, pressed);
-        b.CustomMinimumSize = default;
-        foreach (string state in (string[])["normal", "hover", "pressed"])
-        {
-            b.AddThemeStyleboxOverride(state, Ui.RowBox(state != "normal", 6, 0));
-            b.AddThemeColorOverride(state == "normal" ? "font_color" : $"font_{state}_color", Palette.Cinnabar);
-        }
-        b.AddThemeColorOverride("font_outline_color", Palette.Paper);
-        b.AddThemeConstantOverride("outline_size", 8);
-        return b;
     }
 
     /// <summary>選到或指到時才在標題下說明，不必多占一行。</summary>

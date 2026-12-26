@@ -322,6 +322,9 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         if (Watching && phase != MatchPhase.Finished) SwitchView(pressed);
     }
 
+    /// <summary>身體一個 tick 最多移動多遠（像素），取鼓彈起再加一點餘裕。</summary>
+    public const float MaxStride = 20;
+
     private static MatchSnapshot Blend(MatchSnapshot a, MatchSnapshot b, double at)
     {
         float t = b.Tick == a.Tick ? 0 : (float)Math.Clamp((at - a.Tick) / (b.Tick - a.Tick), 0, 1);
@@ -331,15 +334,20 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         var bombs = b.Bombs.ToDictionary(x => x.Id);
         var orbs = b.Orbs.ToDictionary(x => x.Id);
         var bags = b.Bags.ToDictionary(x => x.Id);
+        var decoys = b.Decoys.ToDictionary(x => x.Id);
+        // 有分身的人露餡時，本尊和分身會在快照裡對調位子；跳得比跑得還遠就直接換過去，不要滑過去洩漏是誰換誰
+        float stride = Math.Max(1, b.Tick - a.Tick) * MaxStride;
+        Vec2 Step(int owner, Vec2 x, Vec2 y) => (a.Decoys.Any(d => d.OwnerId == owner) || b.Decoys.Any(d => d.OwnerId == owner)) && x.DistanceTo(y) > stride ? Nearer(x, y) : Mix(x, y);
         MatchSnapshot near = t < 1 ? a : b;
         return new()
         {
             Tick = near.Tick, Phase = near.Phase, CountdownLeft = near.CountdownLeft, TicksLeft = near.TicksLeft,
             PendingNatural = near.PendingNatural, Fallen = near.Fallen, Zones = near.Zones, SkillCooldown = near.SkillCooldown,
-            Players = [.. near.Players.Select((p, i) => p with { Pos = Mix(a.Players[i].Pos, b.Players[i].Pos) })],
+            Players = [.. near.Players.Select((p, i) => p with { Pos = Step(i, a.Players[i].Pos, b.Players[i].Pos) })],
             Bombs = [.. near.Bombs.Select(x => t < 1 && bombs.TryGetValue(x.Id, out BombView y) ? x with { Pos = Mix(x.Pos, y.Pos) } : x)],
             Orbs = [.. near.Orbs.Select(x => t < 1 && orbs.TryGetValue(x.Id, out OrbView y) ? x with { Pos = Mix(x.Pos, y.Pos) } : x)],
             Bags = [.. near.Bags.Select(x => t < 1 && bags.TryGetValue(x.Id, out BagView y) ? x with { Pos = Mix(x.Pos, y.Pos) } : x)],
+            Decoys = [.. near.Decoys.Select(x => t < 1 && decoys.TryGetValue(x.Id, out DecoyView y) ? x with { Pos = Step(x.OwnerId, x.Pos, y.Pos) } : x)],
         };
     }
 }

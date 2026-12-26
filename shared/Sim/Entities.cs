@@ -20,6 +20,13 @@ public sealed class PlayerState
     public int ActiveBombs;
     /// <summary>福袋給的、下一次出手要用的特殊爆竹。</summary>
     public Trick Trick;
+    /// <summary>
+    /// 對手的快照裡，這個位子放的是誰的身體：平常是自己，放出分身後可能是分身，而自己在分身的位子上。
+    /// 改過的客戶端拆開封包也只看得到一群身體，分不出哪個是真的。自己出手、被炸或撿到東西時就會換回來。
+    /// </summary>
+    public PlayerState Shown;
+
+    public PlayerState() => Shown = this;
 
     // 結算統計，不影響勝負
     public int HitsTaken, HitsLanded, LuckCollected, LuckLost;
@@ -125,6 +132,8 @@ public enum EventKind : byte
     BagSpawned,
     /// <summary>Amount 是 <see cref="Trick"/>。</summary>
     BagPicked,
+    /// <summary>分身散掉。PlayerId 是本尊，OtherId 是炸掉它的人，時間到則是 -1。</summary>
+    DecoyGone,
 }
 
 /// <summary>給畫面與音效用的一次性事件，不影響規則。PlayerId 是主角，OtherId 是來源玩家，沒有則為 -1。</summary>

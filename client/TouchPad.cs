@@ -65,6 +65,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
     /// <summary>左半與右半各自的濃淡。</summary>
     private readonly float[] _fade = [1, 1];
     private Rect2 _me;
+    private IReadOnlyList<Rect2> _others = [];
     private readonly AtlasTexture _skill = Ui.SkillTexture(profession), _firecracker = Art.Icon(Art.Item.Firecracker), _special = Art.Icon(Trick.None);
 
     public event Action? MenuRequested, ChatRequested;
@@ -85,8 +86,8 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
     /// <summary>每個 tick 呼叫：手上的特殊爆竹與技能還剩幾成冷卻。</summary>
     public void Refresh(Trick trick, float cooling) => (_trick, _cooling) = (trick, cooling);
 
-    /// <summary>自己在畫面上的位置；被按鈕蓋住時把按鈕變淡。</summary>
-    public void MakeRoom(Rect2 me) => _me = me;
+    /// <summary>自己、其他人與爆竹在畫面上的位置；被按鈕蓋住時把按鈕變淡。</summary>
+    public void MakeRoom(Rect2 me, IReadOnlyList<Rect2> others) => (_me, _others) = (me, others);
 
     /// <summary>上方的選單、喊話與聊天不跟著變大小，那裡沒有多的位置。</summary>
     private Vector2 At(Pad p) => p.Action == "" ? new(Size.X * p.Corner + p.Offset.X, p.Offset.Y) : new(Size.X * p.Corner + p.Offset.X * Spread, Size.Y + p.Offset.Y * Spread);
@@ -203,8 +204,10 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
         if (PlayerInput.Typing != _typing) { _typing = !_typing; QueueRedraw(); }
         if (!Active) { if (_held.Count > 0 || _fingers.Count > 0 || _stick != null) ReleaseAll(); return; }
         var me = new Rect2(_me.Position - GlobalPosition, _me.Size);
-        bool[] hiding = [!watching && me.Grow(Disc * .7f).HasPoint(Home), !watching && _pads.Any(p => p.Action != "" && me.Grow(Wide(p) * .7f).HasPoint(At(p)))];
-        for (int i = 0; i < 2; i++) _fade[i] = Mathf.MoveToward(_fade[i], hiding[i] ? .5f : 1, (float)delta * 4);
+        Rect2[] all = [me, .. _others.Select(r => new Rect2(r.Position - GlobalPosition, r.Size))];
+        bool Hides(Vector2 at, float radius) => !watching && all.Any(r => r.Grow(radius * .7f).HasPoint(at));
+        bool[] hiding = [Hides(Home, Disc), _pads.Any(p => p.Action != "" && Hides(At(p), Wide(p)))];
+        for (int i = 0; i < 2; i++) _fade[i] = Mathf.MoveToward(_fade[i], hiding[i] ? .45f : 1, (float)delta * 4);
         QueueRedraw();
     }
 

@@ -3,7 +3,7 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>四選一的職業牌，主選單與大廳共用。</summary>
+/// <summary>五選一的職業牌，主選單與大廳共用。</summary>
 public partial class ProfessionPicker(Settings settings) : VBoxContainer
 {
     private readonly List<(Profession Job, Label Name)> _names = [];
@@ -24,7 +24,9 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
     public override void _Ready()
     {
         AddThemeConstantOverride("separation", 10);
-        AddChild(Ui.Row([.. Enum.GetValues<Profession>().Select(p => Card(p))]));
+        HBoxContainer cards = Ui.Row([.. Enum.GetValues<Profession>().Select(p => Card(p))]);
+        cards.AddThemeConstantOverride("separation", 8);
+        AddChild(cards);
         _icon = Ui.SkillIcon(settings.Profession);
         _skill = Ui.Text("", 24, Palette.Cinnabar);
         _summary = Ui.Text("", 24, Palette.InkSoft);
@@ -33,7 +35,9 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
         _summary.CustomMinimumSize = new(572, 68);
         var words = new VBoxContainer();
         words.AddThemeConstantOverride("separation", 0);
-        words.AddChild(_skill);
+        HBoxContainer head = Ui.Row(_skill, Ui.Link("▶ 看示範", ShowDemo));
+        head.Alignment = BoxContainer.AlignmentMode.Begin;
+        words.AddChild(head);
         words.AddChild(_summary);
         _icon.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         AddChild(Ui.Row(_icon, words));
@@ -43,7 +47,7 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
     private Button Card(Profession p)
     {
         Button card = Ui.Button("", () => Choose(p));
-        card.CustomMinimumSize = new(148, 152);
+        card.CustomMinimumSize = new(120, 152);
         (card.ToggleMode, card.ButtonGroup, card.ButtonPressed) = (true, _group, p == settings.Profession);
         card.AddThemeStyleboxOverride("normal", Ui.Skin("card", 8));
         card.AddThemeStyleboxOverride("hover", Ui.Skin("quiet_hover", 8));
@@ -53,7 +57,7 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
         AtlasTexture frames = Art.Portrait(p);
         _portraits[p] = frames;
         TextureRect portrait = Ui.Picture(frames, 3);
-        portrait.Position = new(26, 8);
+        portrait.Position = new(12, 8);
         card.AddChild(portrait);
         Label name = Ui.Centered(p.Info().Name, 24, Palette.Ink);
         name.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomWide, LayoutPresetMode.Minsize, 10);
@@ -64,6 +68,14 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
 
     /// <summary>選中的那張牌會動，其他人站著等。</summary>
     public override void _Process(double delta) => Art.AnimatePortrait(_portraits[settings.Profession], _chosen += (float)delta);
+
+    /// <summary>蓋在整頁上，不是排進職業牌底下。</summary>
+    private void ShowDemo()
+    {
+        Control page = this;
+        while (page.GetParentOrNull<Control>() is { } above) page = above;
+        page.AddChild(new DemoMenu(settings.Profession));
+    }
 
     private void Choose(Profession p)
     {

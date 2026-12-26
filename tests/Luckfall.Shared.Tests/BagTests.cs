@@ -155,7 +155,7 @@ public class BagTests
         var s = new MatchSnapshot
         {
             Tick = 1, Phase = MatchPhase.Playing, CountdownLeft = 0, TicksLeft = 1, PendingNatural = null, Players = now.Players, Orbs = orbs, Fallen = 0,
-            Bombs = [.. Enumerable.Range(0, 10).Select(i => new BombView(i, i % 8, new(i, i), 9, Trick.None))], Zones = [], Bags = [], SkillCooldown = 0,
+            Bombs = [.. Enumerable.Range(0, 10).Select(i => new BombView(i, i % 8, new(i, i), 9, Trick.None))], Zones = [], Bags = [], Decoys = [], SkillCooldown = 0,
         };
         byte[] packet = Wire.Snapshot(s, 1, sim.Players[0].Motion);
         Assert.InRange(packet.Length, 1, 1200);

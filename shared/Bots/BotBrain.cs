@@ -25,7 +25,8 @@ public sealed record BotTuning(string Name, float PauseScale, float SparsePause,
 /// 電腦玩家。只讀取真人也看得到的公開狀態，並且和真人一樣只輸出按鍵，沒有任何作弊權限。
 /// 這個檔案負責去哪裡，出手與技能在 BotBrain.Combat.cs。
 /// </summary>
-public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, BotLevel level = BotLevel.Normal, BotTrait? trait = null)
+/// <param name="puppet">要操縱的分身；給了就只負責走動，不出手。</param>
+public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, BotLevel level = BotLevel.Normal, BotTrait? trait = null, PlayerState? puppet = null)
 {
     private readonly BotTrait _trait = trait ?? BotTrait.Plain;
     private readonly BotTuning _tuning = BotTuning.All[(int)level];
@@ -54,12 +55,18 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
 
     public Buttons Think(MatchSim sim)
     {
-        PlayerState me = sim.Players[playerId];
+        PlayerState me = puppet ?? sim.Players[playerId];
         if (sim.Phase != MatchPhase.Playing || me.Stunned) { _edge = null; _bombHeld = false; return Buttons.None; }
+        LookAround(sim);
         if (_attackPause > 0) _attackPause--;
         if (_bored > 0) _bored--;
 
         Buttons move = Navigate(sim, me);
+        if (puppet != null)
+        {
+            Feint(sim, me);
+            return move;
+        }
         // 按鍵需要放開再按才算一次
         bool bomb = !_bombHeld && WantsBomb(sim, me, ref move);
         _bombHeld = bomb;
@@ -69,6 +76,20 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         if (!skill) return move;
         FollowUp(me);
         return move | Buttons.Skill;
+    }
+
+    /// <summary>分身貼近對手後裝作剛放完爆竹，先往沒人的地方跑開；一直黏著人又不出手，一看就是假的。</summary>
+    private void Feint(MatchSim sim, PlayerState me)
+    {
+        if (_attackPause > 0 || Others(sim, me.Motion.Pos, 50, true) == 0 || _rng.NextFloat() > .1f) return;
+        (_attackPause, _rethink) = ((int)(_rng.Range(32, 112) * SparsePause(sim)), 0);
+        for (int i = 0; i < 8; i++)
+        {
+            int away = _rng.Range(0, nav.Count - 1);
+            if (nav.Feet(away).DistanceTo(me.Motion.Pos) is < 80 or > 260 || Others(sim, nav.Feet(away), 80, true) > 0) continue;
+            (_goal, _retreat) = (away, 40);
+            return;
+        }
     }
 
     private Buttons Navigate(MatchSim sim, PlayerState me)
@@ -96,7 +117,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
 
         bool danger = InDanger(sim, nav.Feet(here));
         // 到了高處只喘口氣，不會一直站著等
-        if (_retreat > 0) _retreat = _goal == here ? Math.Min(_retreat - 1, 45) : _retreat - 1;
+        if (_retreat > 0) _retreat = _goal == here ? puppet != null ? 0 : Math.Min(_retreat - 1, 45) : _retreat - 1;
         // 撤退路上的下一步若是安全的就繼續走，不必先停下來閃
         bool escaping = _retreat > 0 && _goal >= 0 && nav.Next(here, _goal) is { } next && !InDanger(sim, nav.Feet(next.To));
         if (danger && !escaping) { _goal = SafestNear(sim, here); _rethink = 6; _dodging = true; }
@@ -249,7 +270,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         {
             // 凡人爆竹多、僵直短，最敢追人
             float chase = _trait.Chase * sim.Config.DropPercent / 100f * (me.Profession == Profession.Commoner ? 4 : 1);
-            foreach (PlayerState p in sim.Players)
+            foreach (PlayerState p in _bodies)
                 if (!Friendly(me, p) && p.CanBeHit)
                     Consider(nav.NodeBelow(p.Motion.Pos with { Y = p.Motion.Pos.Y - 1 }), p.Luck * chase / (Crowded(p.Motion.Pos) - .4f * _trait.Crowd));
         }
@@ -286,8 +307,20 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         }
     }
 
-    /// <summary>自己或隊友，不必炸。</summary>
-    private static bool Friendly(PlayerState me, PlayerState p) => p == me || Teams.Allied(me, p);
+    /// <summary>這個 tick 看得到的人，見 <see cref="LookAround"/>。</summary>
+    private readonly List<PlayerState> _bodies = [];
+
+    /// <summary>看得到的所有人，連同分身：電腦和真人一樣分不出對手的真假，一視同仁。自己與隊友的分身不算。</summary>
+    private void LookAround(MatchSim sim)
+    {
+        _bodies.Clear();
+        _bodies.AddRange(sim.Players);
+        foreach (DecoyState d in sim.Decoys)
+            if (d.OwnerId != playerId && !Teams.Allied(d.Body, sim.Players[playerId])) _bodies.Add(d.Body);
+    }
+
+    /// <summary>自己（或自己的本尊）與隊友，不必炸。</summary>
+    private static bool Friendly(PlayerState me, PlayerState p) => p.Id == me.Id || Teams.Allied(me, p);
 
     /// <summary>會炸到自己的爆竹：隊友的不會。</summary>
     private bool Harms(MatchSim sim, BombState b) => !Teams.Allied(sim.Players[b.OwnerId], sim.Players[playerId]);
@@ -296,7 +329,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
     private int Others(MatchSim sim, Vec2 at, float radius, bool foes = false)
     {
         int count = 0;
-        foreach (PlayerState p in sim.Players)
+        foreach (PlayerState p in _bodies)
             if (p.Id != playerId && !(foes && Teams.Allied(p, sim.Players[playerId])) && p.Motion.Pos.DistanceTo(at) < radius) count++;
         return count;
     }

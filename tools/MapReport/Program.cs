@@ -61,9 +61,10 @@ Tally Run(ArenaMap map, NavGraph nav, int players, Func<int, BotLevel> level, bo
     Parallel.For(0, matches, m =>
     {
         // 職業與難度跟著場次輪換座位
-        Profession[] cast = [.. Enumerable.Range(0, players).Select(i => (Profession)((i + m) % 4))];
+        Profession[] cast = [.. Enumerable.Range(0, players).Select(i => (Profession)((i + m) % Professions.All.Count))];
         var sim = new MatchSim(map, [.. cast.Select((_, i) => $"{i}")], (ulong)m + 7000, twist.Apply(new() { MatchTicks = seconds * MatchConfig.TickRate }), cast);
         BotBrain[] bots = [.. Enumerable.Range(0, players).Select(i => new BotBrain(i, nav, (ulong)(m * 50 + i), level(i + m)))];
+        var puppeteer = new Puppeteer(nav, (ulong)m);
         (int, int)[] spawns = [.. sim.Players.Select(p => Fold(map, p.Motion.Pos))];
         var inputs = new Buttons[players];
         var mine = new Tally(nav.Count);
@@ -72,6 +73,7 @@ Tally Run(ArenaMap map, NavGraph nav, int players, Func<int, BotLevel> level, bo
         while (sim.Phase != MatchPhase.Finished)
         {
             for (int i = 0; i < players; i++) inputs[i] = bots[i].Think(sim);
+            puppeteer.Drive(sim);
             sim.Step(inputs);
             mine.PlayerTicks += players;
             foreach (GameEvent e in sim.Events)
@@ -117,7 +119,7 @@ sealed class Tally(int nodes)
     public long Hits, SelfHits, PlayerTicks;
     public int LeadChanges;
     public readonly long[] LuckByLevel = new long[3], Visits = new long[nodes];
-    public readonly int[] Wins = new int[4];
+    public readonly int[] Wins = new int[Professions.All.Count];
     public readonly Dictionary<(int X, int Y), (int Born, int Taken, long Ticks)> Points = [];
     public readonly Dictionary<(int X, int Y), Sample> Spawns = [];
 

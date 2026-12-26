@@ -12,7 +12,7 @@ public partial class RulesMenu : Panel
     {
         _close = Ui.Cover(this);
         VBoxContainer box = Ui.Screen(this);
-        box.AddThemeConstantOverride("separation", 12);
+        box.AddThemeConstantOverride("separation", 8);
         box.AddChild(Ui.Centered("玩法說明", 48, Palette.Cinnabar));
 
         VBoxContainer rules = Column("規則",
@@ -37,7 +37,7 @@ public partial class RulesMenu : Panel
             Words("水裡走得慢但跳得高，洞口通往對面，屏風擋得住爆炸"));
         var left = new VBoxContainer();
         var right = new VBoxContainer();
-        foreach (VBoxContainer side in (VBoxContainer[])[left, right]) side.AddThemeConstantOverride("separation", 20);
+        foreach (VBoxContainer side in (VBoxContainer[])[left, right]) side.AddThemeConstantOverride("separation", 10);
         left.AddChild(rules);
         left.AddChild(bags);
         right.AddChild(jobs);
@@ -46,14 +46,14 @@ public partial class RulesMenu : Panel
         body.AddThemeConstantOverride("separation", 32);
         box.AddChild(body);
         Button done = Ui.Button("完成", () => _close());
-        box.AddChild(Ui.Row(done));
+        box.AddChild(Ui.Row(done, Ui.Button("看示範", () => AddChild(new DemoMenu()))));
         done.GrabFocus();
     }
 
     private static VBoxContainer Column(string title, params Control[] items)
     {
         var column = new VBoxContainer();
-        column.AddThemeConstantOverride("separation", 6);
+        column.AddThemeConstantOverride("separation", 2);
         column.AddChild(Ui.Text(title, 36, Palette.Cinnabar));
         foreach (Control item in items) column.AddChild(item);
         return column;

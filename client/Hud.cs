@@ -55,6 +55,15 @@ public partial class Hud : CanvasLayer
     public Func<int, bool?> WantsAgain { get; init; } = _ => null;
     /// <summary>沒有下場，畫面跟著別人。</summary>
     public bool Watching { private get; init; }
+    /// <summary>兩人同機時 2P 的編號，否則為 -1。</summary>
+    public int Partner { private get; init; } = -1;
+    public Func<int> PartnerCooldown { private get; init; } = () => 0;
+    /// <summary>1P 炸到 2P 幾次、2P 炸到 1P 幾次。</summary>
+    public Func<(int Dealt, int Taken)> Exchange { private get; init; } = () => default;
+    private CouchPlate[] _pair = [];
+    private bool Couch => Partner >= 0;
+    /// <summary>兩人同機而且沒有別人。</summary>
+    private bool _duel;
     /// <summary>底下那一行整局改寫這個，在大廳邊等邊練習時用。</summary>
     public Func<string>? News { private get; init; }
     public bool Teaching => IsInstanceValid(_coach);
@@ -112,6 +121,7 @@ public partial class Hud : CanvasLayer
     public void Setup(ArenaMap map, MatchSnapshot first, int localId)
     {
         _localId = localId;
+        _duel = Couch && first.Players.Length == 2;
         if (Trail != null) (_stage, _need) = (Trail.Passed + 1, Trail.Now.Need);
         _root = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         _root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
@@ -124,6 +134,7 @@ public partial class Hud : CanvasLayer
         clock.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 12);
         clock.GrowHorizontal = Control.GrowDirection.Both;
         _root.AddChild(clock);
+        _solid.Add(clock);
 
         Profession job = first.Players[localId].Profession;
         _own = Ui.Text("", 36, Palette.Cinnabar);
@@ -162,6 +173,19 @@ public partial class Hud : CanvasLayer
         PanelContainer own = Ui.Plate(status);
         own.Position = new(16, 12);
         _root.AddChild(own);
+        _solid.Add(own);
+        if (Couch)
+        {
+            // 兩個人的一樣大，分在時鐘兩邊
+            own.Visible = false;
+            _pair = [new(localId, job), new(Partner, first.Players[Partner].Profession)];
+            foreach (CouchPlate plate in _pair) _root.AddChild(plate);
+            _solid.AddRange(_pair);
+            _pair[0].Position = new(16, 12);
+            _pair[1].SetAnchorsAndOffsetsPreset(_duel ? Control.LayoutPreset.TopRight : Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 12);
+            if (_duel) (_pair[1].GrowHorizontal, _pair[1].OffsetLeft, _pair[1].OffsetRight) = (Control.GrowDirection.Begin, -16, -16);
+            else (_pair[1].OffsetLeft, _pair[1].OffsetRight) = (66, 66);
+        }
 
         _center = Ui.Text("", 96, Palette.Cinnabar, Palette.Paper);
         _center.LabelSettings.OutlineSize = 20; // 字的一格是 8 像素，描邊要夠粗才壓得住底下的平台
@@ -179,6 +203,7 @@ public partial class Hud : CanvasLayer
             var (twist, how) = Twists.All[(int)Twist];
             string special = Twist == Twist.None ? "" : $"{twist}：{how}";
             if (Trail != null) return $"第 {_stage} 關　{Trail.Goal(_need)}過關{(special == "" ? "" : $"　{special}")}";
+            if (Couch && first.Teamed) return "兩人同隊，比全隊的氣運總和";
             if (first.Teamed) return $"你是{Teams.Names[first.Players[localId].Team]}，比全隊的氣運總和{(special == "" ? "" : $"　{twist}")}";
             return special != "" ? special : index < 0 ? MapCard.Gimmicks(map) : MapCard.Blurb(index);
         }
@@ -210,7 +235,10 @@ public partial class Hud : CanvasLayer
         // 每人固定一列，名次變動時整列滑過去，所以自己擺位置而不用直排容器
         foreach (BoardRow row in _rows) _places.AddChild(row);
         list.AddChild(_places);
+        // 兩個人單挑時，左右兩塊牌子已經寫了氣運與名次
+        board.Visible = !_duel;
         _root.AddChild(board);
+        _solid.Add(board);
 
         // 和教學提示同一個位置，代打時教學先收起
         _covered = Ui.Plate(Ui.Centered("電腦代打中，按任一操作鍵接手", 24, Palette.Paper), "plate_dark", 16);
@@ -239,13 +267,27 @@ public partial class Hud : CanvasLayer
         Refresh(first);
     }
 
-    /// <summary>站在最上層時，教學與代打的牌子會蓋住自己，改放到畫面下方。</summary>
-    public void MakeRoom(Rect2 me)
+    /// <summary>時鐘、狀態牌與氣運榜：位置固定，後面有人或爆竹時變淡。</summary>
+    private readonly List<Control> _solid = [];
+    private const float SeeThrough = .35f, FadePerSecond = 5;
+
+    /// <summary>站在最上層時，教學與代打的牌子會蓋住自己，改放到畫面下方；固定的牌子則變淡，看得到後面。</summary>
+    /// <param name="others">場上的人與爆竹在畫面上的範圍。</param>
+    public void MakeRoom(Rect2 me, IReadOnlyList<Rect2> others)
     {
-        _touch.MakeRoom(me);
+        _touch.MakeRoom(me, others);
         // 讓開瀏海；轉個方向瀏海就換邊
         var (left, right) = Handheld.SafeSides(GetViewport());
         (_root.OffsetLeft, _root.OffsetRight) = (left, -right);
+        foreach (Control plate in _solid)
+        {
+            // 已經變淡的要離遠一點才變回來，免得在邊緣一直閃
+            Rect2 area = plate.GetGlobalRect().Grow(plate.SelfModulate.A < 1 ? 12 : 0);
+            float alpha = Mathf.MoveToward(plate.SelfModulate.A, others.Any(r => area.Intersects(r)) ? SeeThrough : 1, FadePerSecond * (float)GetProcessDeltaTime());
+            // 主要是底牌變淡，字只淡一點，名次與氣運還讀得到
+            if (alpha < 1 != plate.SelfModulate.A < 1) Trace(plate, alpha < 1);
+            (plate.SelfModulate, plate.Modulate) = (new(1, 1, 1, alpha), new(1, 1, 1, (3 + alpha) / 4));
+        }
         me.Position -= _root.Position;
         foreach (Control? plate in (Control?[])[_coach, _covered])
         {
@@ -256,6 +298,19 @@ public partial class Hud : CanvasLayer
             if (hidden != low) plate.Position = new(plate.Position.X, hidden ? PlateLow : PlateTop);
         }
     }
+
+    /// <summary>底牌變淡時，沒有描邊的字補上紙色描邊，在昏暗的場地上才讀得到。</summary>
+    private static void Trace(Node plate, bool on)
+    {
+        foreach (Node child in plate.GetChildren())
+        {
+            if (child is Label { LabelSettings: { } look } && look.OutlineSize == (on ? 0 : FadedOutline))
+                (look.OutlineSize, look.OutlineColor) = (on ? FadedOutline : 0, Palette.Paper);
+            Trace(child, on);
+        }
+    }
+
+    private const int FadedOutline = 7;
 
     /// <summary>時鐘與左上角的狀態牌下方；站在最上層時改用畫面下方。</summary>
     public const int PlateTop = 180;
@@ -271,7 +326,13 @@ public partial class Hud : CanvasLayer
 
     private string _watched = "";
     /// <summary>底下那一行。觀戰的人沒有別的提示，所以整局都留著。</summary>
-    private string Help() => News != null ? News() : Watching ? $"觀戰中：{_watched}　{PlayerInput.WatchText()}　打完就能一起玩" : PlayerInput.HelpText(Online);
+    private string Help() => News != null ? News() : Couch ? CouchHelp() : Watching ? $"觀戰中：{_watched}　{PlayerInput.WatchText()}　打完就能一起玩" : PlayerInput.HelpText(Online);
+
+    private static string CouchHelp()
+    {
+        string Of(CouchPilot p) => $"{p.NameOf(Buttons.Jump)} 跳　{p.NameOf(Buttons.Bomb)} 放　{p.NameOf(PlayerInput.Throw)} 拋　{p.NameOf(Buttons.Skill)} 技能";
+        return $"1P　{Of(new(0))}　　　2P　{Of(new(1))}　　　Esc 選單";
+    }
 
     public void Refresh(MatchSnapshot s)
     {
@@ -292,7 +353,8 @@ public partial class Hud : CanvasLayer
         _timer.LabelSettings.FontColor = seconds <= 60 ? Palette.Cinnabar : Palette.Ink;
 
         List<RankEntry> ranking = s.Ranking();
-        for (int i = 0; i < _rows.Length; i++) _rows[ranking[i].PlayerId].Show(i, ranking[i], s.Players[ranking[i].PlayerId].Profession, ranking[i].PlayerId == _localId);
+        for (int i = 0; i < _rows.Length; i++) _rows[ranking[i].PlayerId].Show(i, ranking[i], s.Players[ranking[i].PlayerId].Profession, ranking[i].PlayerId == _localId || ranking[i].PlayerId == Partner);
+        for (int i = 0; i < _pair.Length; i++) _pair[i].Refresh(s, i == 0 ? s.SkillCooldown : PartnerCooldown());
         // 列高要等字型套用之後才量得準
         Vector2 one = _rows[0].GetCombinedMinimumSize();
         _places.CustomMinimumSize = new(one.X, one.Y * _rows.Length);
@@ -317,9 +379,10 @@ public partial class Hud : CanvasLayer
         _touch.Refresh(trick, (float)s.SkillCooldown / job.CooldownTicks);
         _cooldown.MaxValue = job.CooldownTicks;
         _cooldown.Value = job.CooldownTicks - s.SkillCooldown;
-        _skill.Text = s.SkillCooldown == 0 ? $"{job.Skill}　可用" : $"{job.Skill}　{(s.SkillCooldown - 1) / MatchConfig.TickRate + 1} 秒";
-        _skill.LabelSettings.FontColor = s.SkillCooldown == 0 ? Palette.Jade : Palette.InkSoft;
-        _skillIcon.Modulate = s.SkillCooldown == 0 ? Colors.White : new(.5f, .48f, .5f);
+        bool broke = s.Players[_localId].Profession == Profession.ShadowPuppeteer && s.Players[_localId].Luck < Professions.DecoyCost;
+        _skill.Text = broke ? "氣運不足" : s.SkillCooldown == 0 ? $"{job.Skill}　可用" : $"{job.Skill}　{(s.SkillCooldown - 1) / MatchConfig.TickRate + 1} 秒";
+        _skill.LabelSettings.FontColor = s.SkillCooldown == 0 && !broke ? Palette.Jade : Palette.InkSoft;
+        _skillIcon.Modulate = s.SkillCooldown == 0 && !broke ? Colors.White : new(.5f, .48f, .5f);
 
         // 時間不會自己跳，少了一大截就是伺服器提前收尾
         if (s.Phase == MatchPhase.Playing && _ticksLeft - s.TicksLeft > 5 * MatchConfig.TickRate) Praise("對手都離開了");
@@ -337,7 +400,7 @@ public partial class Hud : CanvasLayer
         if (big != "" && big != _center.Text) _pop = 1;
         _center.Text = big;
         // 喝采時還在打，字要小一點，別擋住底下的人；觀戰時前面多了名字，再小一點才不會壓到兩邊的牌子
-        _center.LabelSettings.FontSize = big == "" || big != _praise ? 96 : Watching ? 48 : 60;
+        _center.LabelSettings.FontSize = big == "" || big != _praise ? 96 : Watching || Couch ? 48 : 60;
         _center.LabelSettings.FontColor = big != "" && big == _praise ? _praiseColor : Palette.Cinnabar;
         if (s.Phase != MatchPhase.Countdown && _introLeft == 0 && _intro.Visible) _introLeft = 1;
     }
@@ -501,6 +564,13 @@ public partial class Hud : CanvasLayer
         string verdict = _need > 0 ? won ? Trail!.Passed == Trail.Stages.Length ? "九關全過！" : $"過關！第 {mine} 名" : $"第 {mine} 名，沒過關"
             : !s.Teamed ? Watching ? $"{top[0].Name} 奪運！" : won ? "鴻運當頭！" : $"第 {mine} 名"
             : Lead(s) == 0 ? "平分秋色" : $"{Teams.Names[won ? side : Teams.Other(side)]}獲勝";
+        if (Couch && !s.Teamed)
+        {
+            int other = ranking.First(r => r.PlayerId == Partner).Rank;
+            string ahead = s.Players[mine < other ? _localId : Partner].Name, behind = s.Players[mine < other ? Partner : _localId].Name;
+            won = Math.Min(mine, other) == 1;
+            verdict = mine == other ? "兩人平手" : won ? $"{ahead} 奪運！" : $"{ahead} 贏了 {behind}";
+        }
         if (s.Teamed)
         {
             // 贏的那隊排前面，隊內再依氣運
@@ -534,7 +604,7 @@ public partial class Hud : CanvasLayer
         {
             PlayerView p = s.Players[r.PlayerId];
             PanelContainer line = Line([$"{r.Rank}", p.Name, p.Profession.Info().Name, $"{r.Luck}", $"{p.HitsLanded}", $"{p.HitsTaken}", $"{p.Collected}", $" {titles[p.Id]}", .. Online ? [""] : (string[])[]],
-                Palette.Players[p.Id], p.Id == _localId && !Watching, p.Team);
+                Palette.Players[p.Id], (p.Id == _localId || p.Id == Partner) && !Watching, p.Team);
             table.AddChild(line);
             if (Online) again.Add((p, line.GetChild(0).GetChild<Label>(-1)));
         }
@@ -543,7 +613,7 @@ public partial class Hud : CanvasLayer
         rivals.AddThemeConstantOverride("separation", 2);
         rivals.AddChild(podium);
         string own = titles[_localId];
-        bool debut = own != "" && !Watching && !Drafting && !Instant && TitleBook.Keep(own);
+        bool debut = own != "" && !Watching && !Couch && !Drafting && !Instant && TitleBook.Keep(own);
         string news = string.Join("、", ((string[])[Mastered, debut ? own : ""]).Where(t => t != ""));
         // 一個都還沒戴的人多半不知道可以戴
         bool bare = news != "" && Settings.Title == "";
@@ -556,6 +626,12 @@ public partial class Hud : CanvasLayer
             if (on is { } prey) tales.Add(($"你炸 {s.Players[prey.Id].Name} {prey.Times} 次", Palette.Players[prey.Id]));
             // 底下最多兩行，再多紙牌會超出畫面；有新稱號就讓給它
             foreach (var (text, color) in tales.Take(bare ? 0 : news == "" ? 2 : 1)) rivals.AddChild(Ui.Centered(text, 24, color));
+        }
+        if (Couch && !s.Teamed)
+        {
+            var (dealt, taken) = Exchange();
+            foreach (var (from, to, times) in ((int, int, int)[])[(_localId, Partner, dealt), (Partner, _localId, taken)])
+                if (times > 0) rivals.AddChild(Ui.Centered($"{s.Players[from].Name} 炸 {s.Players[to].Name} {times} 次", 24, Palette.Players[from]));
         }
         // 揭曉後才寫，免得先說出輸贏
         rivals.AddChild(fresh);
