@@ -180,20 +180,16 @@ jobs:
         env:
           PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          tools/export_android.sh build/test/Luckfall-x86_64.apk x86_64
-          signed=false
-          if [ -n "$KEYSTORE" ]; then
-            # 貼上時多帶的空白與換行不算錯
-            key="$RUNNER_TEMP/luckfall.keystore" password=$(tr -d '[:space:]' <<< "$PASSWORD")
-            opens() { keytool -list -keystore "$key" -storepass:env TRY -alias luckfall > /dev/null 2>&1; }
-            if ! tr -d '[:space:]' <<< "$KEYSTORE" | base64 -d > "$key" 2> /dev/null; then why="ANDROID_KEYSTORE_BASE64 不是完整的 base64"
-            elif [ "$(head -c 2 "$key" | od -An -tx1)" != " 30 82" ]; then why="ANDROID_KEYSTORE_BASE64 解開後不是金鑰檔"
-            elif ! TRY=$password opens; then why="ANDROID_KEYSTORE_PASSWORD 打不開這把金鑰（$([ -n "$password" ] && echo 內容不符 || echo 沒有設定)）"
-            else signed=true; fi
-            if $signed; then export LUCKFALL_KEYSTORE="$key" LUCKFALL_KEYSTORE_PASSWORD="$password"
-            # 簽章不能用時電腦版還是要能出版，只是這一版沒有安卓版
-            else echo "::warning title=安卓版沒有正式簽章::$why，這次不會發布安卓版"; fi
-          fi
+          # 測試版和它的更新版要用同一把金鑰，系統才肯換
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.keystore" -storepass temporary -alias luckfall -keyalg RSA -validity 365 -dname "CN=Luckfall Test"
+          test_apk() { LUCKFALL_KEYSTORE="$RUNNER_TEMP/test.keystore" LUCKFALL_KEYSTORE_PASSWORD=temporary tools/export_android.sh "$1" x86_64; }
+          test_apk build/test/Luckfall-x86_64.apk
+          cp project.godot "$RUNNER_TEMP/project.godot"
+          sed -i 's#^config/version=.*#config/version="99.0.0"#' project.godot
+          test_apk build/test/newer.apk
+          cp "$RUNNER_TEMP/project.godot" project.godot
+          # 簽章不能用時電腦版還是要能出版，只是這一版沒有安卓版
+          . tools/android_keystore.sh "$RUNNER_TEMP/luckfall.keystore"
           tools/export_android.sh build/android/Luckfall.apk
           rm -f "$RUNNER_TEMP/luckfall.keystore"
           echo "signed=$signed" >> "$GITHUB_OUTPUT"
@@ -218,7 +214,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: tests/android.sh build/test/Luckfall-x86_64.apk shots
+          script: tests/android.sh build/test/Luckfall-x86_64.apk shots build/test/newer.apk
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: android-shots, path: shots, retention-days: 7, if-no-files-found: ignore }
