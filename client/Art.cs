@@ -75,8 +75,11 @@ public static class Art
     /// <summary>一張地圖的外觀。圖塊依序是四格牆身、牆頂飾邊、平台左中右；擺飾分放在地上與掛在平台下的。Ambience 是環境聲的檔名。</summary>
     public sealed record Theme(Texture2D Tiles, Texture2D Backdrop, Color Sky, Prop[] Standing, Prop[] Hanging, Air Air, string Ambience)
     {
-        /// <summary>夜晚或室內的場地，用暗色的配樂。</summary>
+        /// <summary>夜晚或室內的場地。</summary>
         public bool Dim => Sky.Luminance < .5f;
+        /// <summary>水邊、水底、雪地與竹林，配樂換成笛子與流水般的古箏。</summary>
+        public bool Flowing { get; init; }
+        public Tune Tune => Flowing ? Tune.Stream : Dim ? Tune.Night : Tune.Day;
         /// <summary>背景圖上會放煙火的那塊天空；沒有煙火就是空的。</summary>
         public Rect2 Fireworks { get; init; }
     }
@@ -98,7 +101,7 @@ public static class Art
             new([new("f0dca0"), new("d8b060")], new(4, -6), new(2, 2), 10, Twinkle: true), "fire"),
         new(Load("tiles/ferry"), Load("backgrounds/river_ferry"), new("dfe7d9"),
             [Prop.Mooring, Prop.FishBarrel, Prop.DragonProw, Prop.FishTrap, Prop.Oars], [Prop.Zongzi, Prop.FishKite, Prop.FishingNet],
-            new([new("6f9098"), new("8fabac")], new(0, 320), new(1, 12), 0, Density: 3), "rain"),
+            new([new("6f9098"), new("8fabac")], new(0, 320), new(1, 12), 0, Density: 3), "rain") { Flowing = true },
         new(Load("tiles/teahouse"), Load("backgrounds/teahouse"), new("705e4e"),
             [Prop.TeaTable, Prop.Flowers, Prop.WineJar, Prop.Steamer, Prop.Signboard, Prop.Censer], [Prop.Lantern, Prop.Curtain],
             new([new("f8dc98"), new("f0c070")], new(-5, 5), new(2, 2), 12, Twinkle: true), "fire"),
@@ -110,7 +113,7 @@ public static class Art
             new([new("f8b050"), new("f8d880")], new(6, -26), new(2, 3), 10, Twinkle: true), "crickets") { Fireworks = new(40, 44, 370, 90) },
         new(Load("tiles/frozen"), Load("backgrounds/frozen_river"), new("d0dde4"),
             [Prop.PlumTree, Prop.Snowman, Prop.IceFishing, Prop.SnowLantern, Prop.Sled, Prop.SnowJars], [Prop.Icicles, Prop.SnowRedLantern],
-            new([new("ffffff"), new("b4cfe0")], new(-10, 34), new(2, 2), 16), "wind"),
+            new([new("ffffff"), new("b4cfe0")], new(-10, 34), new(2, 2), 16), "wind") { Flowing = true },
         new(Load("tiles/beacon"), Load("backgrounds/beacon_wall"), new("b7b0af"),
             [Prop.Brazier, Prop.WarDrum, Prop.SpearRack, Prop.Shrub, Prop.Supplies, Prop.Catapult], [Prop.TornBanner, Prop.IronLantern],
             new([new("d8b078"), new("f0dcb0")], new(18, 8), new(2, 1), 10), "fire"),
@@ -122,16 +125,16 @@ public static class Art
             new([new("5c7cba"), new("d8a040")], new(20, 12), new(2, 2), 12), "wind"),
         new(Load("tiles/bamboo"), Load("backgrounds/bamboo_grove"), new("cfd9c2"),
             [Prop.BambooFountain, Prop.BambooShoots, Prop.Panda, Prop.MossLantern, Prop.BambooPoles, Prop.Guqin], [Prop.BambooLeaves, Prop.WindChime],
-            new([new("6f9444"), new("a9b25c")], new(16, 20), new(4, 2), 14), "birds"),
+            new([new("6f9444"), new("a9b25c")], new(16, 20), new(4, 2), 14), "birds") { Flowing = true },
         new(Load("tiles/new_year"), Load("backgrounds/new_year_street"), new("4c3f58"),
             [Prop.Kumquat, Prop.LionDance, Prop.FeastTable, Prop.GiftBoxes, Prop.RiceWine, Prop.PlumVase], [Prop.NewYearLantern, Prop.FortuneKnot],
             new([new("ffffff"), new("c8cfe4")], new(-8, 26), new(2, 2), 12), "crickets") { Fireworks = new(290, 48, 155, 64) },
         new(Load("tiles/dragon_palace"), Load("backgrounds/dragon_palace"), new("467574"),
             [Prop.FanCoral, Prop.PearlClam, Prop.Kelp, Prop.CoralLantern, Prop.StoneTurtle, Prop.SunkenChest], [Prop.JellyfishLantern, Prop.PearlStrings],
-            new([new("d8f4ec"), new("a8dcd8")], new(3, -16), new(2, 2), 5, Twinkle: true), "deep"),
+            new([new("d8f4ec"), new("a8dcd8")], new(3, -16), new(2, 2), 5, Twinkle: true), "deep") { Flowing = true },
         new(Load("tiles/hot_spring"), Load("backgrounds/hot_spring"), new("dbb3be"),
             [Prop.Capybara, Prop.MapleBonsai, Prop.SpringSpout, Prop.BathTubs, Prop.SpringEggs, Prop.BathBucket], [Prop.Towels, Prop.MapleBranch],
-            new([new("d8583c"), new("e8964c")], new(-10, 18), new(3, 2), 14), "brook"),
+            new([new("d8583c"), new("e8964c")], new(-10, 18), new(3, 2), 14), "brook") { Flowing = true },
     ];
 
     public static Theme ThemeOf(ArenaMap map) => Themes[Math.Max(0, Maps.All.IndexOf(map.Look)) % Themes.Length];
