@@ -67,7 +67,7 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
         if (_saved != null && Film != null) paper.AddChild(Film(Develop));
     }
 
-    /// <summary>名次表寫名字，底下的「炸你」寫「炸我」；傳出原本的字，拍完放回去。</summary>
+    /// <summary>名次表寫名字，底下的「炸你」「你在」寫「炸我」「我在」；傳出原本的字，拍完放回去。</summary>
     private List<(Label, string)> Retell(Control paper)
     {
         List<(Label, string)> changed = [];
@@ -75,7 +75,7 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
         {
             string text = line.Text, told = text == "你" && Name != "" ? Name
                 : text.StartsWith("你炸 ") ? "我" + text[1..]
-                : text.Replace(" 炸你 ", " 炸我 ");
+                : text.Replace(" 炸你 ", " 炸我 ").Replace("你在", "我在");
             if (told == text) continue;
             changed.Add((line, text));
             line.Text = told;

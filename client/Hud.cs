@@ -545,22 +545,27 @@ public partial class Hud : CanvasLayer
         string own = titles[_localId];
         bool debut = own != "" && !Watching && !Drafting && !Instant && TitleBook.Keep(own);
         string news = string.Join("、", ((string[])[Mastered, debut ? own : ""]).Where(t => t != ""));
-        Label fresh = Ui.Centered("", 24, Palette.Cinnabar);
+        // 一個都還沒戴的人多半不知道可以戴
+        bool bare = news != "" && Settings.Title == "";
+        Label fresh = Ui.Centered("", 24, Palette.Cinnabar), tip = Ui.Centered("", 24, Palette.Jade);
         if (!Watching && Rivals?.Invoke() is var (by, on))
         {
             List<(string Text, Color Color)> tales = [];
             if (by is { } foe) tales.Add(($"{s.Players[foe.Id].Name} 炸你 {foe.Times} 次", Palette.Players[foe.Id]));
             if (Dodges?.Invoke() is >= DodgesWorthTelling and var dodges) tales.Add(($"驚險閃過 {dodges} 次", Palette.Jade));
             if (on is { } prey) tales.Add(($"你炸 {s.Players[prey.Id].Name} {prey.Times} 次", Palette.Players[prey.Id]));
-            // 底下最多兩行，再多紙牌會超出畫面；有新稱號就讓一行給它
-            foreach (var (text, color) in tales.Take(news == "" ? 2 : 1)) rivals.AddChild(Ui.Centered(text, 24, color));
+            // 底下最多兩行，再多紙牌會超出畫面；有新稱號就讓給它
+            foreach (var (text, color) in tales.Take(bare ? 0 : news == "" ? 2 : 1)) rivals.AddChild(Ui.Centered(text, 24, color));
         }
         // 揭曉後才寫，免得先說出輸贏
         rivals.AddChild(fresh);
         fresh.Visible = news != "";
+        rivals.AddChild(tip);
+        tip.Visible = bare;
         Button? keep = KeepButton();
         if (keep != null) rivals.AddChild(keep);
-        Control[] extra = keep != null ? [keep] : [];
+        // 只對自己有用的，存成圖片時藏起來
+        Control[] extra = keep != null ? [tip, keep] : [tip];
         Trace(s);
         int me = s.Teamed ? side - 1 : _localId;
         var chart = new LuckChart(_trace, (_traceFrom - s.TicksLeft) / MatchConfig.TickRate,
@@ -581,7 +586,7 @@ public partial class Hud : CanvasLayer
             _settled = true;
             tally.Visible = s.Teamed;
             if (!Online && _record != null) _record.Text = _recordText;
-            if (news != "") fresh.Text = $"新稱號：{news}";
+            if (news != "") (fresh.Text, tip.Text) = ($"新稱號：{news}", "到稱號簿戴上看看");
             Audio.Instance?.Home();
             Audio.Instance?.Play(mineToo ? Audio.Sound.Victory : Audio.Sound.Settled);
         };
