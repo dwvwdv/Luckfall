@@ -549,6 +549,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     /// <summary>打完這場還在線的人都按了「再來一局」，不必等結算時間走完。結算時才進來的人不擋大家。</summary>
     private bool AgainAll => _seats.Exists(s => s.Ready) && _seats.TrueForAll(s => s.Connection == null || s.PlayerId < 0 || s.Ready);
 
+    /// <summary>伺服器對整間房說一句話，顯示在聊天的位置。</summary>
+    public void Announce(string text) => Broadcast(Wire.Chatted(new("", ChatLine.Server, text)));
+
     /// <summary>合併到下一個 tick 才送：好幾個人同時離線時，處理到一半就送會送給已經斷開的連線。</summary>
     private void SendAgain()
     {

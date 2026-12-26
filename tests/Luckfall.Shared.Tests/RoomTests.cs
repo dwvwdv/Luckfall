@@ -64,10 +64,17 @@ public class RoomTests
         lan.Tick(1);
         Assert.Equal(NetState.Playing, playing.State);
 
+        NetClient idle = lan.Clients[waiting];
         lan.Rooms.Closing = true;
+        ChatLine notice = Assert.Single(playing.TakeChat());
+        Assert.Equal(ChatLine.Server, notice.Seat);
+        Assert.Contains("打完這一局", notice.Text);
         lan.Tick(1);
+        // 先說原因再斷線，才不會以為是網路問題
+        Assert.Equal((NetState.Rejected, RejectReason.Closed), (idle.State, idle.Rejection));
+        lan.Tick(MatchConfig.TickRate);
         Assert.Equal([waiting], lan.Kicked);
-        Assert.Equal(RejectReason.Full, lan.Join("C").Client.Rejection);
+        Assert.Equal(RejectReason.Closed, lan.Join("C").Client.Rejection);
         // 斷線的人還回得來
         lan.Leave(id);
         NetClient back = lan.Join("A", playing.Token).Client;
@@ -75,7 +82,7 @@ public class RoomTests
         Assert.Equal(NetState.Playing, back.State);
         lan.Tick(30 * MatchConfig.TickRate);
         Assert.Equal(0, lan.Rooms.RoomCount);
-        Assert.Equal(1, back.MatchNumber);
+        Assert.Equal((1, RejectReason.Closed), (back.MatchNumber, back.Rejection));
     }
 
     [Fact]

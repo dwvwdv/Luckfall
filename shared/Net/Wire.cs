@@ -309,7 +309,7 @@ public static class Wire
     {
         int seat = r.ReadByte();
         // 名字由伺服器給，重名時會加上編號而超過平常的長度，所以不能用 CleanName 截短
-        return new(Shared.Chat.Clean(ReadText(r)), seat < MatchSim.MaxPlayers ? seat : throw new InvalidDataException("座位不合法"), Shared.Chat.Clean(ReadText(r)));
+        return new(Shared.Chat.Clean(ReadText(r)), seat <= ChatLine.Server ? seat : throw new InvalidDataException("座位不合法"), Shared.Chat.Clean(ReadText(r)));
     }
 
     public static byte[] Welcome(ulong token) => Write(MessageKind.Welcome, w => w.Write(token));

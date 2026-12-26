@@ -3,8 +3,11 @@ using System.Text;
 
 namespace Luckfall.Shared;
 
-/// <param name="Seat">說話的人在大廳的座位或對局中的角色編號，決定名字的顏色。</param>
-public readonly record struct ChatLine(string Name, int Seat, string Text);
+/// <param name="Seat">說話的人在大廳的座位或對局中的角色編號，決定名字的顏色；伺服器自己的公告是 <see cref="Server"/>。</param>
+public readonly record struct ChatLine(string Name, int Seat, string Text)
+{
+    public const int Server = MatchSim.MaxPlayers;
+}
 
 /// <summary>打字聊天。大廳、對局與結算都能用，內容只在同一間房轉送，伺服器不保存也不寫進紀錄。</summary>
 public static class Chat
