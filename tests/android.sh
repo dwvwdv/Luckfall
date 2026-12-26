@@ -25,6 +25,7 @@ adb install -r "$apk"
 # 只有系統管理者能直接開內部的畫面，Godot 也只收那裡來的參數
 adb root
 adb wait-for-device
+sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell cmd package resolve-activity --brief $app
 read -r wide tall < <(adb shell wm size | sed 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/' | tr -d '\r')
@@ -124,16 +125,20 @@ launch "--,--demo,--seed=5,--speed=20,--match-seconds=60"
 sleep 75
 shot 13-result
 adb shell input tap $(at $((view / 2 + 441)) 595)
-for _ in $(seq 30); do sleep 4; ! adb shell ls /sdcard/Pictures/奪運/ | grep -q gif || break; done
+# 安卓 10 以前不讓遊戲寫相簿，圖片存在遊戲自己的資料夾
+pictures=/sdcard/Pictures/奪運/
+[ "$sdk" -ge 30 ] || pictures=/sdcard/Android/data/$app/files/Pictures/奪運/
+for _ in $(seq 30); do sleep 4; ! adb shell ls $pictures | grep -q gif || break; done
 sleep 4
-adb shell ls -l /sdcard/Pictures/奪運/ | tee pictures.log
+adb shell ls -l $pictures | tee pictures.log
 shot 14-saved
 grep -q "\.png" pictures.log
 grep -q "\.gif" pictures.log
-# 相簿要看得到
-adb shell content query --uri content://media/external/images/media --projection _data | tee pictures.log
-grep -q "奪運.*png" pictures.log
-grep -q "奪運.*gif" pictures.log
+if [ "$sdk" -ge 30 ]; then # 相簿要看得到
+  adb shell content query --uri content://media/external/images/media --projection _data | tee pictures.log
+  grep -q "奪運.*png" pictures.log
+  grep -q "奪運.*gif" pictures.log
+fi
 adb shell input tap $(at $((view / 2 + 441)) 595); sleep 8
 shot 15-send
 adb shell dumpsys activity activities | grep -i "ResumedActivity" | tee share.log
