@@ -245,8 +245,11 @@ public partial class ArenaEditor(int slot) : Panel
         _edition++;
         List<ArenaCheck.Problem> problems = ArenaCheck.Run(_draft);
         _stage.Show(_draft);
-        _stage.Highlight(problems.Count > 0 ? problems[0].Cells : [], Palette.Cinnabar);
-        if (problems.Count == 0) Say("沒有問題，可以開打");
+        IReadOnlyList<(int X, int Y)> lone = problems.Count == 0 ? ArenaCheck.Unreached(_draft.Build()) : [];
+        if (problems.Count > 0) _stage.Highlight(problems[0].Cells, Palette.Cinnabar);
+        else _stage.Highlight(lone, Palette.Gold);
+        if (lone.Count > 0) Say("可以開打，但標出來的平台沒有路上得去");
+        else if (problems.Count == 0) Say("沒有問題，可以開打");
         else Say(problems.Count == 1 ? problems[0].Text : $"{problems[0].Text}（還有 {problems.Count - 1} 個問題）", true);
         _play.Disabled = _trial.Disabled = problems.Count > 0;
         _back.Disabled = _undo.Count == 0;
@@ -554,11 +557,34 @@ public partial class ArenaEditor(int slot) : Panel
                 foreach ((int x, int y) in stage._marked) Mark(x, y, stage._markColor);
                 if (stage._at.X < 0) return;
                 Vector2I from = stage._from ?? stage._at, to = stage._at;
-                foreach ((int x, int y) in draft.Area(from.X, from.Y, to.X, to.Y, stage.Brush))
+                (int X, int Y)[] area = [.. draft.Area(from.X, from.Y, to.X, to.Y, stage.Brush)];
+                if (Floors.Contains(stage.Brush)) Reach(area, font);
+                foreach ((int x, int y) in area)
                 {
                     Mark(x, y, Palette.Gold);
                     Mark(draft.Width - 1 - x, y, new Color(Palette.Gold, .5f));
                 }
+            }
+
+            /// <summary>踩得住的圖塊，畫的時候標出從上面跳得到多高。</summary>
+            private const string Floors = "=#~*><";
+
+            /// <summary>從這一塊起跳，上面的平台最高能擺在虛線那一列；左右長度是跳得到的距離。水裡跳得更高，不標。</summary>
+            private void Reach((int X, int Y)[] area, Font font)
+            {
+                if (area.Length == 0) return;
+                int top = area.Min(c => c.Y), row = top - PlayerMotion.JumpRows;
+                if (row < 1 || stage._draft![area[0].X, top - 1] == 'w') return;
+                int left = Math.Max(1, area.Min(c => c.X) - PlayerMotion.JumpRows), right = Math.Min(stage._draft.Width - 1, area.Max(c => c.X) + PlayerMotion.JumpRows + 1);
+                for (int x = left * S; x < right * S; x += 8)
+                {
+                    DrawRect(new Rect2(x, row * S - 1, 6, 4), Palette.Ink);
+                    DrawRect(new Rect2(x + 1, row * S, 4, 2), Palette.Paper);
+                }
+                const string Text = "跳得到這裡";
+                var at = new Vector2(left * S, row * S - 4);
+                DrawStringOutline(font, at, Text, HorizontalAlignment.Left, -1, 12, 4, Palette.Ink);
+                DrawString(font, at, Text, HorizontalAlignment.Left, -1, 12, Palette.Paper);
             }
 
             private void Mark(int x, int y, Color color)

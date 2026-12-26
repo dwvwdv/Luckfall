@@ -36,6 +36,8 @@ public static class PlayerMotion
     public const float HalfWidth = 6f, Height = 24f;
     public const float RunSpeed = 130f, GroundAccel = 1500f, AirAccel = 900f, StunFriction = 260f;
     public const float Gravity = 900f, JumpSpeed = 375f, MaxFall = 420f, JumpCut = 0.45f;
+    /// <summary>陸地上一跳上得去幾格高的平台；同樣高度時左右也大約跳得過這麼多格。</summary>
+    public const int JumpRows = (int)(JumpSpeed * JumpSpeed / (2 * Gravity) / ArenaMap.TileSize);
     /// <summary>大鼓彈起的初速，約 8 格半高，也就是兩層。</summary>
     public const float DrumSpeed = 510f;
     /// <summary>在上升氣流裡按住跳躍時，至少維持的上升速度。</summary>

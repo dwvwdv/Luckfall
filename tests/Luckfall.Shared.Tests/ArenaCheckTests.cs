@@ -310,4 +310,26 @@ public class ArenaCheckTests(ITestOutputHelper output)
         for (int x = 3; x < 13; x += 2) few.Paint(x, 23, x, 23, '|');
         Assert.Contains(ArenaCheck.Run(few), p => p.Text.Contains("最多 8 面"));
     }
+
+    [Fact]
+    public void Platforms_nobody_can_climb_are_pointed_out()
+    {
+        foreach (ArenaMap map in Maps.All)
+        {
+            var clock = Stopwatch.StartNew();
+            Assert.Empty(ArenaCheck.Unreached(map).Select(c => $"{map.Name} {c}"));
+            output.WriteLine($"{map.Name} {clock.ElapsedMilliseconds} ms");
+        }
+
+        // 編輯器畫的虛線就是跳得到的最高一列，再高一格就上不去
+        ArenaDraft draft = ArenaDraft.Blank("空");
+        int floor = Enumerable.Range(0, draft.Height).First(y => draft[4, y] == '#' && y > 0), top = floor - PlayerMotion.JumpRows;
+        for (int y = 1; y < floor; y++) draft.Paint(1, y, draft.Width - 2, y, '.');
+        draft.Paint(4, floor - 1, 4, floor - 1, 'P');
+        draft.Paint(8, top, 12, top, '=');
+        Assert.Empty(ArenaCheck.Unreached(draft.Build()));
+        draft.Paint(8, top, 12, top, '.');
+        draft.Paint(8, top - 1, 12, top - 1, '=');
+        Assert.Contains((10, top - 1), ArenaCheck.Unreached(draft.Build()));
+    }
 }

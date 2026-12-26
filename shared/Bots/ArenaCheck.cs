@@ -85,4 +85,29 @@ public static class ArenaCheck
             .Where(n => nav.CanStand(n) && nav.CostTo(n, home) == int.MaxValue && nav.CostTo(home, n) != int.MaxValue).Select(n => Cell(nav.Feet(n))));
         return problems;
     }
+
+    /// <summary>站得住卻上不去的平台，回傳腳下那一格。不影響能不能玩，只提醒畫場地的人。</summary>
+    /// <param name="map">已經通過 <see cref="Run(ArenaMap)"/> 的場地。</param>
+    public static List<(int X, int Y)> Unreached(ArenaMap map)
+    {
+        var nav = new NavGraph(map);
+        int home = map.PlayerSpawns.Select(nav.NodeUnder).FirstOrDefault(n => n >= 0 && nav.CanStand(n), -1);
+        if (home < 0) return [];
+        // 只問從這裡走得到哪些，沿著路散開一次就好，不必每個終點都算
+        var reached = new HashSet<int> { home };
+        var open = new Queue<int>([home]);
+        while (open.TryDequeue(out int from))
+            foreach (NavGraph.Edge e in nav.EdgesFrom(from)) if (reached.Add(e.To)) open.Enqueue(e.To);
+        (int X, int Y) Floor(int n) => (ArenaMap.ToTile(nav.Feet(n).X), ArenaMap.ToTile(nav.Feet(n).Y));
+        Dictionary<(int X, int Y), bool> floors = Enumerable.Range(0, nav.Count).ToDictionary(Floor, reached.Contains);
+        // 同一塊平台只要有一格上得去就算；滾貨道會把人從牆角帶走，那幾格不必提醒
+        bool Alone((int X, int Y) at)
+        {
+            for (int side = -1; side <= 1; side += 2)
+                for (int x = at.X; floors.TryGetValue((x, at.Y), out bool up); x += side) if (up) return false;
+            return true;
+        }
+        // 鼓或平台直接疊在另一塊上面時，底下那塊本來就沒有地方站
+        return [.. floors.Keys.Where(c => map.At(c.X, c.Y - 1) == Shared.Tile.Empty && Alone(c))];
+    }
 }
