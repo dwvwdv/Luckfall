@@ -85,4 +85,5 @@
 
 授權
   本遊戲使用 Godot Engine（MIT，https://godotengine.org/license）、
-  .NET（MIT）與 Fusion Pixel 字型（SIL OFL 1.1，全文見 OFL.txt）。
+  .NET（MIT）、Nakama（Apache 2.0）與 Fusion Pixel 字型（SIL OFL 1.1，全文見 OFL.txt）。
+  授權全文在主選單「設定」的「授權」。
