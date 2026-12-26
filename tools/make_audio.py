@@ -112,6 +112,25 @@ def effects():
     save("drum", mix(.45, (0, 1, sweep(.45, 190, 82, 22) * env(.45, 9)), (0, .3, bell(.2, 210, [(1, 1), (1.59, .6), (2.14, .4)], 22))), .6)
 
 
+def blasts():
+    """爆炸是全場最常聽到的聲音，另外做兩種乾的、一種水裡的、一種遠處的。用自己的亂數，單獨重做時結果也一樣。"""
+    own = np.random.default_rng(61)
+    noise = lambda n: own.uniform(-1, 1, int(n * RATE))
+    env = lambda n, k: np.exp(-seconds(n) * k)
+
+    def blast(body, decay, high, low, crackles, gap):
+        """一團悶響、一記低音，再加零星的紙殼爆裂聲。"""
+        return mix(.75, (0, 1, lowpass(noise(.7), body) * env(.7, decay) * 3), (0, .9, sweep(.4, high, low, 14) * env(.4, 9)),
+            *[(.03 + i * gap * own.uniform(.7, 1.3), .5 - i * .4 / crackles, lowpass(noise(.05), 7000) * env(.05, 90)) for i in range(crackles)])
+
+    save("explode_sharp", blast(1200, 10, 200, 52, 5, .035), .85)
+    save("explode_crackle", blast(780, 7.5, 155, 42, 10, .05), .85)
+    # 水把高音吃掉，隨後翻上來一串水泡
+    save("explode_wet", mix(.9, (0, 1, lowpass(noise(.6), 260) * env(.6, 7) * 6), (0, 1, sweep(.5, 120, 38, 10) * env(.5, 7)),
+        *[(.16 + i * .06, .22 - i * .02, sweep(.09, f, f * 2, 8) * np.sin(np.linspace(0, np.pi, int(.09 * RATE)))) for i, f in enumerate(own.uniform(190, 420, 8))]), .85)
+    save("explode_far", lowpass(blast(600, 6, 140, 42, 3, .06), 420), .7)
+
+
 def shouts():
     """喊話各有自己的短句，不看畫面也分得出是哪一句。放在最後產生，才不會改變其他音檔的亂數。"""
     phrase = lambda length, *notes: mix(length, *[(at, 1, pluck(note(d), length - at, .8)) for at, d in notes])
@@ -513,3 +532,4 @@ if __name__ == "__main__":
     scored()
     arena()
     spring()
+    blasts()
