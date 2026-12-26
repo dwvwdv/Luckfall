@@ -26,6 +26,8 @@ public partial class Audio(Settings settings) : Node
     private const float DrumLevel = .5f;
     /// <summary>環境聲只當背景，不能搶過爆竹與腳步。</summary>
     private const float AirLevel = .18f;
+    /// <summary>切去別的視窗時，配樂與環境聲剩下多少；鼓聲等提示照樣聽得到。</summary>
+    private const float AwayLevel = .25f;
 
     private readonly AudioStream[] _streams = [.. Files.Select(f => GD.Load<AudioStream>($"res://assets/audio/{f}.wav"))];
     private readonly AudioStreamPlayer[] _voices = new AudioStreamPlayer[Voices];
@@ -41,7 +43,9 @@ public partial class Audio(Settings settings) : Node
     /// <summary>每首配樂現在的份量，加起來是 1。</summary>
     private readonly float[] _shares = new float[Tunes];
     private float _drums, _fight;
-    private bool _fighting;
+    private bool _fighting, _away;
+    /// <summary>配樂與環境聲現在的份量，切換視窗時慢慢變。</summary>
+    private float _near = 1;
     private Tune _tune;
     private int _next, _combo;
     private float _lastCoin = -1;
@@ -122,6 +126,7 @@ public partial class Audio(Settings settings) : Node
         float step = (float)delta / 1.5f;
         _drums = Mathf.MoveToward(_drums, Rush ? 1 : 0, step);
         _fight = Mathf.MoveToward(_fight, _fighting ? 1 : 0, step);
+        _near = Mathf.MoveToward(_near, _away ? AwayLevel : 1, step);
         for (int i = 0; i < Tunes; i++) _shares[i] = Mathf.MoveToward(_shares[i], i == (int)_tune ? 1 : 0, step);
         Blend();
         if (_fight >= 1 && _home.Playing) _home.Stop();
@@ -133,14 +138,20 @@ public partial class Audio(Settings settings) : Node
         }
     }
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationApplicationFocusOut) _away = true;
+        else if (what == NotificationApplicationFocusIn) _away = false;
+    }
+
     private void Blend()
     {
         // 用平方根交接，換曲途中總音量才不會凹下去
-        _home.VolumeLinear = settings.MusicVolume * Mathf.Sqrt(1 - _fight);
-        _battle.VolumeLinear = settings.MusicVolume * Mathf.Sqrt(_fight);
+        _home.VolumeLinear = settings.MusicVolume * _near * Mathf.Sqrt(1 - _fight);
+        _battle.VolumeLinear = settings.MusicVolume * _near * Mathf.Sqrt(_fight);
         float evening = _evening.Stream != null ? Dusk : 0;
-        _air.VolumeLinear = settings.SoundVolume * AirLevel * _fight * Mathf.Sqrt(1 - evening);
-        _evening.VolumeLinear = settings.SoundVolume * AirLevel * _fight * Mathf.Sqrt(evening);
+        _air.VolumeLinear = settings.SoundVolume * AirLevel * _near * _fight * Mathf.Sqrt(1 - evening);
+        _evening.VolumeLinear = settings.SoundVolume * AirLevel * _near * _fight * Mathf.Sqrt(evening);
         _battle.PitchScale = 1 + _drums * .08f;
         float[] volumes = [.. _shares.Select(Mathf.Sqrt), _drums * DrumLevel];
         for (int i = 0; i < volumes.Length; i++) _score.SetSyncStreamVolume(i, Mathf.Max(Silent, Mathf.LinearToDb(volumes[i])));
