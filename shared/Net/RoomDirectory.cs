@@ -59,8 +59,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         get;
         set
         {
-            if (value && !field)
-                foreach (Room r in _rooms.Where(r => r.Host.Sim != null)) r.Host.Announce("伺服器要更新或重開，打完這一局就會關閉");
+            if (value && !field) _rooms.ForEach(r => r.Host.LastCall());
             field = value;
         }
     }

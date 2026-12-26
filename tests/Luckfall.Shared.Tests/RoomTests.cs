@@ -83,6 +83,7 @@ public class RoomTests
         lan.Tick(30 * MatchConfig.TickRate);
         Assert.Equal(0, lan.Rooms.RoomCount);
         Assert.Equal((1, RejectReason.Closed), (back.MatchNumber, back.Rejection));
+        Assert.Contains("不會有下一局", Assert.Single(back.TakeChat()).Text);
     }
 
     [Fact]
