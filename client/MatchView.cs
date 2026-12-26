@@ -776,7 +776,8 @@ public partial class MatchView : Node2D
     private void FindLeader()
     {
         List<RankEntry> ranking = _now.Ranking();
-        int leader = ranking.Count > 1 && ranking[1].Rank == 1 ? -1 : ranking[0].PlayerId;
+        // 並列不算，只有自己一個人（看示範）也不算
+        int leader = ranking.Count == 1 || ranking[1].Rank == 1 ? -1 : ranking[0].PlayerId;
         _tookLead = _lostLead = false;
         if (leader == _leader) return;
         if (leader >= 0 && leader != _lastLeader)

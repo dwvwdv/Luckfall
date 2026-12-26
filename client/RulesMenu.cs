@@ -46,7 +46,7 @@ public partial class RulesMenu : Panel
         body.AddThemeConstantOverride("separation", 32);
         box.AddChild(body);
         Button done = Ui.Button("完成", () => _close());
-        box.AddChild(Ui.Row(done, Ui.Button("職業示範", () => AddChild(new SkillDemo()))));
+        box.AddChild(Ui.Row(done, Ui.Button("看示範", () => AddChild(new DemoMenu()))));
         done.GrabFocus();
     }
 
