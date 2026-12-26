@@ -275,30 +275,44 @@ public sealed class BackendClient
         await Load(cancel);
         if (Profile!.Outdated) throw new BackendException(Profile.Mismatch);
         var matched = new TaskCompletionSource<Handoff>(TaskCreationOptions.RunContinuationsAsynchronously);
-        // 預設的轉接器在關閉 IPv6 的電腦上連不出去，改用 .NET 內建的 WebSocket
-        ISocket socket = Socket.From(_client, new WebSocketStdlibAdapter());
-        socket.ReceivedNotification += n =>
+        long until = Environment.TickCount64 + (long)patience.TotalMilliseconds;
+        TimeSpan Left() => TimeSpan.FromMilliseconds(Math.Max(0, until - Environment.TickCount64));
+        for (bool first = true; ; first = false)
         {
-            if (n.Code == NoServerCode) matched.TrySetException(new BackendException(NoServer));
-            if (n.Code != MatchedCode) return;
-            try { matched.TrySetResult(Parse<Handoff>(n.Content)); }
-            catch (JsonException e) { matched.TrySetException(e); }
-        };
-        try
-        {
-            await socket.ConnectAsync(_session!).WaitAsync(cancel);
-            IMatchmakerTicket ticket = await socket.AddMatchmakerAsync("*", 2, 8, new() { ["version"] = $"{Wire.Version}" }).WaitAsync(cancel);
-            if (await Within(matched.Task, patience, cancel, hurry) is { } found) return found;
-            // 退出的同時可能剛好湊成一局，那時退出會失敗，通知隨後就到
-            try { await socket.RemoveMatchmakerAsync(ticket).WaitAsync(cancel); }
-            catch (Exception e) when (e is not OperationCanceledException)
+            // 連線斷了就等於退出配對，後端也不會說，要自己排回去，否則會白等到時間到
+            var dropped = new TaskCompletionSource<Handoff>(TaskCreationOptions.RunContinuationsAsynchronously);
+            // 預設的轉接器在關閉 IPv6 的電腦上連不出去，改用 .NET 內建的 WebSocket
+            ISocket socket = Socket.From(_client, new WebSocketStdlibAdapter());
+            socket.Closed += _ => dropped.TrySetException(new IOException("配對途中斷線"));
+            socket.ReceivedNotification += n =>
             {
-                if (await Within(matched.Task, TimeSpan.FromSeconds(2), cancel) is { } late) return late;
+                if (n.Code == NoServerCode) matched.TrySetException(new BackendException(NoServer));
+                if (n.Code != MatchedCode) return;
+                try { matched.TrySetResult(Parse<Handoff>(n.Content)); }
+                catch (JsonException e) { matched.TrySetException(e); }
+            };
+            try
+            {
+                await socket.ConnectAsync(_session!).WaitAsync(cancel);
+                IMatchmakerTicket ticket = await socket.AddMatchmakerAsync("*", 2, 8, new() { ["version"] = $"{Wire.Version}" }).WaitAsync(cancel);
+                if (await Within(Task.WhenAny(matched.Task, dropped.Task).Unwrap(), Left(), cancel, hurry) is { } found) return found;
+                // 退出的同時可能剛好湊成一局，那時退出會失敗，通知隨後就到
+                try { await socket.RemoveMatchmakerAsync(ticket).WaitAsync(cancel); }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    if (await Within(matched.Task, TimeSpan.FromSeconds(2), cancel) is { } late) return late;
+                }
+                return matched.Task.IsCompletedSuccessfully ? matched.Task.Result : await PlayIn("", cancel);
             }
-            return matched.Task.IsCompletedSuccessfully ? matched.Task.Result : await PlayIn("", cancel);
+            // 一開始就連不上照常說明；排過隊之後才斷線的，在時間內每秒重試
+            catch (Exception e) when (e is not (OperationCanceledException or BackendException or JsonException) && !matched.Task.IsCompleted && (dropped.Task.IsCompleted || !first))
+            {
+                await Within(matched.Task, TimeSpan.FromSeconds(Math.Min(1, Left().TotalSeconds)), cancel, hurry);
+                if (Left() == TimeSpan.Zero || hurry.IsCancellationRequested) return await PlayIn("", cancel);
+            }
+            // 中斷連線就會自動退出配對
+            finally { try { await socket.CloseAsync(); } catch (Exception) { /* 已經斷線 */ } }
         }
-        // 中斷連線就會自動退出配對
-        finally { try { await socket.CloseAsync(); } catch (Exception) { /* 已經斷線 */ } }
     });
 
     private static async Task<Handoff?> Within(Task<Handoff> task, TimeSpan limit, CancellationToken cancel, CancellationToken hurry = default)

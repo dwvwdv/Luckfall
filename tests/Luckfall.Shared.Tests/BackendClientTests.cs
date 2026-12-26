@@ -161,6 +161,69 @@ public class BackendClientTests : IAsyncLifetime
     }
 
     [BackendFact]
+    public async Task A_dropped_connection_rejoins_the_queue()
+    {
+        using var road = new Road(new(BackendFactAttribute.Url));
+        var a = new BackendClient(road.Url);
+        await a.SignIn(NewId(), "甲");
+        BackendClient b = await SignIn("乙");
+        Task<Handoff> first = a.FindMatch(TimeSpan.FromSeconds(40));
+        await Task.Delay(1500);
+        Assert.True(road.Cut() > 0);
+        await Task.Delay(2500);
+        Handoff[] found = await Task.WhenAll(first, b.FindMatch(TimeSpan.FromSeconds(30)));
+        Assert.NotEqual("", found[0].Room);
+        Assert.Equal(found[0].Room, found[1].Room);
+    }
+
+    /// <summary>轉送到後端的一段路，可以把走到一半的連線全部切斷。</summary>
+    private sealed class Road : IDisposable
+    {
+        private readonly System.Net.Sockets.TcpListener _gate = new(System.Net.IPAddress.Loopback, 0);
+        private readonly System.Collections.Concurrent.ConcurrentBag<System.Net.Sockets.TcpClient> _open = [];
+        public string Url => $"http://{_gate.LocalEndpoint}";
+
+        public Road(Uri to)
+        {
+            _gate.Start();
+            _ = Accept();
+
+            async Task Accept()
+            {
+                try
+                {
+                    while (true)
+                    {
+                        System.Net.Sockets.TcpClient near = await _gate.AcceptTcpClientAsync(), far = new();
+                        await far.ConnectAsync(to.Host, to.Port);
+                        _open.Add(near);
+                        _open.Add(far);
+                        _ = Pass(near, far);
+                        _ = Pass(far, near);
+                    }
+                }
+                catch (Exception e) when (e is System.Net.Sockets.SocketException or ObjectDisposedException) { }
+            }
+
+            static async Task Pass(System.Net.Sockets.TcpClient from, System.Net.Sockets.TcpClient into)
+            {
+                try { await from.GetStream().CopyToAsync(into.GetStream()); }
+                catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
+                into.Close();
+            }
+        }
+
+        public int Cut()
+        {
+            int cut = 0;
+            while (_open.TryTake(out System.Net.Sockets.TcpClient? c)) { c.Close(); cut++; }
+            return cut;
+        }
+
+        public void Dispose() { _gate.Stop(); Cut(); }
+    }
+
+    [BackendFact]
     public async Task Friends_are_added_by_code_and_can_be_invited_to_a_room()
     {
         BackendClient a = await SignIn("甲"), b = await SignIn("乙");
