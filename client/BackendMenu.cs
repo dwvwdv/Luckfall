@@ -900,6 +900,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Say(doing);
         try { await action(); }
         catch (OperationCanceledException) { }
+        // 等回覆時已經翻到別頁，動作照樣生效，只是原來那頁不必再更新
+        catch (ObjectDisposedException) { }
         catch (BackendException e)
         {
             if (_closed.IsCancellationRequested) return;
