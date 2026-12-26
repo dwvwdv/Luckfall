@@ -98,7 +98,7 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 
 - 一台有固定 IP 的 Linux 主機，裝好 Docker 與 Compose。建議 2 核心、記憶體 2 GB 以上，可同時開 10 間滿房，量測見 [06_network_protocol.md](06_network_protocol.md)。
 - 防火牆開放 TCP 80、TCP 443 與 UDP 7777。這份文件沒有附連線限速的指令，因為還沒有實測過任何一條。
-- 一個 A 記錄指到主機的網域。用 Cloudflare 時要設成「僅 DNS」，它的代理與 Tunnel 不能轉送遊戲用的 UDP。
+- 一個 A 記錄指到主機的網域。用 Cloudflare 時要設成「僅 DNS」，它的代理與 Tunnel 不能轉送遊戲用的 UDP。想用 Tunnel、或主機上已經有別的網站，看[主機上已經有別的網站](#主機上已經有別的網站)。
 
 映像放在 GHCR，標籤就是遊戲版本，x86_64 與 ARM64 主機都能用（ARM64 從 1.0.10 起）。目前是公開的，不用登入。之後改成私有的話，主機要先登入一次：到 GitHub 的 Settings → Developer settings → Personal access tokens → Tokens (classic) 建立只有 `read:packages` 權限的權杖，執行下一行，密碼貼上權杖。
 
@@ -199,7 +199,15 @@ DISCORD_WEBHOOK='https://discord.com/api/webhooks/…'
 
 ### 主機上已經有別的網站
 
-80 和 443 被占用時，不要啟動內建的 HTTPS：執行 `setup.sh` 後，刪掉 `.env` 的 `COMPOSE_PROFILES` 與 `DOMAIN` 兩行，再由原本的反向代理轉送到 `127.0.0.1:7350`。`PROXY_COUNT` 填代理層數，一層就維持 1。nginx 的設定：
+80 和 443 被占用、或用 Cloudflare Tunnel 時，第一次設定改成下面這行，最後填主機的 IP：
+
+```bash
+./setup.sh play.example.com --behind 203.0.113.5
+```
+
+這時內建的 Caddy 不申請憑證，只在本機的 8080 等原本的網站伺服器轉送；擋下專用入口與下載首頁都由它負責，不必另外設定。防火牆只需要開 UDP 7777。8080 被占用時，把 `.env` 的 `HTTP_BIND` 換一個埠。架好後 `./check.sh` 會分得出是轉送沒設好，還是後端本身的問題。
+
+nginx 的設定：
 
 ```nginx
 server {
@@ -207,9 +215,8 @@ server {
     server_name play.example.com;
     # ssl_certificate 與 ssl_certificate_key 用你原本的做法
     client_max_body_size 64k;
-    location ~* ^/v2/rpc/(report_match|server_heartbeat|ban) { return 404; }
     location / {
-        proxy_pass http://127.0.0.1:7350;
+        proxy_pass http://127.0.0.1:8080;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -220,9 +227,15 @@ server {
 }
 ```
 
-用 Cloudflare Tunnel 也可以，但 Tunnel 只能負責登入與配對，遊戲的 UDP 7777 仍要直接連到主機：Tunnel 的網域轉到 `http://127.0.0.1:7350`，`.env` 的 `GAME_HOST` 改填主機的 IP，防火牆只需要開 UDP 7777。cloudflared 自己跑在容器裡時，讓它加入 `luckfall-backend_default` 網路，改轉到 `http://nakama:7350`。玩家會看得到主機的 IP。
+`X-Forwarded-For` 那行不能省，否則所有玩家會被當成同一個人，登入次數很快就用完。
 
-nginx 的轉送規則用端到端檢查測過（未含憑證），Tunnel 還沒有測過。
+用 Cloudflare Tunnel 時，把網域轉到 `http://127.0.0.1:8080`。cloudflared 自己跑在容器裡的話，讓它加入 `luckfall-backend_default` 網路，改轉到 `http://https:80`（中間的 `https` 是容器的名字）。Tunnel 只負責登入、配對與首頁，遊戲的 UDP 7777 仍直接連到主機的 IP，玩家會看得到這個 IP。
+
+已經有 `.env` 的話，自己改這幾行再執行 `docker compose up -d`：`GAME_HOST=主機IP`、`BIND_ADDRESS=0.0.0.0`、`PROXY_COUNT=2`、`API_BIND=127.0.0.1`、`DOMAIN=網域`、`COMPOSE_PROFILES=public`、`HTTP_BIND=127.0.0.1:8080`、`HTTPS_BIND=127.0.0.1:`、`SITE_ADDRESS=http://:80`。先前照舊說明直接轉送到 7350 的仍然能用，只是沒有首頁。
+
+`PROXY_COUNT` 是 Nakama 前面有幾層：內建的 Caddy 一層，你的網站伺服器或 Tunnel 一層。前面還有第三層時要加上去。
+
+nginx 的做法用端到端檢查實測過（自簽憑證），Tunnel 還沒有測過。
 
 ### 沒有網域
 

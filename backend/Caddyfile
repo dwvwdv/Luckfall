@@ -1,5 +1,11 @@
 # 對外的 HTTPS 入口：自動申請與更新憑證，只轉送遊戲客戶端用的 API，不含管理後台。首頁是給玩家看的下載與連線說明。
-{$DOMAIN} {
+{
+	servers {
+		# 前面還有別的反向代理時沿用它給的來源位址；要相信第幾個由 Nakama 的 PROXY_COUNT 決定，偽造不了
+		trusted_proxies static private_ranges
+	}
+}
+{$SITE_ADDRESS} {
 	# 只有遊戲伺服器與架站工具會用到的入口，外面一律當作不存在
 	@internal path /v2/rpc/report_match* /v2/rpc/server_heartbeat* /v2/rpc/ban*
 	respond @internal 404
