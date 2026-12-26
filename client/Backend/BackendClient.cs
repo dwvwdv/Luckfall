@@ -296,16 +296,16 @@ public sealed class BackendClient
                 await socket.ConnectAsync(_session!).WaitAsync(cancel);
                 IMatchmakerTicket ticket = await socket.AddMatchmakerAsync("*", 2, 8, new() { ["version"] = $"{Wire.Version}" }).WaitAsync(cancel);
                 if (await Within(Task.WhenAny(matched.Task, dropped.Task).Unwrap(), Left(), cancel, hurry) is { } found) return found;
-                // 退出的同時可能剛好湊成一局，那時退出會失敗，通知隨後就到
-                try { await socket.RemoveMatchmakerAsync(ticket).WaitAsync(cancel); }
-                catch (Exception e) when (e is not OperationCanceledException)
+                // 退出的同時可能剛好湊成一局，那時退出會失敗，通知隨後就到。換了網路時連線不會斷，只是沒有回應，也不能一直等
+                try { await socket.RemoveMatchmakerAsync(ticket).WaitAsync(TimeSpan.FromSeconds(3), cancel); }
+                catch (Exception) when (!cancel.IsCancellationRequested) // SDK 等不到回覆也是丟取消例外
                 {
                     if (await Within(matched.Task, TimeSpan.FromSeconds(2), cancel) is { } late) return late;
                 }
                 return matched.Task.IsCompletedSuccessfully ? matched.Task.Result : await PlayIn("", cancel);
             }
             // 一開始就連不上照常說明；排過隊之後才斷線的，在時間內每秒重試
-            catch (Exception e) when (e is not (OperationCanceledException or BackendException or JsonException) && !matched.Task.IsCompleted && (dropped.Task.IsCompleted || !first))
+            catch (Exception e) when (e is not (BackendException or JsonException) && !cancel.IsCancellationRequested && !matched.Task.IsCompleted && (dropped.Task.IsCompleted || !first))
             {
                 await Within(matched.Task, TimeSpan.FromSeconds(Math.Min(1, Left().TotalSeconds)), cancel, hurry);
                 if (Left() == TimeSpan.Zero || hurry.IsCancellationRequested) return await PlayIn("", cancel);

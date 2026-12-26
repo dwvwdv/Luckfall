@@ -176,11 +176,33 @@ public class BackendClientTests : IAsyncLifetime
         Assert.Equal(found[0].Room, found[1].Room);
     }
 
-    /// <summary>轉送到後端的一段路，可以把走到一半的連線全部切斷。</summary>
+    [BackendFact]
+    public async Task A_silent_connection_does_not_hold_the_search()
+    {
+        using var road = new Road(new(BackendFactAttribute.Url));
+        var a = new BackendClient(road.Url);
+        await a.SignIn(NewId(), "甲");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Task<Handoff> search = a.FindMatch(TimeSpan.FromSeconds(20));
+        await Task.Delay(1500);
+        road.Freeze();
+        // 畫面在等的時候每五秒報到一次，沒回應的連線逾時後就會換新的
+        while (!search.IsCompleted)
+        {
+            try { await a.Friends(searching: true); }
+            catch (BackendException) { }
+            await Task.WhenAny(search, Task.Delay(5000));
+        }
+        Assert.Equal("", (await search).Room);
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 32);
+    }
+
+    /// <summary>轉送到後端的一段路，可以把走到一半的連線全部切斷，或讓它們不再有回應。</summary>
     private sealed class Road : IDisposable
     {
         private readonly System.Net.Sockets.TcpListener _gate = new(System.Net.IPAddress.Loopback, 0);
         private readonly System.Collections.Concurrent.ConcurrentBag<System.Net.Sockets.TcpClient> _open = [];
+        private readonly HashSet<System.Net.Sockets.TcpClient> _frozen = [];
         public string Url => $"http://{_gate.LocalEndpoint}";
 
         public Road(Uri to)
@@ -205,13 +227,23 @@ public class BackendClientTests : IAsyncLifetime
                 catch (Exception e) when (e is System.Net.Sockets.SocketException or ObjectDisposedException) { }
             }
 
-            static async Task Pass(System.Net.Sockets.TcpClient from, System.Net.Sockets.TcpClient into)
+            async Task Pass(System.Net.Sockets.TcpClient from, System.Net.Sockets.TcpClient into)
             {
-                try { await from.GetStream().CopyToAsync(into.GetStream()); }
+                try
+                {
+                    byte[] buffer = new byte[8192];
+                    for (int n; (n = await from.GetStream().ReadAsync(buffer)) > 0;)
+                        if (!Frozen(from)) await into.GetStream().WriteAsync(buffer.AsMemory(0, n));
+                }
                 catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
                 into.Close();
             }
         }
+
+        private bool Frozen(System.Net.Sockets.TcpClient c) { lock (_frozen) return _frozen.Contains(c); }
+
+        /// <summary>現有的連線看起來還通，但送什麼都到不了，像手機換了網路；新的連線正常。</summary>
+        public void Freeze() { lock (_frozen) _frozen.UnionWith(_open); }
 
         public int Cut()
         {
