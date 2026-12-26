@@ -356,6 +356,25 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
   assert.equal((await fetch(`${base}/v2/user?ids=${b.id}`, { headers: auth })).status, 403);
 });
 
+test("開放路人加入的房間列得出來，沒開放的不會說出去", async () => {
+  const [a, b, c] = await Promise.all(["甲", "乙", "丙"].map(n => login(n)));
+  const list = async (version) => (await c.rpc("friends", version ? { version } : {})).body.open.filter(r => r.server === fake);
+  const join = room => c.rpc("play", { room, server: fake });
+  await beat({ players: [{ id: a.id, room: "SHUT", waiting: true }] });
+  assert.deepEqual(await list(), []);
+  assert.equal((await join("SHUT")).status, 404);
+  await beat({ players: [{ id: a.id, room: "GAME", open: true, ends: Math.floor(Date.now() / 1000) + 100 }, { id: b.id, room: "WAIT", waiting: true, open: true }, { id: c.id, room: "WAIT", waiting: true, open: true }] });
+  const rooms = await list();
+  assert.deepEqual(rooms.map(r => [r.room, r.name, r.players, r.waiting]), [["WAIT", "乙", 2, true], ["GAME", "甲", 1, false]], "還在等人的在前面");
+  assert.ok(Math.abs(rooms[1].left - 99) <= 2);
+  assert.deepEqual([(await join("WAIT")).body.room, (await join("WAIT")).body.port], ["WAIT", 7999]);
+  assert.equal((await c.rpc("play", { room: "WAIT", server: randomUUID() })).status, 404);
+  await beat({ version: 248, players: [{ id: b.id, room: "WAIT", waiting: true, open: true }] });
+  assert.deepEqual([(await list(247)).length, (await list(248)).length], [0, 1], "版本不同的不列");
+  await beat({ version: undefined });
+  assert.deepEqual(await list(), []);
+});
+
 test("離線的好友看得到上次上線的時間", async () => {
   const [a, b] = await Promise.all(["甲", "乙"].map(login));
   const seen = async u => { const f = (await u.rpc("friends")).body.friends[0]; return [f.state, f.place, f.seen]; };

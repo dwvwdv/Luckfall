@@ -289,7 +289,10 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Button start = Ui.Dress(Ui.Button("開始配對", StartSearch), Ui.Look.Main);
 
         var (room, enter) = RoomEntry();
-        Add(start, Ui.Text("房號", 24, Palette.Ink), room, enter);
+        // 有人開放路人加入時才出現
+        Button open = Ui.Dress(Small("", ShowOpen), Ui.Look.Dark);
+        open.Visible = false;
+        Add(start, Ui.Text("房號", 24, Palette.Ink), room, enter, open);
         Button friends = Small("好友", ShowFriends);
         List<Control> more = [Small("排行榜", () => ShowBoard("week_wins")), Small("戰績", () => ShowHistory()), friends, Small("帳號", () => ShowAccount()), Small("返回", Back)];
         Button? resume = unfinished == null ? null : Small("回到對局", () => ResumeRequested?.Invoke(_backend, unfinished));
@@ -323,6 +326,10 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             if (_status.Text == summary && !_busy) Say(summary = Summary());
             int news = list.Friends.Count(f => f.Room != "" || f.State == "asking");
             friends.Text = news == 0 ? "好友" : $"好友（{news}）";
+            int rooms = list.Open?.Length ?? 0;
+            open.Text = $"開放的房間（{rooms}）";
+            if (rooms == 0 && open.HasFocus()) start.GrabFocus();
+            open.Visible = rooms > 0;
             caller = list.Friends.FirstOrDefault(f => f.Room != "") ?? list.Friends.FirstOrDefault(f => f.Waiting && f.Open);
             come.Text = $"加入 {caller?.Name}";
             if (caller == null && come.HasFocus()) start.GrabFocus();
@@ -396,6 +403,47 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
     /// <summary>四個字的房號，不用容易唸錯的 0、1、I、O。</summary>
     private static string NewRoom() => new(Random.Shared.GetItems("23456789ABCDEFGHJKLMNPQRSTUVWXYZ".AsSpan(), 4));
+
+    /// <summary>房主設成「路人：可加入」的房間，挑一間進去。</summary>
+    private void ShowOpen() => Run("讀取中……", async () =>
+    {
+        OpenRoom[] shown = Read(await _backend!.Friends(cancel: _closed.Token));
+        Page("開放的房間");
+        // 名單變多變少時，底下的按鈕不要跟著動
+        var frame = new Control { CustomMinimumSize = new(900, FriendRow * 5 + 20) };
+        _box.AddChild(frame);
+        Button back = Return(() => ShowHome());
+        Add(back);
+        Fill();
+        ((frame.FindChild("join0", true, false) as Control) ?? back).GrabFocus();
+        Watch(list =>
+        {
+            if (Read(list) is var now && now.SequenceEqual(shown)) return;
+            string? focused = GetViewport().GuiGetFocusOwner() is { } f && frame.IsAncestorOf(f) ? f.Name : null;
+            shown = now;
+            Fill();
+            if (focused != null) ((frame.FindChild(focused, true, false) as Control) ?? back).GrabFocus();
+        });
+
+        // 換成分鐘，才不會每次更新都重畫，打斷正在按的人
+        static OpenRoom[] Read(FriendList list) => [.. (list.Open ?? []).Select(r => r with { Left = (r.Left + 59) / 60 })];
+
+        void Fill()
+        {
+            foreach (Node child in frame.GetChildren()) { frame.RemoveChild(child); child.QueueFree(); }
+            Say(shown.Length == 0 ? "現在沒有開放的房間" : "房主歡迎大家加入，挑一間進去");
+            if (shown.Length == 0) return;
+            Control list = List(shown.Select((r, i) =>
+            {
+                Button join = Ui.Dress(Small("加入", () => Run("進房中……", async () => Enter(_backend, await _backend.Join(r, _closed.Token)))), Ui.Look.Dark);
+                join.Name = $"join{i}";
+                string state = r.Waiting ? "在大廳等人" : r.Left > 0 ? $"對局中，剩 {r.Left} 分鐘" : "對局中";
+                return Line(false, Cell($"{r.Name} 的房間", 330), Cell($"{r.Players} 人", 76, null, true), Cell(state, 260, r.Waiting ? Palette.Jade : Palette.InkSoft), join);
+            }));
+            frame.AddChild(list);
+            list.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop, LayoutPresetMode.Minsize);
+        }
+    });
 
     private void ShowFriends() => Run("讀取中……", LoadFriends);
 
