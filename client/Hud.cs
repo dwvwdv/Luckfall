@@ -608,7 +608,7 @@ public partial class Hud : CanvasLayer
         {
             PlayerView p = s.Players[r.PlayerId];
             PanelContainer line = Line([$"{r.Rank}", p.Name, p.Profession.Info().Name, $"{r.Luck}", $"{p.HitsLanded}", $"{p.HitsTaken}", $"{p.Collected}", $" {titles[p.Id]}", .. Online ? [""] : (string[])[]],
-                Palette.Players[p.Id], (p.Id == _localId || p.Id == Partner) && !Watching, p.Team);
+                Palette.Written(p.Id), (p.Id == _localId || p.Id == Partner) && !Watching, p.Team);
             table.AddChild(line);
             if (Online) again.Add((p, line.GetChild(0).GetChild<Label>(-1)));
         }
@@ -625,9 +625,9 @@ public partial class Hud : CanvasLayer
         if (!Watching && Rivals?.Invoke() is var (by, on))
         {
             List<(string Text, Color Color)> tales = [];
-            if (by is { } foe) tales.Add(($"{s.Players[foe.Id].Name} 炸你 {foe.Times} 次", Palette.Players[foe.Id]));
+            if (by is { } foe) tales.Add(($"{s.Players[foe.Id].Name} 炸你 {foe.Times} 次", Palette.Written(foe.Id)));
             if (Dodges?.Invoke() is >= DodgesWorthTelling and var dodges) tales.Add(($"驚險閃過 {dodges} 次", Palette.Jade));
-            if (on is { } prey) tales.Add(($"你炸 {s.Players[prey.Id].Name} {prey.Times} 次", Palette.Players[prey.Id]));
+            if (on is { } prey) tales.Add(($"你炸 {s.Players[prey.Id].Name} {prey.Times} 次", Palette.Written(prey.Id)));
             // 底下最多兩行，再多紙牌會超出畫面；有新稱號就讓給它
             foreach (var (text, color) in tales.Take(bare ? 0 : news == "" ? 2 : 1)) rivals.AddChild(Ui.Centered(text, 24, color));
         }
@@ -635,7 +635,7 @@ public partial class Hud : CanvasLayer
         {
             var (dealt, taken) = Exchange();
             foreach (var (from, to, times) in ((int, int, int)[])[(_localId, Partner, dealt), (Partner, _localId, taken)])
-                if (times > 0) rivals.AddChild(Ui.Centered($"{s.Players[from].Name} 炸 {s.Players[to].Name} {times} 次", 24, Palette.Players[from]));
+                if (times > 0) rivals.AddChild(Ui.Centered($"{s.Players[from].Name} 炸 {s.Players[to].Name} {times} 次", 24, Palette.Written(from)));
         }
         // 揭曉後才寫，免得先說出輸贏
         rivals.AddChild(fresh);
@@ -1038,7 +1038,7 @@ public partial class Hud : CanvasLayer
             if (r.Luck != _held) (_gained, _pulse, _held) = (r.Luck > _held, 1, r.Luck);
             if (_shown != (job, r.PlayerId)) (_shown, _head.Atlas) = ((job, r.PlayerId), Art.Sheet(job, r.PlayerId));
             (_rank.Text, _name.Text, _luck.Text) = ($"{r.Rank}", r.Name, $"{r.Luck}");
-            _name.LabelSettings.FontColor = _own = Palette.Players[r.PlayerId];
+            _name.LabelSettings.FontColor = _own = Palette.Written(r.PlayerId);
             if (_pulse <= 0) _luck.LabelSettings.FontColor = _own;
             _mine = mine;
             Dress(_solid);

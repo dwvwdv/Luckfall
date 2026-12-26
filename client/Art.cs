@@ -166,7 +166,7 @@ public static class Art
         Dictionary<int, Color> Swatches(string hex) => hex.Split(' ').ToDictionary(s => Convert.ToInt32(s, 16), s => Dye(new(s), dye));
     }
 
-    /// <summary>保留布料原本的明暗，只換色相；原本偏灰的布染出來也比較素。</summary>
+    /// <summary>保留布料原本的明暗層次，換上染料的色相與深淺；原本偏灰的布染出來也比較素。</summary>
     private static Color Dye(Color cloth, Color dye)
     {
         float max = Mathf.Max(cloth.R, Mathf.Max(cloth.G, cloth.B)), min = Mathf.Min(cloth.R, Mathf.Min(cloth.G, cloth.B));
@@ -176,6 +176,8 @@ public static class Art
         float vivid = own > .2f ? own * .35f + rich * .6f : rich * .55f;
         // 斗笠原本很亮，直接換色會太螢光，亮部收一點
         light = Mathf.Min(light, .5f + (light - .5f) * .4f);
+        // 深色的染料染出來也深，酒紅才不會和硃砂一樣亮
+        light *= .5f + (most + least) / 2;
         // 把染料的色相與濃度套到這塊布的亮度上
         float chroma = (1 - Mathf.Abs(2 * light - 1)) * Mathf.Min(vivid, 1);
         float Mix(float v) => light + chroma * ((v - least) / (most - least) - .5f);
