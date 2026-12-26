@@ -123,7 +123,11 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     public event Action? LeaveRequested, ChatRequested;
     /// <summary>我在大廳等的時候有人進來。</summary>
     public event Action? SomeoneCame;
-    private int _people = int.MaxValue;
+    /// <summary>其他人都準備好了，只差我。</summary>
+    public event Action? JustMe;
+    private bool _justMe;
+    private int _people = int.MaxValue, _readied = int.MaxValue;
+    private float _time;
 
     public LobbyMenu() : this(new(), new(), () => "") { }
 
@@ -298,7 +302,11 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             SomeoneCame?.Invoke();
             if (IsInstanceValid(_playing)) _playing!.Shout($"{lobby.Seats[^1].Name} 來了");
         }
-        _people = people;
+        // 聽得出有人進來、離開或準備好了，不必一直盯著座位表
+        int readied = lobby?.Seats.Where((s, i) => i != lobby.LocalSeat && s.Ready).Count() ?? int.MaxValue;
+        if (lobby != null && (people > _people ? Audio.Sound.Natural : people < _people && _people != int.MaxValue ? Audio.Sound.Place : readied > _readied ? Audio.Sound.Ready : (Audio.Sound?)null) is { } news)
+            Audio.Instance?.Play(news);
+        (_people, _readied) = (people, readied);
         _ready.Disabled = _practice.Disabled = lobby == null;
         if (lobby == null)
         {
@@ -355,7 +363,13 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         int total = !room.Bots ? 0 : Math.Max(room.Teamed ? Teams.Total([.. playing.Select(s => s.Team)], room.FillTo) : room.FillTo, playing.Length);
         _fill.Disabled = !lobby.IsHost || lobby.FillLocked;
         bool alone = !room.Bots && (room.Teamed ? playing.Select(s => s.Team).Distinct().Count() : playing.Length) < 2;
-        string start = playing.Length == 0 ? "大家都先觀戰，要有人下場才能開始" : alone ? lobby.Seats.Length > 1 && playing.Length < 2 ? "至少要兩個人下場才能開始" : room.Teamed && playing.Length > 1 ? "兩隊都要有人才能開始" : "等朋友加入，至少要兩個人"
+        bool justMe = !alone && !ready && !resting && !preparing && readied > 0 && readied == playing.Length - 1;
+        if (justMe && !_justMe) JustMe?.Invoke();
+        _justMe = justMe;
+        // 緩緩一明一暗，別人在等的時候才看得到
+        _time += (float)delta;
+        _ready.SelfModulate = Colors.White.Lerp(new(1.35f, 1.35f, 1.35f), justMe ? .5f - .5f * Mathf.Cos(_time * 5) : 0);
+        string start = justMe ? lobby.SecondsLeft > 0 ? $"就等你按「準備」，否則 {lobby.SecondsLeft} 秒後開局" : "大家都準備好了，就等你按「準備」" : playing.Length == 0 ? "大家都先觀戰，要有人下場才能開始" : alone ? lobby.Seats.Length > 1 && playing.Length < 2 ? "至少要兩個人下場才能開始" : room.Teamed && playing.Length > 1 ? "兩隊都要有人才能開始" : "等朋友加入，至少要兩個人"
             : lobby.SecondsLeft > 0 ? $"全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局"
             : lobby.LengthLocked || lobby.Seats[lobby.HostSeat].Rest ? "有人準備後開始倒數"
             : lobby.IsHost ? "人到齊後按「準備」開始" : "等房主準備後開始";

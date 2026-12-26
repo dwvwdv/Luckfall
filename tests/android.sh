@@ -18,13 +18,15 @@ wait_for() { # 字樣 秒數
   echo "系統紀錄"; adb logcat -d -v time | grep -iE "luckfall|godot|ActivityManager|ActivityTaskManager|WindowManager|lowmemory|libc |vulkan|EGL" | tail -150; adb exec-out screencap -p > "$shots/failed.png"; return 1
 }
 # 模擬器的軟體繪圖裝不下 Godot 的 3D 著色器，這個 2D 遊戲用不到，不算錯
-clean() { ! log | grep -v "SceneShaderGLES3: Program linking failed\|ERROR: Method/function failed" | grep -E "ERROR|Exception|FATAL|檢查更新"; }
+# 別的程式當掉也會寫進紀錄，只看遊戲自己的
+clean() { ! log | awk 'NR==FNR { if ($6 ~ /^godot/) mine[$3]; next } $6 !~ /^AndroidRuntime/ || $3 in mine' <(log) - | grep -v "SceneShaderGLES3: Program linking failed\|ERROR: Method/function failed" | grep -E "ERROR|Exception|FATAL|檢查更新"; }
 shot() { adb exec-out screencap -p > "$shots/$1.png"; }
 
 adb install -r "$apk"
 # 只有系統管理者能直接開內部的畫面，Godot 也只收那裡來的參數
 adb root
 adb wait-for-device
+sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell cmd package resolve-activity --brief $app
 read -r wide tall < <(adb shell wm size | sed 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/' | tr -d '\r')
@@ -118,7 +120,37 @@ adb shell pidof $app
 clean
 }
 
+# 結算存成圖片，再按一次把圖片與動圖傳給朋友
+picture() {
+launch "--,--demo,--seed=5,--speed=20,--match-seconds=60"
+sleep 75
+shot 13-result
+adb shell input tap $(at $((view / 2 + 441)) 595)
+# 安卓 10 以前不讓遊戲寫相簿，圖片存在遊戲自己的資料夾
+pictures=/sdcard/Pictures/奪運/
+[ "$sdk" -ge 30 ] || pictures=/sdcard/Android/data/$app/files/Pictures/奪運/
+for _ in $(seq 30); do sleep 4; ! adb shell ls $pictures | grep -q gif || break; done
+sleep 4
+adb shell ls -l $pictures | tee pictures.log
+shot 14-saved
+grep -q "\.png" pictures.log
+grep -q "\.gif" pictures.log
+if [ "$sdk" -ge 30 ]; then # 相簿要看得到
+  adb shell content query --uri content://media/external/images/media --projection _data | tee pictures.log
+  grep -q "奪運.*png" pictures.log
+  grep -q "奪運.*gif" pictures.log
+fi
+adb shell input tap $(at $((view / 2 + 441)) 595); sleep 8
+shot 15-send
+adb shell dumpsys activity activities | grep -i "ResumedActivity" | tee share.log
+grep -qiE "chooser|resolver" share.log || { echo "沒有打開分享清單"; log | tail -40; return 1; }
+adb shell input keyevent BACK; sleep 3
+adb shell pidof $app
+clean
+}
+
 part "用手指操作" fingers
+part "結算圖片存起來並分享" picture
 part "自動打完一場" demo
 part "和電腦上的伺服器連線打一場" online
 # 後端要先用 docker compose 開好，沒有就略過

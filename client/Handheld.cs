@@ -43,14 +43,42 @@ public static class Handheld
     public static void Give(string text)
     {
         DisplayServer.ClipboardSet(text);
+        Share("text/plain", (send, _) => send.Call("putExtra", "android.intent.extra.TEXT", text));
+    }
+
+    /// <summary>把存好的圖片給朋友：打開系統的分享清單。</summary>
+    public static void GiveFiles(string[] paths) => Share("image/*", (send, activity) =>
+    {
+        // 別的程式讀不到這些檔案，要換成系統認得的網址，並允許對方讀
+        string owner = activity.Call("getPackageName").AsString() + ".fileprovider";
+        GodotObject provider = JavaClassWrapper.Singleton.Wrap("androidx.core.content.FileProvider"), file = JavaClassWrapper.Singleton.Wrap("java.io.File");
+        GodotObject all = JavaClassWrapper.Singleton.Wrap("java.util.ArrayList").Call("ArrayList").AsGodotObject();
+        foreach (string path in paths) all.Call("add", provider.Call("getUriForFile", activity, owner, file.Call("File", path)));
+        if (paths.Length > 1) send.Call("setAction", "android.intent.action.SEND_MULTIPLE");
+        if (paths.Length > 1) send.Call("putParcelableArrayListExtra", "android.intent.extra.STREAM", all);
+        else send.Call("putExtra", "android.intent.extra.STREAM", all.Call("get", 0));
+        send.Call("addFlags", 1); // FLAG_GRANT_READ_URI_PERMISSION
+    });
+
+    /// <summary>請系統看一下新存的圖片；不說的話，相簿要等很久才會出現。</summary>
+    public static void ShowInAlbum(string path)
+    {
+        if (!Engine.HasSingleton("AndroidRuntime")) return;
+        Variant context = Engine.GetSingleton("AndroidRuntime").Call("getApplicationContext");
+        JavaClassWrapper.Singleton.Wrap("android.media.MediaScannerConnection").Call("scanFile", context, (string[])[path], (string[])[$"image/{path.GetExtension()}"], default);
+    }
+
+    /// <param name="fill">把要給的東西放進 Intent；第二個參數是遊戲的畫面。</param>
+    private static void Share(string type, Action<GodotObject, GodotObject> fill)
+    {
         if (!Engine.HasSingleton("AndroidRuntime")) return;
         GodotObject? activity = Engine.GetSingleton("AndroidRuntime").Call("getActivity").AsGodotObject();
         GodotObject kind = JavaClassWrapper.Singleton.Wrap("android.content.Intent");
         GodotObject? send = kind.Call("Intent").AsGodotObject();
         if (activity == null || send == null) return;
         send.Call("setAction", "android.intent.action.SEND");
-        send.Call("putExtra", "android.intent.extra.TEXT", text);
-        send.Call("setType", "text/plain");
+        send.Call("setType", type);
+        fill(send, activity);
         activity.Call("startActivity", kind.Call("createChooser", send, "傳給朋友"));
     }
 

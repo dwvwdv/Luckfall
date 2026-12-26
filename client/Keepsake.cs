@@ -19,14 +19,16 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
     /// <summary>開始在背景拍最佳一炸，拍完交出動圖；這局沒有就是 null。</summary>
     public Func<Action<Gif>, Node>? Film { private get; init; }
     private string? _saved;
-    /// <summary>手機沒有資料夾可開，圖片會直接出現在相簿。</summary>
-    private static string Stored => Handheld.Is ? "已存到相簿" : "開啟資料夾";
+    /// <summary>存好的動圖，傳給朋友時和圖片一起給。</summary>
+    private string? _moving;
+    /// <summary>手機沒有資料夾可開，圖片會直接出現在相簿，再按就傳給朋友。舊的安卓不讓遊戲寫相簿，那時只能分享。</summary>
+    private string Stored => !Handheld.Is ? "開啟資料夾" : _saved!.StartsWith(OS.GetSystemDir(OS.SystemDir.Pictures)) ? "已存，分享" : "分享圖片";
     private bool _busy;
 
-    /// <summary>第一次按下存圖，之後再按就打開存放的資料夾。</summary>
+    /// <summary>第一次按下存圖，之後再按就打開存放的資料夾，手機則是傳給朋友。</summary>
     public async void Save()
     {
-        if (_saved != null && Handheld.Is) return;
+        if (_saved != null && Handheld.Is) { Handheld.GiveFiles(_moving == null ? [_saved] : [_saved, _moving]); return; }
         if (_saved != null) { OS.ShellShowInFileManager(_saved); return; }
         if (_busy) return;
         _busy = true;
@@ -62,12 +64,13 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
         shot = shot.GetRegion(new Rect2I((Vector2I)area.Position.Round(), (Vector2I)area.Size.Round()).Intersection(all));
         foreach (var (line, text) in mine) line.Text = text;
         _saved = Write(shot);
+        if (_saved != null) Handheld.ShowInAlbum(_saved);
         _press.Text = _saved == null ? "存不進去" : Film == null ? Stored : "動圖製作中";
         _busy = false;
         if (_saved != null && Film != null) paper.AddChild(Film(Develop));
     }
 
-    /// <summary>名次表寫名字，底下的「炸你」寫「炸我」；傳出原本的字，拍完放回去。</summary>
+    /// <summary>名次表寫名字，底下的「炸你」「你在」寫「炸我」「我在」；傳出原本的字，拍完放回去。</summary>
     private List<(Label, string)> Retell(Control paper)
     {
         List<(Label, string)> changed = [];
@@ -75,7 +78,7 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
         {
             string text = line.Text, told = text == "你" && Name != "" ? Name
                 : text.StartsWith("你炸 ") ? "我" + text[1..]
-                : text.Replace(" 炸你 ", " 炸我 ");
+                : text.Replace(" 炸你 ", " 炸我 ").Replace("你在", "我在");
             if (told == text) continue;
             changed.Add((line, text));
             line.Text = told;
@@ -97,19 +100,21 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         });
+        if (kept) Handheld.ShowInAlbum(_moving = path);
         if (GodotObject.IsInstanceValid(_press)) _press.Text = kept ? Stored : "動圖存不進去";
     }
 
-    /// <returns>存好的完整路徑；圖片資料夾寫不進去就改存遊戲自己的資料夾，都不行則為 null。手機的那個資料夾別的程式打不開，所以不用。</returns>
+    /// <returns>存好的完整路徑；圖片資料夾寫不進去就改存遊戲自己的資料夾，都不行則為 null。</returns>
     private static string? Write(Image shot)
     {
-        foreach (string home in (string[])[OS.GetSystemDir(OS.SystemDir.Pictures), .. Handheld.Is ? (string[])[] : [OS.GetUserDataDir()]])
+        foreach (string home in (string[])[OS.GetSystemDir(OS.SystemDir.Pictures), Handheld.Is ? OS.GetSystemDir(OS.SystemDir.Pictures, false) : OS.GetUserDataDir()])
         {
             if (home == "") continue;
             string folder = home.PathJoin("奪運");
-            if (DirAccess.MakeDirRecursiveAbsolute(folder) != Error.Ok) continue;
             string path = folder.PathJoin($"奪運_{DateTime.Now:yyyy-MM-dd_HHmmss}.png");
-            if (shot.SavePng(path) == Error.Ok) return path;
+            // 引擎自己的存檔在安卓的相簿資料夾會失敗，直接寫檔則可以
+            try { Directory.CreateDirectory(folder); File.WriteAllBytes(path, shot.SavePngToBuffer()); return path; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         return null;
     }

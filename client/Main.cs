@@ -379,6 +379,7 @@ public partial class Main : Node
         lobby.ChatRequested += () => _chat?.Open();
         lobby.LeaveRequested += () => _leaveRoom(null);
         lobby.SomeoneCame += Alert;
+        lobby.JustMe += Alert;
         SetMenu(lobby);
     }
 
