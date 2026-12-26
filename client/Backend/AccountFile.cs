@@ -103,7 +103,7 @@ public sealed class AccountFile
         file.Load(Path);
         if (file.GetValue("backend", "url", "").AsString() == url) { Save(); return; }
         file.SetValue("backend", "others", _known);
-        file.Save(Path);
+        file.Store(Path, durable: true);
     }
 
     /// <summary>沒綁信箱的帳號累積了戰績就該提醒，但不要每次都說：第 5 場一次，之後場數變成四倍才再說。</summary>
@@ -121,7 +121,14 @@ public sealed class AccountFile
     {
         var file = new ConfigFile();
         var a = new AccountFile();
-        if (file.Load(Path) != Error.Ok) { a.Url = Bundled ?? LocalUrl; a.Save(); return a; }
+        if (file.Load(Path) != Error.Ok)
+        {
+            // 讀不懂的那份留著，沒綁信箱的人還有機會從裡面找回編號
+            if (Godot.FileAccess.FileExists(Path)) DirAccess.CopyAbsolute(Path, Path + ".bad");
+            a.Url = Bundled ?? LocalUrl;
+            a.Save();
+            return a;
+        }
         foreach (var (url, saved) in file.GetValue("backend", "others", a._known).AsGodotDictionary<string, string>())
             if (Clean(url) is { } known && Guid.TryParse(saved, out _)) a._known[known] = saved;
         a.Url = a._saved = Clean(file.GetValue("backend", "url", LocalUrl).AsString()) ?? LocalUrl;
@@ -161,6 +168,6 @@ public sealed class AccountFile
         if (_known.Count > 0) file.SetValue("backend", "others", _known);
         if (_names.Count > 0) file.SetValue("backend", "names", _names);
         if (_notices.Count > 0) file.SetValue("backend", "notices", _notices);
-        file.Save(Path);
+        file.Store(Path, durable: true);
     }
 }

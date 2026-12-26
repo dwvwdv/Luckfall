@@ -3,8 +3,8 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>兩個人用同一台電腦時怎麼打：只有兩個人、加入電腦混戰，或兩人同隊打電腦。</summary>
-public enum CouchMode { Duel, Melee, Allies }
+/// <summary>兩個人用同一台電腦時怎麼打：只有兩個人、加入電腦混戰、兩人同隊打電腦，或一起闖關。</summary>
+public enum CouchMode { Duel, Melee, Allies, Trail }
 
 /// <summary>
 /// 兩人同機的準備頁：左右各站一個人，用自己對局時的鍵選職業，兩個人都按跳就開始。
@@ -28,6 +28,7 @@ public partial class CouchMenu(Settings settings) : Panel
     {
         CouchMode.Duel => 2,
         CouchMode.Melee => s.PlayerCount,
+        CouchMode.Trail => Trail.Players,
         // 兩隊一樣多人
         _ => s.PlayerCount / 2 * 2,
     };
@@ -72,7 +73,7 @@ public partial class CouchMenu(Settings settings) : Panel
                 Audio.Instance?.Play(Audio.Sound.Move);
             }
             if (!tapped.HasFlag(Buttons.Down)) continue;
-            settings.Couch = (CouchMode)(((int)settings.Couch + 1) % 3);
+            settings.Couch = (CouchMode)(((int)settings.Couch + 1) % Enum.GetValues<CouchMode>().Length);
             Audio.Instance?.Play(Audio.Sound.Move);
             Describe();
         }
@@ -80,13 +81,20 @@ public partial class CouchMenu(Settings settings) : Panel
         _wait = _sides.All(s => s.Ready) ? _wait + (float)delta : 0;
         if (_wait < Beat) return;
         SetProcess(false);
-        if (settings.Map is ArenaStore.Fresh or ArenaStore.Daily) _wiring.Text = "正在排場地，馬上就好……";
+        if (settings.Couch != CouchMode.Trail && settings.Map is ArenaStore.Fresh or ArenaStore.Daily) _wiring.Text = "正在排場地，馬上就好……";
         settings.Save();
         StartRequested?.Invoke();
     }
 
     private void Describe()
     {
+        if (settings.Couch == CouchMode.Trail)
+        {
+            var trail = new Trail(true);
+            _mode.Text = $"一起闖關　第 {trail.Passed + 1} 關「{trail.Map.Name}」";
+            _rules.Text = $"{BotTuning.All[(int)trail.Now.Level].Name}電腦，一人進{Trail.Goal(trail.Now.Need)}就過關　剩 {trail.Incense} 炷香";
+            return;
+        }
         int players = Players(settings);
         _mode.Text = settings.Couch switch { CouchMode.Duel => "兩人單挑", CouchMode.Melee => $"{players} 人混戰", _ => $"同隊打電腦（{players / 2} 對 {players / 2}）" };
         string bots = settings.Couch == CouchMode.Duel ? "" : $"　電腦：{BotTuning.All[(int)settings.BotLevel].Name}";

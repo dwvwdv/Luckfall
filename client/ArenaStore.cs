@@ -26,8 +26,7 @@ public static class ArenaStore
     public static bool Save(int slot, ArenaDraft draft)
     {
         DirAccess.MakeDirRecursiveAbsolute(Folder);
-        using FileAccess? file = FileAccess.Open(Path(slot), FileAccess.ModeFlags.Write);
-        return file?.StoreString(draft.ToCode()) == true;
+        return SafeFile.Store(Path(slot), draft.ToCode());
     }
 
     public static void Delete(int slot) => DirAccess.RemoveAbsolute(Path(slot));

@@ -21,9 +21,13 @@ public sealed class Trail
         new(BotLevel.Hard, 4), new(BotLevel.Hard, 3), new(BotLevel.Hard, 1, Twist.Both),
     ];
     public const int Players = MatchSim.MaxPlayers, Seconds = 120, Sticks = 3;
-    private const string Path = "user://trail.cfg", Run = "run", Total = "total";
+    private const string Run = "run", Total = "total";
 
     private string[] _places;
+    private string Path => Pair ? "user://trail2.cfg" : "user://trail.cfg";
+
+    /// <summary>兩人同機一起闖，其中一個進名次就過關。進度另外存，不和一個人的混在一起，也不同步到別台裝置。</summary>
+    public bool Pair { get; }
 
     /// <summary>已經過了幾關。</summary>
     public int Passed { get; private set; }
@@ -31,7 +35,7 @@ public sealed class Trail
     public int Incense { get; private set; }
     /// <summary>最多過了幾關，與九關全過幾次。</summary>
     public int Best { get; private set; }
-    public int Clears => _clears + Elsewhere.Sum("trail", Total, "clears");
+    public int Clears => _clears + (Pair ? 0 : Elsewhere.Sum("trail", Total, "clears"));
     private int _clears;
 
     public bool Over => Passed >= Stages.Length || Incense <= 0;
@@ -40,12 +44,13 @@ public sealed class Trail
     public ArenaMap Map => Maps.All.FirstOrDefault(m => m.Name == _places[Math.Min(Passed, _places.Length - 1)]) ?? Maps.Courtyard;
 
     /// <summary>讀出上次的進度，沒闖過或闖完了就是新的一輪。</summary>
-    public Trail()
+    public Trail(bool pair = false)
     {
+        Pair = pair;
         var file = new ConfigFile();
         // 讀不到就當作第一次
         file.Load(Path);
-        (Best, _clears) = (Math.Max(file.GetValue(Total, "best", 0).AsInt32(), Elsewhere.Most("trail", Total, "best")), file.GetValue(Total, "clears", 0).AsInt32());
+        (Best, _clears) = (Math.Max(file.GetValue(Total, "best", 0).AsInt32(), pair ? 0 : Elsewhere.Most("trail", Total, "best")), file.GetValue(Total, "clears", 0).AsInt32());
         Passed = Math.Clamp(file.GetValue(Run, "passed", 0).AsInt32(), 0, Stages.Length);
         Incense = Math.Clamp(file.GetValue(Run, "incense", 0).AsInt32(), 0, Sticks);
         _places = file.GetValue(Run, "places", System.Array.Empty<string>()).AsStringArray();
@@ -101,7 +106,7 @@ public sealed class Trail
         file.SetValue(Run, "passed", Passed);
         file.SetValue(Run, "incense", Incense);
         file.SetValue(Run, "places", _places);
-        file.Save(Path);
+        file.Store(Path);
     }
 }
 

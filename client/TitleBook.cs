@@ -35,7 +35,7 @@ public partial class TitleBook(Settings settings) : Panel
         file.Load(Path);
         int before = file.GetValue(Section, title, 0).AsInt32();
         file.SetValue(Section, title, before + 1);
-        file.Save(Path);
+        file.Store(Path);
         return before + Elsewhere.Sum("titles", Section, title) == 0;
     }
 

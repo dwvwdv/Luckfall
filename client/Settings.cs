@@ -111,7 +111,7 @@ public sealed class Settings
         s.PadSize = file.GetValue("input", "pad_size", s.PadSize).AsInt32();
         int job = file.GetValue("player", "profession", (int)s.Profession).AsInt32();
         if (job >= 0 && job < Professions.All.Count) s.Profession = (Profession)job;
-        s.Couch = (CouchMode)Math.Clamp(file.GetValue("solo", "couch", 0).AsInt32(), 0, 2);
+        s.Couch = (CouchMode)Math.Clamp(file.GetValue("solo", "couch", 0).AsInt32(), 0, 3);
         int partner = file.GetValue("player", "partner", (int)s.Partner).AsInt32();
         if (partner >= 0 && partner < Professions.All.Count) s.Partner = (Profession)partner;
         return s;
@@ -147,6 +147,6 @@ public sealed class Settings
         file.SetValue("video", "shake", Shake);
         file.SetValue("input", "rumble", Rumble);
         file.SetValue("input", "pad_size", PadSize);
-        file.Save(Path);
+        file.Store(Path);
     }
 }

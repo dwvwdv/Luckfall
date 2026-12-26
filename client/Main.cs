@@ -201,7 +201,8 @@ public partial class Main : Node
     private void StartCouch()
     {
         _couch = true;
-        StartSolo();
+        if (_settings.Couch == CouchMode.Trail) StartTrail(new(true), ShowCouch, StartCouch);
+        else StartSolo();
     }
 
     private void ShowTrail()
@@ -218,13 +219,14 @@ public partial class Main : Node
         }
     }
 
-    private void StartTrail()
+    // 上一輪結束了，讀出來就會是新的一輪
+    private void StartTrail() => StartTrail(new(), ShowTrail, StartTrail);
+
+    private void StartTrail(Trail trail, Action setup, Action again)
     {
-        // 上一輪結束了就會是新的一輪
-        var trail = new Trail();
         StartSolo(trail.Map, trail);
         trail.Begin();
-        (_setup, _again, _drafting) = (ShowTrail, StartTrail, false);
+        (_setup, _again, _drafting) = (setup, again, false);
     }
 
     private void ShowOnline(string? notice)
@@ -356,7 +358,7 @@ public partial class Main : Node
         LeaveEverything();
         (_daily, _trail) = (null, trail);
         _rules = (_dev.MatchSeconds ?? (trail != null ? Trail.Seconds : _settings.MatchSeconds), _dev.Bots ?? trail?.Now.Level ?? _settings.BotLevel, trail?.Now.Twist ?? twist);
-        bool couch = _couch && trail == null;
+        bool couch = trail?.Pair ?? _couch;
         if (couch) (_keys, _partner) = (new(new CouchPilot(0)), new(new CouchPilot(1)));
         _match = new LocalMatch(map, couch ? CouchMenu.Players(_settings) : trail != null ? Trail.Players : _settings.PlayerCount, _dev.Profession ?? _settings.Profession,
             _rules.Level, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, _rules.Twist.Apply(Length(_rules.Seconds)), couch ? _settings.Couch == CouchMode.Allies : trail == null && (_dev.Teams ?? _settings.Teamed), couch ? _settings.Partner : null);
@@ -476,12 +478,13 @@ public partial class Main : Node
         if (_daily != null) Compare(hud, _daily, _match.Map, hud.Record);
     }
 
-    /// <summary>兩人同機不記成績，只寫這一輪各贏幾局。</summary>
+    /// <summary>兩人同機不記成績，只寫這一輪各贏幾局；一起闖關時記下進度。</summary>
     private void KeepDuel(Hud hud, MatchSnapshot s)
     {
         if (_partner == null || s.Teamed) return;
         List<RankEntry> ranking = s.Ranking();
         int first = ranking.First(r => r.PlayerId == 0).Rank, second = ranking.First(r => r.PlayerId == 1).Rank;
+        if (_trail != null) { hud.ShowRecord(_trail.Finish(Math.Min(first, second))); return; }
         if (first != second) _duel[first < second ? 0 : 1]++;
         hud.ShowRecord($"1P 贏過 {_duel[0]} 局　2P 贏過 {_duel[1]} 局");
     }
