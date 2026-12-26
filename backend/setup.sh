@@ -53,7 +53,7 @@ key() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
   echo "# 玩家在伺服器清單看到的名字（12 字內）與公告（40 字內），可以留空；改完執行 docker compose up -d"
   echo "SERVER_NAME="
   echo "SERVER_NOTICE="
-  echo "# 填 Discord 頻道的 Webhook 網址，有人開始配對、開放路人加入房間，或每週換週公布上週前三名時會到那裡說一聲；留空就不通知。網址不要給別人"
+  echo "# 填 Discord 頻道的 Webhook 網址，有人開始配對、約好幾點會來、開放路人加入房間，或每週換週公布上週前三名時會到那裡說一聲；留空就不通知。網址不要給別人"
   echo "DISCORD_WEBHOOK="
   echo "# 內建在客戶端的公開識別，不是密鑰"
   echo "NAKAMA_SERVER_KEY=luckfall"

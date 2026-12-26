@@ -521,7 +521,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     /// <summary>朋友不一定同時在線上，先說好幾點會來，好友名單就看得到。</summary>
     private void ShowPlan(bool planned)
     {
-        Page("幾點會來？", "好友會在名單和主選單看到。過了半小時就自動取消");
+        Page("幾點會來？", _backend!.Server.Discord ? "好友會在名單和主選單看到，這台伺服器的 Discord 頻道也會說一聲" : "好友會在名單和主選單看到。過了半小時就自動取消");
         DateTime next = DateTime.Now.Date.AddHours(DateTime.Now.Hour + 1);
         Button[] hours = [.. Enumerable.Range(0, 12).Select(i => new DateTimeOffset(next.AddHours(i))).Select(at => Small(PlanText(at.ToUnixTimeSeconds()), () => Set(at)))];
         // 有「明天」的比較寬，全部一樣寬才排得齊

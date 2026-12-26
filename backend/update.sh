@@ -27,7 +27,7 @@ optional() {
 }
 optional SERVER_NAME "玩家在伺服器清單看到的名字，12 字內"
 optional SERVER_NOTICE "給玩家看的公告，40 字內"
-optional DISCORD_WEBHOOK "Discord 頻道的 Webhook 網址，有人開始配對、開放路人加入房間，或每週換週公布上週前三名時會到那裡說一聲"
+optional DISCORD_WEBHOOK "Discord 頻道的 Webhook 網址，有人開始配對、約好幾點會來、開放路人加入房間，或每週換週公布上週前三名時會到那裡說一聲"
 
 echo "正在換版。還有對局在打的話會等它打完，最多 10 分鐘"
 docker compose up -d --no-build --wait

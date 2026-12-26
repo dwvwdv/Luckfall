@@ -25,10 +25,11 @@ public sealed record Profile(string Name, string Email, PlayerStats Stats, PastM
 }
 /// <summary>架設的人寫給玩家看的，沒寫就是空白。</summary>
 /// <param name="Page">用瀏覽器打開這台的網址有下載連結與連線步驟。</param>
-public sealed record ServerCard(string Name, string Notice, bool Page = false)
+/// <param name="Discord">有人約時間、找對手時，這台會到架設的人的 Discord 頻道說一聲。</param>
+public sealed record ServerCard(string Name, string Notice, bool Page = false, bool Discord = false)
 {
     /// <summary>伺服器可能是任何人架的，內容不能照單全收。</summary>
-    public ServerCard Clean() => new(Wire.CleanText(Name, 12), Wire.CleanText(Notice, 40), Page);
+    public ServerCard Clean() => new(Wire.CleanText(Name, 12), Wire.CleanText(Notice, 40), Page, Discord);
 }
 public sealed record BoardRow(int Rank, string Name, int Score, bool Me);
 /// <param name="Last">上週榜首，只有本週奪運榜才有。</param>
