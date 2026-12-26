@@ -13,7 +13,7 @@ public static class Professions
         new("陣師", "聚運陣", "布陣 5 秒，吸聚地上氣運，並讓其他人變慢", 10 * MatchConfig.TickRate),
         new("算命師", "避劫", "0.8 秒內擋下一次爆炸；另外能提早看見下一波氣運的位置", 9 * MatchConfig.TickRate),
         new("凡人", "翻滾", "向前翻滾一段；僵直較短、撿得較遠，還能多放一個爆竹", 6 * MatchConfig.TickRate),
-        new("皮影師", "分影", $"花 {DecoyCost} 點氣運放出會自己跑、替你撿氣運的分身，{DecoyTicks / MatchConfig.TickRate} 秒後或被炸到就散", 10 * MatchConfig.TickRate),
+        new("皮影師", "分影", $"花 {DecoyCost} 點氣運放出分身，會自己跑、替你撿氣運；{DecoyTicks / MatchConfig.TickRate} 秒後或被炸到就散，對手看不出真假", 10 * MatchConfig.TickRate),
     ];
 
     public static ProfessionInfo Info(this Profession p) => All[(int)p];

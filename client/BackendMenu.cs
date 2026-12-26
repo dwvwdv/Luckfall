@@ -993,7 +993,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         return Ui.Plate(list, "inset", 8);
     }
 
-    /// <summary>找對手時四個職業一個追一個，跑過整張紙牌。</summary>
+    /// <summary>找對手時各職業一個追一個，跑過整張紙牌。</summary>
     private sealed partial class Runners : Control
     {
         private const int Scaling = 3, Gap = 34, Speed = 90;
