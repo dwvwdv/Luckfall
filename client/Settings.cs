@@ -72,6 +72,8 @@ public sealed class Settings
     public bool Shake { get; set; } = true;
     /// <summary>手把震動。</summary>
     public bool Rumble { get; set; } = true;
+    /// <summary>螢幕操作鈕的大小，見 <see cref="TouchPad.SizeIndex"/>。</summary>
+    public int PadSize { get; set; } = TouchPad.DefaultSize;
     /// <summary>1.0.5 以前「向上」是一個動作、拋爆竹要按上加爆竹；那時存的按鍵讀進來後由 <see cref="PlayerInput"/> 換成新的動作。</summary>
     public bool OldKeys { get; set; }
 
@@ -106,6 +108,7 @@ public sealed class Settings
         s.Pad = file.GetValue("input", s.OldKeys ? "pad" : "gamepad", "").AsString();
         s.Shake = file.GetValue("video", "shake", true).AsBool();
         s.Rumble = file.GetValue("input", "rumble", true).AsBool();
+        s.PadSize = file.GetValue("input", "pad_size", s.PadSize).AsInt32();
         int job = file.GetValue("player", "profession", (int)s.Profession).AsInt32();
         if (job >= 0 && job < Professions.All.Count) s.Profession = (Profession)job;
         s.Couch = (CouchMode)Math.Clamp(file.GetValue("solo", "couch", 0).AsInt32(), 0, 2);
@@ -143,6 +146,7 @@ public sealed class Settings
         file.SetValue("input", "gamepad", Pad);
         file.SetValue("video", "shake", Shake);
         file.SetValue("input", "rumble", Rumble);
+        file.SetValue("input", "pad_size", PadSize);
         file.Save(Path);
     }
 }
