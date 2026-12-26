@@ -165,11 +165,11 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     }
 
     /// <summary>每一幀呼叫。字在空中留在原地，乘風或被沖上去的人會從後面穿過，這時讓字淡掉，不能擋住自己。</summary>
-    public void Clear(Vector2 feet, float delta)
+    public void Clear(IEnumerable<Vector2> feet, float delta)
     {
         if (_text == "") return;
-        var body = new Rect2(feet - new Vector2(PlayerMotion.HalfWidth, PlayerMotion.Height), PlayerMotion.HalfWidth * 2, PlayerMotion.Height);
-        bool over = Plate().Grow(4).Intersects(body);
+        Rect2 plate = Plate().Grow(4);
+        bool over = feet.Any(f => plate.Intersects(new(f - new Vector2(PlayerMotion.HalfWidth, PlayerMotion.Height), PlayerMotion.HalfWidth * 2, PlayerMotion.Height)));
         Modulate = new Color(1, 1, 1, Mathf.MoveToward(Modulate.A, over ? 0 : 1, delta * (over ? 12 : 4)));
     }
 

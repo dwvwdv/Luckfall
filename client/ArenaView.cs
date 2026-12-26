@@ -24,6 +24,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
         AddChild(_hung);
         AddChild(_drums);
         AddChild(_animals);
+        AddChild(_lively);
         HangDecor();
     }
 
@@ -35,6 +36,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
     {
         _hung.Shake(at, force);
         _animals.Shake(at, force);
+        _lively.Shake(at, force);
     }
 
     /// <summary>有人踩上附近的鼓，彈了起來。</summary>
@@ -53,7 +55,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
     public override void _Draw()
     {
         // 水豚會動，自己畫
-        foreach (var (prop, foot) in _standing) if (prop != Art.Prop.Capybara) Art.DrawProp(this, prop, foot);
+        foreach (var (prop, foot) in _standing) if (prop != Art.Prop.Capybara && !LivelyView.Moves(prop)) Art.DrawProp(this, prop, foot);
         for (int y = 0; y < map.Height; y++)
             for (int x = 0; x < map.Width; x++)
             {
@@ -187,6 +189,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
 
     private readonly List<(Art.Prop Prop, Vector2 Foot)> _standing = [];
     private readonly CapybaraView _animals = new();
+    private readonly LivelyView _lively = new();
 
     /// <param name="x">正中央在第幾格，可以落在兩格之間。</param>
     private void Place(Art.Prop[] set, int index, float x, float y, bool hanging)
@@ -202,6 +205,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
             if (hanging) { _hung.Hang(prop, foot); continue; }
             _standing.Add((prop, foot));
             if (prop == Art.Prop.Capybara) _animals.Add(foot);
+            if (LivelyView.Moves(prop)) _lively.Add(prop, foot);
         }
     }
 }
