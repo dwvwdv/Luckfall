@@ -140,6 +140,8 @@ public sealed record Demo(string Name, string Title, (float X, int Floor)[] Star
                 [(0, "水裡走得慢，但跳得比較高")], 150) { Look = Maps.Ferry, Pieces = [(1, 4, 23, 9, 'w')] },
             new("洞口", "機關・洞口", [(5, Floor)], [new(20, 40, 0, Buttons.Left)],
                 [(0, "走進牆上的洞口"), (38, "會從場地另一邊的洞口出來")], 110) { Look = Maps.Grotto, Pieces = [(0, 10, 1, 3, '@'), (24, 10, 1, 3, '@')] },
+            new("雲台", "機關・雲台", [(10, 9), (6.5f, 9)], [new(66, 34, 0, Buttons.Right), new(72, 24, 0, Buttons.Jump)],
+                [(0, "雲台發抖，就是快散了"), (62, "趁還沒散，跳到旁邊去"), (106, "留在上面的人會掉下去，過一陣子雲才聚回來")], 200) { Look = Maps.CloudSea, Skip = 60, Pieces = [(4, 9, 8, 1, '*'), (14, 9, 6, 1, '=')] },
             new("屏風", "機關・屏風", [(10, Floor), (15, Floor)], [new(10, 10, 1, Buttons.Left), new(22, 2, 1, Buttons.Bomb), new(26, 45, 1, Buttons.Right)],
                 [(0, "站在屏風後面，擋得住爆炸"), (76, "炸到會倒下，過一陣子才立回來")], 160) { Look = Maps.Teahouse, Pieces = [(11, 10, 1, 3, '|')] },
         ]),

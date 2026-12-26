@@ -58,4 +58,13 @@ public class DemoTests
         Assert.NotEqual(0, Run(Find("屏風")).Fallen);
         Assert.True(Run(Find("洞口")).Players[0].Motion.Pos.X > 12 * ArenaMap.TileSize);
     }
+
+    [Fact]
+    public void Only_the_one_who_jumped_away_stays_up_when_the_clouds_scatter()
+    {
+        PlayerState[] players = [.. Run(Find("雲台")).Players];
+        Assert.True(players[0].Motion.OnGround);
+        Assert.Equal(9 * ArenaMap.TileSize, players[0].Motion.Pos.Y);
+        Assert.Equal(13 * ArenaMap.TileSize, players[1].Motion.Pos.Y);
+    }
 }
