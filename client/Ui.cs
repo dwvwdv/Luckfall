@@ -252,6 +252,20 @@ public static class Ui
         if (opacity >= 1) panel.AddChild(new InkBackdrop());
     }
 
+    /// <summary>捲動條：淺色的軌、深色的把手。引擎預設的配色在紙上正好相反，看起來像已經捲到底。</summary>
+    public static void DressScrollBars()
+    {
+        Theme theme = ThemeDB.GetDefaultTheme();
+        foreach (var (part, fill) in ((string, Color)[])[("scroll", new(Palette.Ink, .15f)), ("scroll_focus", new(Palette.Ink, .15f)),
+            ("grabber", Palette.InkSoft), ("grabber_highlight", Palette.Cinnabar), ("grabber_pressed", Palette.Cinnabar)])
+        {
+            StyleBoxFlat box = Box(fill, 0);
+            // 寬度由內距撐開，左右各一半
+            box.SetContentMarginAll(4);
+            theme.SetStylebox(part, "VScrollBar", box);
+        }
+    }
+
     /// <summary>改用鍵盤或手把時收起滑鼠指標，不要停在場上擋視線；一動滑鼠就回來。</summary>
     public static void MindPointer(InputEvent e)
     {
