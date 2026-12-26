@@ -27,6 +27,8 @@ const BOARD_SIZE = 20;
 const DAILY_MAX = 9999, DAILY_KEYS = 40;
 /** 至少這麼多名有帳號、而且沒有掛機的玩家才列入戰績與排行榜，避免獨自打電腦或掛著第二個帳號刷分。 */
 const RANKED_MIN = 2;
+/** 換裝置登入的代碼。 */
+const LOGIN_CODE_LENGTH = 8, LOGIN_CODE_SECONDS = 300;
 /** 一台裝置的成績最多幾項，以及一個帳號最多記幾台裝置。 */
 const PROGRESS_VALUES = 600, PROGRESS_DEVICES = 10;
 /** 票證只用來進場，之後靠遊戲伺服器的重連憑證。 */
@@ -83,6 +85,8 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerRpc("rename", rpcRename);
   initializer.registerRpc("change_password", rpcChangePassword);
   initializer.registerRpc("delete_account", rpcDeleteAccount);
+  initializer.registerRpc("device_code", rpcDeviceCode);
+  initializer.registerRpc("device_login", rpcDeviceLogin);
   initializer.registerRpc("play", rpcPlay);
   initializer.registerRpc("leaderboard", rpcLeaderboard);
   initializer.registerRpc("friends", rpcFriends);
@@ -498,14 +502,23 @@ function friendsOf(nk: nkruntime.Nakama, id: string): nkruntime.Friend[] {
   return nk.friendsList(id, 1000).friends || [];
 }
 
+/** 用不會看錯的字母與數字組成，最多 6 位一組地取亂數。 */
+function randomCode(nk: nkruntime.Nakama, length: number): string {
+  let code = "";
+  while (code.length < length) {
+    // UUID 前 12 個十六進位數全是亂數，後面才有固定的版本欄位
+    const hex = nk.uuidv4().replace(/-/g, "");
+    for (let i = 0; i < 12 && code.length < length; i += 2) code += CODE_LETTERS.charAt(parseInt(hex.substr(i, 2), 16) % CODE_LETTERS.length);
+  }
+  return code;
+}
+
 /** 第一次用到好友功能時才發代碼。 */
 function friendCode(nk: nkruntime.Nakama, id: string): string {
   const old = nk.accountGetId(id).user.username;
   if (CODE.test(old)) return old;
   for (let attempt = 0; ; attempt++) {
-    const hex = nk.uuidv4().replace(/-/g, "").substr(0, 12);
-    let code = "";
-    for (let i = 0; i < hex.length; i += 2) code += CODE_LETTERS.charAt(parseInt(hex.substr(i, 2), 16) % CODE_LETTERS.length);
+    const code = randomCode(nk, 6);
     try {
       nk.accountUpdateId(id, code);
       return code;
@@ -782,7 +795,7 @@ function rpcProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   const id = requireUser(ctx);
   const account = nk.accountGetId(id);
   const saved = readPlayers(nk, [id])[id], s = saved.stats, live = liveServers(nk);
-  return JSON.stringify({ name: account.user.displayName || "", email: account.email || "", stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, history: saved.history,
+  return JSON.stringify({ name: account.user.displayName || "", email: account.email || "", devices: (account.devices || []).length, stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, history: saved.history,
     jobs: jobList(s),
     // 只讀不記：玩家可能在別台，只是來看這台有沒有人
     others: Math.max(0, countOnline(nk, [], 0) - (nk.localcacheGet("place:" + id, "") !== "" ? 1 : 0)),
@@ -824,6 +837,32 @@ function rpcChangePassword(ctx: nkruntime.Context, logger: nkruntime.Logger, nk:
   // 先解除再綁定。中途失敗時裝置登入仍在，重新綁定即可
   nk.unlinkEmail(id, account.email);
   nk.linkEmail(id, account.email, password);
+  return "{}";
+}
+
+/** 給自己的另一台裝置用的登入代碼，只能用一次。再要一組時舊的就失效。 */
+function rpcDeviceCode(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx);
+  limit(nk, "device_code:" + id, 10, 60);
+  const old = nk.localcacheGet("login_code:" + id, "");
+  if (old !== "") nk.localcacheDelete("login:" + old);
+  const code = randomCode(nk, LOGIN_CODE_LENGTH);
+  nk.localcachePut("login:" + code, id, LOGIN_CODE_SECONDS);
+  nk.localcachePut("login_code:" + id, code, LOGIN_CODE_SECONDS);
+  return JSON.stringify({ code: code });
+}
+
+/** 用另一台裝置上的代碼，把這個裝置編號綁到那個帳號。代碼等同密碼，所以限制猜的次數；原本的帳號不動。 */
+function rpcDeviceLogin(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx), p = parse(payload);
+  limit(nk, "device_login:" + id, 10, 600);
+  limit(nk, "device_login:" + ctx.clientIp, 60, 600);
+  const code = typeof p.code === "string" ? p.code.toUpperCase().replace(/[^0-9A-Z]/g, "") : "";
+  if (typeof p.device !== "string" || !UUID.test(p.device)) throw fail(nkruntime.Codes.INVALID_ARGUMENT, "編號格式不合");
+  const owner = code.length === LOGIN_CODE_LENGTH ? nk.localcacheGet("login:" + code, "") : "";
+  if (owner === "" || owner === id) throw fail(nkruntime.Codes.NOT_FOUND, "代碼不對，或已經過期");
+  nk.localcacheDelete("login:" + code);
+  nk.linkDevice(owner, p.device);
   return "{}";
 }
 

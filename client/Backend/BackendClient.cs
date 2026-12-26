@@ -18,7 +18,7 @@ public sealed record JobStats(int Profession, int Matches, int Wins);
 /// <param name="Server">架設的人取的名字與公告；後端還沒更新時沒有。</param>
 /// <param name="Others">那台現在有幾個別人在線上。</param>
 /// <param name="ServerVersion">開著的遊戲伺服器最新是哪個連線版本，都沒開或後端還沒更新時是 0。</param>
-public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History, JobStats[]? Jobs = null, bool Outdated = false, ServerCard? Server = null, int Others = 0, int ServerVersion = 0)
+public sealed record Profile(string Name, string Email, PlayerStats Stats, PastMatch[] History, JobStats[]? Jobs = null, bool Outdated = false, ServerCard? Server = null, int Others = 0, int ServerVersion = 0, int Devices = 1)
 {
     /// <summary>進不了場時是哪一邊比較舊，平常是空白。1.0.9 以前的後端不說版本，那就是它比較舊。</summary>
     public string Mismatch => !Outdated ? "" : ServerVersion > Wire.Version ? "你的遊戲比這台伺服器舊。回主選單會自動更新，也可以到 Releases 下載最新版" : "這台伺服器還沒換到你這一版，現在進不了場。請架設的人更新，或先換別台";
@@ -180,6 +180,22 @@ public sealed class BackendClient
         (_session, _device) = (session, newDeviceId);
         await Load(cancel);
     }, denied: "帳號或密碼不對");
+
+    /// <summary>自己的另一台裝置登入用的代碼，5 分鐘內有效，只能用一次。</summary>
+    public Task<string> DeviceCode(CancellationToken cancel = default) =>
+        Guard(async () => (await Call<Dictionary<string, string>>("device_code", new { }, cancel))["code"]);
+
+    /// <summary>用別台裝置上的代碼改用那個帳號，並把新的裝置編號綁上去。</summary>
+    public Task SwitchToDevice(string code, string newDeviceId, CancellationToken cancel = default) => Guard(async () =>
+    {
+        await Call<Dictionary<string, string>>("device_login", new { code, device = newDeviceId }, cancel);
+        _session = await _client.AuthenticateDeviceAsync(newDeviceId, create: false, canceller: cancel);
+        _device = newDeviceId;
+        await Load(cancel);
+    }, "代碼不對，或已經過期。請在另一台重新產生一組");
+
+    /// <summary>目前登入的帳號。</summary>
+    public string UserId => _session?.UserId ?? "";
 
     /// <summary>最近對局裡的某一場，所有人的結果，依名次排好。</summary>
     public Task<PastPlayer[]> MatchDetail(string matchId, CancellationToken cancel = default) =>

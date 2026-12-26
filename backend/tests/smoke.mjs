@@ -440,6 +440,31 @@ test("各裝置的成績分開存，互相看得到，別人看不到", async ()
   assert.equal((await a.rpc("profile")).body.stats.matches, 0, "不進戰績");
 });
 
+test("用代碼在另一台裝置登入同一個帳號，代碼只能用一次", async () => {
+  const [pc, phone, other] = await Promise.all(["電腦", "手機", "別人"].map(login));
+  const before = (await pc.rpc("profile")).body;
+  assert.equal(before.devices, 1);
+  const { code: old } = (await pc.rpc("device_code")).body, { code } = (await pc.rpc("device_code")).body, device = randomUUID();
+  assert.match(code, /^[2-9A-HJ-NP-Z]{8}$/);
+  assert.equal((await phone.rpc("device_login", { code: old, device })).status, 404, "再要一組後舊的失效");
+  assert.equal((await pc.rpc("device_login", { code, device })).status, 404, "自己的代碼");
+  assert.equal((await phone.rpc("device_login", { code, device: "x" })).status, 400);
+  assert.equal((await phone.rpc("device_login", { code: `${code.slice(0, 4)} ${code.slice(4).toLowerCase()}`, device })).status, 200, "空格與小寫也收");
+  assert.equal((await other.rpc("device_login", { code, device: randomUUID() })).status, 404, "用過了");
+  const basic = { Authorization: "Basic " + Buffer.from(env.NAKAMA_SERVER_KEY + ":").toString("base64") };
+  const again = await post("/v2/account/authenticate/device?create=false", { id: device }, basic);
+  assert.equal(JSON.parse(Buffer.from(again.body.token.split(".")[1], "base64url")).uid, pc.id);
+  assert.equal((await pc.rpc("profile")).body.devices, 2);
+  assert.equal((await phone.rpc("profile")).status, 200, "手機原本的帳號不動");
+});
+
+test("猜登入代碼有次數上限", async () => {
+  const u = await login("猜");
+  let last = 0;
+  for (let i = 0; i < 11; i++) last = (await u.rpc("device_login", { code: "ABCD2345", device: randomUUID() })).status;
+  assert.equal(last, 429);
+});
+
 test("伺服器名稱與公告照 .env，太長會截斷", async () => {
   const cut = (text, max) => [...(text || "").trim()].slice(0, max).join("").trim();
   assert.deepEqual((await (await login("甲")).rpc("profile")).body.server, { name: cut(env.SERVER_NAME, 12), notice: cut(env.SERVER_NOTICE, 40), page: !!env.DOMAIN });

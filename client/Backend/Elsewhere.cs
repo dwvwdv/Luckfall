@@ -5,7 +5,7 @@ namespace Luckfall.Client;
 /// <summary>
 /// 同一個帳號在別台裝置上的成績：稱號、生涯、單機最高氣運與闖關。每台裝置只上傳自己的數字，讀的時候才合起來：
 /// 次數相加、紀錄取最高，所以不會重複算，也不會互相蓋掉。正在闖的那一輪與今日場地留在各自的裝置上。
-/// 只有綁了信箱的帳號才同步，沒綁的不可能在兩台裝置上登入。
+/// 只有可能在兩台裝置上登入的帳號才同步：綁了信箱，或用代碼登入過另一台。
 /// </summary>
 public static class Elsewhere
 {
@@ -32,10 +32,11 @@ public static class Elsewhere
     }
 
     /// <summary>送出這台的、收下別台的。常常呼叫也沒關係，沒有新成績時十分鐘才問一次。</summary>
-    public static async void Sync(BackendClient backend, CancellationToken cancel)
+    /// <param name="ahead">馬上會有另一台登入，還只有一台也先送。</param>
+    public static async void Sync(BackendClient backend, CancellationToken cancel, bool ahead = false)
     {
-        if (_busy || backend.Profile is not { Email: not "" } profile) return;
-        string who = $"{backend.Url} {profile.Email}";
+        if (_busy || backend.Profile is not { } profile || !ahead && profile.Email == "" && profile.Devices < 2) return;
+        string who = $"{backend.Url} {backend.UserId}";
         // 換了帳號要馬上問；不然先看時間，不必每次都讀檔
         bool same = _sent.StartsWith(who + "\n");
         if (same && Time.GetTicksMsec() < _next) return;
