@@ -31,6 +31,8 @@ public sealed class Settings
     /// <summary>自己開的房要不要用電腦補位，記住上次在大廳的選擇。單機一定有電腦。</summary>
     public bool RoomBots { get; set; } = true;
     public bool TutorialDone { get; set; }
+    /// <summary>教學做到第幾步。大廳練習或上一局沒做完的，下次接著做。</summary>
+    public int TutorialStep { get; set; }
     /// <summary>上次開到主頁的版本，用來判斷是不是剛更新。第一次玩的人直接算看過，什麼都是新的。</summary>
     public string Seen { get; set; } = Updater.Version;
     /// <summary>戴著的稱號，空字串是沒戴；在稱號簿裡選。</summary>
@@ -91,6 +93,7 @@ public sealed class Settings
         s.Title = file.GetValue("player", "title", "").AsString();
         s.Seen = file.GetValue("player", "seen", "").AsString();
         s.TutorialDone = file.GetValue("player", "tutorial_done", false).AsBool();
+        s.TutorialStep = file.GetValue("player", "tutorial_step", 0).AsInt32();
         // 舊版沒有記，還沒學會又正好是這組設定的就是
         s._easing = file.GetValue("solo", "easing", !s.TutorialDone && s.Map == 0 && s.PlayerCount == EasyCount).AsBool();
         s.RoomBots = file.GetValue("net", "bots", true).AsBool();
@@ -111,6 +114,7 @@ public sealed class Settings
         file.SetValue("player", "name", PlayerName);
         file.SetValue("player", "profession", (int)Profession);
         file.SetValue("player", "tutorial_done", TutorialDone);
+        file.SetValue("player", "tutorial_step", TutorialStep);
         file.SetValue("player", "seen", Seen);
         file.SetValue("player", "title", Title);
         file.SetValue("net", "address", Address);

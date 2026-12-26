@@ -265,7 +265,9 @@ public partial class Hud : CanvasLayer
     public const int RushSeconds = 30;
 
     /// <summary>自己一次炸到好幾個人，在中央喝采一下。</summary>
-    public void Praise(string text) => (_praise, _praiseTicks) = (text, PraiseTicks);
+    /// <param name="color">省略就是平常的朱紅。</param>
+    public void Praise(string text, Color? color = null) => (_praise, _praiseTicks, _praiseColor) = (text, PraiseTicks, color ?? Palette.Cinnabar);
+    private Color _praiseColor;
 
     private string _watched = "";
     /// <summary>底下那一行。觀戰的人沒有別的提示，所以整局都留著。</summary>
@@ -336,6 +338,7 @@ public partial class Hud : CanvasLayer
         _center.Text = big;
         // 喝采時還在打，字要小一點，別擋住底下的人；觀戰時前面多了名字，再小一點才不會壓到兩邊的牌子
         _center.LabelSettings.FontSize = big == "" || big != _praise ? 96 : Watching ? 48 : 60;
+        _center.LabelSettings.FontColor = big != "" && big == _praise ? _praiseColor : Palette.Cinnabar;
         if (s.Phase != MatchPhase.Countdown && _introLeft == 0 && _intro.Visible) _introLeft = 1;
     }
 
@@ -500,13 +503,19 @@ public partial class Hud : CanvasLayer
             : Lead(s) == 0 ? "平分秋色" : $"{Teams.Names[won ? side : Teams.Other(side)]}獲勝";
         if (s.Teamed)
         {
-            verdict += $"　{s.TeamLuck(Teams.Red)}：{s.TeamLuck(Teams.Blue)}";
             // 贏的那隊排前面，隊內再依氣運
             int first = s.TeamLuck(Teams.Blue) > s.TeamLuck(Teams.Red) ? Teams.Blue : Teams.Red;
             ranking = [.. ranking.OrderBy(r => s.Players[r.PlayerId].Team != first)];
         }
         Label title = Ui.Centered(verdict, 60, s.Teamed && Lead(s) != 0 ? Palette.Team(won ? side : Teams.Other(side)) : Palette.Cinnabar);
-        box.AddChild(title);
+        // 比數各用各隊的顏色，才看得出哪邊是哪隊；揭曉後才出現
+        Label Score(int team) => Ui.Text($"{s.TeamLuck(team)}", 60, Palette.Team(team));
+        HBoxContainer tally = Ui.Row(Score(Teams.Red), Ui.Text("：", 60, Palette.InkSoft), Score(Teams.Blue));
+        tally.AddThemeConstantOverride("separation", 0);
+        tally.Visible = false;
+        HBoxContainer heading = Ui.Row(title, tally);
+        heading.AddThemeConstantOverride("separation", 48);
+        box.AddChild(heading);
 
         // 分隊贏的是整隊，全員一起上台；平手時照個人名次
         int champions = !s.Teamed || Lead(s) == 0 ? Teams.None : won ? side : Teams.Other(side);
@@ -570,6 +579,7 @@ public partial class Hud : CanvasLayer
             // 對局的曲子到這裡才收，揭曉名次時還要有緊張感
             // 奪運次數會先說出輸贏，揭曉後才寫
             _settled = true;
+            tally.Visible = s.Teamed;
             if (!Online && _record != null) _record.Text = _recordText;
             if (news != "") fresh.Text = $"新稱號：{news}";
             Audio.Instance?.Home();
