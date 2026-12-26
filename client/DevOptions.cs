@@ -11,6 +11,7 @@ namespace Luckfall.Client;
 /// 開發用：--match-seconds=N 縮短伺服器對局、--demo 自動對戰、--seed=N、--speed=N、--profession=0..3、--map=0..11（伺服器也適用，省略則輪替）、
 /// --editor=1..6 打開自訂場地的編輯器、--bots=0..2 電腦難度、--teams=1 分隊對戰（伺服器也適用）、
 /// --shots=資料夾 --shot-ticks=100,900 在指定 tick 截圖，結算畫面也會截一張後結束；
+/// --handheld 在電腦上顯示手機版的介面、
 /// --quit-on-finish 打完一場就結束，和 --update-from 一起用時則是確認沒有新版就結束，供 CI 使用。
 /// </summary>
 public sealed class DevOptions

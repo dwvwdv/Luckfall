@@ -101,9 +101,26 @@ adb shell pidof $app
 clean
 }
 
+# 好友頁的「傳給朋友」要打開系統的分享清單
+share() {
+launch "--,--online=http://10.0.2.2:7350,--name=Phone"
+# 登入要多久不一定，多按幾次「取消」；回到主頁後那個位置沒有按鈕
+for _ in $(seq 10); do sleep 3; adb shell input tap $(at $((view / 2 + 167)) 480); done
+adb shell input tap $(at $((view / 2)) 633); sleep 6
+shot 10-friends
+adb shell input tap $(at $((view / 2 - 69)) 217); sleep 8
+shot 11-share
+adb shell dumpsys activity activities | grep -i "ResumedActivity" | tee share.log
+grep -qiE "chooser|resolver" share.log || { echo "沒有打開分享清單"; log | tail -40; return 1; }
+adb shell input keyevent BACK; sleep 3
+shot 12-shared
+adb shell pidof $app
+clean
+}
+
 part "用手指操作" fingers
 part "自動打完一場" demo
 part "和電腦上的伺服器連線打一場" online
 # 後端要先用 docker compose 開好，沒有就略過
-[ ! -e backend/.env ] || part "登入後端配對打一場" matched
+[ ! -e backend/.env ] || { part "登入後端配對打一場" matched; part "把好友代碼傳給朋友" share; }
 exit $bad
