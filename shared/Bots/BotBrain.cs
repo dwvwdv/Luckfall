@@ -62,7 +62,11 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         if (_bored > 0) _bored--;
 
         Buttons move = Navigate(sim, me);
-        if (puppet != null) return move;
+        if (puppet != null)
+        {
+            Feint(sim, me);
+            return move;
+        }
         // 按鍵需要放開再按才算一次
         bool bomb = !_bombHeld && WantsBomb(sim, me, ref move);
         _bombHeld = bomb;
@@ -72,6 +76,20 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         if (!skill) return move;
         FollowUp(me);
         return move | Buttons.Skill;
+    }
+
+    /// <summary>分身貼近對手後裝作剛放完爆竹，先往沒人的地方跑開；一直黏著人又不出手，一看就是假的。</summary>
+    private void Feint(MatchSim sim, PlayerState me)
+    {
+        if (_attackPause > 0 || Others(sim, me.Motion.Pos, 50, true) == 0 || _rng.NextFloat() > .1f) return;
+        (_attackPause, _rethink) = ((int)(_rng.Range(32, 112) * SparsePause(sim)), 0);
+        for (int i = 0; i < 8; i++)
+        {
+            int away = _rng.Range(0, nav.Count - 1);
+            if (nav.Feet(away).DistanceTo(me.Motion.Pos) is < 80 or > 260 || Others(sim, nav.Feet(away), 80, true) > 0) continue;
+            (_goal, _retreat) = (away, 40);
+            return;
+        }
     }
 
     private Buttons Navigate(MatchSim sim, PlayerState me)
@@ -99,7 +117,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
 
         bool danger = InDanger(sim, nav.Feet(here));
         // 到了高處只喘口氣，不會一直站著等
-        if (_retreat > 0) _retreat = _goal == here ? Math.Min(_retreat - 1, 45) : _retreat - 1;
+        if (_retreat > 0) _retreat = _goal == here ? puppet != null ? 0 : Math.Min(_retreat - 1, 45) : _retreat - 1;
         // 撤退路上的下一步若是安全的就繼續走，不必先停下來閃
         bool escaping = _retreat > 0 && _goal >= 0 && nav.Next(here, _goal) is { } next && !InDanger(sim, nav.Feet(next.To));
         if (danger && !escaping) { _goal = SafestNear(sim, here); _rethink = 6; _dodging = true; }

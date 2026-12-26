@@ -11,7 +11,7 @@ public sealed class Puppeteer(NavGraph nav, ulong seed)
         if (sim.Decoys.Count == 0) { _minds.Clear(); return; }
         foreach (DecoyState d in sim.Decoys)
         {
-            if (!_minds.TryGetValue(d.Id, out BotBrain? mind)) _minds[d.Id] = mind = new(d.OwnerId, nav, seed + (ulong)d.Id, puppet: d.Body);
+            if (!_minds.TryGetValue(d.Id, out BotBrain? mind)) _minds[d.Id] = mind = new(d.OwnerId, nav, seed + (ulong)d.Id, trait: BotTrait.Shadow, puppet: d.Body);
             d.Input = mind.Think(sim);
         }
     }
