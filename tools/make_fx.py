@@ -271,7 +271,7 @@ def flourish():
         ["....k....", "...kok...", "...kok...", ".kkogokk.", "koogpgook", ".kkogokk.", "...kok...", "...kok...", "....k...."],
         [".kkk.kk..", "kbbbkfFk.", ".kbbkffFk", "..kbkfffk", ".kkkgkkk.", "kfffkbk..", "kFffkbbk.", ".kFfkbbbk", "..kk.kkk."],
         [".........", "...kkk...", "..kpppkk.", ".kpppppBk", "kppBpppBk", "kpBBBppBk", "kBBBBBBBk", ".kkkkkkk.", "........."],
-        [".........", "..kkk..k.", ".koookkok", "kpooopook", "kkopooook", "kpooopook", ".kppokkok", "..kkk..k.", "........."],
+        [".........", "..kkk..k.", ".krrpkkrk", "krrppprrk", "kkrrpprrk", "krrppprrk", ".kpppkkrk", "..kkk..k.", "........."],
         # 竹葉、符紙、八卦、星斗、斗笠、令旗
         ["......kkk", "....kkllk", "...kllLlk", "..kllLlk.", ".kllLllk.", ".klLllk..", ".kLllk...", "kLkkk....", "kk......."],
         [".kkkkkkk.", ".kyyryyk.", ".kyrrryk.", ".kyyryyk.", ".kyrrryk.", ".kyryryk.", ".kyrrryk.", ".kyyyyyk.", ".kkkkkkk."],
