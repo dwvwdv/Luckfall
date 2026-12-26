@@ -269,7 +269,7 @@ public partial class Hud : CanvasLayer
     /// <param name="others">場上的人與爆竹在畫面上的範圍。</param>
     public void MakeRoom(Rect2 me, IReadOnlyList<Rect2> others)
     {
-        _touch.MakeRoom(me);
+        _touch.MakeRoom(me, others);
         // 讓開瀏海；轉個方向瀏海就換邊
         var (left, right) = Handheld.SafeSides(GetViewport());
         (_root.OffsetLeft, _root.OffsetRight) = (left, -right);
