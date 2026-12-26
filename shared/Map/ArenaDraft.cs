@@ -8,7 +8,7 @@ public sealed class ArenaDraft
 {
     public const int MinWidth = 40, MaxWidth = 60, MinHeight = 23, MaxHeight = 38, MaxName = 8;
     /// <summary>能用的圖塊，寫法見 <see cref="ArenaMap"/>。</summary>
-    public const string Tiles = ".#=O^><@~w}{|PL!";
+    public const string Tiles = ".#=O^><@~w}{|PL!*";
     private const string Header = "LF1-";
     private readonly char[,] _cells;
     private string _name = "";

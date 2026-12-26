@@ -17,7 +17,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     /// <summary>同一種提示累計顯示這麼久，看也看完了。</summary>
     private const int ReadTicks = 6 * MatchConfig.TickRate;
 
-    private enum Topic { Drum, Wind, Belt, Passage, Ice, Water, Gust, Screen, Geyser, Bag, Big, Rocket, Scatter }
+    private enum Topic { Drum, Wind, Belt, Passage, Ice, Water, Gust, Screen, Geyser, Cloud, Bag, Big, Rocket, Scatter }
 
     /// <summary>這一局不用再提的事。</summary>
     private readonly HashSet<Topic> _known = [];
@@ -107,6 +107,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
             (_topic, text) = !_known.Contains(Topic.Screen) && ScreenBeside(me.Pos) >= 0 ? (Topic.Screen, $"{(map.Look == Maps.Dyeworks ? "染布" : "屏風")}擋得住爆炸，炸到會倒")
                 : map.WindAt(spot.X, spot.Y) ? (Topic.Wind, $"按住 {Key(Buttons.Jump)} {(map.Sunken ? "順著氣泡往上" : "乘風而上")}")
                 : map.GeyserAt(spot.X, spot.Y) ? (Topic.Geyser, "泉水冒泡就快噴了，站上去會被沖上樓")
+                : map.CloudAt(spot.X, spot.Y) ? (Topic.Cloud, "雲台發抖就快散了，別在上面站太久")
                 : map.BeltAt(spot.X, spot.Y) != 0 ? (Topic.Belt, "地面會滾，帶著人和爆竹走")
                 : map.IceAt(spot.X, spot.Y) ? (Topic.Ice, "冰上煞不住，爆竹也會滑走")
                 : map.WaterAt(spot.X, spot.Y) ? (Topic.Water, "水裡走得慢，但跳得更高")
@@ -179,6 +180,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
                 if (!_known.Contains(Topic.Geyser) && map.GeyserAt(x, floor - 1)) return new(x, floor - 1);
                 if (!_known.Contains(Topic.Drum) && map.At(x, floor) == Tile.Drum) return new(x, floor);
                 if (!_known.Contains(Topic.Passage) && map.PassageAt(x, floor - 1)) return new(x, floor - 1);
+                if (!_known.Contains(Topic.Cloud) && map.CloudAt(x, floor)) return new(x, floor);
                 if (!_known.Contains(Topic.Belt) && map.BeltAt(x, floor) != 0) return new(x, floor);
                 if (!_known.Contains(Topic.Ice) && map.IceAt(x, floor)) return new(x, floor);
             }

@@ -52,7 +52,7 @@ public static class PlayerMotion
     public const byte RollTicks = 7;
     private const byte CoyoteTicks = 3, BufferTicks = 4, DropTicks = 6;
 
-    /// <param name="tick">這一步是對局的第幾個 tick，間歇泉看它決定噴不噴；不給就當作沒在噴。</param>
+    /// <param name="tick">這一步是對局的第幾個 tick，間歇泉與雲台看它決定噴不噴、散不散；不給就當作沒在噴、都聚著。</param>
     public static void Step(ref MotionState s, Buttons input, ArenaMap map, int tick = -1)
     {
         const float dt = MatchConfig.Dt;
@@ -105,7 +105,7 @@ public static class PlayerMotion
         s.Prev = raw;
         s.Vel = new(vx, vy);
         MoveX(ref s, vx * dt, map);
-        MoveY(ref s, vy * dt, map);
+        MoveY(ref s, vy * dt, map, tick);
         // 和滾貨道一樣只挪位置、不改速度，離開風區就沒有餘速
         int gust = map.GustAt(ArenaMap.ToTile(s.Pos.X), ArenaMap.ToTile(s.Pos.Y - Height / 2));
         if (gust != 0) Carry(ref s, gust * GustSpeed * dt, map);
@@ -164,7 +164,7 @@ public static class PlayerMotion
         s.Pos = new(nx, s.Pos.Y);
     }
 
-    private static void MoveY(ref MotionState s, float dy, ArenaMap map)
+    private static void MoveY(ref MotionState s, float dy, ArenaMap map, int tick)
     {
         float oldY = s.Pos.Y, ny = oldY + dy;
         s.OnGround = false;
@@ -179,7 +179,7 @@ public static class PlayerMotion
                 Tile t = map.At(x, row);
                 if (t == Tile.Drum && oldY <= rowTop + .01f) { drum = true; continue; }
                 bool lands = t == Tile.Solid ||
-                    (t == Tile.OneWay && s.DropThrough == 0 && oldY <= rowTop + .01f);
+                    (map.PlatformAt(x, row, tick) && s.DropThrough == 0 && oldY <= rowTop + .01f);
                 firm |= lands;
             }
             // 一腳踩鼓、一腳踩地時，看身體中心在哪一邊

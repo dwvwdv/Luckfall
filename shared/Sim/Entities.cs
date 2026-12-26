@@ -57,7 +57,7 @@ public struct Body
             int row = ArenaMap.ToTile(ny + radius);
             float top = row * ArenaMap.TileSize;
             Tile t = map.At(ArenaMap.ToTile(nx), row);
-            if (t == Tile.Solid || (t is Tile.OneWay or Tile.Drum && Pos.Y + radius <= top + .01f))
+            if (t == Tile.Solid || ((t == Tile.Drum || map.PlatformAt(ArenaMap.ToTile(nx), row, tick)) && Pos.Y + radius <= top + .01f))
             {
                 ny = top - radius;
                 Vel = new(Vel.X * (map.IceAt(ArenaMap.ToTile(nx), row) ? IceKeep : GroundKeep), Vel.Y > 60 ? -Vel.Y * bounce : 0);

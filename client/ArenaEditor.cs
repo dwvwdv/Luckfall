@@ -17,6 +17,7 @@ public partial class ArenaEditor(int slot) : Panel
         ('O', "大鼓", "踩上去彈得很高，兩格一面"),
         ('^', "上升氣流", "按住跳躍往上飛，至少七格高"),
         ('!', "間歇泉", "每八秒噴一次，把人和爆竹往上沖，至少七格高"),
+        ('*', "雲台", "像平台，但每八秒會散開一陣子，上下兩層輪流"),
         ('|', "屏風", "擋爆炸不擋人，左右共八面"),
         ('@', "密道", "畫在最左或最右的牆上，通到對面"),
         ('>', "往右滾", "會動的地面，人和爆竹都被帶著走"),
@@ -340,6 +341,7 @@ public partial class ArenaEditor(int slot) : Panel
             _world.AddChild(new BeltView(map) { ZIndex = -9 });
             _world.AddChild(new GustView(map) { ZIndex = -8 });
             _world.AddChild(new GeyserView(map) { ZIndex = -8 });
+            _world.AddChild(new CloudView(map) { ZIndex = -9 });
             _world.AddChild(new WaterView(map, .5f) { ZIndex = map.Sunken ? -11 : -8 });
             _world.AddChild(new ScreenView(map) { ZIndex = -7 });
             _frame.AddChild(_world);

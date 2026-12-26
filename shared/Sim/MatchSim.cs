@@ -320,7 +320,7 @@ public sealed class MatchSim
     {
         foreach (LuckOrb o in _orbs)
         {
-            o.Body.Step(Map, LuckOrb.Radius, .5f);
+            o.Body.Step(Map, LuckOrb.Radius, .5f, tick: Tick);
             if (o.PickupDelay > 0) o.PickupDelay--;
             o.Life--;
         }
@@ -394,7 +394,7 @@ public sealed class MatchSim
     {
         foreach (BagState b in _bags)
         {
-            b.Body.Step(Map, BagState.Radius, .3f);
+            b.Body.Step(Map, BagState.Radius, .3f, tick: Tick);
             if (b.PickupDelay > 0) b.PickupDelay--;
             b.Life--;
             if (b.PickupDelay > 0 || b.Life <= 0) continue;

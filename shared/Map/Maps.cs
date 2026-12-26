@@ -501,7 +501,36 @@ public static class Maps
         "######################");
 
     /// <summary>順序即網路上的編號，只能往後加。輪替的順序見 <see cref="MapOrder"/>。</summary>
-    public static readonly List<ArenaMap> All = [Courtyard, Market, Cliff, Grotto, Ferry, Teahouse, Stage, Lanterns, FrozenRiver, Beacon, Leitai, Dyeworks, BambooGrove, NewYearEve, DragonPalace, HotSpring];
+    /// <summary>月夜雲海：一半的平台是雲台，每隔幾秒散開一陣子，上下兩層輪流，站在上面的人、爆竹與氣運都會掉下去。</summary>
+    public static readonly ArenaMap CloudSea = ArenaMap.Mirrored("雲海",
+        "######################",
+        "#.....................",
+        "#.....................",
+        "#.....................",
+        "#.....................",
+        "#.....................",
+        "#......L..........L...",
+        "#.....................",
+        "#...*******....=======",
+        "#.....................",
+        "#..L.......L..........",
+        "#.....................",
+        "#*****...======...****",
+        "#.....................",
+        "#....L........L.......",
+        "#.....P...............",
+        "#..======...*****...**",
+        "#.....................",
+        "#..........L..........",
+        "#..P...............P..",
+        "#=====..******...=====",
+        "#.....................",
+        "#.........L...........",
+        "#...............P.....",
+        "######################",
+        "######################");
+
+    public static readonly List<ArenaMap> All = [Courtyard, Market, Cliff, Grotto, Ferry, Teahouse, Stage, Lanterns, FrozenRiver, Beacon, Leitai, Dyeworks, BambooGrove, NewYearEve, DragonPalace, HotSpring, CloudSea];
 
     /// <summary>兩、三人局還算熱鬧的場地，每人每分鐘命中都在 2.2 以上；其餘的人少時太空。</summary>
     private static readonly ArenaMap[] ForFew = [Market, Grotto, Teahouse, Lanterns, FrozenRiver, Beacon, Leitai, NewYearEve];

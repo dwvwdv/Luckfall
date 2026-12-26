@@ -165,7 +165,7 @@ public partial class CritterView(ArenaMap map) : Node2D
     private static IEnumerable<Vector2> Perches(ArenaMap map, Kind kind)
     {
         bool Open(int x, int y) => map.At(x, y) == Tile.Empty && !map.PassageAt(x, y);
-        bool Top(int x, int y) => map.At(x, y) is Tile.Solid or Tile.OneWay && Open(x, y - 1) && !map.WaterAt(x, y - 1) && map.BeltAt(x, y) == 0;
+        bool Top(int x, int y) => map.At(x, y) is Tile.Solid or Tile.OneWay && !map.CloudAt(x, y) && Open(x, y - 1) && !map.WaterAt(x, y - 1) && map.BeltAt(x, y) == 0;
         bool Roof(int x, int y) => map.At(x, y) == Tile.Solid && Open(x, y + 1) && Open(x, y + 2) && !map.WaterAt(x, y + 1);
         bool Clear(int x, int y) => Open(x, y - 1) && Open(x, y) && Open(x, y + 1);
         Func<int, int, bool> fits = kind switch { Kind.Bat => Roof, Kind.Fish => Clear, _ => Top };

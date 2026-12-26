@@ -121,6 +121,7 @@ public partial class MatchView : Node2D
         AddChild(new BeltView(map) { ZIndex = -9 });
         AddChild(new GustView(map) { ZIndex = -8 });
         AddChild(_geysers = new GeyserView(map) { ZIndex = -8 });
+        AddChild(_clouds = new CloudView(map) { ZIndex = -9 });
         // 整張泡在水裡時，水色幾乎都放在人後面：總濃度不變，人物、名字與氣運才不會跟著發藍而認不出來
         // 平台與擺飾也在水色前面，站得上去的地方才一眼看得出來
         AddChild(new WaterView(map, map.Sunken ? .45f : .34f) { ZIndex = map.Sunken ? -11 : -8 });
@@ -147,6 +148,7 @@ public partial class MatchView : Node2D
     private float _introduced = 4;
     public Func<bool> Teaching { private get; init; } = () => false;
     private GeyserView _geysers = null!;
+    private CloudView _clouds = null!;
     /// <summary>自己的角色比快照早幾個 tick，見 <see cref="NetClient.Lead"/>。</summary>
     public Func<double> Lead { private get; init; } = () => 0;
     private double _lead;
@@ -503,7 +505,7 @@ public partial class MatchView : Node2D
         _fx.Update(delta);
         // 估計值會隨線路抖動，慢慢跟上，水柱才不會忽前忽後
         _lead = Mathf.Lerp(_lead, Lead(), Math.Min(1, delta * 2));
-        _geysers.Tick = _prev.Tick + (_now.Tick - _prev.Tick) * _alpha + _lead;
+        _clouds.Tick = _geysers.Tick = _prev.Tick + (_now.Tick - _prev.Tick) * _alpha + _lead;
         Vector2 target = Whole ? Crowd() : Aim(PlayerPos(_localId));
         // 穿過密道時鏡頭直接切過去，不要橫掃整張圖
         _camera.Position = _camera.Position.DistanceTo(target) > ArenaMap.Teleport ? target : _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));

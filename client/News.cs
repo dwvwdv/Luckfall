@@ -9,6 +9,10 @@ public sealed record News(string Version, string[] Maps, (string Title, string[]
 {
     private static readonly News[] All =
     [
+        new("1.0.11", ["雲海"],
+        [
+            ("場地", ["雲台每隔幾秒會散開，上下兩層輪流，別站太久", "自己畫場地也能放雲台，現排的場地也會抽到"]),
+        ]),
         new("1.0.10", ["竹林", "除夕", "龍宮", "溫泉"],
         [
             ("單機", ["新的「闖關」：三炷香，連過九關", "「全新」場地每局現排，喜歡的可以留下來", "「今日」場地每天換一張，和好友比誰拿得多"]),

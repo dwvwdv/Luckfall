@@ -213,7 +213,7 @@ public class ProfessionTests(ITestOutputHelper output)
 
     /// <summary>用大量 Bot 對局檢查沒有職業明顯過強。Bot 不等於真人，只用來抓離譜的數值。</summary>
     [Theory]
-    [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)] [InlineData(5)] [InlineData(6)] [InlineData(7)] [InlineData(8)] [InlineData(11)] [InlineData(12)] [InlineData(13)] [InlineData(14)] [InlineData(15)]
+    [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)] [InlineData(5)] [InlineData(6)] [InlineData(7)] [InlineData(8)] [InlineData(11)] [InlineData(12)] [InlineData(13)] [InlineData(14)] [InlineData(15)] [InlineData(16)]
     public void No_profession_dominates_in_bot_matches(int mapIndex)
     {
         const int matches = 60;

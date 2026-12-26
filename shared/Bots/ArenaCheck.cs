@@ -65,14 +65,15 @@ public static class ArenaCheck
         {
             int foot = c.Y;
             while (Tile(c.X, foot + 1) == '|') foot++;
-            return Run(c.X, c.Y, 0, 1, (x, y) => Tile(x, y) == '|') != ArenaMap.ScreenRows || map.At(c.X, foot + 1) is not (Shared.Tile.Solid or Shared.Tile.OneWay);
+            return Run(c.X, c.Y, 0, 1, (x, y) => Tile(x, y) == '|') != ArenaMap.ScreenRows || map.At(c.X, foot + 1) is not (Shared.Tile.Solid or Shared.Tile.OneWay) || map.CloudAt(c.X, foot + 1);
         }));
 
         var nav = new NavGraph(map);
         // 出生點的腳底正下方要踩得到東西，而且不能是一出場就被彈走的鼓
         (int, int) Cell(Vec2 p) => (ArenaMap.ToTile(p.X), ArenaMap.ToTile(p.Y - 1));
-        bool Stands(Vec2 s) => nav.NodeUnder(s) is >= 0 and var n && nav.CanStand(n) && map.At(ArenaMap.ToTile(s.X), ArenaMap.ToTile(s.Y)) != Shared.Tile.Empty;
-        Report("出生點要在地面或平台正上方，不能在鼓上", map.PlayerSpawns.Where(s => !Stands(s)).Select(Cell));
+        bool Stands(Vec2 s) => nav.NodeUnder(s) is >= 0 and var n && nav.CanStand(n) && map.At(ArenaMap.ToTile(s.X), ArenaMap.ToTile(s.Y)) != Shared.Tile.Empty
+            && !map.CloudAt(ArenaMap.ToTile(s.X), ArenaMap.ToTile(s.Y));
+        Report("出生點要在地面或平台正上方，不能在鼓或雲台上", map.PlayerSpawns.Where(s => !Stands(s)).Select(Cell));
         Report("出生點離屏風太近", map.PlayerSpawns.Where(s => map.Screens.Any(at => MathF.Abs(s.X - at.X) < ArenaMap.TileSize && s.DistanceTo(at) < 3 * ArenaMap.TileSize)).Select(Cell));
         int[] spawns = [.. map.PlayerSpawns.Where(Stands).Select(nav.NodeUnder)];
         if (spawns.Length == 0) return problems;

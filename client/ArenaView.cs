@@ -54,7 +54,8 @@ public partial class ArenaView(ArenaMap map) : Node2D
             {
                 Tile tile = map.At(x, y);
                 if (tile == Tile.Solid) DrawSolid(x, y);
-                else if (tile == Tile.OneWay)
+                // 雲台會動，自己畫
+                else if (tile == Tile.OneWay && !map.CloudAt(x, y))
                 {
                     bool left = map.At(x - 1, y) == Tile.OneWay, right = map.At(x + 1, y) == Tile.OneWay;
                     Blit(x, y, !left ? 5 : !right ? 7 : 6);
@@ -142,7 +143,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
             for (int x = 1; x < map.Width / 2; x++)
             {
                 Tile tile = map.At(x, y);
-                if (tile == Tile.OneWay)
+                if (tile == Tile.OneWay && !map.CloudAt(x, y))
                 {
                     bool left = map.At(x - 1, y) == Tile.OneWay, right = map.At(x + 1, y) == Tile.OneWay;
                     if (y % 4 == 0 && left != right) Place(theme.Hanging, hanging++, x + (left ? -1 : 1), y * S + 5, true);
