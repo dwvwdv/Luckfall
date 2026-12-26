@@ -202,7 +202,9 @@ public partial class Hud : CanvasLayer
             int index = Maps.All.IndexOf(map);
             var (twist, how) = Twists.All[(int)Twist];
             string special = Twist == Twist.None ? "" : $"{twist}：{how}";
-            if (Trail != null) return $"第 {_stage} 關　{Trail.Goal(_need)}過關{(special == "" ? "" : $"　{special}")}";
+            // 兩人同機時鏡頭拉得遠、牌子也多，只說這一關多了什麼
+            if (Couch && Trail != null) special = how;
+            if (Trail != null) return $"第 {_stage} 關　{(Couch ? "一人進" : "")}{Trail.Goal(_need)}{(Couch ? "就" : "")}過關{(special == "" ? "" : $"　{special}")}";
             if (Couch && first.Teamed) return "兩人同隊，比全隊的氣運總和";
             if (first.Teamed) return $"你是{Teams.Names[first.Players[localId].Team]}，比全隊的氣運總和{(special == "" ? "" : $"　{twist}")}";
             return special != "" ? special : index < 0 ? MapCard.Gimmicks(map) : MapCard.Blurb(index);
@@ -568,8 +570,10 @@ public partial class Hud : CanvasLayer
         {
             int other = ranking.First(r => r.PlayerId == Partner).Rank;
             string ahead = s.Players[mine < other ? _localId : Partner].Name, behind = s.Players[mine < other ? Partner : _localId].Name;
-            won = Math.Min(mine, other) == 1;
-            verdict = mine == other ? "兩人平手" : won ? $"{ahead} 奪運！" : $"{ahead} 贏了 {behind}";
+            won = Math.Min(mine, other) <= Math.Max(1, _need);
+            string who = mine == other ? "兩人都" : $"{ahead} ";
+            verdict = _need > 0 ? !won ? $"{who}第 {Math.Min(mine, other)} 名，沒過關" : Trail!.Passed == Trail.Stages.Length ? "九關全過！" : $"過關！{who}第 {Math.Min(mine, other)} 名"
+                : mine == other ? "兩人平手" : won ? $"{ahead} 奪運！" : $"{ahead} 贏了 {behind}";
         }
         if (s.Teamed)
         {
@@ -773,7 +777,7 @@ public partial class Hud : CanvasLayer
         }
         else
         {
-            HBoxContainer row = AddButtons(box, ResultDelay, (Trail?.Onward(won) ?? "再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : Trail != null ? "闖關路線" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()), trend, ("存成圖片", () => _keepsake!.Save()));
+            HBoxContainer row = AddButtons(box, ResultDelay, (Trail?.Onward(won) ?? "再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : Trail is { } trail ? trail.Pair ? "換職業或玩法" : "闖關路線" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()), trend, ("存成圖片", () => _keepsake!.Save()));
             Shrink(row);
             _keepsake = new(box, row) { Name = Settings.PlayerName, Hide = extra, Ready = () => shown, Place = Place, Film = film };
         }
