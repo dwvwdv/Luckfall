@@ -8,7 +8,7 @@ public partial class MainMenu(Settings settings) : Panel
 {
     /// <summary>紙卷寬度。</summary>
     private const int Scroll = 472;
-    private const int ButtonWidth = 340;
+    private const int ButtonWidth = 368;
     private Label _slogan = null!, _about = null!;
     private Button? _update;
     /// <summary>上次從這裡進了哪一頁，返回時選取框停在原處。</summary>
@@ -53,10 +53,13 @@ public partial class MainMenu(Settings settings) : Panel
         Button[] pages = [solo, match, online];
         foreach (Button page in pages) page.Pressed += () => _last = page.Text;
         HBoxContainer more = Ui.Row(
-            Entry(Ui.Small("設定", () => AddChild(new OptionsMenu(settings))), Handheld.Is ? "音量、震動與玩法說明" : "音量、自訂按鍵與玩法說明"),
+            Entry(Ui.Small("設定", () => AddChild(new OptionsMenu(settings))), Handheld.Is ? "音量與震動" : "音量、全螢幕與自訂按鍵"),
+            Entry(Ui.Small("玩法", () => AddChild(new RulesMenu())), "規則，還有職業與機關的示範"),
             Entry(Ui.Small("稱號簿", () => AddChild(new TitleBook(settings))), "生涯成績，與得過哪些稱號"),
             Entry(Ui.Small("離開", () => GetTree().Quit()), goal));
-        foreach (Control b in more.GetChildren().Cast<Control>()) b.CustomMinimumSize = new((ButtonWidth - 32) / 3, 0);
+        more.AddThemeConstantOverride("separation", 8);
+        // 四個排成和上面的按鈕一樣寬，字多的那個寬一點
+        foreach (Button b in more.GetChildren().Cast<Button>()) b.CustomMinimumSize = new((ButtonWidth - 24 - 24) / 4 + (b.Text.Length > 2 ? 24 : 0), 0);
         left.AddChild(more);
 
         // 版本不同不能連線，要讓朋友對得起來
