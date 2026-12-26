@@ -2,17 +2,23 @@
 
 沒有死亡、以氣運掠奪為核心的中式 2D 橫版亂鬥。4–8 人、一局 5 分鐘、各自為戰：把別人炸得氣運四散，搶到最後的人贏。
 
+**[下載最新版（Windows、Linux）](https://github.com/dwvwdv/luckfall/releases/latest)**　解壓縮就能玩，之後會自動更新。
+
+![八個人在龍舟渡混戰](docs/images/play.webp)
+
 | ![主選單](docs/images/menu.png) | ![龍宮](docs/images/dragon_palace.png) |
 |---|---|
 | ![懸山](docs/images/peaks.png) | ![寒江](docs/images/river.png) |
 | ![染坊](docs/images/dyeworks.png) | ![黃昏的烽火台](docs/images/beacon_dusk.png) |
 | ![竹林](docs/images/bamboo.png) | ![除夕](docs/images/new_year.png) |
 
-目前進度：Phase 2，單機與區網連線可玩，空位由電腦補滿，並有四種職業與十六張地圖可選，也能每局現排新場地或自己畫。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)，職業見 [docs/04_professions.md](docs/04_professions.md)。
+單機、兩人同機、同網路與線上配對都能玩，空位由電腦補滿；四種職業、十六張場地，也能每局現排新場地或自己畫。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)，職業見 [docs/04_professions.md](docs/04_professions.md)。
 
 ## 直接試玩
 
-每次合併到 master，CI 都會匯出 Windows 與 Linux 版。到 [Actions](https://github.com/dwvwdv/luckfall/actions/workflows/ci.yml?query=branch%3Amaster) 點最新一次成功的執行，在頁面底部的 Artifacts 下載（需登入 GitHub，保留 30 天）。執行檔與 `data_` 資料夾要放在一起。
+到 [Releases](https://github.com/dwvwdv/luckfall/releases/latest) 下載 Windows 的 `.zip` 或 Linux 的 `.tar.gz`，解壓縮後執行。執行檔與 `data_` 資料夾要放在一起；Windows 第一次會出現 SmartScreen 警告（程式沒有簽章），按「其他資訊」再按「仍要執行」。
+
+想試還沒發布的版本，到 [Actions](https://github.com/dwvwdv/luckfall/actions/workflows/ci.yml?query=branch%3Amaster) 點最新一次成功的執行，在頁面底部的 Artifacts 下載（需登入 GitHub，保留 30 天）。
 
 給朋友看的說明在 [docs/試玩說明.txt](docs/試玩說明.txt)，下載檔裡也有一份。
 
