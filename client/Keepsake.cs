@@ -111,10 +111,9 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
         {
             if (home == "") continue;
             string folder = home.PathJoin("奪運");
-            if (DirAccess.MakeDirRecursiveAbsolute(folder) != Error.Ok) continue;
             string path = folder.PathJoin($"奪運_{DateTime.Now:yyyy-MM-dd_HHmmss}.png");
             // 引擎自己的存檔在安卓的相簿資料夾會失敗，直接寫檔則可以
-            try { File.WriteAllBytes(path, shot.SavePngToBuffer()); return path; }
+            try { Directory.CreateDirectory(folder); File.WriteAllBytes(path, shot.SavePngToBuffer()); return path; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         return null;
