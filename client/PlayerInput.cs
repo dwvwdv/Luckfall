@@ -49,6 +49,12 @@ public static class PlayerInput
         if (UsingPad && RumbleOn) Input.StartJoyVibration(_device, strength, strength * strength, seconds);
     }
 
+    /// <summary>兩人同機時震動指定的那支，不管最近是誰在按。</summary>
+    public static void Rumble(int pad, float strength, float seconds)
+    {
+        if (pad >= 0 && RumbleOn) Input.StartJoyVibration(pad, strength, strength * strength, seconds);
+    }
+
     private static int[][] ToInts<T>(params T[][] keys) where T : struct, Enum => [.. keys.Select(k => k.Select(x => Convert.ToInt32(x)).ToArray())];
 
     // 這幾個鍵固定給選單、全螢幕、系統與聊天
@@ -144,6 +150,7 @@ public static class PlayerInput
     public static void Register(Settings settings)
     {
         RumbleOn = settings.Rumble;
+        TouchPad.SizeIndex = settings.PadSize;
         if (settings.OldKeys)
         {
             int toss = Array.FindIndex(Actions, a => a.Button == Throw);

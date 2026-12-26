@@ -24,6 +24,10 @@ public readonly record struct LanBeacon(ulong Id, ushort Port, string Host, int 
         return stream.ToArray();
     }
 
+    /// <summary>公告來自哪個連線版本，不是遊戲的公告就是 null。開頭的寫法各版都一樣，內容不同也讀得出來。</summary>
+    public static byte? VersionOf(byte[] packet) =>
+        packet.Length <= 128 && packet.Length > Magic.Length && packet.AsSpan().StartsWith(Magic) ? packet[Magic.Length] : null;
+
     /// <summary>任何人都能往這個埠丟資料，不合格式或版本不同的一律當作沒看到。</summary>
     public static LanBeacon? Decode(byte[] packet)
     {
@@ -49,6 +53,7 @@ public sealed class LanRoomList
     public const int MaxRooms = 4;
     public const double ExpireSeconds = 3.5;
     private readonly List<(LanBeacon Beacon, string Address, double Seen)> _rooms = [];
+    private (byte Version, double Seen)? _foreign;
 
     public IEnumerable<(LanBeacon Beacon, string Address)> Rooms => _rooms.Select(r => (r.Beacon, r.Address));
 
@@ -60,5 +65,14 @@ public sealed class LanRoomList
         else if (_rooms.Count < MaxRooms) _rooms.Add((beacon, address, now));
     }
 
-    public void Expire(double now) => _rooms.RemoveAll(r => now - r.Seen > ExpireSeconds);
+    /// <summary>附近有人用別的版本開房，連不進去。是那個連線版本，沒有就是 null。</summary>
+    public byte? Foreign => _foreign?.Version;
+
+    public void HeardForeign(byte version, double now) => _foreign = (version, now);
+
+    public void Expire(double now)
+    {
+        _rooms.RemoveAll(r => now - r.Seen > ExpireSeconds);
+        if (now - _foreign?.Seen > ExpireSeconds) _foreign = null;
+    }
 }

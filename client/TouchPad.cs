@@ -11,8 +11,21 @@ namespace Luckfall.Client;
 /// <param name="online">連線才能聊天。</param>
 public partial class TouchPad(Profession profession, bool watching, bool online) : Control
 {
+    /// <summary>玩家選的大小：圓鈕多大，以及離角落多遠。大的那組剛好不碰到氣運榜。</summary>
+    private static readonly (string Name, float Size, float Spread)[] Sizes = [("小", .85f, .9f), ("中", 1, 1), ("大", 1.2f, 1.12f)];
+    public const int DefaultSize = 1;
+    private static int _size = DefaultSize;
+    public static int SizeIndex { get => _size; set => _size = Math.Clamp(value, 0, Sizes.Length - 1); }
+    public static string SizeName => Sizes[_size].Name;
+    /// <summary>圓鈕是原本的幾倍大。</summary>
+    public static float Scaled => Sizes[_size].Size;
+    private static float Spread => Sizes[_size].Spread;
+    public static void NextSize() => _size = (_size + 1) % Sizes.Length;
+
     /// <summary>圓盤與推桿的半徑，以及推超過多少才算數。</summary>
-    private const float Disc = 92, Knob = 42, Dead = 16, DropDead = 40;
+    private static float Disc => 92 * Scaled;
+    private static float Knob => 42 * Scaled;
+    private const float Dead = 16, DropDead = 40;
     /// <summary>手指常按偏，圓鈕外圍這個倍數內也算。</summary>
     private const float Slack = 1.35f;
     /// <summary>左半邊這個高度以下，手指放哪裡圓盤就出現在哪裡。</summary>
@@ -52,6 +65,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
     /// <summary>左半與右半各自的濃淡。</summary>
     private readonly float[] _fade = [1, 1];
     private Rect2 _me;
+    private IReadOnlyList<Rect2> _others = [];
     private readonly AtlasTexture _skill = Ui.SkillTexture(profession), _firecracker = Art.Icon(Art.Item.Firecracker), _special = Art.Icon(Trick.None);
 
     public event Action? MenuRequested, ChatRequested;
@@ -59,7 +73,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
     public TouchPad() : this(Profession.Commoner, false, false) { }
 
     private bool Active => IsVisibleInTree() && !PlayerInput.Typing;
-    private Vector2 Home => new(172, Size.Y - 160);
+    private Vector2 Home => new(172 * Spread, Size.Y - 160 * Spread);
 
     public override void _Ready()
     {
@@ -72,15 +86,17 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
     /// <summary>每個 tick 呼叫：手上的特殊爆竹與技能還剩幾成冷卻。</summary>
     public void Refresh(Trick trick, float cooling) => (_trick, _cooling) = (trick, cooling);
 
-    /// <summary>自己在畫面上的位置；被按鈕蓋住時把按鈕變淡。</summary>
-    public void MakeRoom(Rect2 me) => _me = me;
+    /// <summary>自己、其他人與爆竹在畫面上的位置；被按鈕蓋住時把按鈕變淡。</summary>
+    public void MakeRoom(Rect2 me, IReadOnlyList<Rect2> others) => (_me, _others) = (me, others);
 
-    private Vector2 At(Pad p) => new(Size.X * p.Corner + p.Offset.X, p.Offset.Y < 0 ? Size.Y + p.Offset.Y : p.Offset.Y);
+    /// <summary>上方的選單、喊話與聊天不跟著變大小，那裡沒有多的位置。</summary>
+    private Vector2 At(Pad p) => p.Action == "" ? new(Size.X * p.Corner + p.Offset.X, p.Offset.Y) : new(Size.X * p.Corner + p.Offset.X * Spread, Size.Y + p.Offset.Y * Spread);
+    private static float Wide(Pad p) => p.Action == "" ? p.Radius : p.Radius * Scaled;
 
     private Pad? Hit(Vector2 at)
     {
-        Pad near = _pads.MinBy(p => At(p).DistanceTo(at) / p.Radius)!;
-        return At(near).DistanceTo(at) <= near.Radius * Slack ? near : null;
+        Pad near = _pads.MinBy(p => At(p).DistanceTo(at) / Wide(p))!;
+        return At(near).DistanceTo(at) <= Wide(near) * Slack ? near : null;
     }
 
     private Rect2 Pop(int i)
@@ -188,8 +204,10 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
         if (PlayerInput.Typing != _typing) { _typing = !_typing; QueueRedraw(); }
         if (!Active) { if (_held.Count > 0 || _fingers.Count > 0 || _stick != null) ReleaseAll(); return; }
         var me = new Rect2(_me.Position - GlobalPosition, _me.Size);
-        bool[] hiding = [!watching && me.Grow(Disc * .7f).HasPoint(Home), !watching && _pads.Any(p => p.Action != "" && me.Grow(p.Radius * .7f).HasPoint(At(p)))];
-        for (int i = 0; i < 2; i++) _fade[i] = Mathf.MoveToward(_fade[i], hiding[i] ? .5f : 1, (float)delta * 4);
+        Rect2[] all = [me, .. _others.Select(r => new Rect2(r.Position - GlobalPosition, r.Size))];
+        bool Hides(Vector2 at, float radius) => !watching && all.Any(r => r.Grow(radius * .7f).HasPoint(at));
+        bool[] hiding = [Hides(Home, Disc), _pads.Any(p => p.Action != "" && Hides(At(p), Wide(p)))];
+        for (int i = 0; i < 2; i++) _fade[i] = Mathf.MoveToward(_fade[i], hiding[i] ? .45f : 1, (float)delta * 4);
         QueueRedraw();
     }
 
@@ -221,7 +239,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
         bool down = p.Action != "" && _held.Contains(p.Action) || p.Mark == Mark.Shout && _shouting;
         // 上方的選單與喊話不會擋到人
         float fade = p.Action == "" ? 1 : _fade[(int)p.Corner];
-        Round(at, p.Radius, down, .45f, fade);
+        Round(at, Wide(p), down, .45f, fade);
         var ink = new Color(Palette.Paper, fade);
         switch (p)
         {
@@ -237,14 +255,14 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
             case { Action: "lf_skill" }:
                 Picture(_skill, at + new Vector2(0, -10), 48, _cooling > 0 ? new Color(.5f, .48f, .5f, fade) : new Color(1, 1, 1, fade));
                 // 外圈順時針補滿就能再用
-                DrawArc(at, p.Radius - 5, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * (1 - _cooling), 40, new Color(Palette.Jade, fade), 6);
+                DrawArc(at, Wide(p) - 5, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * (1 - _cooling), 40, new Color(Palette.Jade, fade), 6);
                 Word(at + new Vector2(0, 28), p.Label, 24, ink);
                 break;
             default:
                 AtlasTexture icon = _firecracker;
                 if (_trick != Trick.None) (icon, _special.Region) = (_special, Art.Icon(_trick).Region);
                 Picture(icon, at + new Vector2(0, -12), 48, new Color(1, 1, 1, fade));
-                Word(at + new Vector2(0, p.Radius * .5f), p.Label, 24, ink);
+                Word(at + new Vector2(0, Mathf.Max(p.Radius, Wide(p)) * .5f), p.Label, 24, ink);
                 if (p.Action == "lf_throw") Arrow(at + new Vector2(26, -26), -Mathf.Pi / 4, 10, ink);
                 break;
         }

@@ -37,7 +37,8 @@ public sealed class MatchSnapshot
     /// <summary>收件者自己的技能剩餘冷卻。</summary>
     public required int SkillCooldown { get; set; }
 
-    public static MatchSnapshot Capture(MatchSim sim, int viewerId) => new()
+    /// <param name="partner">兩個人看同一個畫面時的另一人。不同隊時，兩人的分身都不標明，否則對方一眼就看出來。</param>
+    public static MatchSnapshot Capture(MatchSim sim, int viewerId, int partner = -1) => new()
     {
         Tick = sim.Tick,
         Phase = sim.Phase,
@@ -46,12 +47,13 @@ public sealed class MatchSnapshot
         PendingNatural = sim.NaturalSeenBy(viewerId),
         Fallen = sim.Fallen,
         SkillCooldown = sim.Players[viewerId].Motion.SkillCooldown,
-        Players = [.. sim.Players.Select(p => View(p, Knows(sim, viewerId, p.Id) ? p.Motion : p.Shown.Motion))],
+        Players = [.. sim.Players.Select(p => View(p, Knows(sim, viewerId, p.Id) || p.Id == partner ? p.Motion : p.Shown.Motion))],
         Bombs = [.. sim.Bombs.Select(b => new BombView(b.Id, b.OwnerId, b.Body.Pos, b.Fuse, b.Trick))],
         Orbs = [.. sim.Orbs.Select(o => new OrbView(o.Id, o.Body.Pos, o.Value, o.Natural, o.Life))],
         Zones = [.. sim.Zones.Select(z => new ZoneView(z.Id, z.OwnerId, z.Pos, z.TicksLeft))],
         Bags = [.. sim.Bags.Select(b => new BagView(b.Id, b.Body.Pos, b.Life))],
-        Decoys = [.. sim.Decoys.Select(d => View(d, Knows(sim, viewerId, d.OwnerId)))],
+        Decoys = [.. sim.Decoys.Select(d => partner >= 0 && !Teams.Allied(sim.Players[viewerId], sim.Players[partner]) && (d.OwnerId == viewerId || d.OwnerId == partner)
+            ? View(d, true) with { TicksLeft = 0 } : View(d, Knows(sim, viewerId, d.OwnerId)))],
     };
 
     /// <summary>自己與隊友的分身看得出是假的。</summary>
