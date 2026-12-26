@@ -69,6 +69,8 @@ public partial class LanBrowser : Node
     private double _time, _retryAt;
 
     public IEnumerable<(LanBeacon Beacon, string Address)> Rooms => _list.Rooms;
+    /// <inheritdoc cref="LanRoomList.Foreign"/>
+    public byte? Foreign => _list.Foreign;
     public bool Listening { get; private set; }
 
     private GodotObject? _hearing;
@@ -91,6 +93,7 @@ public partial class LanBrowser : Node
         {
             byte[] packet = _udp.GetPacket();
             if (LanBeacon.Decode(packet) is { } beacon) _list.Heard(beacon, _udp.GetPacketIP(), _time);
+            else if (LanBeacon.VersionOf(packet) is { } version && version != Wire.Version) _list.HeardForeign(version, _time);
         }
         _list.Expire(_time);
     }

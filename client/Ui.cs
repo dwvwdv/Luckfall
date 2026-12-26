@@ -189,6 +189,21 @@ public static class Ui
         return b;
     }
 
+    /// <summary>每按一次換下一種大小，回到對局就生效。</summary>
+    private static Button PadsButton(Settings settings)
+    {
+        string Text() => $"操作鈕：{TouchPad.SizeName}";
+        Button b = null!;
+        b = Small(Text(), () =>
+        {
+            TouchPad.NextSize();
+            settings.PadSize = TouchPad.SizeIndex;
+            settings.Save();
+            b.Text = Text();
+        });
+        return b;
+    }
+
     /// <summary>主選單與暫停選單共用的音量、全螢幕、自訂按鍵與玩法說明。</summary>
     /// <param name="host">自訂按鍵與玩法說明要疊在誰上面。</param>
     public static HBoxContainer OptionsRow(Node host, Settings settings)
@@ -203,8 +218,8 @@ public static class Ui
             .. Handheld.Is ? (Control[])[] : [Small("全螢幕", () => ToggleFullscreen(settings))],
             shake,
             .. Handheld.Is ? (Control[])[RumbleButton("手機震動", settings)] : [],
-            // 手機接了手把才有按鍵可以改
-            .. Handheld.Is && Input.GetConnectedJoypads().Count == 0 ? (Control[])[] : [Small("自訂按鍵", () => host.AddChild(new ControlsMenu(settings)))],
+            // 手機接了手把才有按鍵可以改，那時用不到螢幕上的操作鈕
+            .. Handheld.Is && Input.GetConnectedJoypads().Count == 0 ? (Control[])[PadsButton(settings)] : [Small("自訂按鍵", () => host.AddChild(new ControlsMenu(settings)))],
             Small("玩法說明", () => host.AddChild(new RulesMenu()))]);
         foreach (Control button in row.GetChildren().Cast<Control>()) button.CustomMinimumSize = new(168, 0);
         return row;

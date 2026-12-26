@@ -30,6 +30,8 @@ optional SERVER_NOTICE "給玩家看的公告，40 字內"
 optional DISCORD_WEBHOOK "Discord 頻道的 Webhook 網址，有人開始配對、約好幾點會來、開放路人加入房間，或每週換週公布上週前三名時會到那裡說一聲"
 
 echo "正在換版。還有對局在打的話會等它打完，最多 10 分鐘"
+# 先關遊戲伺服器：up 會先關後端再等對局打完，那段時間誰都登入不了，打完的成績也送不出去
+docker compose stop game
 docker compose up -d --no-build --wait
 # 這兩個服務直接用這個資料夾裡的檔案。映像與設定都沒變時 up 不會重開，容器裡還是 git pull 之前的內容
 for s in https backup; do

@@ -44,6 +44,27 @@ public class LanTests
     }
 
     [Fact]
+    public void A_room_of_another_version_is_mentioned_until_it_goes_quiet()
+    {
+        byte[] other = Sample.Encode();
+        Assert.Equal(Wire.Version, LanBeacon.VersionOf(other));
+        // 別的版本連內容的寫法都可能不同
+        other = [.. other[..8], (byte)(Wire.Version + 1), 1, 2, 3];
+        Assert.Equal(Wire.Version + 1, LanBeacon.VersionOf(other)!.Value);
+        Assert.Null(LanBeacon.VersionOf(other[..8]));
+        Assert.Null(LanBeacon.VersionOf(new byte[20]));
+
+        var list = new LanRoomList();
+        Assert.Null(list.Foreign);
+        list.HeardForeign(9, 0);
+        list.Expire(3);
+        Assert.Equal((byte)9, list.Foreign);
+        Assert.Empty(list.Rooms);
+        list.Expire(4);
+        Assert.Null(list.Foreign);
+    }
+
+    [Fact]
     public void A_flood_of_fake_rooms_cannot_grow_the_list()
     {
         var list = new LanRoomList();

@@ -31,7 +31,11 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
         VBoxContainer open = Half("自己開房", 300);
         Label about = Ui.Text("同一個網路的朋友會直接看到你的房間；在外面的朋友要先打開下面這項", 24, Palette.InkSoft);
         (about.AutowrapMode, about.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(300, 0));
-        foreach (Control c in (Control[])[Ui.Text("你的名字", 24, Palette.Ink), name, about, internet, new Control { SizeFlagsVertical = SizeFlags.ExpandFill }, host]) open.AddChild(c);
+        // 手機切到別的程式時整個遊戲會停下來，連同這間房；太久沒回來，朋友會斷線
+        Label stay = Ui.Text(Handheld.Is ? "切出遊戲時朋友會停住" : "", 24, Palette.InkSoft);
+        (stay.AutowrapMode, stay.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(300, 0));
+        stay.SizeFlagsVertical = SizeFlags.ExpandFill;
+        foreach (Control c in (Control[])[Ui.Text("你的名字", 24, Palette.Ink), name, about, internet, stay, host]) open.AddChild(c);
 
         VBoxContainer join = Half("加入朋友", 620);
         join.AddChild(_search = Ui.Text("", 24, Palette.InkSoft));
@@ -79,7 +83,9 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
     {
         var rooms = _browser.Rooms.ToArray();
         _search.Text = !_browser.Listening ? "無法搜尋同一個網路的房間，請手動輸入位址"
-            : rooms.Length == 0 ? "正在尋找同一個網路的房間……" : "同一個網路的房間";
+            : rooms.Length > 0 ? "同一個網路的房間"
+            : _browser.Foreign is not { } foreign ? "正在尋找同一個網路的房間……"
+            : foreign > Wire.Version ? "附近有房間，但對方的版本比較新，請更新遊戲" : "附近有房間，但對方是舊版，請對方更新遊戲";
         for (int i = 0; i < _slots.Length; i++)
         {
             Button b = _slots[i].Button;
