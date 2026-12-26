@@ -147,6 +147,6 @@ public sealed class Settings
         file.SetValue("video", "shake", Shake);
         file.SetValue("input", "rumble", Rumble);
         file.SetValue("input", "pad_size", PadSize);
-        file.Save(Path);
+        file.Store(Path);
     }
 }

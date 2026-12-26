@@ -55,7 +55,7 @@ public static class SoloRecords
             file.SetValue(Rival, "key", v.Key);
             file.SetValue(Rival, "luck", v.Luck);
             file.SetValue(Rival, "ahead", v.Ahead);
-            file.Save(Path);
+            file.Store(Path);
         }
     }
 
@@ -101,7 +101,7 @@ public static class SoloRecords
             first = beaten < 0;
             file.SetValue(Beaten, place, Math.Max(beaten, (int)level));
         }
-        file.Save(Path);
+        file.Store(Path);
         (matches, wins) = (All(file, "matches"), All(file, "wins"));
         string record = first ? $"　第一次在{name}奪運！" : best == 0 ? "" : luck > best ? $"　{name}氣運新高！原本是 {best}" : $"　你在{name}最高拿過 {best}";
         return $"單機 {matches} 局　奪運 {wins} 次{record}";

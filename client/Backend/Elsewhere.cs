@@ -52,7 +52,7 @@ public static class Elsewhere
             foreach (string old in Store.GetSections().Where(s => s != Me)) Store.EraseSection(old);
             foreach (var (device, values) in others)
                 foreach (var (name, value) in values) Store.SetValue(device, name, value);
-            Store.Save(Path);
+            Store.Store(Path);
         }
         // 在背後做的事，伺服器還沒更新或連不上都不打擾玩家，晚點再試
         catch (Exception e) when (e is BackendException or OperationCanceledException) { }
@@ -80,7 +80,7 @@ public static class Elsewhere
         {
             Store.SetValue(Me, "id", Guid.NewGuid().ToString());
             // 先存再送：伺服器收下了、回覆卻沒送到時，重開後才不會用新代號把自己又算成別台
-            Store.Save(Path);
+            Store.Store(Path);
         }
         return Store.GetValue(Me, "id").AsString();
     }

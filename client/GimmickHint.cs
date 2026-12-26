@@ -57,7 +57,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         // 讀不到就當作第一次
         file.Load(Path);
         file.SetValue(Section, $"{topic}", file.GetValue(Section, $"{topic}", 0).AsInt32() + 1);
-        file.Save(Path);
+        file.Store(Path);
     }
 
     private void LearnIf(bool learned, Topic topic)
