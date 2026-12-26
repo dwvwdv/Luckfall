@@ -26,6 +26,8 @@ public partial class GimmickHint(ArenaMap map) : Node2D
 
     /// <summary>把學會的事存在這台電腦，之後的對局就不再提；自動操作與觀戰時不存。</summary>
     public bool Remember { private get; init; }
+    /// <summary>按鍵的名字；兩人同機時 1P 的鍵和平常不同。</summary>
+    public Func<Buttons, string> NameOf { private get; init; } = PlayerInput.NameOf;
     private Trick _held;
     private Vec2 _last;
     private int _riding, _rolling, _sliding, _wading, _blown, _covered;
@@ -132,7 +134,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     }
 
     /// <summary>按鍵名稱用 ` 包起來，畫的時候換成金色。</summary>
-    private static string Key(Buttons button) => $"`{PlayerInput.NameOf(button)}`";
+    private string Key(Buttons button) => $"`{NameOf(button)}`";
 
     private static float Width(string text) => TextFont.GetStringSize(text.Replace("`", ""), HorizontalAlignment.Left, -1, FontSize).X;
 

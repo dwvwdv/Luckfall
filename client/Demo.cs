@@ -1,0 +1,138 @@
+using Luckfall.Shared;
+
+namespace Luckfall.Client;
+
+/// <summary>一段排好的示範：場地、誰站在哪裡、什麼時候按什麼。不依賴 Godot。</summary>
+/// <param name="Starts">每個人站在第幾格寬、哪一列地板上；第一個是示範的人。</param>
+/// <param name="Words">第幾 tick 開始換成哪句說明。</param>
+public sealed record Demo(string Name, string Title, (float X, int Floor)[] Starts, Demo.Press[] Presses, (int From, string Text)[] Words, int Length)
+{
+    /// <param name="From">從第幾 tick 開始按。</param>
+    /// <param name="Who">0 是示範的人，其他是對手。</param>
+    public readonly record struct Press(int From, int Ticks, int Who, Buttons Keys);
+
+    private const int Wide = 25, Floor = 13;
+    private const Buttons Toss = Buttons.Up | Buttons.Bomb;
+
+    public Profession Job { get; init; } = Profession.Commoner;
+    public Trick Trick { get; init; }
+    /// <summary>演到第幾 tick 再給一次特殊爆竹；0 為不給。</summary>
+    public int Refill { get; init; }
+    /// <summary>場地的樣子借用哪一張。</summary>
+    public ArenaMap Look { get; init; } = Maps.Courtyard;
+    /// <summary>在空場地上畫的東西：從第幾欄、第幾列開始，多寬多高，哪一種圖塊。</summary>
+    public (int X, int Y, int W, int H, char Tile)[] Pieces { get; init; } = [(4, 8, 4, 1, '='), (15, 8, 4, 1, '=')];
+    /// <summary>開演前先空跑幾 tick，間歇泉才不用等太久。</summary>
+    public int Skip { get; init; }
+
+    /// <summary>剛好填滿示範畫面的場地。</summary>
+    public ArenaMap Map()
+    {
+        char[][] cells = [.. Enumerable.Range(0, Floor + 1).Select(y => (y == Floor ? new string('#', Wide) : $"#{new string('.', Wide - 2)}#").ToCharArray())];
+        foreach (var (x, y, w, h, tile) in Pieces)
+            for (int j = y; j < y + h; j++)
+                cells[j].AsSpan(x, w).Fill(tile);
+        // 模擬一定要有出生點與氣運點；開演時大家會站到指定的位置，自然氣運也不會出現
+        (cells[0][1], cells[0][2]) = ('P', 'L');
+        return new("示範", [.. cells.Select(r => new string(r))], Look);
+    }
+
+    public MatchSim Begin()
+    {
+        // 不要讓自然氣運與福袋來搶戲
+        var quiet = new MatchConfig { CountdownTicks = 1, NaturalFirstDelayTicks = 9999, BagFirstDelayTicks = 9999 };
+        int people = Starts.Length;
+        var sim = new MatchSim(Map(), ["你", .. Enumerable.Range(1, people - 1).Select(i => people == 2 ? "對手" : $"對手{i}")], 3, quiet,
+            [Job, .. Enumerable.Repeat(Profession.Commoner, people - 1)]);
+        for (int i = 0; i <= Skip; i++) sim.Step([]);
+        for (int i = 0; i < people; i++)
+        {
+            ref MotionState at = ref sim.Players[i].Motion;
+            (at.Pos, at.Vel, at.OnGround) = (new(Starts[i].X * ArenaMap.TileSize, Starts[i].Floor * ArenaMap.TileSize), Vec2.Zero, true);
+            at.Facing = (sbyte)(i == 0 ? 1 : -1);
+        }
+        sim.Players[0].Trick = Trick;
+        return sim;
+    }
+
+    /// <summary>示範的人會用到哪些操作，照出現的順序；往上加爆竹算成一種「拋」。</summary>
+    public IReadOnlyList<Buttons> Uses => [.. Presses.Where(p => p.Who == 0).OrderBy(p => p.From).SelectMany(Parts).Distinct()];
+
+    /// <summary>這一刻正按著什麼；點一下的動作多亮一會，才看得清楚。</summary>
+    public bool Holding(Buttons what, int tick) =>
+        Presses.Any(p => p.Who == 0 && tick >= p.From && tick < p.From + Math.Max(p.Ticks, 12) && Parts(p).Contains(what));
+
+    private static IEnumerable<Buttons> Parts(Press p)
+    {
+        if (p.Keys == Toss) return [Toss];
+        return new[] { Buttons.Left, Buttons.Right, Buttons.Jump, Buttons.Bomb, Buttons.Skill }.Where(b => p.Keys.HasFlag(b));
+    }
+
+    public void Step(MatchSim sim, int tick)
+    {
+        if (Refill > 0 && tick == Refill) sim.Players[0].Trick = Trick;
+        var keys = new Buttons[Starts.Length];
+        foreach (Press p in Presses) if (tick >= p.From && tick < p.From + p.Ticks) keys[p.Who] |= p.Keys;
+        sim.Step(keys);
+    }
+
+    private static Demo Skill(Profession p, (float, int)[] starts, Press[] presses, (int, string)[] words, int length) =>
+        new(p.Info().Name, $"{p.Info().Name}・{p.Info().Skill}", starts, presses, words, length) { Job = p };
+
+    private static Demo Of(Profession p) => p switch
+    {
+        Profession.TalismanAdept => Skill(p, [(5, Floor), (10, Floor), (13, Floor)],
+            [new(15, 2, 0, Toss), new(35, 2, 0, Toss), new(56, 2, 0, Buttons.Skill)],
+            [(0, "先拋出幾顆爆竹"), (50, "按技能：不必等引信，馬上一起爆")], 150),
+        Profession.FormationMaster => Skill(p, [(5, Floor), (13, Floor), (19, Floor)],
+            [new(10, 2, 0, Toss), new(66, 24, 0, Buttons.Right), new(92, 2, 0, Buttons.Skill), new(100, 60, 2, Buttons.Left)],
+            [(0, "先把對手的氣運炸出來"), (84, "按技能：布陣把地上的氣運吸過來，對手走進來會變慢")], 230),
+        Profession.FortuneTeller => Skill(p, [(8, Floor), (13, Floor)],
+            [new(10, 14, 1, Buttons.Left), new(26, 2, 1, Buttons.Bomb), new(30, 40, 1, Buttons.Right), new(66, 2, 0, Buttons.Skill)],
+            [(0, "對手在旁邊放了爆竹"), (56, "快爆的時候按技能：擋下這一炸，氣運一點都不掉")], 150),
+        Profession.Commoner => Skill(p, [(8, Floor), (13, Floor)],
+            [new(10, 14, 1, Buttons.Left), new(26, 2, 1, Buttons.Bomb), new(30, 40, 1, Buttons.Right), new(54, 30, 0, Buttons.Left), new(56, 2, 0, Buttons.Skill)],
+            [(0, "對手在旁邊放了爆竹"), (50, "按技能：往前翻滾，一下就離開爆炸範圍")], 140),
+        // 還沒排動作的職業，至少看得到技能放出來的樣子
+        _ => Skill(p, [(8, Floor), (16, Floor)], [new(30, 2, 0, Buttons.Skill)], [(0, p.Info().Summary.Replace("；", "，"))], 210),
+    };
+
+    /// <summary>看示範那一頁的分頁，順序即顯示順序。</summary>
+    public static readonly (string Name, Demo[] Demos)[] Chapters =
+    [
+        ("職業", [.. Enum.GetValues<Profession>().Select(Of)]),
+        ("福袋",
+        [
+            new("大爆竹", "福袋・大爆竹", [(8, Floor), (4, Floor), (13, Floor)],
+                [new(20, 2, 0, Buttons.Bomb), new(26, 60, 0, Buttons.Right | Buttons.Jump)],
+                [(0, "撿到福袋，下一顆換成大爆竹"), (24, "炸得特別遠，放下就快跑")], 150) { Trick = Trick.Big },
+            new("沖天炮", "福袋・沖天炮", [(5, Floor), (19, Floor), (5, 6)],
+                [new(25, 2, 0, Buttons.Bomb), new(110, 2, 0, Toss)],
+                [(0, "放下：筆直往前射，碰到人就爆"), (88, "拋出：往上射，打樓上的人")], 190) { Trick = Trick.Rocket, Refill = 80, Pieces = [(3, 6, 5, 1, '=')] },
+            new("連珠炮", "福袋・連珠炮", [(12, Floor), (6, Floor), (18, Floor)],
+                [new(20, 2, 0, Buttons.Bomb), new(30, 13, 0, Buttons.Right)],
+                [(0, "一次撒出三顆：左邊、上面、右邊"), (40, "上面那顆會掉回來，記得離開")], 150) { Trick = Trick.Scatter },
+        ]),
+        ("機關",
+        [
+            new("大鼓", "機關・大鼓", [(4, Floor)], [new(15, 60, 0, Buttons.Right)],
+                [(0, "踩上去就彈到樓上，布棚、染缸、竹床也一樣")], 120) { Pieces = [(9, Floor, 3, 1, 'O'), (13, 6, 7, 1, '=')] },
+            new("氣流", "機關・氣流", [(5, Floor)], [new(15, 27, 0, Buttons.Right), new(50, 50, 0, Buttons.Jump), new(68, 24, 0, Buttons.Right)],
+                [(0, "站進氣流裡"), (46, "按住跳躍，乘著風上樓")], 140) { Pieces = [(11, 1, 3, 12, '^'), (14, 4, 7, 1, '=')] },
+            new("間歇泉", "機關・間歇泉", [(5, Floor)], [new(15, 25, 0, Buttons.Right), new(94, 24, 0, Buttons.Right)],
+                [(0, "泉水冒泡，就是快噴了"), (76, "站在上面會被沖上樓")], 160) { Look = Maps.HotSpring, Skip = 100, Pieces = [(11, 2, 2, 11, '!'), (13, 4, 7, 1, '=')] },
+            new("滾貨道", "機關・滾貨道", [(3, Floor), (14, Floor)], [new(12, 2, 0, Toss), new(75, 14, 0, Buttons.Right)],
+                [(0, "把爆竹拋上去，它會自己滾到對手腳邊"), (72, "人站上去也會被帶著走")], 190) { Look = Maps.Teahouse, Pieces = [(5, Floor, 8, 1, '>')] },
+            new("冰面", "機關・冰面", [(3, Floor)], [new(15, 35, 0, Buttons.Right), new(100, 35, 0, Buttons.Left)],
+                [(0, "跑起來再放開，煞不住會往前滑"), (92, "想停在一個地方，要提早放開")], 190) { Look = Maps.FrozenRiver, Pieces = [(5, Floor, 15, 1, '~')] },
+            new("橫風", "機關・橫風", [(4, Floor), (16, Floor)], [new(15, 2, 0, Toss)],
+                [(0, "順著風拋，爆竹飛得更遠"), (40, "不動也會被風推著走")], 130) { Look = Maps.Beacon, Pieces = [(1, 4, 23, 9, '}')] },
+            new("水裡", "機關・水裡", [(4, Floor)], [new(15, 100, 0, Buttons.Right), new(30, 25, 0, Buttons.Jump), new(85, 25, 0, Buttons.Jump)],
+                [(0, "水裡走得慢，但跳得比較高")], 150) { Look = Maps.Ferry, Pieces = [(1, 4, 23, 9, 'w')] },
+            new("洞口", "機關・洞口", [(5, Floor)], [new(20, 40, 0, Buttons.Left)],
+                [(0, "走進牆上的洞口"), (38, "會從場地另一邊的洞口出來")], 110) { Look = Maps.Grotto, Pieces = [(0, 10, 1, 3, '@'), (24, 10, 1, 3, '@')] },
+            new("屏風", "機關・屏風", [(10, Floor), (15, Floor)], [new(10, 10, 1, Buttons.Left), new(22, 2, 1, Buttons.Bomb), new(26, 45, 1, Buttons.Right)],
+                [(0, "站在屏風後面，擋得住爆炸"), (76, "炸到會倒下，過一陣子才立回來")], 160) { Look = Maps.Teahouse, Pieces = [(11, 10, 1, 3, '|')] },
+        ]),
+    ];
+}

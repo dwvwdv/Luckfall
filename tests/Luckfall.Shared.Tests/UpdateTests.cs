@@ -6,6 +6,8 @@ using Luckfall.Client;
 
 namespace Luckfall.Tests;
 
+// 下載要用到執行緒池，和大量模擬對局的測試同時跑會等到逾時
+[Collection(nameof(NetworkTests))]
 public sealed class UpdateTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("luckfall-update").FullName;
