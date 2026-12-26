@@ -97,7 +97,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 53;
+    public const byte Version = 54;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -482,6 +482,15 @@ public static class Wire
             }
             w.Write((byte)s.Bags.Length);
             foreach (BagView b in s.Bags) { w.Write((ushort)b.Id); WritePos(w, b.Pos); w.Write((byte)Math.Min(b.Life, 255)); }
+            w.Write((byte)s.Decoys.Length);
+            foreach (DecoyView d in s.Decoys)
+            {
+                w.Write((ushort)d.Id);
+                w.Write((byte)(d.OwnerId | (d.Facing > 0 ? 16 : 0) | (d.OnGround ? 32 : 0)));
+                WritePos(w, d.Pos);
+                WriteVel(w, d.Vel);
+                w.Write((ushort)d.TicksLeft);
+            }
             w.Write(s.Fallen);
             w.Write(ack);
             w.Write(covered);
@@ -529,6 +538,14 @@ public static class Wire
         for (int i = 0; i < zones.Length; i++) zones[i] = new(r.ReadUInt16(), r.ReadByte(), ReadPos(r), r.ReadByte());
         var bags = new BagView[r.ReadByte()];
         for (int i = 0; i < bags.Length; i++) bags[i] = new(r.ReadUInt16(), ReadPos(r), r.ReadByte());
+        var decoys = new DecoyView[r.ReadByte()];
+        for (int i = 0; i < decoys.Length; i++)
+        {
+            int id = r.ReadUInt16();
+            byte f = r.ReadByte();
+            if ((f & 15) >= players.Length) throw new InvalidDataException("分身沒有主人");
+            decoys[i] = new(id, f & 15, ReadPos(r), ReadVel(r), (sbyte)((f & 16) != 0 ? 1 : -1), (f & 32) != 0, r.ReadUInt16());
+        }
         byte fallen = r.ReadByte();
         uint ack = r.ReadUInt32();
         bool covered = r.ReadBoolean();
@@ -542,7 +559,7 @@ public static class Wire
         return new(new()
         {
             Tick = tick, Phase = phase, CountdownLeft = countdown, TicksLeft = left, PendingNatural = pending,
-            Players = players, Bombs = bombs, Orbs = orbs, Zones = zones, Bags = bags, Fallen = fallen,
+            Players = players, Bombs = bombs, Orbs = orbs, Zones = zones, Bags = bags, Decoys = decoys, Fallen = fallen,
             SkillCooldown = own.SkillCooldown,
         }, ack, own, covered);
     }

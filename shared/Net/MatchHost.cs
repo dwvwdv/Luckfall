@@ -133,6 +133,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private const int WatchGapTicks = MatchConfig.TickRate / 3;
     private ArenaMap Place => _arena?.Map ?? Maps.All[_map];
     private BotBrain[] _bots = [];
+    private Puppeteer? _puppeteer;
+    private readonly DetRandom _puppetRng = new(seed ^ 0xDEC0);
     /// <summary>沒有電腦的對局只剩一方在場多久了，以及這場是不是因此提前結束。</summary>
     private int _aloneTicks;
     private bool _cutShort;
@@ -653,6 +655,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         match = _settings.Twist.Apply(match);
         _endsAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + (match.CountdownTicks + match.MatchTicks) / MatchConfig.TickRate;
         Sim = new(Place, [.. _cards.Select(c => c.Name)], _rng.NextULong(), match, [.. _cards.Select(c => c.Profession)], [.. _cards.Select(c => c.Team)]);
+        _puppeteer = new(nav, _puppetRng.NextULong());
         _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, nav, _rng.NextULong(), _settings.BotLevel, i < players.Length ? null : BotTrait.Of(_cards[i].Name)))];
         foreach (Seat s in _seats)
         {
@@ -699,6 +702,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             _aloneTicks = Sides(_seats.Where(s => s is { PlayerId: >= 0, Connection: not null })) < 2 ? _aloneTicks + 1 : 0;
             if (_aloneTicks == config.AloneTicks && Sim.TicksLeft > config.CutShortTicks) { Sim.CutShort(config.CutShortTicks); _cutShort = true; }
         }
+        _puppeteer!.Drive(Sim!);
         Sim!.Step(inputs);
 
         SendSnapshots(reliable: false);

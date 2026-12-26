@@ -1,9 +1,9 @@
 #!/bin/bash
 # 在已經開機的安卓模擬器上實際玩一次，由 CI 執行。
-#   tests/android.sh x86_64.apk 截圖資料夾
+#   tests/android.sh x86_64.apk 截圖資料夾 [同一把金鑰簽的更新版.apk]
 # 需要 adb，以及可以執行這個專案的 godot（當伺服器）。
 set -eu
-apk=$1 shots=$2
+apk=$1 shots=$2 newer=${3:-}
 app=com.lazyrhythm.luckfall
 mkdir -p "$shots"
 launch() { # 參數以逗號隔開
@@ -122,7 +122,8 @@ clean
 
 # 結算存成圖片，再按一次把圖片與動圖傳給朋友
 picture() {
-launch "--,--demo,--seed=5,--speed=20,--match-seconds=60"
+# 有人一次炸到兩個人才有動圖；改了職業或電腦的打法後，這個種子可能要換一個有的
+launch "--,--demo,--seed=1,--speed=20,--match-seconds=60"
 sleep 75
 shot 13-result
 adb shell input tap $(at $((view / 2 + 441)) 595)
@@ -149,10 +150,67 @@ adb shell pidof $app
 clean
 }
 
+# 從遊戲裡更新到新版：第一次系統會先問要不要允許，允許後再按一次才安裝
+update() {
+folder=$(mktemp -d)
+version=$(aapt_version "$newer")
+cp "$newer" "$folder/new.apk"
+printf '{"version":"%s","protocol":0,"files":{"android":{"name":"new.apk","size":%s,"sha256":"%s"}}}' "$version" "$(stat -c %s "$newer")" "$(sha256sum "$newer" | cut -c1-64)" > "$folder/update.json"
+python3 -m http.server 8800 --directory "$folder" > /dev/null 2>&1 & web=$!
+trap "kill $web" EXIT
+data=/data/data/$app/files
+before=$(adb shell md5sum $data/settings.cfg)
+launch "--,--update-from=http://10.0.2.2:8800"
+sleep 25
+shot 16-newer
+adb shell input tap $(at 236 314); sleep 30
+shot 17-ask
+adb shell dumpsys activity activities | grep -i "ResumedActivity" | tee update.log
+grep -qi "packageinstaller" update.log || { echo "沒有打開安裝畫面"; log | tail -40; return 1; }
+adb shell input keyevent BACK; sleep 3
+clean
+adb shell appops set $app REQUEST_INSTALL_PACKAGES allow
+launch "--,--update-from=http://10.0.2.2:8800"
+sleep 25
+adb shell input tap $(at 236 314); sleep 20
+shot 18-install
+tap_text "update|install"
+for _ in $(seq 60); do sleep 2; ! adb shell dumpsys package $app | grep -q "versionName=$version" || break; done
+adb shell dumpsys package $app | grep versionName | tee update.log
+grep -q "versionName=$version" update.log || { shot failed-update; return 1; }
+test "$(adb shell md5sum $data/settings.cfg)" = "$before" || { echo "更新後設定不見了"; return 1; }
+adb shell ls $data | grep -q update.apk
+# 「安裝完成」的視窗蓋著時遊戲會停住，先關掉
+sleep 5
+adb shell input keyevent BACK; sleep 2
+launch "--,--update-from=http://10.0.2.2:8800"
+for _ in $(seq 30); do sleep 2; adb shell ls $data | grep -q update.apk || break; done
+shot 19-updated
+! adb shell ls $data | grep update.apk || { echo "安裝檔沒有刪掉"; log | tail -40; return 1; }
+clean
+}
+aapt_version() { "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/aapt2" dump badging "$1" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p"; }
+# 按下系統畫面上寫著這些字的按鈕
+tap_text() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell cat /sdcard/ui.xml > ui.xml
+  read -r x y < <(python3 - "$1" ui.xml <<'PY'
+import re, sys
+for text, *box in re.findall(r'text="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', open(sys.argv[2], encoding="utf-8").read()):
+    if re.fullmatch(sys.argv[1], text, re.I):
+        a, b, c, d = map(int, box)
+        print((a + c) // 2, (b + d) // 2)
+        break
+PY
+) || { echo "畫面上沒有「$1」"; cat ui.xml; return 1; }
+  adb shell input tap "$x" "$y"
+}
+
 part "用手指操作" fingers
 part "結算圖片存起來並分享" picture
 part "自動打完一場" demo
 part "和電腦上的伺服器連線打一場" online
 # 後端要先用 docker compose 開好，沒有就略過
 [ ! -e backend/.env ] || { part "登入後端配對打一場" matched; part "把好友代碼傳給朋友" share; }
+[ -z "$newer" ] || part "在遊戲裡更新到新版" update
 exit $bad

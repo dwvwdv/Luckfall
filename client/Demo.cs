@@ -8,10 +8,11 @@ namespace Luckfall.Client;
 public sealed record Demo(string Name, string Title, (float X, int Floor)[] Starts, Demo.Press[] Presses, (int From, string Text)[] Words, int Length)
 {
     /// <param name="From">從第幾 tick 開始按。</param>
-    /// <param name="Who">0 是示範的人，其他是對手。</param>
+    /// <param name="Who">0 是示範的人，其他是對手，<see cref="Shadow"/> 是示範的人放出來的分身。</param>
     public readonly record struct Press(int From, int Ticks, int Who, Buttons Keys);
 
     private const int Wide = 25, Floor = 13;
+    private const int Shadow = -1;
     private const Buttons Toss = Buttons.Up | Buttons.Bomb;
 
     public Profession Job { get; init; } = Profession.Commoner;
@@ -72,7 +73,12 @@ public sealed record Demo(string Name, string Title, (float X, int Floor)[] Star
     {
         if (Refill > 0 && tick == Refill) sim.Players[0].Trick = Trick;
         var keys = new Buttons[Starts.Length];
-        foreach (Press p in Presses) if (tick >= p.From && tick < p.From + p.Ticks) keys[p.Who] |= p.Keys;
+        var shadow = Buttons.None;
+        foreach (Press p in Presses)
+            if (tick < p.From || tick >= p.From + p.Ticks) continue;
+            else if (p.Who == Shadow) shadow |= p.Keys;
+            else keys[p.Who] |= p.Keys;
+        foreach (DecoyState d in sim.Decoys) d.Input = shadow;
         sim.Step(keys);
     }
 
@@ -93,6 +99,9 @@ public sealed record Demo(string Name, string Title, (float X, int Floor)[] Star
         Profession.Commoner => Skill(p, [(8, Floor), (13, Floor)],
             [new(10, 14, 1, Buttons.Left), new(26, 2, 1, Buttons.Bomb), new(30, 40, 1, Buttons.Right), new(54, 30, 0, Buttons.Left), new(56, 2, 0, Buttons.Skill)],
             [(0, "對手在旁邊放了爆竹"), (50, "按技能：往前翻滾，一下就離開爆炸範圍")], 140),
+        Profession.ShadowPuppeteer => Skill(p, [(8, Floor), (19, Floor)],
+            [new(25, 2, 0, Buttons.Skill), new(32, 16, 0, Buttons.Left), new(32, 18, Shadow, Buttons.Right), new(50, 2, 1, Toss)],
+            [(0, "按技能：花 2 氣運放出分身，對手看不出哪個是真的"), (66, "對手的爆竹炸到分身，它散掉，你沒事")], 170),
         // 還沒排動作的職業，至少看得到技能放出來的樣子
         _ => Skill(p, [(8, Floor), (16, Floor)], [new(30, 2, 0, Buttons.Skill)], [(0, p.Info().Summary.Replace("；", "，"))], 210),
     };

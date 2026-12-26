@@ -45,6 +45,14 @@ public class DemoTests
     }
 
     [Fact]
+    public void The_foe_wastes_a_firecracker_on_the_shadow()
+    {
+        bool fooled = false;
+        Run(Find("皮影師"), sim => fooled |= sim.Events.Any(e => e.Kind == EventKind.DecoyGone && e.OtherId == 1));
+        Assert.True(fooled);
+    }
+
+    [Fact]
     public void The_screen_falls_and_the_passage_leads_across()
     {
         Assert.NotEqual(0, Run(Find("屏風")).Fallen);

@@ -24,7 +24,7 @@ public static class Career
         return won && file.GetValue(Won, $"{me.Profession}", 0).AsInt32() + Elsewhere.Sum("career", Won, $"{me.Profession}") == Titles.MasteryWins ? Titles.Mastery[(int)me.Profession] : "";
     }
 
-    /// <summary>總成績一行，下面是四種職業各打過幾局；一局都沒打過就回傳 null。</summary>
+    /// <summary>總成績一行，下面是每種職業各打過幾局；一局都沒打過就回傳 null。</summary>
     /// <param name="title">依職業與奪運次數，做出專屬稱號那一行。</param>
     public static Control? Card(Func<Profession, int, Control> title)
     {
@@ -35,7 +35,7 @@ public static class Career
         card.AddThemeConstantOverride("separation", 10);
         card.AddChild(Ui.Centered($"打過 {Get(Total, "matches")} 局　奪運 {Get(Total, "wins")} 次　炸中 {Get(Total, "hits")}　被炸 {Get(Total, "taken")}　撿到 {Get(Total, "picked")} 氣運", 24, Palette.Ink));
         var jobs = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        jobs.AddThemeConstantOverride("separation", 28);
+        jobs.AddThemeConstantOverride("separation", 10);
         Profession[] all = Enum.GetValues<Profession>();
         int most = all.Max(p => Get(Played, $"{p}"));
         foreach (Profession job in all)
@@ -48,7 +48,7 @@ public static class Career
             words.AddChild(Ui.Text(played == 0 ? "還沒用過" : $"{played} 局 {Get(Won, $"{job}")} 勝", 24, played == 0 ? Palette.InkSoft : Palette.Ink));
             words.AddChild(title(job, Get(Won, $"{job}")));
             HBoxContainer one = Ui.Row(Ui.Picture(Art.Portrait(job), 2), words);
-            one.AddThemeConstantOverride("separation", 10);
+            one.AddThemeConstantOverride("separation", 4);
             jobs.AddChild(one);
         }
         card.AddChild(jobs);

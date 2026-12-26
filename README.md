@@ -8,7 +8,7 @@
 | ![染坊](docs/images/dyeworks.png) | ![黃昏的烽火台](docs/images/beacon_dusk.png) |
 | ![竹林](docs/images/bamboo.png) | ![除夕](docs/images/new_year.png) |
 
-目前進度：Phase 2，單機與區網連線可玩，空位由電腦補滿，並有四種職業與十六張地圖可選，也能每局現排新場地或自己畫。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)，職業見 [docs/04_professions.md](docs/04_professions.md)。
+目前進度：Phase 2，單機與區網連線可玩，空位由電腦補滿，並有五種職業與十六張地圖可選，也能每局現排新場地或自己畫。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)，職業見 [docs/04_professions.md](docs/04_professions.md)。
 
 ## 直接試玩
 
@@ -28,8 +28,8 @@ ANDROID_HOME=~/Android/Sdk tools/export_android.sh build/android/Luckfall.apk
 
 CI 每次都會匯出，並在模擬器上實際玩一次（`tests/android.sh`）。要隨版本一起發布，先在 repo 的 Settings → Secrets and variables → Actions 設定：
 
-- `ANDROID_KEYSTORE_BASE64`：簽章金鑰檔的 base64，金鑰別名要叫 `luckfall`
-- `ANDROID_KEYSTORE_PASSWORD`：它的密碼
+- `ANDROID_KEYSTORE_BASE64`：簽章金鑰檔（PKCS12 或 JKS）的 base64，別名不限，會用第一把能簽章的
+- `ANDROID_KEYSTORE_PASSWORD`：金鑰檔的密碼；金鑰本身的密碼要和它相同
 
 沒有設定時只發布電腦版。金鑰遺失或換掉後，已經安裝的人就不能直接更新，要先移除再裝，請自己另外備份，不要放進 repo。
 
@@ -43,7 +43,7 @@ CI 每次都會匯出，並在模擬器上實際玩一次（`tests/android.sh`�
 - 按「這次先不更新」可以略過；沒有網路時直接照常玩。
 - 新版的連線協定不同，而玩家現在選用的線上伺服器還沒換版時，會先不更新，等伺服器換好；想先換的人可以按「現在更新」。
 - 替換由下載好的新版執行，它在這台電腦上跑不起來就不會動到舊版；替換到一半失敗，或新版一開就異常結束，會還原並重開舊版。
-- 安卓不能自己替換，有新版時主選單會出現下載按鈕，由瀏覽器下載後安裝。
+- 安卓不能自己替換：有新版時主選單會出現更新按鈕，在遊戲裡下載並核對後打開系統的安裝畫面，由玩家按「更新」。
 - 更新只信任這個 repo 的 Release。能發布 Release 的人就能把程式送到所有玩家的電腦，GitHub 帳號請開啟兩步驟驗證。
 - 遊戲不會自動換回舊版。發布了有問題的版本時，把它改成 pre-release 就不會再有人更新到它，再發布一個版本號更高的修正版。
 

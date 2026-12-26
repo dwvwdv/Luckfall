@@ -3,7 +3,8 @@
 #   tools/export_android.sh 輸出.apk [CPU]
 # CPU 預設 arm64-v8a（手機），x86_64 給模擬器測試用。
 # 需要 ANDROID_HOME（或 ANDROID_SDK_ROOT）、Java 17 以上、Python 3 與安卓的匯出範本。
-# 簽章用 LUCKFALL_KEYSTORE（檔案路徑）與 LUCKFALL_KEYSTORE_PASSWORD；沒給就臨時做一把，
+# 簽章用 LUCKFALL_KEYSTORE（檔案路徑）、LUCKFALL_KEYSTORE_PASSWORD 與 LUCKFALL_KEYSTORE_ALIAS（預設 luckfall）；
+# 金鑰本身的密碼要和檔案的密碼相同。沒給就臨時做一把，
 # 那種 APK 可以安裝，但和正式版的簽章不同，不能互相覆蓋更新。
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,10 +17,10 @@ trap 'cp "$temp/presets" export_presets.cfg; rm -rf "$temp"' EXIT
 
 if [ -z "${LUCKFALL_KEYSTORE:-}" ]; then
   echo "沒有正式的簽章金鑰，臨時做一把"
-  LUCKFALL_KEYSTORE=$temp/temporary.keystore LUCKFALL_KEYSTORE_PASSWORD=temporary
+  LUCKFALL_KEYSTORE=$temp/temporary.keystore LUCKFALL_KEYSTORE_PASSWORD=temporary LUCKFALL_KEYSTORE_ALIAS=luckfall
   "$java/bin/keytool" -genkeypair -keystore "$LUCKFALL_KEYSTORE" -storepass temporary -alias luckfall -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Luckfall Test" 2> /dev/null
 fi
-export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$LUCKFALL_KEYSTORE GODOT_ANDROID_KEYSTORE_RELEASE_USER=luckfall GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$LUCKFALL_KEYSTORE_PASSWORD
+export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$LUCKFALL_KEYSTORE GODOT_ANDROID_KEYSTORE_RELEASE_USER=${LUCKFALL_KEYSTORE_ALIAS:-luckfall} GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$LUCKFALL_KEYSTORE_PASSWORD
 
 # SDK 與 Java 的位置只能寫在編輯器設定裡；已經有設定就不動
 settings=${XDG_CONFIG_HOME:-$HOME/.config}/godot/editor_settings-4.8.tres

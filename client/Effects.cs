@@ -133,12 +133,33 @@ public sealed class Effects
                 _ghosts.Add(new(p, RollTime(p.Id), _time));
                 if (p.OnGround) Dust(feet, -p.Facing * 40);
             }
-            if (!prev.Players[i].OnGround && p.OnGround && prev.Players[i].Vel.Y >= 150)
-            {
-                Dust(feet + new Vector2(-4, 0), -34);
-                Dust(feet + new Vector2(4, 0), 34);
-            }
+            if (!prev.Players[i].OnGround && p.OnGround && prev.Players[i].Vel.Y >= 150) Land(feet);
         }
+        // 分身也要吐泡、揚塵，不然看腳邊就知道是假的
+        foreach (DecoyView d in now.Decoys)
+        {
+            Vector2 feet = V(d.Pos), mouth = feet - new Vector2(-d.Facing * 5, PlayerMotion.Height - 6);
+            if (!Everywhere && Far(feet, now, localId) > Nearby) continue;
+            if (GD.Randf() < Breath && Wet(mouth)) Bubbles(mouth, 2, 8);
+            if (d.OnGround && Array.Find(prev.Decoys, o => o.Id == d.Id) is { Id: > 0, OnGround: false, Vel.Y: >= 150 }) Land(feet);
+        }
+    }
+
+    private void Land(Vector2 feet)
+    {
+        Dust(feet + new Vector2(-4, 0), -34);
+        Dust(feet + new Vector2(4, 0), 34);
+    }
+
+    /// <summary>皮影師的紙屑：靛藍的袍子與琥珀色的皮影。</summary>
+    private static readonly Color Robe = new("585baa"), Amber = new("e08a2c");
+
+    /// <summary>一陣輕煙加上幾片皮影碎片，分身出現與散掉時都用。</summary>
+    private void Vanish(Vector2 at, int scraps)
+    {
+        if (Wet(at)) Bubbles(at, 12, 90);
+        else for (int i = 0; i < 9; i++) Scatter(BitKind.Dust, at + new Vector2(0, (i % 3 - 1) * 7), 75, .6f, Palette.Paper);
+        for (int i = 0; i < scraps; i++) Scatter(BitKind.Paper, at, 130, 1, i % 2 == 0 ? Robe : Amber);
     }
 
     /// <summary>自己這一串剛剛又多炸到一人時，累計的人數；沒有就是 0。</summary>
@@ -266,7 +287,8 @@ public sealed class Effects
                 _grabs.Add(new(e.Amount >= 5 ? Art.Item.Ingot : Art.Item.Coin, at + new Vector2(0, -4), e.PlayerId, _time));
                 for (int i = 0; i < 3; i++) Scatter(BitKind.Spark, at, 70, .3f, Palette.Gold);
                 // 從名字與皇冠上面開始往上飄，才不會和名字疊在一起
-                if (own) Count(e.PlayerId, e.Amount, V(now.Players[e.PlayerId].Pos) + new Vector2(0, -56), 12, GainColor, .7f);
+                // 兩人共用畫面時寫在撿到的地方：分身替本尊撿的寫在本尊頭上，對面就看出誰是真的
+                if (own) Count(e.PlayerId, e.Amount, (Partner < 0 ? V(now.Players[e.PlayerId].Pos) : at) + new Vector2(0, -56), 12, GainColor, .7f);
                 break;
             case EventKind.BagPicked when near:
                 _grabs.Add(new(null, at + new Vector2(0, -3), e.PlayerId, _time));
@@ -279,9 +301,21 @@ public sealed class Effects
             case EventKind.SkillUsed when near:
                 Profession job = (Profession)e.Amount;
                 if (job == Profession.TalismanAdept) CastTalismans(e.PlayerId, at, now);
+                if (job == Profession.ShadowPuppeteer)
+                {
+                    Vanish(at, 6);
+                    if (own) Count(e.PlayerId, -Professions.DecoyCost, at + new Vector2(0, -20), 12, LossColor, .8f);
+                }
                 // 只標自己的招式名，八個人同時出招才不會滿畫面是字
                 if (own)
                     Say(job.Info().Skill, at + new Vector2(0, -36), job == Profession.TalismanAdept ? Palette.Cinnabar : Palette.Jade);
+                break;
+            case EventKind.DecoyGone when near:
+                Vanish(at, 12);
+                // 炸了半天是假的，要說一聲；自己的分身替自己挨了一下也值得知道
+                bool fooled = e.OtherId == localId || e.OtherId == Partner;
+                if (fooled && e.PlayerId != e.OtherId) Say("是分身！", at + new Vector2(0, -32), Palette.InkSoft, 1.1f);
+                else if (own && e.OtherId >= 0 && e.OtherId != e.PlayerId) Say("騙到了！", at + new Vector2(0, -32), Palette.Jade, 1.1f);
                 break;
             case EventKind.Warded:
                 _clips.Add(new() { Sheet = Ward, First = WardLoop, Count = WardFrames - WardLoop, Frames = WardFrames, Pos = at, Life = .4f, Above = true });
@@ -411,13 +445,13 @@ public sealed class Effects
 
     /// <summary>剛撿到的氣運與福袋往那個人身上收，看得出是誰撿走的。</summary>
     /// <param name="feet">玩家現在的腳底位置。</param>
-    public void DrawGrabs(CanvasItem c, Func<int, Vector2> feet)
+    public void DrawGrabs(CanvasItem c, Func<int, Vector2, Vector2> feet)
     {
         foreach (Grab g in _grabs)
         {
             float t = (_time - g.Born) / GrabSeconds;
             // 先往上跳，後半才加速收進懷裡
-            Vector2 at = g.From.Lerp(feet(g.Owner) + new Vector2(0, -10), t * t) + new Vector2(0, -7 * Mathf.Sin(t * Mathf.Pi));
+            Vector2 at = g.From.Lerp(feet(g.Owner, g.From) + new Vector2(0, -10), t * t) + new Vector2(0, -7 * Mathf.Sin(t * Mathf.Pi));
             if (g.Item is { } item) Art.DrawItem(c, item, at);
             else Art.DrawTrick(c, Trick.None, at, null, Palette.Paper);
         }
@@ -588,6 +622,16 @@ public sealed class Effects
         Vector2 corner = feet.Round() + new Vector2(-Width / 2, 7);
         c.DrawRect(new Rect2(corner - Vector2.One, Width + 2, 4), Palette.Ink);
         c.DrawRect(new Rect2(corner, Mathf.Round(Width * ready), 2), new("8fd0b8"));
+    }
+
+    /// <summary>自己的分身還剩多久，畫在它腳下；顏色和冷卻條不同，才不會看錯。</summary>
+    /// <param name="left">剩下的比例，0 到 1。</param>
+    public static void DrawDecoyLife(CanvasItem c, Vector2 feet, float left)
+    {
+        const int Width = 14;
+        Vector2 corner = feet.Round() + new Vector2(-Width / 2, 7);
+        c.DrawRect(new Rect2(corner - Vector2.One, Width + 2, 3), new Color(Palette.Ink, .7f));
+        c.DrawRect(new Rect2(corner, Mathf.Round(Width * left), 1), Amber);
     }
 
     /// <summary>技能剛好可以用：圖示從腳邊冒到身旁再淡掉。</summary>

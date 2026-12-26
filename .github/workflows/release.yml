@@ -1,6 +1,7 @@
 name: 發布
 # 改版本號的 PR 合併、同版本的伺服器映像也放上 GHCR 之後，把那個 commit 通過 CI 的匯出檔公開到 Releases。
-# 遊戲會從最新的 Release 自動更新，所以一發布，玩家下次開遊戲就會換版。已經發布過的版本不會重做。
+# 遊戲會從最新的 Release 自動更新，所以一發布，玩家下次開遊戲就會換版。已經發布過的版本不會重做，
+# 只有一個例外：發布時還沒有能用的簽章金鑰，設好之後手動執行這個流程，就會把同一個 commit 的安卓版簽好補上去。
 on:
   workflow_run:
     workflows: [映像]
@@ -35,7 +36,9 @@ jobs:
           echo "$version 是 $commit"
           printf 'VERSION=%s\nCOMMIT=%s\n' "$version" "$commit" >> "$GITHUB_ENV"
           git checkout -q "$commit"
-          if gh release view "v$version" > /dev/null 2>&1; then echo "$version 已經發布過"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "$version 已經發布過"
+            gh release download "v$version" --pattern update.json --output - | grep -q '"android"' || echo "late=yes" >> "$GITHUB_OUTPUT"
           elif [ ! -e tools/make_update_json.sh ]; then echo "$version 還沒有自動更新，不發布"
           else echo "build=yes" >> "$GITHUB_OUTPUT"; fi
       - name: 等這個 commit 通過 CI，取得匯出檔
@@ -59,8 +62,37 @@ jobs:
           # 先傳完檔案才公開，玩家不會拿到缺檔的版本
           gh release create "v$VERSION" --latest --target "$COMMIT" --title "奪運 Luckfall $VERSION" --notes-file docs/試玩說明.txt \
             "dist/Luckfall-$VERSION-windows.zip" "dist/Luckfall-$VERSION-linux.tar.gz" dist/*-android.apk dist/update.json
+      - id: late
+        name: 補上安卓版
+        if: steps.v.outputs.late
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          git show origin/master:tools/android_keystore.sh > "$RUNNER_TEMP/keystore.sh"
+          . "$RUNNER_TEMP/keystore.sh" "$RUNNER_TEMP/luckfall.keystore"
+          $signed || exit 0
+          # 發布時留下的那一份已經在模擬器上玩過，內容不動，只換成正式簽章
+          run=$(gh run list --workflow=ci.yml --commit="$COMMIT" --branch=master --event=push --limit=1 --json databaseId --jq '.[0].databaseId // empty')
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '[.artifacts[] | select(.name | startswith("Luckfall-android")) | select(.expired | not)] | max_by(.created_at).id // empty')
+          test -n "$id" || { echo "找不到這一版的安卓檔"; exit 1; }
+          mkdir -p dist
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/apk.zip"
+          unzip -q "$RUNNER_TEMP/apk.zip" -d "$RUNNER_TEMP/apk"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1) apk="dist/Luckfall-$VERSION-android.apk"
+          "$tools/apksigner" sign --ks "$LUCKFALL_KEYSTORE" --ks-key-alias "$LUCKFALL_KEYSTORE_ALIAS" --ks-pass env:LUCKFALL_KEYSTORE_PASSWORD --out "$apk" "$RUNNER_TEMP/apk/Luckfall.apk"
+          rm -f "$LUCKFALL_KEYSTORE" "$apk.idsig"
+          "$tools/apksigner" verify --print-certs "$apk"
+          "$tools/aapt2" dump badging "$apk" | grep "versionName='$VERSION'"
+          # 電腦版用已經公開的那兩個檔，雜湊才會和玩家下載的一樣
+          gh release download "v$VERSION" --dir dist --pattern '*-windows.zip' --pattern '*-linux.tar.gz'
+          tools/make_update_json.sh "$VERSION" dist
+          # 安裝檔先到位，才讓遊戲知道有它
+          gh release upload "v$VERSION" "$apk" --clobber
+          gh release upload "v$VERSION" dist/update.json --clobber
+          echo "done=yes" >> "$GITHUB_OUTPUT"
       - name: 不登入，照遊戲的方式下載一次
-        if: steps.v.outputs.build
+        if: steps.v.outputs.build || steps.late.outputs.done
         run: |
           base="https://github.com/$GITHUB_REPOSITORY/releases"
           for i in 1 2 3 4 5; do

@@ -114,7 +114,7 @@ public class MapAndBotTests(ITestOutputHelper output)
         Assert.True(luck[0] < luck[1] && luck[1] < luck[2]);
     }
 
-    /// <summary>四種職業混在一起、每張地圖都要成立，不能只靠凡人在廟埕的結果。</summary>
+    /// <summary>各種職業混在一起、每張地圖都要成立，不能只靠凡人在廟埕的結果。</summary>
     [Theory, MemberData(nameof(MapNames))]
     public void Higher_bot_levels_win_more_with_mixed_professions(string name)
     {
