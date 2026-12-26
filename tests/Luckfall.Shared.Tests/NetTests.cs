@@ -531,4 +531,19 @@ public class NetTests(ITestOutputHelper output)
     [InlineData("", "無名氏")]
     [InlineData("一二三四五六七八九十", "一二三四五六七八")]
     public void Names_are_sanitised(string raw, string expected) => Assert.Equal(expected, Wire.CleanName(raw));
+
+    [Fact]
+    public void Reconnecting_to_the_lobby_before_the_old_connection_drops_keeps_the_seat()
+    {
+        var net = new FakeNetwork(new() { LobbyTicks = 3000 });
+        NetClient host = net.Join("房主").Client;
+        (int old, NetClient client) = net.Join("朋友");
+        net.Tick(5);
+        NetClient back = net.Join("朋友", client.Token).Client;
+        net.Tick(5);
+        Assert.Equal([old], net.Kicked);
+        Assert.Equal((NetState.Lobby, client.Token), (back.State, back.Token));
+        Assert.Equal(["房主", "朋友"], host.Lobby!.Seats.Select(s => s.Name));
+        Assert.Equal(1, back.Lobby!.LocalSeat);
+    }
 }

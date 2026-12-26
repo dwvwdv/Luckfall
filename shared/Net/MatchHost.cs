@@ -457,7 +457,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (seat != null)
         {
             // 重連：舊連線若還掛著就換掉。從另一台裝置進來的話要說清楚，不然先前那台會自動重連，兩台搶個不停
-            if (seat.Connection is { } old) { if (seat.Token == hello.Token) Kick(old); else Refuse(old, RejectReason.Moved); }
+            int? old = seat.Connection;
+            // 先放開，踢掉舊連線時才不會把這個座位也當成離線收走
+            seat.Connection = null;
+            if (old is { } left) { if (seat.Token == hello.Token) Kick(left); else Refuse(left, RejectReason.Moved); }
             if (seat.Token != hello.Token) seat.Token = NewToken();
             seat.Inputs.Clear();
             (seat.AckSeq, seat.Last, seat.Idle) = (0, Buttons.None, 0);
