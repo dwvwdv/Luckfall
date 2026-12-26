@@ -164,6 +164,15 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         QueueRedraw();
     }
 
+    /// <summary>每一幀呼叫。字在空中留在原地，乘風或被沖上去的人會從後面穿過，這時讓字淡掉，不能擋住自己。</summary>
+    public void Clear(Vector2 feet, float delta)
+    {
+        if (_text == "") return;
+        var body = new Rect2(feet - new Vector2(PlayerMotion.HalfWidth, PlayerMotion.Height), PlayerMotion.HalfWidth * 2, PlayerMotion.Height);
+        bool over = Plate().Grow(4).Intersects(body);
+        Modulate = new Color(1, 1, 1, Mathf.MoveToward(Modulate.A, over ? 0 : 1, delta * (over ? 12 : 4)));
+    }
+
     private static Font TextFont => ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
 
     /// <summary>字原本在腳上方 60，改到腳下時要讓過平台與底下的吊飾。</summary>

@@ -23,16 +23,16 @@ public partial class DemoMenu(Profession first) : Panel
         var top = new List<Control>();
         foreach (var (name, lessons) in Demo.Chapters)
         {
-            // 太多就分兩欄，不然底下的會掉出畫面
-            bool many = lessons.Length > 8;
-            var list = new GridContainer { Visible = false, Columns = many ? 2 : 1 };
-            foreach (string gap in (string[])["h_separation", "v_separation"]) list.AddThemeConstantOverride(gap, 8);
+            // 一排放得下八個，再多就排兩欄
+            var list = new GridContainer { Visible = false, Columns = lessons.Length > 8 ? 2 : 1 };
+            list.AddThemeConstantOverride("h_separation", 8);
+            list.AddThemeConstantOverride("v_separation", 8);
             lists.AddChild(list);
             var group = new ButtonGroup();
             Button[] buttons = [.. lessons.Select(d => Choice(Ui.Small(d.Name, () => { }), group, () => Play(d)))];
             foreach (Button b in buttons)
             {
-                (b.CustomMinimumSize, b.SizeFlagsHorizontal) = (new(many ? 106 : 220, b.CustomMinimumSize.Y), SizeFlags.ExpandFill);
+                (b.CustomMinimumSize, b.SizeFlagsHorizontal) = (new(0, b.CustomMinimumSize.Y), SizeFlags.ExpandFill);
                 list.AddChild(b);
             }
             top.Add(Choice(Ui.Button(name, () => { }), tabs, () =>

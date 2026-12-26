@@ -196,6 +196,33 @@ public sealed class Effects
         for (int i = 0; i < 6; i++) Scatter(BitKind.Spark, at, 110, .35f, Palette.Gold);
     }
 
+    /// <summary>乘著上升氣流，腳下帶起往下甩的風絲；每個 tick 補一點。水裡是氣泡。</summary>
+    public void Lift(Vector2 feet)
+    {
+        if (Wet(feet)) { Bubbles(feet, 1, 30); return; }
+        for (int i = 0; i < 2; i++)
+            Add(new()
+            {
+                Kind = BitKind.Spark, Pos = feet + new Vector2((GD.Randf() - .5f) * 18, 2), Vel = new((GD.Randf() - .5f) * 50, 40 + GD.Randf() * 60),
+                Life = .25f + GD.Randf() * .2f, Color = GD.Randf() < .5f ? Palette.Jade : Colors.White, Seed = GD.Randf(),
+            });
+    }
+
+    /// <summary>冰上打滑，鞋邊往前濺起冰屑；每個 tick 補一點。</summary>
+    public void Skid(Vector2 feet, float speed)
+    {
+        for (int i = 0; i < 3; i++)
+            Add(new()
+            {
+                Kind = BitKind.Spark, Pos = feet + new Vector2(Mathf.Sign(speed) * (8 + GD.Randf() * 5), -2),
+                Vel = new(speed * (.9f + GD.Randf() * .8f), -40 - GD.Randf() * 80), Life = .4f + GD.Randf() * .2f,
+                Color = GD.Randf() < .7f ? Shard : Colors.White, Seed = GD.Randf(),
+            });
+    }
+
+    /// <summary>雪地很亮，冰屑要深一點才看得到。</summary>
+    private static readonly Color Shard = new("2f78a4");
+
     /// <summary>有人走過密道：進去的洞口捲起塵土，出來的洞口多一圈金光，兩邊的人都看得到他從哪裡到了哪裡。</summary>
     public void Slip(Vector2 from, Vector2 to)
     {

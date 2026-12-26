@@ -34,6 +34,14 @@ public class DemoTests
     }
 
     [Fact]
+    public void Jumping_to_the_upper_cloud_beats_waiting_on_the_lower_one()
+    {
+        MatchSim sim = Run(Find("雲台"));
+        Assert.Equal((5 * ArenaMap.TileSize, 13 * ArenaMap.TileSize), ((int)sim.Players[0].Motion.Pos.Y, (int)sim.Players[1].Motion.Pos.Y));
+        Assert.All(sim.Players, p => Assert.True(p.Motion.OnGround));
+    }
+
+    [Fact]
     public void The_formation_gathers_luck() => Assert.True(Run(Find("陣師")).Players[0].Luck > 100);
 
     [Fact]
@@ -57,14 +65,5 @@ public class DemoTests
     {
         Assert.NotEqual(0, Run(Find("屏風")).Fallen);
         Assert.True(Run(Find("洞口")).Players[0].Motion.Pos.X > 12 * ArenaMap.TileSize);
-    }
-
-    [Fact]
-    public void Only_the_one_who_jumped_away_stays_up_when_the_clouds_scatter()
-    {
-        PlayerState[] players = [.. Run(Find("雲台")).Players];
-        Assert.True(players[0].Motion.OnGround);
-        Assert.Equal(9 * ArenaMap.TileSize, players[0].Motion.Pos.Y);
-        Assert.Equal(13 * ArenaMap.TileSize, players[1].Motion.Pos.Y);
     }
 }
