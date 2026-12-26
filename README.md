@@ -18,7 +18,7 @@
 
 ## 安卓版
 
-需要 Android 7 以上、64 位元（arm64）的手機。操作鈕會出現在畫面上，接藍牙手把或鍵盤時自動收起；可以和同一版本的電腦版連線。
+需要 Android 7.1 以上、64 位元（arm64）的手機。操作鈕會出現在畫面上，接藍牙手把或鍵盤時自動收起；可以和同一版本的電腦版連線。
 
 自己匯出（要有 Android SDK 的 `build-tools;36.1.0`、`platforms;android-36`、`cmdline-tools;latest`，Java 17 以上，與 Godot 的安卓匯出範本）：
 
