@@ -29,6 +29,8 @@ public class CloudTests(ITestOutputHelper output)
         Assert.False(Cloud.Gone(Solid - 1, Upper));
         Assert.True(Cloud.Gone(Solid, Upper));
         Assert.False(Cloud.Gone(Cloud.Period, Upper));
+        Assert.Equal(Cloud.WarnTicks * 2, beat.Count(t => Cloud.Fraying(t, Upper)));
+        Assert.True(Cloud.Fraying(Solid - 1, Upper));
     }
 
     [Fact]

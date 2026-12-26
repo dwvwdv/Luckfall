@@ -225,6 +225,19 @@ def spring():
     ambient("brook", length, [(0, .5, flow / flow.std() * (.8 + .2 * np.sin(2 * np.pi * seconds(length) / 4))), *((own.uniform(0, length), own.uniform(1.5, 3), drip()) for _ in range(26))])
 
 
+def cloud():
+    """雲台：腳下的雲開始發抖，越抖越急，像一陣風把它吹散。長度對齊散開前的 1.5 秒。"""
+    own = np.random.default_rng(17)
+    t = seconds(1.6)
+    air = own.uniform(-1, 1, len(t))
+    soft = lowpass(air, 1800) - lowpass(air, 420)
+    # 抖動由每秒 8 下加快到 16 下
+    shiver = .55 + .45 * np.sin(2 * np.pi * (8 * t + 2.5 * t ** 2))
+    env = np.interp(t, [0, .1, 1.35, 1.5, 1.6], [0, .35, .8, 1, 0])
+    glint = [(.12 + .34 * i, .16, bell(.5, 1318 * r, [(1, 1), (2.76, .2)], 9)) for i, r in enumerate((1.5, 1.25, 1.12, 1))]
+    save("fray", mix(1.7, (0, 1 / np.abs(soft).max(), soft * shiver * env), *glint), .4)
+
+
 def music():
     """16 小節循環：古箏旋律、低音與木魚。尾音繞回開頭，接點才不會斷。"""
     beat, bars = 60 / 104, 16
@@ -478,3 +491,4 @@ if __name__ == "__main__":
     scored()
     arena()
     spring()
+    cloud()

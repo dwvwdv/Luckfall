@@ -212,4 +212,7 @@ public static class Cloud
 
     /// <param name="tick">負數表示不知道時間，一律當成聚著（尋路就是這樣用）。</param>
     public static bool Gone(int tick, int row) => tick >= 0 && Phase(tick, row) >= Period - GoneTicks;
+
+    /// <summary>快散了，雲正在發抖。</summary>
+    public static bool Fraying(int tick, int row) => tick >= 0 && !Gone(tick, row) && Phase(tick, row) >= Period - GoneTicks - WarnTicks;
 }

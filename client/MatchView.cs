@@ -430,6 +430,10 @@ public partial class MatchView : Node2D
         if (_prev.SkillCooldown > 0 && _now.SkillCooldown == 0) audio.Play(Audio.Sound.Ready);
         _warned.RemoveWhere(id => _now.Bombs.All(b => b.Id != id));
         PlayerView me = _now.Players[_localId];
+        // 自己踩著的雲開始發抖；別朵雲用看的就好，不然每四秒響一次
+        int row = ArenaMap.ToTile(me.Pos.Y + 1);
+        if (me.OnGround && _map.CloudAt(ArenaMap.ToTile(me.Pos.X), row) && Cloud.Fraying(_now.Tick, row) && !Cloud.Fraying(_prev.Tick, row))
+            audio.Play(Audio.Sound.Fray);
         foreach (BombView b in _now.Bombs)
         {
             // 沖天炮不是站著等爆的；被屏風或牆擋住的、隊友的都炸不到自己
