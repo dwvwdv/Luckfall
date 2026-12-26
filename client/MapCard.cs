@@ -130,7 +130,7 @@ public static partial class MapCard
             // 等比裁切遠景填滿畫框
             float height = art.X * Frame.Y / Frame.X;
             DrawTextureRectRegion(theme.Backdrop, inner, new Rect2(0, art.Y - height, art.X, height));
-            // 夜景太暗，墨線畫上去看不見，改用紙色
+            // 夜景與室內太暗，墨線畫上去看不清楚，改用紙色
             Color line = IsDark(theme.Backdrop) ? Palette.PaperShade : Palette.Ink;
             int hidden = Math.Max(0, _map.Height - Tall), pad = Math.Max(0, Tall - _map.Height), left = (60 - _map.Width) / 2;
             for (int y = hidden; y < _map.Height; y++)
@@ -157,12 +157,20 @@ public static partial class MapCard
             DrawString(GetThemeDefaultFont(), seal.Position + new Vector2(3, 13), Seal, HorizontalAlignment.Left, -1, 12, Palette.Paper);
         }
 
+        private static readonly Dictionary<string, bool> Darkness = [];
+
+        /// <summary>平均亮度要自己取樣：縮成一個像素只會看到其中一小塊，雲海那輪月亮就會讓整張夜景算成亮的。</summary>
         private static bool IsDark(Texture2D backdrop)
         {
+            if (Darkness.TryGetValue(backdrop.ResourcePath, out bool dark)) return dark;
             Image image = backdrop.GetImage();
             if (image.IsCompressed()) image.Decompress();
-            image.Resize(1, 1, Image.Interpolation.Trilinear);
-            return image.GetPixel(0, 0).Luminance < .35f;
+            const int Step = 8;
+            float sum = 0;
+            int count = 0;
+            for (int y = Step / 2; y < image.GetHeight(); y += Step)
+                for (int x = Step / 2; x < image.GetWidth(); x += Step, count++) sum += image.GetPixel(x, y).Luminance;
+            return Darkness[backdrop.ResourcePath] = sum / count < .5f;
         }
     }
 }

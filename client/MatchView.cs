@@ -210,7 +210,7 @@ public partial class MatchView : Node2D
         _prev = _now;
         _now = next;
         if (next.Phase == MatchPhase.Playing && !Staged) _hint.Advance(next.Players[_localId], next.Bags, next.Fallen);
-        _screens.Advance(next.Fallen, events);
+        _screens.Advance(next.Fallen, events, next.Tick);
         _hint.Visible = !Teaching();
         _hint.Lift = _time < _introduced && TitleOf(_localId) != "" ? NameSize : 0;
         foreach (BombView b in next.Bombs)
@@ -241,7 +241,18 @@ public partial class MatchView : Node2D
             _fx.Dodge(V(next.Players[Partner].Pos), V(next.Players[Partner].Vel));
             if (!_dodged) _audio?.Play(Audio.Sound.Whoosh, default, 1.6f);
         }
-        for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
+        foreach ((PlayerView was, PlayerView p) in Steps())
+        {
+            Vector2 feet = V(p.Pos);
+            if (Bounced(was, p))
+            {
+                _fx.Drum(feet);
+                _arena.Thump(V(was.Pos));
+            }
+            if (Riding(p)) _fx.Lift(feet);
+            if (Launched(was, p)) _fx.Splash(feet, 16);
+            if (Skids(was, p)) _fx.Skid(feet, p.Vel.X);
+        }
         for (int i = 0; i < next.Players.Length; i++)
         {
             if (!Slipped(i)) continue;
@@ -333,7 +344,7 @@ public partial class MatchView : Node2D
         }
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) PlayerInput.Rumble(.9f, .3f);
         else if (events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == _localId)) PlayerInput.Rumble(.5f, .15f);
-        else if (Bounced(_localId) || _dodged) PlayerInput.Rumble(.4f, .12f);
+        else if (Bounced(_localId) || Launched(_localId) || _dodged) PlayerInput.Rumble(.4f, .12f);
         else if (events.Any(e => e.Kind == EventKind.Exploded && V(e.Pos).DistanceTo(V(_now.Players[_localId].Pos)) < 120)) PlayerInput.Rumble(.3f, .1f);
     }
 
@@ -450,8 +461,8 @@ public partial class MatchView : Node2D
         // 沒有對應事件的動作，從前後兩份快照的差異判斷
         foreach (BombView b in _now.Bombs)
             if (!_bombPrev.ContainsKey(b.Id)) audio.Play(b.Trick == Trick.Rocket ? Audio.Sound.Rocket : Audio.Sound.Place, V(b.Pos) - ear);
-        for (int i = 0; i < _now.Players.Length; i++)
-            if (Bounced(i)) audio.Play(Audio.Sound.Drum, V(_now.Players[i].Pos) - ear);
+        foreach ((PlayerView before, PlayerView p) in Steps())
+            if (Bounced(before, p)) audio.Play(Audio.Sound.Drum, V(p.Pos) - ear);
         if (!Staged) Warn(audio);
         foreach (Vector2 at in _screens.JustFell) audio.Play(Audio.Sound.Topple, at - ear);
         foreach (Vector2 at in _splashes) audio.Play(Audio.Sound.Splash, at - ear);
@@ -536,6 +547,27 @@ public partial class MatchView : Node2D
         _audio?.Play(Audio.Sound.Whoosh, offset, pitch);
     }
 
+    /// <summary>剛被間歇泉沖起來。</summary>
+    private static bool Launched(PlayerView was, PlayerView p) => p.Vel.Y == -Geyser.Speed && was.Vel.Y > -Geyser.Speed;
+    private bool Launched(int id) => Launched(_prev.Players[id], _now.Players[id]);
+
+    /// <summary>場上每個身體這一步的前後，分身也算：分身踩了鼓、滑過冰卻沒有反應，對手就看得出是假的。</summary>
+    private IEnumerable<(PlayerView Was, PlayerView Now)> Steps()
+    {
+        for (int i = 0; i < _now.Players.Length; i++)
+            if (!Swapped(i, _prev.Players[i].Pos, _now.Players[i].Pos)) yield return (_prev.Players[i], _now.Players[i]);
+        foreach (DecoyView d in _now.Decoys)
+            if (_decoyPrev.TryGetValue(d.Id, out DecoyView old) && !Swapped(d.OwnerId, old.Pos, d.Pos)) yield return (Mimic(old), Mimic(d));
+    }
+
+    /// <summary>在冰上煞不住：還滑得很快，卻已經慢下來或想往回走。</summary>
+    private bool Skids(PlayerView was, PlayerView p)
+    {
+        float speed = MathF.Abs(p.Vel.X);
+        return was.OnGround && p.OnGround && speed > 30 && (speed < MathF.Abs(was.Vel.X) - .5f || p.Vel.X * p.Facing < 0)
+            && _map.IceAt(ArenaMap.ToTile(p.Pos.X), ArenaMap.ToTile(p.Pos.Y + 1));
+    }
+
     /// <summary>剛走過密道。進場與換局不會讓高度剛好不變，只有密道會。</summary>
     private bool Slipped(int id) => Slipped(id, _prev.Players[id].Pos, _now.Players[id].Pos);
     private bool Slipped(DecoyView d) => _decoyPrev.TryGetValue(d.Id, out DecoyView was) && Slipped(d.OwnerId, was.Pos, d.Pos);
@@ -549,11 +581,12 @@ public partial class MatchView : Node2D
     }
 
     /// <summary>踩到大鼓的那一刻：只有鼓能讓上升速度遠超過跳躍。</summary>
-    private bool Bounced(int id)
+    private static bool Bounced(PlayerView was, PlayerView p)
     {
         const float Fast = -(PlayerMotion.DrumSpeed + PlayerMotion.JumpSpeed) / 2;
-        return _now.Players[id].Vel.Y < Fast && _prev.Players[id].Vel.Y >= Fast;
+        return p.Vel.Y < Fast && was.Vel.Y >= Fast;
     }
+    private bool Bounced(int id) => Bounced(_prev.Players[id], _now.Players[id]);
 
     /// <summary>這個 tick 有人或爆竹穿過水面的地方。</summary>
     private void FindSplashes()
@@ -611,6 +644,7 @@ public partial class MatchView : Node2D
         if (_audio != null) _audio.Dusk = dusk;
         Vector2 view = GetViewportRect().Size / Zoom, corner = _camera.GetScreenCenterPosition() - view / 2;
         // 左上的狀態、中間的時鐘、右上的氣運榜，尺寸與 Hud 相同
+        _hint.Clear(PlayerPos(_localId), delta);
         _hint.Avoid([new(corner, 180, 70), new(corner + new Vector2(view.X / 2 - 30, 0), 60, 52),
             new(corner + new Vector2(view.X - BoardMargin, 0), BoardMargin, BoardHeight)]);
         QueueRedraw();

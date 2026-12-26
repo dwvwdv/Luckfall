@@ -13,6 +13,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
     private static readonly Color IceDeep = new("4c8fb4"), IceShine = new("e6f8ff");
 
     private readonly SwayView _hung = new() { ShowBehindParent = true };
+    private readonly DrumView _drums = new(map);
 
     public ArenaView() : this(Maps.Courtyard) { }
 
@@ -21,6 +22,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
         // 右邊留給排行榜；手機、寬螢幕與平板比場地更寬或更高時，其他三邊也看得到
         foreach (Vector2I side in (Vector2I[])[Vector2I.Left, Vector2I.Right, Vector2I.Up, Vector2I.Down]) AddChild(new Outside(map, _tiles, side));
         AddChild(_hung);
+        AddChild(_drums);
         AddChild(_animals);
         HangDecor();
     }
@@ -34,6 +36,9 @@ public partial class ArenaView(ArenaMap map) : Node2D
         _hung.Shake(at, force);
         _animals.Shake(at, force);
     }
+
+    /// <summary>有人踩上附近的鼓，彈了起來。</summary>
+    public void Thump(Vector2 feet) => _drums.Thump(feet);
 
     /// <summary>風鈴被碰響。</summary>
     public event Action<Vector2>? Rang { add => _hung.Rang += value; remove => _hung.Rang -= value; }
@@ -59,16 +64,6 @@ public partial class ArenaView(ArenaMap map) : Node2D
                 {
                     bool left = map.At(x - 1, y) == Tile.OneWay, right = map.At(x + 1, y) == Tile.OneWay;
                     Blit(x, y, !left ? 5 : !right ? 7 : 6);
-                }
-                // 一面鼓兩格寬，相連的鼓由左往右兩格一組
-                else if (tile == Tile.Drum)
-                {
-                    int first = x;
-                    while (map.At(first - 1, y) == Tile.Drum) first--;
-                    // 市集的鼓換成攤位的布棚；底下懸空時不畫腳
-                    bool awning = map.Look == Maps.Market;
-                    int tall = awning && map.At(x, y + 1) != Tile.Solid ? 11 : S;
-                    DrawTextureRectRegion(awning ? Art.Awning : map.Look == Maps.Dyeworks ? Art.Vat : map.Look == Maps.BambooGrove ? Art.BambooSpring : Art.Drum, new Rect2(x * S, y * S, S, tall), new Rect2((x - first) % 2 * S, 0, S, tall));
                 }
             }
         // 洞口跨好幾格，等牆都畫完才畫，免得被下一格牆蓋掉
@@ -143,21 +138,29 @@ public partial class ArenaView(ArenaMap map) : Node2D
             for (int x = 1; x < map.Width / 2; x++)
             {
                 Tile tile = map.At(x, y);
-                if (tile == Tile.OneWay && !map.CloudAt(x, y))
+                if (y % 4 == 0 && Board(x, y) && !Board(x - 1, y))
                 {
-                    bool left = map.At(x - 1, y) == Tile.OneWay, right = map.At(x + 1, y) == Tile.OneWay;
-                    if (y % 4 == 0 && left != right) Place(theme.Hanging, hanging++, x + (left ? -1 : 1), y * S + 5, true);
+                    int right = x;
+                    while (Board(right + 1, y)) right++;
+                    int length = right - x + 1;
+                    // 短的平台兩端各掛一件會疊在一起，改在正中央掛一件
+                    if (length is > 1 and < ShortBoard) Place(theme.Hanging, hanging++, (x + right + 1) / 2f, y * S + 5, true);
+                    else if (length > 1)
+                    {
+                        Place(theme.Hanging, hanging++, x + 1.5f, y * S + 5, true);
+                        if (right < map.Width / 2) Place(theme.Hanging, hanging++, right - .5f, y * S + 5, true);
+                    }
                 }
                 if (tile != Tile.Solid) continue;
                 // 兩格高的空間才放得下，左右一格也要是同一片地面或天花板；會滾的地面上不擺，否則東西像浮著
                 if (Flat(x, y, -1) && map.BeltAt(x - 1, y) == 0 && map.BeltAt(x + 1, y) == 0 && !BesideScreen(x, y) && ++sinceStanding >= 5)
                 {
-                    Place(theme.Standing, standing++, x, y * S, false);
+                    Place(theme.Standing, standing++, x + .5f, y * S, false);
                     sinceStanding = 0;
                 }
                 if (y > 3 && Flat(x, y, 1) && ++sinceHanging >= 6)
                 {
-                    Place(theme.Hanging, hanging++, x, (y + 1) * S, true);
+                    Place(theme.Hanging, hanging++, x + .5f, (y + 1) * S, true);
                     sinceHanging = 0;
                 }
             }
@@ -165,6 +168,11 @@ public partial class ArenaView(ArenaMap map) : Node2D
         // 廟埕正中央的氣流是香爐冒出來的煙
         if (map.Look == Maps.Courtyard && map.WindAt(map.Width / 2, map.Height - 3)) _standing.Add((Art.Prop.Censer, new(map.PixelWidth / 2, (map.Height - 2) * S)));
     }
+
+    /// <summary>短於這麼多格的平台只掛一件；擺飾寬兩格，兩件之間至少空一格。</summary>
+    private const int ShortBoard = 6;
+
+    private bool Board(int x, int y) => map.At(x, y) == Tile.OneWay && !map.CloudAt(x, y);
 
     /// <summary>屏風旁邊不擺東西，才看得清楚哪個擋得住爆炸。</summary>
     private bool BesideScreen(int x, int floor) =>
@@ -180,10 +188,12 @@ public partial class ArenaView(ArenaMap map) : Node2D
     private readonly List<(Art.Prop Prop, Vector2 Foot)> _standing = [];
     private readonly CapybaraView _animals = new();
 
-    private void Place(Art.Prop[] set, int index, int x, float y, bool hanging)
+    /// <param name="x">正中央在第幾格，可以落在兩格之間。</param>
+    private void Place(Art.Prop[] set, int index, float x, float y, bool hanging)
     {
         Art.Prop prop = set[index % set.Length];
-        foreach (float at in (float[])[x + .5f, map.Width - x - .5f])
+        // 靠近場地正中央時，和鏡射的那件會疊在一起，只擺一件
+        foreach (float at in map.Width - x * 2 < 3 ? [map.Width / 2f] : (float[])[x, map.Width - x])
         {
             var foot = new Vector2(at * S, y);
             if (hanging) { _hung.Hang(prop, foot); continue; }
@@ -477,11 +487,33 @@ public partial class GustView(ArenaMap map) : Node2D
         QueueRedraw();
     }
 
+    /// <summary>順著風慢慢飄的雙箭頭，停在畫面上看也知道往哪邊吹。</summary>
+    private void Arrows(Rect2 area, int dir)
+    {
+        const float Gap = 176;
+        const int Half = 6;
+        float middle = Mathf.Round(area.GetCenter().Y);
+        for (float along = Mathf.PosMod(_time * 60, Gap); along < area.Size.X; along += Gap)
+        {
+            float fade = Mathf.Min(1, Mathf.Min(along, area.Size.X - along) / 50);
+            float tip = Mathf.Round(dir > 0 ? area.Position.X + along : area.End.X - along);
+            foreach (int second in (int[])[0, 7])
+                for (int k = 0; k < Half; k++)
+                    foreach (float y in (float[])[middle - k - 1, middle + k])
+                    {
+                        float x = tip - dir * (k + second);
+                        DrawRect(new Rect2(dir > 0 ? x - 4 : x, y, 4, 1), new Color(Streak, .7f * fade));
+                        DrawRect(new Rect2(dir > 0 ? x - 2 : x, y, 2, 1), new Color(1, 1, 1, .85f * fade));
+                    }
+        }
+    }
+
     public override void _Draw()
     {
         foreach ((Rect2 area, int dir) in _streams)
         {
-            DrawRect(area, new Color(Sand, .1f));
+            DrawRect(area, new Color(Sand, .14f));
+            Arrows(area, dir);
             // 和上升氣流一樣分組平均排開
             const int Groups = 5;
             int each = Math.Max(1, Mathf.RoundToInt(area.Size.X * area.Size.Y / 800 / Groups));
