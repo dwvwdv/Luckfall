@@ -118,7 +118,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     private readonly MapCard.Thumb _thumb = new();
     private Seat[] _seats = [];
     private Label _vacant = null!;
-    private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!, _side = null!, _open = null!, _twist = null!;
+    private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!, _side = null!, _open = null!, _twist = null!, _series = null!;
 
     public event Action? LeaveRequested, ChatRequested;
     /// <summary>我在大廳等的時候有人進來。</summary>
@@ -135,10 +135,18 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         var title = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         title.AddThemeConstantOverride("separation", 0);
         foreach (Label l in (Label[])[Ui.Text("大廳", 48, Palette.Cinnabar), _status = Ui.Text("連線中……", 24, Palette.Ink), _place = Ui.Text("", 24, Palette.InkSoft)]) title.AddChild(l);
-        // 設定那一排已經滿了，玩法放在標題右邊
+        // 設定那一排已經滿了，玩法和系列賽放在標題右邊
         _twist = Setting("玩法", s => s with { Twist = (Twist)(((int)s.Twist + 1) % Twists.All.Count) });
-        (_twist.CustomMinimumSize, _twist.SizeFlagsVertical) = (new(232, 0), SizeFlags.ShrinkBegin);
-        HBoxContainer top = Ui.Row(_thumb, title, _twist);
+        _series = Setting("系列賽", s => s with { Series = RoomSettings.NextSeries(s.Series) });
+        var rules = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkBegin };
+        // 緊貼著排才和左邊的場地圖差不多高
+        rules.AddThemeConstantOverride("separation", 2);
+        foreach (Button b in (Button[])[_twist, _series])
+        {
+            b.CustomMinimumSize = new(232, 0);
+            rules.AddChild(b);
+        }
+        HBoxContainer top = Ui.Row(_thumb, title, rules);
         top.AddThemeConstantOverride("separation", 20);
         box.AddChild(top);
         // 座位直排在職業牌旁邊，滿 8 人也不會把整頁撐高
@@ -269,7 +277,13 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     public override void _Process(double delta)
     {
         // 外網位址要等路由器回應才知道
-        string tally = Ui.Tally(Lobby?.Seats.Select(s => (s.Name, s.Wins)) ?? []);
+        string tally = Lobby switch
+        {
+            null => "",
+            { Settings.Series: 0 } l => Ui.Tally(l.Seats.Select(s => (s.Name, s.Wins))),
+            { Series: null or { Rounds: 0 } } l => $"連打 {l.Settings.Series} 局，累計氣運最高的真人是總冠軍{(l.Settings.Teamed ? "；分隊時累計整隊的" : "")}",
+            var l => Ui.Standings(l.Series),
+        };
         _tip.Text = string.Join("\n", ((string[])[tally, _undone ? "剛才改了設定，請再按一次「準備」" : hint()]).Where(t => t != ""));
         _tip.Visible = _tip.Text != "";
         LobbyInfo? lobby = Lobby;
@@ -285,7 +299,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         {
             _status.Text = session.Reconnecting ? $"和伺服器失去連線，重新連線中，還會試 {session.TriesLeft} 秒"
                 : session.Waiting ? "已經進房，大家正在看結算，馬上就能一起玩" : "連線中……";
-            _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = _open.Disabled = _twist.Disabled = true;
+            _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = _open.Disabled = _twist.Disabled = _series.Disabled = true;
             return;
         }
         // 改設定會取消所有人的準備，所以以伺服器的狀態為準
@@ -311,8 +325,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _length.Text = Ui.LengthText(room.MatchSeconds);
         _twist.Text = $"玩法：{Twists.All[(int)room.Twist].Name}";
         // 配對房的規則是固定的，不必提
-        _twist.Visible = !lobby.FillLocked;
-        _twist.Disabled = !lobby.IsHost;
+        _twist.Visible = _series.Visible = !lobby.FillLocked;
+        _twist.Disabled = _series.Disabled = !lobby.IsHost;
+        _series.Text = room.Series == 0 ? "系列賽：不開" : $"系列賽：{room.Series} 局";
         _level.Disabled = _open.Disabled = !lobby.IsHost;
         _open.Visible = lobby.CanOpen;
         _open.Text = room.Open ? "路人：可加入" : "路人：不可加入";
@@ -347,7 +362,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         }
         _vacant.Visible = lobby.Seats.Length == 1;
         // 不能改的設定只是文字，手把不該停在上面
-        foreach (Button b in (Button[])[_map, _fill, _level, _length, _open, _twist])
+        foreach (Button b in (Button[])[_map, _fill, _level, _length, _open, _twist, _series])
         {
             if (b.Disabled && b.HasFocus()) _ready.GrabFocus();
             b.FocusMode = b.Disabled ? FocusModeEnum.None : FocusModeEnum.All;

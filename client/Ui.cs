@@ -58,6 +58,18 @@ public static class Ui
         return won.Length == 0 ? "" : "這間房：" + string.Join("、", won);
     }
 
+    /// <summary>系列賽的累計氣運；打完最後一局就公布總冠軍，同分並列。還沒打過時是空字串。</summary>
+    public static string Standings(SeriesInfo series, int most = 4)
+    {
+        var (rounds, games, ranked) = series;
+        if (rounds == 0 || ranked.Length == 0) return "";
+        string List(IEnumerable<(string Name, int Score)> some) => string.Join("、", some.Select(p => $"{p.Name} {p.Score}"));
+        if (rounds < games) return $"系列賽 {rounds}／{games} 局：{List(ranked.Take(Math.Max(most, 1)))}";
+        string[] champions = [.. ranked.TakeWhile(p => p.Score == ranked[0].Score).Select(p => p.Name)];
+        string rest = List(ranked.Skip(champions.Length).Take(most));
+        return $"總冠軍 {string.Join("、", champions)}，{games} 局累計 {ranked[0].Score}{(rest == "" ? "" : $"　{rest}")}";
+    }
+
     /// <summary>技能圖示，48x48。</summary>
     public static TextureRect SkillIcon(Profession p) => Picture(SkillTexture(p));
 

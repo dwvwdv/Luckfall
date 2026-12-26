@@ -250,17 +250,20 @@ public class RoomTests
     [Fact]
     public void Lobby_and_settings_survive_a_round_trip()
     {
-        foreach (RoomSettings s in (RoomSettings[])[Custom, new(null, BotLevel.Easy, 10 * 60), Custom with { Twist = Twist.Both }])
+        foreach (RoomSettings s in (RoomSettings[])[Custom, new(null, BotLevel.Easy, 10 * 60), Custom with { Twist = Twist.Both }, Custom with { Series = 5 }])
         {
             var (kind, r) = Wire.Open(Wire.Room(s));
             Assert.Equal((MessageKind.Room, s), (kind, Wire.ReadRoom(r)));
         }
-        var info = new LobbyInfo([new("甲", Profession.Commoner, true), new("乙", Profession.Commoner, false)], 12, 1, "ABC", Custom, 1, 0, true, false, true, false);
+        var info = new LobbyInfo([new("甲", Profession.Commoner, true), new("乙", Profession.Commoner, false)], 12, 1, "ABC", Custom with { Series = 5 }, 1, 0, true, false, true, false, Series: new(3, 5, [("乙", 1234), ("甲", 0)]));
         byte[] packet = Wire.Lobby(info);
         LobbyInfo back = Wire.ReadLobby(Wire.Open(packet).Body);
         Assert.Equal(info.Seats, back.Seats);
-        Assert.Equal(info, back with { Seats = info.Seats });
+        Assert.Equal(info, back with { Seats = info.Seats, Series = info.Series });
+        Assert.Equal((3, 5), (back.Series!.Rounds, back.Series.Games));
+        Assert.Equal(info.Series!.Standings, back.Series.Standings);
         Assert.Throws<InvalidDataException>(() => Wire.ReadRoom(Wire.Open(Wire.Room(Custom with { Twist = Twist.Both + 1 })).Body));
+        Assert.Throws<InvalidDataException>(() => Wire.ReadRoom(Wire.Open(Wire.Room(Custom with { Series = 4 })).Body));
         for (int n = 1; n < packet.Length; n++) Assert.ThrowsAny<IOException>(() => Wire.ReadLobby(Wire.Open(packet[..n]).Body));
         Assert.Throws<InvalidDataException>(() => Wire.ReadLobby(Wire.Open(Wire.Lobby(info with { HostSeat = 2 })).Body));
         Assert.Throws<InvalidDataException>(() => Wire.ReadLobby(Wire.Open(Wire.Lobby(info with { LocalSeat = 2 })).Body));
@@ -491,15 +494,16 @@ public class RoomTests
     {
         (bool?, int)[] players = [(true, 3), (false, 0), (null, 255), (null, 1)];
         (int, int)[] ballot = [(4, 2), (0, 0)];
-        byte[] packet = Wire.Again(players, ballot);
+        byte[] packet = Wire.Again(players, ballot, SeriesInfo.None);
         var read = Wire.ReadAgain(Wire.Open(packet).Body);
-        Assert.Equal((players, ballot), read, (x, y) => x.Item1.SequenceEqual(y.Item1) && x.Item2.SequenceEqual(y.Item2));
+        Assert.Equal(players, read.Players);
+        Assert.Equal(ballot, read.Ballot);
         for (int n = 1; n < packet.Length; n++) Assert.ThrowsAny<IOException>(() => Wire.ReadAgain(Wire.Open(packet[..n]).Body));
-        packet[^2] = (byte)Maps.All.Count; // 沒有這張場地
+        packet[^5] = (byte)Maps.All.Count; // 沒有這張場地
         Assert.Throws<InvalidDataException>(() => Wire.ReadAgain(Wire.Open(packet).Body));
-        (packet[^2], packet[^7]) = (0, 3); // 沒有這種準備狀態
+        (packet[^5], packet[^10]) = (0, 3); // 沒有這種準備狀態
         Assert.Throws<InvalidDataException>(() => Wire.ReadAgain(Wire.Open(packet).Body));
-        packet[1] = 9;
+        packet[1] = 9; // 太多人
         Assert.Throws<InvalidDataException>(() => Wire.ReadAgain(Wire.Open(packet).Body));
     }
 

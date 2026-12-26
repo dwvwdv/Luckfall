@@ -32,10 +32,17 @@ public readonly record struct HelloInfo(byte Version, ulong Token, Profession Pr
 /// <param name="Bots">用電腦補滿空位；關掉時只有真人，離線的人也不由電腦代打。</param>
 /// <param name="Teamed">分隊對戰，見 <see cref="Teams"/>。</param>
 /// <param name="Open">朋友房也讓線上配對的陌生人加入。</param>
-public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int MatchSeconds, int FillTo = MatchSim.MaxPlayers, bool Teamed = false, bool Bots = true, bool Open = false, Twist Twist = Twist.None)
+/// <param name="Series">系列賽打幾局，見 <see cref="SeriesLengths"/>；0 是不開。</param>
+public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int MatchSeconds, int FillTo = MatchSim.MaxPlayers, bool Teamed = false, bool Bots = true, bool Open = false, Twist Twist = Twist.None, int Series = 0)
 {
     /// <summary>可選的對局秒數，預設見 <see cref="MatchConfig.MatchTicks"/>。</summary>
     public static readonly IReadOnlyList<int> Lengths = [3 * 60, 5 * 60, 8 * 60, 10 * 60];
+
+    /// <summary>系列賽可選的局數，0 是不開。</summary>
+    public static readonly IReadOnlyList<int> SeriesLengths = [0, 3, 5, 7];
+
+    /// <summary>系列賽按鈕每按一次換到的下一個局數。</summary>
+    public static int NextSeries(int games) => SeriesLengths.FirstOrDefault(l => l > games);
 
     /// <summary>設定按鈕每按一次換到的下一個長度。</summary>
     public static int NextLength(int seconds) => Lengths.FirstOrDefault(l => l > seconds, Lengths[0]);
@@ -51,6 +58,14 @@ public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int
         return next is >= MatchSim.MinPlayers and <= MatchSim.MaxPlayers ? (next, teamed) : (MatchSim.MinPlayers, players == MatchSim.MaxPlayers && !teamed);
     }
 }
+/// <summary>系列賽打到哪裡。伺服器排好名次才送，離線的人也在內，總冠軍才不會因為有人先走而換人。</summary>
+/// <param name="Rounds">打完幾局；和 Games 相同時總冠軍已經出來。</param>
+/// <param name="Games">總共幾局；0 是沒有開系列賽。</param>
+/// <param name="Standings">各人累計的氣運，高的在前。</param>
+public sealed record SeriesInfo(int Rounds, int Games, (string Name, int Score)[] Standings)
+{
+    public static readonly SeriesInfo None = new(0, 0, []);
+}
 /// <param name="MapIndex">這一局的地圖；輪替時也會先公布。</param>
 /// <param name="SecondsLeft">0 表示還沒開始倒數。</param>
 /// <param name="LocalSeat">收件者自己的座位。</param>
@@ -59,7 +74,7 @@ public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int
 /// <param name="CanOpen">這間房的房主可以開放給陌生人。</param>
 /// <param name="Arena">房主自己做的場地，見 <see cref="ArenaDraft.ToCode"/>；空字串表示用 MapIndex 那張。</param>
 public sealed record LobbyInfo(LobbySeat[] Seats, int SecondsLeft, int MapIndex, string Room,
-    RoomSettings Settings, int HostSeat, int LocalSeat, bool MapLocked, bool LengthLocked, bool FillLocked = false, bool CanEvict = false, bool CanOpen = false, string Arena = "")
+    RoomSettings Settings, int HostSeat, int LocalSeat, bool MapLocked, bool LengthLocked, bool FillLocked = false, bool CanEvict = false, bool CanOpen = false, string Arena = "", SeriesInfo? Series = null)
 {
     public bool IsHost => LocalSeat == HostSeat;
 }
@@ -79,7 +94,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 52;
+    public const byte Version = 53;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -220,14 +235,17 @@ public static class Wire
         w.Write(s.Bots);
         w.Write(s.Open);
         w.Write((byte)s.Twist);
+        w.Write((byte)s.Series);
     }
 
     private static RoomSettings ReadSettings(BinaryReader r)
     {
         byte map = r.ReadByte(), level = r.ReadByte();
         if (map != RotateMaps && map >= Maps.All.Count || level >= BotTuning.All.Count) throw new InvalidDataException("房間設定不合法");
-        return new(map == RotateMaps ? null : map, (BotLevel)level, r.ReadUInt16(), r.ReadByte(), r.ReadBoolean(), r.ReadBoolean(), r.ReadBoolean(), ReadTwist(r));
+        return new(map == RotateMaps ? null : map, (BotLevel)level, r.ReadUInt16(), r.ReadByte(), r.ReadBoolean(), r.ReadBoolean(), r.ReadBoolean(), ReadTwist(r), ReadSeries(r));
     }
+
+    private static int ReadSeries(BinaryReader r) => r.ReadByte() is var games && RoomSettings.SeriesLengths.Contains(games) ? games : throw new InvalidDataException($"系列賽不能打 {games} 局");
 
     private static Twist ReadTwist(BinaryReader r) => (Twist)ReadCount(r, Twists.All.Count - 1);
 
@@ -307,6 +325,7 @@ public static class Wire
         w.Write((byte)info.LocalSeat);
         w.Write((byte)info.Seats.Length);
         foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write((byte)s.Profession); w.Write(s.Ready); w.Write((byte)s.Team); w.Write((byte)s.Wins); w.Write((byte)s.Title); }
+        WriteSeriesInfo(w, info.Series ?? SeriesInfo.None);
     });
 
     public static LobbyInfo ReadLobby(BinaryReader r)
@@ -321,7 +340,23 @@ public static class Wire
         var seats = new LobbySeat[ReadCount(r, MatchSim.MaxPlayers)];
         for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean(), ReadTeam(r), r.ReadByte(), ReadTitle(r));
         if (host >= seats.Length || local >= seats.Length) throw new InvalidDataException("座位不合法");
-        return new(seats, seconds, map, room, settings, host, local, mapLocked, lengthLocked, fillLocked, canEvict, canOpen, arena);
+        return new(seats, seconds, map, room, settings, host, local, mapLocked, lengthLocked, fillLocked, canEvict, canOpen, arena, ReadSeriesInfo(r));
+    }
+
+    private static void WriteSeriesInfo(BinaryWriter w, SeriesInfo s)
+    {
+        w.Write((byte)s.Rounds);
+        w.Write((byte)s.Games);
+        w.Write((byte)s.Standings.Length);
+        foreach ((string name, int score) in s.Standings) { WriteText(w, name); w.Write((ushort)score); }
+    }
+
+    private static SeriesInfo ReadSeriesInfo(BinaryReader r)
+    {
+        int rounds = r.ReadByte(), games = ReadSeries(r);
+        var standings = new (string, int)[ReadCount(r, MatchSim.MaxPlayers)];
+        for (int i = 0; i < standings.Length; i++) standings[i] = (ReadText(r), r.ReadUInt16());
+        return new(rounds, games, standings);
     }
 
     public static byte[] MatchStart(MatchStartInfo info) => Write(MessageKind.MatchStart, w =>
@@ -348,15 +383,16 @@ public static class Wire
     /// <summary>對局中有人接手電腦座位，名單改變。</summary>
     public static byte[] Roster(PlayerCard[] cards) => Write(MessageKind.Roster, w => WriteCards(w, cards));
 
-    /// <summary>結算時誰要再來一局：每個角色為 true（已準備）、false（還沒按）或 null（電腦或不在線），以及各自在這間房贏過幾局。後面接著下一張場地的候選與票數，不投票時是空的。</summary>
-    public static byte[] Again((bool? Ready, int Wins)[] players, (int Map, int Votes)[] ballot) => Write(MessageKind.Again, w =>
+    /// <summary>結算時誰要再來一局：每個角色為 true（已準備）、false（還沒按）或 null（電腦或不在線），以及各自在這間房贏過幾局。後面接著下一張場地的候選與票數，不投票時是空的，最後是系列賽。</summary>
+    public static byte[] Again((bool? Ready, int Wins)[] players, (int Map, int Votes)[] ballot, SeriesInfo series) => Write(MessageKind.Again, w =>
     {
         w.Write((byte)players.Length);
         foreach ((bool? ready, int wins) in players) { w.Write(ready switch { null => (byte)0, false => (byte)1, true => (byte)2 }); w.Write((byte)wins); }
         w.Write((byte)ballot.Length);
         foreach ((int map, int votes) in ballot) { w.Write((byte)map); w.Write((byte)votes); }
+        WriteSeriesInfo(w, series);
     });
-    public static ((bool? Ready, int Wins)[] Players, (int Map, int Votes)[] Ballot) ReadAgain(BinaryReader r)
+    public static ((bool? Ready, int Wins)[] Players, (int Map, int Votes)[] Ballot, SeriesInfo Series) ReadAgain(BinaryReader r)
     {
         var players = new (bool?, int)[ReadCount(r, MatchSim.MaxPlayers)];
         for (int i = 0; i < players.Length; i++)
@@ -367,7 +403,7 @@ public static class Wire
             ballot[i] = (r.ReadByte(), r.ReadByte());
             if (ballot[i].Map >= Maps.All.Count) throw new InvalidDataException("未知的地圖");
         }
-        return (players, ballot);
+        return (players, ballot, ReadSeriesInfo(r));
     }
 
     public static byte[] Said(Shout shout) => Write(MessageKind.Said, w => { w.Write((byte)shout.PlayerId); w.Write((byte)shout.Line); });

@@ -88,6 +88,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         public int WatchAt;
         /// <summary>在這間房贏過幾局；離開就不留。</summary>
         public int Wins;
+        /// <summary>這輪系列賽累計的氣運。晚到的人從 0 開始，短暫離線的人回來時還在。</summary>
+        public int Score;
         /// <summary>結算時投給第幾個候選，-1 是還沒投。</summary>
         public int Vote = -1;
         public int PlayerId = -1;
@@ -146,6 +148,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private bool _againStale;
     private int _lobbyBudget = LobbyBurst * LobbyRefillTicks;
     private bool _lobbyStale, _counting;
+    /// <summary>這輪系列賽打完幾局。</summary>
+    private int _rounds;
+    /// <summary>最後一局打完時的名次，之後有人離開也不變。</summary>
+    private (string, int)[]? _final;
 
     /// <summary>連線編號、封包、是否需要可靠送達。</summary>
     public required Action<int, byte[], bool> Send { private get; init; }
@@ -392,8 +398,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (wanted == _settings || config.MapIndex != null && wanted.MapIndex != _settings.MapIndex
             || !config.CanOpen && wanted.Open
             || _lengthLocked && wanted.MatchSeconds != _settings.MatchSeconds
-            || config.LengthLocked && (wanted.FillTo != _settings.FillTo || wanted.Teamed != _settings.Teamed || wanted.Bots != _settings.Bots || wanted.Twist != _settings.Twist)) return;
+            || config.LengthLocked && (wanted.FillTo != _settings.FillTo || wanted.Teamed != _settings.Teamed || wanted.Bots != _settings.Bots || wanted.Twist != _settings.Twist || wanted.Series != _settings.Series)) return;
         if (wanted.MapIndex != _settings.MapIndex) (_arena, _checking) = (null, null);
+        // 個人和分隊的算法不同，分數不能混在一起；換場地、時間或玩法則接著算
+        if (wanted.Series != _settings.Series || wanted.Teamed != _settings.Teamed) RestartSeries();
         bool sameGame = wanted == _settings with { Open = wanted.Open };
         _settings = wanted;
         _map = wanted.MapIndex ?? _map;
@@ -402,6 +410,27 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (!sameGame) foreach (Seat s in _seats) s.Ready = false;
         SendLobby();
     }
+
+    private void RestartSeries()
+    {
+        (_rounds, _final) = (0, null);
+        foreach (Seat s in _seats.Concat(_away)) s.Score = 0;
+    }
+
+    /// <summary>把剛打完的這局算進系列賽。每位真人累計自己的氣運，分隊時累計整隊的；離線由電腦代打的也算。</summary>
+    private void ScoreSeries()
+    {
+        if (_settings.Series == 0) return;
+        _rounds++;
+        foreach (Seat s in _seats)
+            if (s.PlayerId >= 0 && Sim!.Players[s.PlayerId] is var p)
+                s.Score = Math.Min(s.Score + (p.Team == Teams.None ? p.Luck : Teams.Luck(Sim.Players.Select(o => (o.Team, o.Luck)), p.Team)), ushort.MaxValue);
+        if (_rounds == _settings.Series) _final = Standings();
+    }
+
+    private (string, int)[] Standings() => [.. _seats.Concat(_away).OrderByDescending(s => s.Score).ThenBy(s => s.Order).Take(MatchSim.MaxPlayers).Select(s => (s.Name, s.Score))];
+
+    private SeriesInfo Series => _settings.Series == 0 ? SeriesInfo.None : new(_rounds, _settings.Series, _final ?? Standings());
 
     /// <param name="user">已驗證的後端帳號。</param>
     public void Join(int connection, HelloInfo hello, Guid? user = null)
@@ -510,7 +539,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void SendAgain()
     {
         _againStale = false;
-        Broadcast(Wire.Again([.. Sim!.Players.Select(p => _seats.Find(s => s.PlayerId == p.Id && s.Connection != null)).Select(s => (s?.Ready, s?.Wins ?? 0))], [.. _ballot.Zip(Votes)]));
+        Broadcast(Wire.Again([.. Sim!.Players.Select(p => _seats.Find(s => s.PlayerId == p.Id && s.Connection != null)).Select(s => (s?.Ready, s?.Wins ?? 0))], [.. _ballot.Zip(Votes)], Series));
     }
 
     /// <summary>每個候選的票數，只算還在線的人；觀戰的人下一局會上場，所以也算。</summary>
@@ -528,7 +557,12 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void TickLobby()
     {
         TakeChecked();
-        if (_seats.Count == 0) return;
+        if (_seats.Count == 0)
+        {
+            // 都走光了，下一批人從頭比
+            if (_away.Count == 0) RestartSeries();
+            return;
+        }
         // 沒在倒數時繞一圈重來，名單仍每秒送一次
         if (--_timer <= 0 && !Counting) _timer = config.LobbyTicks;
         // 等場地檢查完再開局，但最多等到可以再送一次為止
@@ -549,7 +583,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _lobbyBudget -= LobbyRefillTicks;
         var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready, _settings.Teamed ? s.Team : Teams.None, s.Wins, s.Title))],
             Counting ? Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 1, 255) : 0, _map, config.RoomCode,
-            _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked, config.LengthLocked, CanEvict, config.CanOpen, _arena?.Code ?? "");
+            _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked, config.LengthLocked, CanEvict, config.CanOpen, _arena?.Code ?? "", Series);
         for (int i = 0; i < _seats.Count; i++)
             if (_seats[i].Connection is { } c) Send(c, Wire.Lobby(info with { LocalSeat = i }), true);
     }
@@ -571,6 +605,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
 
     private void StartMatch()
     {
+        // 總成績留到大家看完，再開局才是新的一輪
+        if (_rounds >= _settings.Series) RestartSeries();
         int total = HeadCount();
         List<PlayerCard> cards = [.. _seats.Select(s => new PlayerCard(s.Name, s.Profession, _settings.Teamed ? s.Team : Teams.None, Title: s.Title))];
         // 電腦輪流補上目前最少人用的職業
@@ -644,7 +680,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (Sim.Phase != MatchPhase.Finished) return;
 
         _timer = config.ResultTicks;
-        // 對手跑光才贏的不算
+        // 對手跑光才贏的不算，系列賽也重打這局
+        if (!_cutShort) ScoreSeries();
         if (!_cutShort) foreach (int id in Teams.Winners(Sim.Players)) if (_seats.Find(s => s.PlayerId == id) is { Wins: < byte.MaxValue } s) s.Wins++;
         // 結束畫面不能依賴會掉的封包
         SendSnapshots(reliable: true);

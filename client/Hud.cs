@@ -60,6 +60,8 @@ public partial class Hud : CanvasLayer
     public bool Teaching => IsInstanceValid(_coach);
     /// <summary>連線結算時這個人在這間房贏過幾局。</summary>
     public Func<int, int> Wins { get; init; } = _ => 0;
+    /// <summary>結算時的系列賽成績。</summary>
+    public Func<SeriesInfo> Series { get; init; } = () => SeriesInfo.None;
     /// <summary>連線結算時可以投的下一張場地與票數，見 <see cref="NetClient.NextMaps"/>。</summary>
     public Func<IReadOnlyList<(int Map, int Votes)>> NextMaps { get; init; } = () => [];
     private Action? _refreshAgain;
@@ -637,10 +639,12 @@ public partial class Hud : CanvasLayer
                 }
                 // 名次揭曉之後才顯示，不然會先說出是誰贏
                 (string, int)[] wins = shown ? [.. again.Select(a => (a.Player.Name, Wins(a.Player.Id)))] : [];
+                SeriesInfo series = shown ? Series() : SeriesInfo.None;
+                _record!.LabelSettings.FontColor = series.Games > 0 && series.Rounds == series.Games ? Palette.Cinnabar : Palette.Jade;
                 // 名字長又很多人贏過時會把紙牌撐出畫面，放不下就少列幾個，最後只留戰績
                 for (int most = 4; most >= 0; most--)
                 {
-                    _record!.Text = string.Join("　", ((string[])[Ui.Tally(wins, most), _recordText]).Where(t => t != ""));
+                    _record!.Text = string.Join("　", ((string[])[series.Games > 0 ? Ui.Standings(series, most) : Ui.Tally(wins, most), _recordText]).Where(t => t != ""));
                     if (_record.GetThemeDefaultFont().GetStringSize(_record.Text, fontSize: 24).X <= RecordWidth) break;
                 }
                 string[] Names(bool wants) => [.. again.Where(a => (Watching || a.Player.Id != _localId) && WantsAgain(a.Player.Id) == wants).Select(a => a.Player.Name)];

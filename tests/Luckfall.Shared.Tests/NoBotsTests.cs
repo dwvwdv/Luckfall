@@ -27,10 +27,10 @@ public class NoBotsTests
 
     private void Tick(int n) { for (int i = 0; i < n; i++) { _host.Tick(); foreach (NetClient c in _clients.Values) c.Step(Buttons.None); } }
 
-    private NetClient[] Start(int people)
+    private NetClient[] Start(int people, int series = 0)
     {
         NetClient[] all = [.. Enumerable.Range(0, people).Select(_ => Join())];
-        all[0].SetRoom(all[0].Lobby!.Settings with { Bots = false });
+        all[0].SetRoom(all[0].Lobby!.Settings with { Bots = false, Series = series });
         foreach (NetClient c in all) c.SetReady(true);
         Tick(10);
         return all;
@@ -95,7 +95,7 @@ public class NoBotsTests
     [InlineData(25, true)]
     public void Match_ends_early_only_when_the_others_stay_away(int away, bool early)
     {
-        NetClient[] all = Start(2);
+        NetClient[] all = Start(2, series: 3);
         Tick(30);
         _host.Disconnected(2);
         _clients.Remove(2);
@@ -113,6 +113,8 @@ public class NoBotsTests
         }
         Tick(18 * MatchConfig.TickRate);
         Assert.Equal(early ? 1 : 0, _reports.Count);
+        // 對手跑光的那局不算進系列賽，要重打
+        if (early) Assert.Equal((0, 3), (all[0].Series.Rounds, all[0].Series.Games));
     }
 
     [Fact]
@@ -131,6 +133,78 @@ public class NoBotsTests
         _host.Sim!.Players[1].Luck += 50;
         Tick(39 * MatchConfig.TickRate + 10);
         Assert.Equal(2, all[1].Wins(1));
+    }
+
+    [Fact]
+    public void The_champion_stays_champion_after_leaving()
+    {
+        NetClient[] all = Start(2, series: 3);
+        Tick(41 * MatchConfig.TickRate + 80);
+        for (int round = 2; round <= 3; round++) { PlayRound(all, 50); Tick(80); }
+        _host.Disconnected(2);
+        _clients.Remove(2);
+        Tick(MatchConfig.TickRate * 6 * 60); // 座位也不留了
+        Assert.Equal("客2", all[0].Lobby!.Series!.Standings[0].Name);
+        // 換人來打就是新的一輪
+        NetClient late = Join();
+        PlayRound([all[0], late], 0);
+        Assert.Equal((1, 2), (late.Series.Rounds, late.Series.Standings.Length));
+    }
+
+    /// <summary>從大廳打完一局，讓第二位多拿一些氣運，停在結算。</summary>
+    private void PlayRound(NetClient[] all, int extra)
+    {
+        foreach (NetClient c in all) c.SetReady(true);
+        Tick(60);
+        _host.Sim!.Players[1].Luck += extra;
+        Tick(39 * MatchConfig.TickRate + 10);
+        Assert.Equal(MatchPhase.Finished, _host.Sim.Phase);
+    }
+
+    [Fact]
+    public void Series_adds_up_luck_until_the_last_round_and_then_starts_over()
+    {
+        NetClient[] all = Start(2);
+        Tick(41 * MatchConfig.TickRate + 80);
+        Assert.Equal((0, 0), (all[0].Series.Games, all[0].Lobby!.Series!.Games));
+        all[0].SetRoom(all[0].Lobby!.Settings with { Series = 3 });
+        Tick(10);
+        int total = 0;
+        for (int round = 1; round <= 3; round++)
+        {
+            PlayRound(all, 50);
+            total += _host.Sim!.Players[1].Luck;
+            Assert.Equal((round, 3, ("客2", total)), (all[0].Series.Rounds, all[0].Series.Games, all[0].Series.Standings[0]));
+            Tick(80);
+            Assert.Equal((round, ("客2", total)), (all[0].Lobby!.Series!.Rounds, all[0].Lobby!.Series!.Standings[0]));
+            // 換玩法或時間接著算；離線又回來分數還在
+            if (round == 1) all[0].SetRoom(all[0].Lobby!.Settings with { Twist = Twist.Both });
+            if (round == 2)
+            {
+                _host.Disconnected(2);
+                _clients.Remove(2);
+                Tick(30);
+                Assert.Single(all[0].Lobby!.Seats);
+                Assert.Equal(("客2", total), all[0].Lobby!.Series!.Standings[0]);
+                var back = new NetClient("客2", all[1].Token, Profession.Commoner) { Send = (p, _) => _host.Receive(2, p) };
+                _clients[2] = all[1] = back;
+                _host.Connected(2);
+                back.Connected();
+            }
+            Tick(10);
+            Assert.Equal((round, ("客2", total)), (all[0].Lobby!.Series!.Rounds, all[0].Lobby!.Series!.Standings[0]));
+        }
+        // 再開局就是新的一輪
+        PlayRound(all, 0);
+        Assert.Equal((1, _host.Sim!.Players[1].Luck), (all[0].Series.Rounds, all[0].Series.Standings.Single(s => s.Name == "客2").Score));
+        Tick(80);
+        // 改成分隊，算法不同，重新算
+        all[0].SetRoom(all[0].Lobby!.Settings with { Teamed = true });
+        Tick(10);
+        Assert.Equal(0, all[0].Lobby!.Series!.Rounds);
+        Assert.All(all[0].Lobby!.Series!.Standings, s => Assert.Equal(0, s.Score));
+        PlayRound(all, 50);
+        Assert.Equal(_host.Sim!.Players.Select(p => p.Luck).OrderDescending(), all[0].Series.Standings.Select(s => s.Score));
     }
 
     [Fact]
@@ -255,7 +329,8 @@ public class NoBotsTests
         MatchHost room = Create(new() { LengthLocked = true });
         NetClient a = Join(room);
         a.SetRoom(a.Lobby!.Settings with { Bots = false });
-        Assert.True(a.Lobby.Settings.Bots);
+        a.SetRoom(a.Lobby!.Settings with { Series = 3 });
+        Assert.Equal((true, 0), (a.Lobby.Settings.Bots, a.Lobby.Settings.Series));
     }
 
     [Fact]

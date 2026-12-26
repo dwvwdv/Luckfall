@@ -80,6 +80,8 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     public bool? WantsAgain(int playerId) => playerId < _again.Length ? _again[playerId].Ready : null;
     /// <summary>結算時這個角色在這間房贏過幾局，包含剛打完的這局。</summary>
     public int Wins(int playerId) => playerId < _again.Length ? _again[playerId].Wins : 0;
+    /// <summary>結算時的系列賽成績，包含剛打完的這局。</summary>
+    public SeriesInfo Series { get; private set; } = SeriesInfo.None;
     /// <summary>在大廳或對局中，伺服器至少每秒會送一次東西；結算時和等下一局時不會。</summary>
     public bool ExpectsPackets => State == NetState.Lobby || State == NetState.Playing && (_buffer.Count == 0 || _buffer[^1].State.Phase != MatchPhase.Finished);
     /// <summary>每次開局加一，畫面據此重建。</summary>
@@ -166,7 +168,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
                 ChatLine chat = Wire.ReadChatted(r);
                 if (chat.Text != "" && _chat.Count < 64) _chat.Enqueue(chat);
                 break;
-            case MessageKind.Again when State == NetState.Playing: (_again, NextMaps) = Wire.ReadAgain(r); break;
+            case MessageKind.Again when State == NetState.Playing: (_again, NextMaps, Series) = Wire.ReadAgain(r); break;
         }
     }
 
@@ -181,7 +183,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         (_seq, _error, Current, _roundTrip, _received) = (0, Vec2.Zero, null, null, ulong.MaxValue);
         _bombs.Reset(Map, LocalId, Twist = info.Twist);
         (_ackedInput, _switched, Covered) = (Buttons.None, false, false);
-        (_again, NextMaps) = ([], []);
+        (_again, NextMaps, Series) = ([], [], SeriesInfo.None);
         MatchNumber++;
         State = NetState.Playing;
     }
