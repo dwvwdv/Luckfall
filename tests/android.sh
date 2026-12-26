@@ -179,10 +179,13 @@ adb shell dumpsys package $app | grep versionName | tee update.log
 grep -q "versionName=$version" update.log || { shot failed-update; return 1; }
 test "$(adb shell md5sum $data/settings.cfg)" = "$before" || { echo "更新後設定不見了"; return 1; }
 adb shell ls $data | grep -q update.apk
+# 「安裝完成」的視窗蓋著時遊戲會停住，先關掉
+sleep 5
+adb shell input keyevent BACK; sleep 2
 launch "--,--update-from=http://10.0.2.2:8800"
-sleep 25
+for _ in $(seq 30); do sleep 2; adb shell ls $data | grep -q update.apk || break; done
 shot 19-updated
-! adb shell ls $data | grep update.apk || { echo "安裝檔沒有刪掉"; return 1; }
+! adb shell ls $data | grep update.apk || { echo "安裝檔沒有刪掉"; log | tail -40; return 1; }
 clean
 }
 aapt_version() { "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/aapt2" dump badging "$1" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p"; }
