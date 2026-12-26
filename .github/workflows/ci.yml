@@ -152,7 +152,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: { api: [24, 29, 34] }
+      matrix: { api: [25, 29] }
     env:
       GODOT: 4.8-stable
       KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

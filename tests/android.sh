@@ -18,7 +18,8 @@ wait_for() { # 字樣 秒數
   echo "系統紀錄"; adb logcat -d -v time | grep -iE "luckfall|godot|ActivityManager|ActivityTaskManager|WindowManager|lowmemory|libc |vulkan|EGL" | tail -150; adb exec-out screencap -p > "$shots/failed.png"; return 1
 }
 # 模擬器的軟體繪圖裝不下 Godot 的 3D 著色器，這個 2D 遊戲用不到，不算錯
-clean() { ! log | grep -v "SceneShaderGLES3: Program linking failed\|ERROR: Method/function failed" | grep -E "ERROR|Exception|FATAL|檢查更新"; }
+# 別的程式當掉也會寫進紀錄，只看遊戲自己的
+clean() { ! log | awk 'NR==FNR { if ($6 ~ /^godot/) mine[$3]; next } $6 !~ /^AndroidRuntime/ || $3 in mine' <(log) - | grep -v "SceneShaderGLES3: Program linking failed\|ERROR: Method/function failed" | grep -E "ERROR|Exception|FATAL|檢查更新"; }
 shot() { adb exec-out screencap -p > "$shots/$1.png"; }
 
 adb install -r "$apk"
