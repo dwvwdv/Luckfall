@@ -201,7 +201,7 @@ public class NetTests(ITestOutputHelper output)
         var held = new Buttons[4];
         int bombs = 0, corrections = 0, samples = 0;
         var hits = new int[4];
-        int serverHits = 0;
+        int serverHits = 0, counted = 0;
         while (net.Host.Sim is { } sim && (sim.Phase != MatchPhase.Finished || clients.Exists(c => c.Client.Current?.Phase != MatchPhase.Finished)))
         {
             for (int i = 0; i < 4; i++)
@@ -216,6 +216,9 @@ public class NetTests(ITestOutputHelper output)
                 Assert.True(c.PendingInputs < 40);
             }
             net.Tick();
+            // 終局後模擬停在最後一格，那一格的事件不能重複算
+            if (sim.Tick == counted) continue;
+            counted = sim.Tick;
             serverHits += sim.Events.Count(e => e.Kind == EventKind.PlayerHit);
             bombs += sim.Events.Count(e => e.Kind == EventKind.BombPlaced && e.PlayerId < 4);
         }

@@ -459,6 +459,15 @@ def loop(name, length, layers, quality, peak=.7):
     tmp.unlink()
 
 
+
+def shadow():
+    """皮影師的分影：兩下梆子，後面跟著一聲滑開的回音，像有兩個人。用自己的亂數。"""
+    own = np.random.default_rng(53)
+    env = lambda n, k: np.exp(-seconds(n) * k)
+    clap = lambda pitch: mix(.12, (0, 1, sweep(.12, pitch * 1.2, pitch, 50) * env(.12, 45)), (0, .4, lowpass(own.uniform(-1, 1, int(.05 * RATE)), 5000) * env(.05, 90)))
+    save("skill_shadow", mix(.6, (0, 1, clap(980)), (.11, .7, clap(1240)), (.1, .5, sweep(.4, 520, 780, 5) * env(.4, 8)), (.17, .3, sweep(.4, 540, 800, 5) * env(.4, 8))), .5)
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     effects()
@@ -478,3 +487,4 @@ if __name__ == "__main__":
     scored()
     arena()
     spring()
+    shadow()

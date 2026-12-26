@@ -9,12 +9,14 @@ public sealed class MatchSim
 {
     public const int MinPlayers = 4, MaxPlayers = 8;
 
-    private readonly DetRandom _rng, _bagRng;
+    private readonly DetRandom _rng, _bagRng, _decoyRng;
     private readonly List<PlayerState> _players = [];
     private readonly List<BombState> _bombs = [];
     private readonly List<LuckOrb> _orbs = [];
     private readonly List<ZoneState> _zones = [];
     private readonly List<BagState> _bags = [];
+    private readonly List<DecoyState> _decoys = [];
+    private readonly List<PlayerState> _bodies = []; // 結算撿取時用，免得每個 tick 都配置
     private readonly List<GameEvent> _events = [];
     private int _nextEntityId = 1;
     private int _naturalTimer;
@@ -36,6 +38,7 @@ public sealed class MatchSim
     public IReadOnlyList<LuckOrb> Orbs => _orbs;
     public IReadOnlyList<ZoneState> Zones => _zones;
     public IReadOnlyList<BagState> Bags => _bags;
+    public IReadOnlyList<DecoyState> Decoys => _decoys;
     /// <summary>最近一次 Step 產生的事件。</summary>
     public IReadOnlyList<GameEvent> Events => _events;
     /// <summary>已預告、尚未生成的自然氣運位置。預告前不對外公開。</summary>
@@ -56,6 +59,7 @@ public sealed class MatchSim
         _rng = new(seed);
         // 另用一組亂數，福袋的有無不影響自然氣運與掉落
         _bagRng = new(seed ^ 0xBA6);
+        _decoyRng = new(seed ^ 0xDEC0);
         _bagTimer = Config.BagFirstDelayTicks;
         CountdownLeft = Config.CountdownTicks;
         TicksLeft = Config.MatchTicks;
@@ -111,6 +115,7 @@ public sealed class MatchSim
             Buttons input = p.Id < inputs.Length ? inputs[p.Id] : Buttons.None;
             StepPlayer(p, input);
         }
+        StepDecoys();
         StepZones();
         StepScreens();
         StepBombs();
@@ -164,9 +169,67 @@ public sealed class MatchSim
                 break;
             case Profession.Commoner:
                 break; // 翻滾由 PlayerMotion 執行
+            case Profession.ShadowPuppeteer:
+                if (p.Luck < Professions.DecoyCost) return;
+                p.Luck -= Professions.DecoyCost;
+                Split(p);
+                break;
         }
         p.Motion.SkillCooldown = (ushort)p.Profession.Info().CooldownTicks;
         _events.Add(new(EventKind.SkillUsed, p.Motion.Center, p.Id, -1, (int)p.Profession));
+    }
+
+    /// <summary>分身從本尊身上分出來，之後各走各的。</summary>
+    private void Split(PlayerState p)
+    {
+        var body = new PlayerState { Id = p.Id, Name = p.Name, Team = p.Team, Motion = p.Motion, Luck = p.Luck };
+        var decoy = new DecoyState { Id = _nextEntityId++, Body = body, TicksLeft = Professions.DecoyTicks };
+        decoy.Shown = body;
+        // 這一刻兩個身體疊在一起，換不換位子都看不出來
+        if (_decoyRng.Range(0, 1) == 0) SwapShown(p, p, decoy);
+        _decoys.Add(decoy);
+    }
+
+    /// <summary>把放著 <paramref name="body"/> 的位子和 <paramref name="with"/> 的位子對調。</summary>
+    private void SwapShown(PlayerState owner, PlayerState body, DecoyState with)
+    {
+        if (with.Shown == body) return;
+        if (owner.Shown == body) owner.Shown = with.Shown;
+        else _decoys.Find(d => d.Shown == body)!.Shown = with.Shown;
+        with.Shown = body;
+    }
+
+    /// <summary>本尊做了分身做不到的事，誰都看得出是他，不必再藏。</summary>
+    private void Reveal(PlayerState p)
+    {
+        if (p.Shown == p) return;
+        _decoys.Find(d => d.Shown == p)!.Shown = p.Shown;
+        p.Shown = p;
+    }
+
+    private void StepDecoys()
+    {
+        foreach (DecoyState d in _decoys)
+        {
+            PlayerState body = d.Body;
+            body.Luck = _players[d.OwnerId].Luck;
+            body.Motion.SpeedPercent = InHostileZone(body) ? Professions.ZoneSpeedPercent : (byte)100;
+            // 只會移動：不能放爆竹，也不能再分身
+            PlayerMotion.Step(ref body.Motion, d.Input & ~(Buttons.Bomb | Buttons.Skill), Map, Tick);
+            d.TicksLeft--;
+        }
+        for (int i = _decoys.Count - 1; i >= 0; i--)
+            if (_decoys[i].TicksLeft <= 0) Vanish(_decoys[i], -1);
+    }
+
+    /// <param name="by">炸掉它的人；時間到則是 -1。</param>
+    private void Vanish(DecoyState d, int by)
+    {
+        // 先讓它回到自己的位子，留下來的位子才都有身體
+        PlayerState owner = _players[d.OwnerId];
+        SwapShown(owner, d.Body, d);
+        _decoys.Remove(d);
+        _events.Add(new(EventKind.DecoyGone, d.Body.Motion.Center, d.OwnerId, by));
     }
 
     private void StepZones()
@@ -193,6 +256,7 @@ public sealed class MatchSim
     private void TryPlaceBomb(PlayerState p, Buttons input)
     {
         if (p.BombCooldown > 0 || p.ActiveBombs >= BombLimit(p)) return;
+        Reveal(p);
         p.BombCooldown = Config.BombCooldownTicks;
         p.BombBuffer = 0;
         Trick trick = p.Trick;
@@ -211,7 +275,8 @@ public sealed class MatchSim
         {
             Tricks.Step(b.Trick, ref b.Body, Map, Tick);
             b.Fuse--;
-            if (b.Trick == Trick.Rocket && _players.Exists(p => p.Id != b.OwnerId && !Teams.Allied(_players[b.OwnerId], p) && p.CanBeHit && DistanceToBody(p, b.Body.Pos) <= Tricks.RocketTouch)) b.Fuse = 0;
+            if (b.Trick == Trick.Rocket && _players.Exists(p => p.Id != b.OwnerId && !Teams.Allied(_players[b.OwnerId], p) && p.CanBeHit && DistanceToBody(p, b.Body.Pos) <= Tricks.RocketTouch)
+                || b.Trick == Trick.Rocket && _decoys.Exists(d => d.OwnerId != b.OwnerId && !Teams.Allied(_players[b.OwnerId], d.Body) && DistanceToBody(d.Body, b.Body.Pos) <= Tricks.RocketTouch)) b.Fuse = 0;
         }
         // 先取出本 tick 所有到期者，依 Id 順序結算；連鎖只縮短引信，下幾 tick 才爆
         List<BombState> due = _bombs.FindAll(b => b.Fuse <= 0);
@@ -262,6 +327,9 @@ public sealed class MatchSim
         foreach (PlayerState p in _players)
             if (p.CanBeHit && !Teams.Allied(owner, p) && BlastReaches(at, p.Motion.Pos, radius))
                 Hit(p, owner, at);
+        // 分身只是散掉，不算命中，也掉不出氣運。自己的爆竹一樣會炸散自己的分身
+        foreach (DecoyState d in _decoys.FindAll(d => !Teams.Allied(owner, _players[d.OwnerId]) && BlastReaches(at, d.Body.Motion.Pos, radius)))
+            Vanish(d, b.OwnerId);
     }
 
     /// <summary>爆炸是否碰得到站在 feet 的玩家：碰撞框在半徑內，且頭、胸、腳任一點沒被牆或屏風擋住。</summary>
@@ -280,6 +348,7 @@ public sealed class MatchSim
 
     private void Hit(PlayerState p, PlayerState attacker, Vec2 from)
     {
+        Reveal(p);
         if (p.Ward > 0)
         {
             p.Ward = 0;
@@ -330,13 +399,17 @@ public sealed class MatchSim
     /// <summary>一顆氣運只有一個得主：最近者；等距時氣運較少者；再相同時 Id 較小者。</summary>
     private void ResolvePickups()
     {
+        _bodies.Clear();
+        _bodies.AddRange(_players);
+        foreach (DecoyState d in _decoys) _bodies.Add(d.Body);
         for (int i = _orbs.Count - 1; i >= 0; i--)
         {
             LuckOrb orb = _orbs[i];
             if (orb.PickupDelay > 0) continue;
             PlayerState? winner = null;
             float best = float.MaxValue;
-            foreach (PlayerState p in _players)
+            // 分身撿到的算本尊的；對手看到誰去撿都一樣，看不出真假
+            foreach (PlayerState p in _bodies)
             {
                 if (p.Stunned) continue;
                 float d = DistanceToBody(p, orb.Body.Pos);
@@ -344,6 +417,7 @@ public sealed class MatchSim
                 if (winner == null || d < best || (d == best && p.Luck < winner.Luck)) { winner = p; best = d; }
             }
             if (winner == null) continue;
+            winner = _players[winner.Id];
             winner.Luck += orb.Value;
             winner.LuckCollected += orb.Value;
             _orbs.RemoveAt(i);
@@ -401,6 +475,7 @@ public sealed class MatchSim
             PlayerState? winner = _players.Where(p => !p.Stunned && p.Trick == Trick.None && DistanceToBody(p, b.Body.Pos) <= Config.PickupRadius)
                 .MinBy(p => (DistanceToBody(p, b.Body.Pos), p.Luck, p.Id));
             if (winner == null) continue;
+            Reveal(winner);
             winner.Trick = b.Trick;
             b.Life = 0;
             _events.Add(new(EventKind.BagPicked, b.Body.Pos, winner.Id, -1, (int)b.Trick));

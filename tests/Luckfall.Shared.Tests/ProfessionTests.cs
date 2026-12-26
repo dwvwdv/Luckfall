@@ -221,26 +221,28 @@ public class ProfessionTests(ITestOutputHelper output)
         var nav = new NavGraph(map);
         // 先算好所有路徑，之後各執行緒只讀
         for (int n = 0; n < nav.Count; n++) nav.CostTo(0, n);
-        var luck = new long[4];
-        var wins = new int[4];
-        var casts = new int[4];
+        var luck = new long[Professions.All.Count];
+        var wins = new int[Professions.All.Count];
+        var casts = new int[Professions.All.Count];
         Parallel.For(0, matches, m =>
         {
-            Profession[] cast = [.. Enumerable.Range(0, 8).Select(i => (Profession)((i + m) % 4))];
+            Profession[] cast = [.. Enumerable.Range(0, 8).Select(i => (Profession)((i + m) % Professions.All.Count))];
             var sim = new MatchSim(map, [.. cast.Select((_, i) => $"{i}")], (ulong)m + 1000, null, cast);
             BotBrain[] bots = [.. Enumerable.Range(0, 8).Select(i => new BotBrain(i, nav, (ulong)(m * 50 + i)))];
+            var puppeteer = new Puppeteer(nav, (ulong)m);
             var inputs = new Buttons[8];
             while (sim.Phase != MatchPhase.Finished)
             {
                 for (int i = 0; i < 8; i++) inputs[i] = bots[i].Think(sim);
+                puppeteer.Drive(sim);
                 sim.Step(inputs);
                 foreach (GameEvent e in sim.Events) if (e.Kind == EventKind.SkillUsed) Interlocked.Increment(ref casts[e.Amount]);
             }
             foreach (PlayerState p in sim.Players) Interlocked.Add(ref luck[(int)p.Profession], p.Luck);
             foreach (RankEntry r in sim.Ranking().Where(r => r.Rank == 1)) Interlocked.Increment(ref wins[(int)cast[r.PlayerId]]);
         });
-        for (int i = 0; i < 4; i++)
-            output.WriteLine($"{map.Name} {Professions.All[i].Name} 平均氣運={luck[i] / (matches * 2f):F0} 勝場={wins[i]}/{matches} 每場每人施放={casts[i] / (matches * 2f):F1}");
+        for (int i = 0; i < luck.Length; i++)
+            output.WriteLine($"{map.Name} {Professions.All[i].Name} 平均氣運={luck[i] / (matches * 8f / Professions.All.Count):F0} 勝場={wins[i]}/{matches} 每場每人施放={casts[i] / (matches * 8f / Professions.All.Count):F1}");
         double average = luck.Average();
         Assert.All(luck, l => Assert.InRange(l / average, .75, 1.25));
         Assert.All(casts, c => Assert.True(c > matches));

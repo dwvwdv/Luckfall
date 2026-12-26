@@ -7,6 +7,12 @@ public readonly record struct PlayerView(
 public readonly record struct ZoneView(int Id, int OwnerId, Vec2 Pos, int TicksLeft);
 public readonly record struct BombView(int Id, int OwnerId, Vec2 Pos, int Fuse, Trick Trick);
 public readonly record struct BagView(int Id, Vec2 Pos, int Life);
+/// <param name="TicksLeft">只有放的人和隊友知道；對手看到的是 0，而且不知道這是分身還是本尊，見 <see cref="PlayerState.Shown"/>。</param>
+public readonly record struct DecoyView(int Id, int OwnerId, Vec2 Pos, Vec2 Vel, sbyte Facing, bool OnGround, int TicksLeft)
+{
+    /// <summary>收件者看得出是假的。</summary>
+    public bool Known => TicksLeft > 0;
+}
 public readonly record struct OrbView(int Id, Vec2 Pos, int Value, bool Natural, int Life);
 
 /// <summary>
@@ -25,6 +31,7 @@ public sealed class MatchSnapshot
     public required OrbView[] Orbs { get; init; }
     public required ZoneView[] Zones { get; init; }
     public required BagView[] Bags { get; init; }
+    public required DecoyView[] Decoys { get; init; }
     /// <summary>倒下的屏風，每面一個位元。</summary>
     public required byte Fallen { get; init; }
     /// <summary>收件者自己的技能剩餘冷卻。</summary>
@@ -39,13 +46,25 @@ public sealed class MatchSnapshot
         PendingNatural = sim.NaturalSeenBy(viewerId),
         Fallen = sim.Fallen,
         SkillCooldown = sim.Players[viewerId].Motion.SkillCooldown,
-        Players = [.. sim.Players.Select(p => new PlayerView(p.Id, p.Name, p.Motion.Pos, p.Motion.Vel, p.Motion.Facing,
-            p.Motion.OnGround, p.Stunned, p.Protect > 0, p.Ward > 0, p.Motion.Roll > 0, p.Profession, p.Luck, p.HitsLanded, p.HitsTaken, p.LuckCollected, p.Trick, p.Team))],
+        Players = [.. sim.Players.Select(p => View(p, Knows(sim, viewerId, p.Id) ? p.Motion : p.Shown.Motion))],
         Bombs = [.. sim.Bombs.Select(b => new BombView(b.Id, b.OwnerId, b.Body.Pos, b.Fuse, b.Trick))],
         Orbs = [.. sim.Orbs.Select(o => new OrbView(o.Id, o.Body.Pos, o.Value, o.Natural, o.Life))],
         Zones = [.. sim.Zones.Select(z => new ZoneView(z.Id, z.OwnerId, z.Pos, z.TicksLeft))],
         Bags = [.. sim.Bags.Select(b => new BagView(b.Id, b.Body.Pos, b.Life))],
+        Decoys = [.. sim.Decoys.Select(d => View(d, Knows(sim, viewerId, d.OwnerId)))],
     };
+
+    /// <summary>自己與隊友的分身看得出是假的。</summary>
+    private static bool Knows(MatchSim sim, int viewer, int owner) => viewer == owner || Teams.Allied(sim.Players[viewer], sim.Players[owner]);
+
+    private static PlayerView View(PlayerState p, in MotionState m) => new(p.Id, p.Name, m.Pos, m.Vel, m.Facing,
+        m.OnGround, p.Stunned, p.Protect > 0, p.Ward > 0, p.Motion.Roll > 0, p.Profession, p.Luck, p.HitsLanded, p.HitsTaken, p.LuckCollected, p.Trick, p.Team);
+
+    private static DecoyView View(DecoyState d, bool known)
+    {
+        MotionState m = (known ? d.Body : d.Shown).Motion;
+        return new(d.Id, d.OwnerId, m.Pos, m.Vel, m.Facing, m.OnGround, known ? d.TicksLeft : 0);
+    }
 
     public List<RankEntry> Ranking() =>
         Rankings.Build(Players.Select(p => (p.Id, p.Name, p.Luck)));

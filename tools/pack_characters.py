@@ -13,7 +13,7 @@ from PIL import Image, ImageEnhance
 
 CELL, COLUMNS, FOOT_ROW = 48, 9, 37  # FOOT_ROW 要等於 Art.FootY - 1
 ROWS = ["idle", "run", "jump", "hurt", "throw", "cast", "victory"]
-SKINS = ["talisman_adept", "formation_master", "fortune_teller", "commoner"]
+SKINS = ["talisman_adept", "formation_master", "fortune_teller", "commoner", "shadow_puppeteer"]
 ATLAS = Path(__file__).resolve().parent.parent / "assets/characters"
 
 

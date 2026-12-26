@@ -3,7 +3,7 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>四選一的職業牌，主選單與大廳共用。</summary>
+/// <summary>五選一的職業牌，主選單與大廳共用。</summary>
 public partial class ProfessionPicker(Settings settings) : VBoxContainer
 {
     private readonly List<(Profession Job, Label Name)> _names = [];

@@ -317,9 +317,10 @@ public partial class Hud : CanvasLayer
         _touch.Refresh(trick, (float)s.SkillCooldown / job.CooldownTicks);
         _cooldown.MaxValue = job.CooldownTicks;
         _cooldown.Value = job.CooldownTicks - s.SkillCooldown;
-        _skill.Text = s.SkillCooldown == 0 ? $"{job.Skill}　可用" : $"{job.Skill}　{(s.SkillCooldown - 1) / MatchConfig.TickRate + 1} 秒";
-        _skill.LabelSettings.FontColor = s.SkillCooldown == 0 ? Palette.Jade : Palette.InkSoft;
-        _skillIcon.Modulate = s.SkillCooldown == 0 ? Colors.White : new(.5f, .48f, .5f);
+        bool broke = s.Players[_localId].Profession == Profession.ShadowPuppeteer && s.Players[_localId].Luck < Professions.DecoyCost;
+        _skill.Text = broke ? "氣運不足" : s.SkillCooldown == 0 ? $"{job.Skill}　可用" : $"{job.Skill}　{(s.SkillCooldown - 1) / MatchConfig.TickRate + 1} 秒";
+        _skill.LabelSettings.FontColor = s.SkillCooldown == 0 && !broke ? Palette.Jade : Palette.InkSoft;
+        _skillIcon.Modulate = s.SkillCooldown == 0 && !broke ? Colors.White : new(.5f, .48f, .5f);
 
         // 時間不會自己跳，少了一大截就是伺服器提前收尾
         if (s.Phase == MatchPhase.Playing && _ticksLeft - s.TicksLeft > 5 * MatchConfig.TickRate) Praise("對手都離開了");
