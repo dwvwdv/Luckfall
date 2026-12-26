@@ -9,15 +9,19 @@ public enum Tune { Day, Night, Stream }
 public partial class Audio(Settings settings) : Node
 {
     // SkillTalisman 起的四項順序必須與 Profession 相同，ShoutFortune 起的四項與 Shouts.Lines 相同
-    public enum Sound { Jump, Place, Explode, Hit, Coin, Natural, SkillTalisman, SkillFormation, SkillFortune, SkillRoll, Ward, Tick, Start, Finish, Click, Drum, Bag, Rocket, Splash, Whoosh, Passage, Topple, ShoutFortune, ShoutGiveBack, ShoutClose, ShoutThanks, Step, Land, Victory, Settled, Ready, Fuse, Move, Score, Chime, Firework, Simmer, Geyser }
+    public enum Sound { Jump, Place, Explode, Hit, Coin, Natural, SkillTalisman, SkillFormation, SkillFortune, SkillRoll, Ward, Tick, Start, Finish, Click, Drum, Bag, Rocket, Splash, Whoosh, Passage, Topple, ShoutFortune, ShoutGiveBack, ShoutClose, ShoutThanks, Step, Land, Victory, Settled, Ready, Fuse, Move, Score, Chime, Firework, Simmer, Geyser, ExplodeSharp, ExplodeCrackle, ExplodeWet, ExplodeFar }
 
     private static readonly string[] Files =
         ["jump", "place", "explode", "hit", "coin", "natural", "skill_talisman", "skill_formation", "skill_fortune", "skill_roll", "ward", "tick", "start", "finish", "click", "drum", "bag", "rocket", "splash", "whoosh", "passage", "topple",
-         "shout_fortune", "shout_giveback", "shout_close", "shout_thanks", "step", "land", "victory", "settled", "ready", "fuse", "move", "score", "chime", "firework", "simmer", "geyser"];
+         "shout_fortune", "shout_giveback", "shout_close", "shout_thanks", "step", "land", "victory", "settled", "ready", "fuse", "move", "score", "chime", "firework", "simmer", "geyser", "explode_sharp", "explode_crackle", "explode_wet", "explode_far"];
     private const int Voices = 16;
     /// <summary>超過這個距離（像素）就聽不見。</summary>
     private const float Range = 620;
     private const float Silent = -80;
+    /// <summary>約半個畫面寬，再遠的爆炸就在畫面外。</summary>
+    private const float FarBlast = 260;
+    private static readonly Sound[] Blasts = [Sound.Explode, Sound.ExplodeSharp, Sound.ExplodeCrackle];
+    private Sound _lastBlast;
     /// <summary>戰鼓比配樂響，壓低一半才不會蓋過音效。</summary>
     private const float DrumLevel = .5f;
     /// <summary>環境聲只當背景，不能搶過爆竹與腳步。</summary>
@@ -155,6 +159,15 @@ public partial class Audio(Settings settings) : Node
         voice.VolumeLinear = volume;
         voice.PitchScale = pitch * (float)GD.RandRange(.96, 1.04);
         voice.Play();
+    }
+
+    /// <summary>八個人混戰時一直在響，近處的輪流換，不連著用同一種；遠處與水裡的只剩悶響，聽得出離自己多遠。</summary>
+    public void Explode(Vector2 offset, bool big, bool wet)
+    {
+        Sound sound = wet ? Sound.ExplodeWet : Sound.ExplodeFar;
+        if (!wet && offset.Length() < FarBlast)
+            sound = _lastBlast = Blasts.Where(b => b != _lastBlast).ElementAt((int)(GD.Randi() % 2));
+        Play(sound, offset, big ? .68f : 1);
     }
 
     /// <summary>連續撿取時音高逐步上升。</summary>
