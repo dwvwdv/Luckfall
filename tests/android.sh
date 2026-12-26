@@ -118,7 +118,29 @@ adb shell pidof $app
 clean
 }
 
+# 結算存成圖片，再按一次把圖片與動圖傳給朋友
+picture() {
+launch "--,--demo,--seed=5,--speed=20,--match-seconds=60"
+sleep 75
+shot 13-result
+adb shell input tap $(at $((view / 2 + 441)) 595)
+for _ in $(seq 30); do sleep 4; ! adb shell ls /sdcard/Pictures/奪運/ | grep -q gif || break; done
+sleep 4
+adb shell ls -l /sdcard/Pictures/奪運/ | tee pictures.log
+shot 14-saved
+grep -q "\.png" pictures.log
+grep -q "\.gif" pictures.log
+adb shell input tap $(at $((view / 2 + 441)) 595); sleep 8
+shot 15-send
+adb shell dumpsys activity activities | grep -i "ResumedActivity" | tee share.log
+grep -qiE "chooser|resolver" share.log || { echo "沒有打開分享清單"; log | tail -40; return 1; }
+adb shell input keyevent BACK; sleep 3
+adb shell pidof $app
+clean
+}
+
 part "用手指操作" fingers
+part "結算圖片存起來並分享" picture
 part "自動打完一場" demo
 part "和電腦上的伺服器連線打一場" online
 # 後端要先用 docker compose 開好，沒有就略過
