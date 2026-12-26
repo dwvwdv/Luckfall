@@ -563,7 +563,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         if (b.Last is { } last)
         {
             string who = last.Names.Length <= 2 ? string.Join("、", last.Names) : $"{last.Names[0]} 等 {last.Names.Length} 人";
-            notes.Add(Ui.Text($"上週{(friends ? "好友中" : "")}奪運最多：{who}，{last.Score} 次", 24, Palette.Cinnabar));
+            string mine = last.Own is { } o && o.Score < last.Score ? $"；你{(o.Rank > 0 ? $"第 {o.Rank} 名，" : " ")}{o.Score} 次" : "";
+            notes.Add(Ui.Text($"上週{(friends ? "好友中" : "")}奪運最多：{who}，{last.Score} 次{mine}", 24, Palette.Cinnabar));
         }
         if (notes.Count > 0) Add([.. notes]);
         (string Id, string Name)[] boards = [("week_wins", "本週奪運"), ("wins", "累計奪運"), ("best_luck", "最高氣運")];
