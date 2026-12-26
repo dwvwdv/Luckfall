@@ -6,6 +6,10 @@ set -eu
 apk=$1 shots=$2 newer=${3:-}
 app=com.lazyrhythm.luckfall
 mkdir -p "$shots"
+# 模擬器偶爾關不掉，CI 會一直等到逾時。測完一分鐘後還在就強制結束，不影響測試的結果
+if [ -n "${CI:-}" ]; then
+  trap 'setsid sh -c "sleep 60; pkill -9 \"qemu-system|crashpad_handle|netsimd\"" > /dev/null 2>&1 < /dev/null &' EXIT
+fi
 launch() { # 參數以逗號隔開
   adb shell am force-stop $app
   adb logcat -c
