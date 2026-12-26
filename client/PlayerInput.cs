@@ -144,6 +144,7 @@ public static class PlayerInput
     public static void Register(Settings settings)
     {
         RumbleOn = settings.Rumble;
+        TouchPad.SizeIndex = settings.PadSize;
         if (settings.OldKeys)
         {
             int toss = Array.FindIndex(Actions, a => a.Button == Throw);
