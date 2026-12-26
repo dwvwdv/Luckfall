@@ -126,6 +126,21 @@ test("配對成功的人拿到同一個房號與各自的票證", { timeout: 600
   found.forEach((f, i) => assert.deepEqual([openTicket(f.ticket).user, openTicket(f.ticket).room], [users[i].id.replaceAll("-", ""), "~" + f.room]));
 });
 
+test("同一個帳號在兩台裝置上配對，不會配到自己", { timeout: 60000 }, async () => {
+  const [me, other] = await Promise.all(["我", "別人"].map(login));
+  let found = 0;
+  const mine = [search(me), search(me)].map(p => p.then(n => { found++; return n; }));
+  // 每 5 秒湊一次，最多等 3 次就會用現有的人開局
+  await new Promise(r => setTimeout(r, 20000));
+  // 假的遊戲伺服器沒有持續報到，等久了會算離線
+  await beat();
+  assert.equal(found, 0);
+  const n = await search(other);
+  // 通知會送到同一個帳號的每一台
+  assert.equal((await Promise.race(mine)).content.room, n.content.room);
+  await beat();
+});
+
 test("只分配到同版本的伺服器，不同版本的人不會配在一起", { timeout: 60000 }, async () => {
   const other = randomUUID();
   assert.equal((await beat({ id: other, port: 7996, version: 0 })).status, 400);
