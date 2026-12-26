@@ -56,7 +56,7 @@ public partial class TitleBook(Settings settings) : Panel
             if (times > 0) have++;
             Label way = Ui.Text(how, 24, times > 0 ? Palette.Ink : Palette.InkSoft), count = Ui.Text(times > 0 ? $"{times} 次" : "還沒得過", 24, times > 0 ? Palette.Jade : Palette.InkSoft);
             way.SizeFlagsVertical = count.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            table.AddChild(times > 0 ? Pick(name) : Ui.Text(name, 24, Palette.InkSoft));
+            table.AddChild(times > 0 ? Shown(name) : Ui.Text(name, 24, Palette.InkSoft));
             if (times > 0) _earned.Add((name, $"{times} 次", count));
             table.AddChild(way);
             table.AddChild(count);
@@ -64,7 +64,7 @@ public partial class TitleBook(Settings settings) : Panel
         box.AddChild(table);
         Refresh();
         int all = All.Length + Titles.Mastery.Count;
-        box.AddChild(Ui.Centered(have == 0 ? "打完一局在結算頒發" : $"收集了 {have} / {all}，點稱號可以戴上，連線時朋友看得到", 24, Palette.Jade));
+        box.AddChild(Ui.Centered(have == 0 ? "打完一局在結算頒發" : $"收集了 {have} / {all}，戴上稱號，爆竹會炸出它的花樣，朋友也看得到", 24, Palette.Jade));
         Button done = Ui.Button("完成", () => _close());
         box.AddChild(Ui.Row(done));
         done.GrabFocus();
@@ -77,8 +77,17 @@ public partial class TitleBook(Settings settings) : Panel
             have++;
             Label mark = Ui.Text("", 24, Palette.Jade);
             _earned.Add((name, "", mark));
-            return Ui.Row(Pick(name), mark);
+            return Ui.Row(Shown(name), mark);
         }
+    }
+
+    /// <summary>前面擺上戴著時爆竹炸出的花樣。</summary>
+    private HBoxContainer Shown(string name)
+    {
+        HBoxContainer row = Ui.Row(Flourish.Picture(name), Pick(name));
+        row.Alignment = BoxContainer.AlignmentMode.Begin;
+        row.AddThemeConstantOverride("separation", 8);
+        return row;
     }
 
     /// <summary>得過的稱號，再按一次就拿下來。平常只有字，指到才出現底色。</summary>

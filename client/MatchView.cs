@@ -90,7 +90,7 @@ public partial class MatchView : Node2D
         _prev = _now = first;
         _localId = localId;
         _dodges = new(map, Rules);
-        (_fx.NameCulprit, _fx.Wet) = (!Staged, InWater);
+        (_fx.NameCulprit, _fx.Wet, _fx.TitleOf) = (!Staged, InWater, TitleOf);
         _font = ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
         _backdrop = new(map) { ZIndex = -20 };
         AddChild(_backdrop);
@@ -141,7 +141,7 @@ public partial class MatchView : Node2D
     }
 
     /// <summary>新手教學還沒結束，一次只教一件事；或是在觀戰，按鍵的用途不同。這時不寫機關提示。</summary>
-    /// <summary>這個人戴著的稱號；開場時寫在名字上面。</summary>
+    /// <summary>這個人戴著的稱號；開場時寫在名字上面，也決定爆竹炸出的花樣。</summary>
     public Func<int, string> TitleOf { private get; init; } = _ => "";
     /// <summary>稱號寫到什麼時候，之後收起來，混戰時才不擋畫面。</summary>
     private float _introduced = 4;

@@ -260,7 +260,29 @@ def tricks():
     )])
 
 
-for make in (tricks, blast, reach_ring, zone, taiji, ward, puff, pulse, small):
+def flourish():
+    """戴著稱號的人，爆竹炸出來的花樣。順序同 client/Flourish.cs，不能像氣運、爆竹或福袋，免得以為撿得到。"""
+    c = {"k": INK, "r": (0xC8, 0x34, 0x2C), "g": (0xF0, 0xC0, 0x30), "o": (0xE8, 0x7A, 0x24), "p": (0xF8, 0xF0, 0xD8), "f": (0xF0, 0x8C, 0xA8), "F": (0xD0, 0x50, 0x78),
+         "l": (0x7C, 0xC0, 0x4C), "L": (0x3C, 0x84, 0x3C), "b": (0x5C, 0xA8, 0xD8), "B": (0xB4, 0xDC, 0xF0), "v": (0xA0, 0x78, 0xD0), "V": (0xD8, 0xC0, 0xF4), "y": (0xF4, 0xDC, 0x78), "s": (0xB8, 0x88, 0x40), "n": MIST}
+    strip("flourish", [art(rows, c) for rows in (
+        # 牡丹、四葉草、火星、風車、雲、錦鯉
+        ["...kkk...", ".kkfffkk.", "kffFfFffk", "kfFfgfFfk", "kffgggffk", "kfFfgfFfk", "kffFfFffk", ".kkfffkk.", "...kkk..."],
+        [".kkk.kkk.", "klllklllk", "kllLlLllk", "klLlLlLlk", ".kllLllk.", "klLlLlLlk", "kllLlLllk", "klllkLllk", ".kkkkLkk."],
+        ["....k....", "...kok...", "...kok...", ".kkogokk.", "koogpgook", ".kkogokk.", "...kok...", "...kok...", "....k...."],
+        [".kkk.kk..", "kbbbkfFk.", ".kbbkffFk", "..kbkfffk", ".kkkgkkk.", "kfffkbk..", "kFffkbbk.", ".kFfkbbbk", "..kk.kkk."],
+        [".........", "...kkk...", "..kpppkk.", ".kpppppBk", "kppBpppBk", "kpBBBppBk", "kBBBBBBBk", ".kkkkkkk.", "........."],
+        [".........", "..kkk..k.", ".koookkok", "kpooopook", "kkopooook", "kpooopook", ".kppokkok", "..kkk..k.", "........."],
+        # 竹葉、符紙、八卦、星斗、斗笠、令旗
+        ["......kkk", "....kkllk", "...kllLlk", "..kllLlk.", ".kllLllk.", ".klLllk..", ".kLllk...", "kLkkk....", "kk......."],
+        [".kkkkkkk.", ".kyyryyk.", ".kyrrryk.", ".kyyryyk.", ".kyrrryk.", ".kyryryk.", ".kyrrryk.", ".kyyyyyk.", ".kkkkkkk."],
+        ["..kkkkk..", ".kpppnnk.", "kppppnnnk", "kppnppnnk", "kpppppnnk", "kpppnnpnk", "kpppnnnnk", ".kppnnnk.", "..kkkkk.."],
+        ["....k....", "...kVk...", "...kVk...", "kkkVVVkkk", "kvVVVVVvk", ".kvVVVvk.", ".kVVvVVk.", "kVvkkkvVk", "kkk...kkk"],
+        [".........", "....k....", "...kyk...", "..kysyk..", ".kysysyk.", "kysysysyk", "ksssssssk", ".kkkkkkk.", "........."],
+        ["kk.......", "kskkkk...", "ksrrrrkk.", "ksrgrrrrk", "ksrrrrkk.", "kskkkk...", "ksk......", "ksk......", "kkk......"],
+    )])
+
+
+for make in (tricks, flourish, blast, reach_ring, zone, taiji, ward, puff, pulse, small):
     make()
 # 大爆竹的半徑見 Tricks.BigPercent
 reach_ring("reach_big", 80)
