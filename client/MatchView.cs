@@ -80,6 +80,9 @@ public partial class MatchView : Node2D
     /// <summary>跟著 <c>localId</c> 這個人看，看的人自己沒有下場；大字要寫出在說誰，手把也不震。</summary>
     public bool Watching { private get; init; }
 
+    /// <summary>單機時自己叫「你」；做給別人看的動圖要換成名字。</summary>
+    public (int Id, string Name)? Signed { private get; init; }
+
     public void Setup(ArenaMap map, MatchSnapshot first, int localId, Audio? audio)
     {
         _audio = audio;
@@ -658,7 +661,7 @@ public partial class MatchView : Node2D
         _names.Clear();
         foreach (PlayerView p in _now.Players.OrderByDescending(p => p.Id == _localId).ThenByDescending(p => p.Pos.Y).ThenBy(p => p.Id))
         {
-            string name = p.Away ? $"{p.Name}・離線" : p.Name;
+            string name = Signed is { } own && own.Id == p.Id ? own.Name : p.Away ? $"{p.Name}・離線" : p.Name;
             Color ink = p.Away ? Palette.InkSoft : Palette.Players[p.Id].Darkened(.3f);
             Vector2 feet = PlayerPos(p.Id), size = _font.GetStringSize(name, HorizontalAlignment.Left, -1, NameSize);
             string title = _time < _introduced && !Staged ? TitleOf(p.Id) : "";
