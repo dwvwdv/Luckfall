@@ -116,6 +116,45 @@ public sealed class ArenaDraft
         return from y in Enumerable.Range(top, bottom - top + 1) from x in Enumerable.Range(left, right - left + 1) select (x, y);
     }
 
+    /// <summary>框住的一塊搬得動多遠：留在外牆以內。跨過正中央的只能上下搬，左右搬會和自己的鏡射撞在一起。</summary>
+    public (int X, int Y) Reach(int x0, int y0, int x1, int y1, int dx, int dy)
+    {
+        (int left, int right, int top, int bottom) = Block(x0, y0, x1, y1);
+        if (left > right || top > bottom) return (0, 0);
+        bool centred = left < Width / 2 && right >= Width / 2;
+        return (centred ? 0 : Math.Clamp(dx, 1 - left, Width - 2 - right), Math.Clamp(dy, 1 - top, Height - 2 - bottom));
+    }
+
+    /// <summary>框裡搬得走的東西；空格不算，整張在水底時水也不算。</summary>
+    public IEnumerable<(int X, int Y)> Pieces(int x0, int y0, int x1, int y1)
+    {
+        (int left, int right, int top, int bottom) = Block(x0, y0, x1, y1);
+        bool sunken = Sunken;
+        for (int y = top; y <= bottom; y++)
+            for (int x = left; x <= right; x++)
+                if (_cells[x, y] is var tile && tile != '.' && !(sunken && tile == 'w')) yield return (x, y);
+    }
+
+    /// <summary>把框裡的東西搬到別處，另一邊跟著搬。蓋到的地方換成搬來的，框裡的空格不會擦掉底下的東西。</summary>
+    /// <returns>有沒有改到東西。</returns>
+    public bool Move(int x0, int y0, int x1, int y1, int dx, int dy)
+    {
+        (dx, dy) = Reach(x0, y0, x1, y1, dx, dy);
+        if (dx == 0 && dy == 0) return false;
+        IReadOnlyList<string> before = Rows;
+        bool sunken = Sunken;
+        // 先全部拿起來再放，才不會搬到一半蓋掉自己
+        (int X, int Y, char Tile)[] lifted = [.. Pieces(x0, y0, x1, y1).Select(c => (c.X, c.Y, _cells[c.X, c.Y]))];
+        foreach (var (x, y, _) in lifted) Put(x, y, '.');
+        foreach (var (x, y, tile) in lifted) Put(x + dx, y + dy, tile);
+        if (sunken) Flood();
+        return !before.SequenceEqual(Rows);
+    }
+
+    /// <summary>方框在外牆以內的部分。</summary>
+    private (int Left, int Right, int Top, int Bottom) Block(int x0, int y0, int x1, int y1) =>
+        (Math.Max(1, Math.Min(x0, x1)), Math.Min(Width - 2, Math.Max(x0, x1)), Math.Max(1, Math.Min(y0, y1)), Math.Min(Height - 2, Math.Max(y0, y1)));
+
     private bool Inside(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height;
 
     private void Put(int x, int y, char tile)

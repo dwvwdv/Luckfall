@@ -26,6 +26,7 @@ public partial class ArenaEditor(int slot) : Panel
         ('{', "往左吹", "橫風，推著人和爆竹走"),
         ('~', "冰面", "站在上面煞不住"),
         ('w', "水", "走得慢，但跳得更高；拉出一片會避開平台"),
+        (Stage.Hand, "搬移", "先框一塊，再從框裡拖到新位置"),
     ];
 
     private static readonly (int Width, int Height, string Name)[] Sizes = [(40, 24, "小"), (52, 26, "中"), (60, 34, "大")];
@@ -64,6 +65,7 @@ public partial class ArenaEditor(int slot) : Panel
 
         _stage = new Stage { Tile = Tools[0].Tile };
         _stage.Painted += (from, to, tile) => Change(() => _draft.Paint(from.X, from.Y, to.X, to.Y, tile));
+        _stage.Moved += (from, to, by) => Change(() => _draft.Move(from.X, from.Y, to.X, to.Y, by.X, by.Y));
         _stage.Entered += () => Say(PlayerInput.UsingPad
             ? "方向鍵移動，按住 A 拉出一塊，X 擦掉，LB／RB 換工具，Y 復原，按下右搖桿重做，B 回工具列"
             : "方向鍵移動，按住 Enter 拉出一塊，Delete 擦掉，PageUp／PageDown 換工具，Ctrl+Z 復原，Ctrl+Y 重做，Esc 回工具列");
@@ -318,7 +320,18 @@ public partial class ArenaEditor(int slot) : Panel
         /// <summary>按了返回，不再操作場地。</summary>
         public event Action? Left;
 
-        public char Tile { get; set; }
+        /// <summary>不是圖塊，是搬移工具。</summary>
+        public const char Hand = 'M';
+        private char _tile;
+        public char Tile
+        {
+            get => _tile;
+            set => (_tile, _held) = (value, null);
+        }
+        /// <summary>搬移工具框住的一塊。</summary>
+        private (Vector2I From, Vector2I To)? _held;
+        /// <summary>框好的一塊要搬多遠。</summary>
+        public event Action<Vector2I, Vector2I, Vector2I>? Moved;
         public event Action<Vector2I, Vector2I, char>? Painted;
         /// <summary>滑鼠中鍵點了場地上的這種東西，想接著畫一樣的。</summary>
         public event Action<char>? Sampled;
@@ -360,7 +373,7 @@ public partial class ArenaEditor(int slot) : Panel
 
         public void Show(ArenaDraft draft)
         {
-            _draft = draft;
+            (_draft, _held) = (draft, null);
             if (_at.X >= 0) _at = _at.Clamp(Vector2I.Zero, new(draft.Width - 1, draft.Height - 1));
             _world?.QueueFree();
             ArenaMap map = draft.Build();
@@ -477,9 +490,31 @@ public partial class ArenaEditor(int slot) : Panel
             {
                 char tile = Brush;
                 (_from, _erasing, _keyed) = (null, false, false);
-                Painted?.Invoke(from, _at, tile);
+                Finish(from, tile);
             }
             return true;
+        }
+
+        /// <summary>從 <paramref name="from"/> 拉到游標所在的格子，放開了。</summary>
+        private void Finish(Vector2I from, char tile)
+        {
+            if (tile != Hand) { Painted?.Invoke(from, _at, tile); return; }
+            if (_held is { } held && Within(held, from))
+            {
+                // 放下就不再框著：框裡可能多了原本在那裡的東西，再拖會一起帶走
+                _held = null;
+                Moved?.Invoke(held.From, held.To, Carry(held, from));
+            }
+            else _held = _draft!.Pieces(from.X, from.Y, _at.X, _at.Y).Any() ? (from, _at) : null;
+        }
+
+        private static bool Within((Vector2I From, Vector2I To) held, Vector2I at) =>
+            at.X >= Math.Min(held.From.X, held.To.X) && at.X <= Math.Max(held.From.X, held.To.X) && at.Y >= Math.Min(held.From.Y, held.To.Y) && at.Y <= Math.Max(held.From.Y, held.To.Y);
+
+        private Vector2I Carry((Vector2I From, Vector2I To) held, Vector2I from)
+        {
+            (int x, int y) = _draft!.Reach(held.From.X, held.From.Y, held.To.X, held.To.Y, _at.X - from.X, _at.Y - from.Y);
+            return new(x, y);
         }
 
         private Vector2I Cell(Vector2 at)
@@ -515,7 +550,7 @@ public partial class ArenaEditor(int slot) : Panel
                 else if (_from is { } from && _erasing == (click.ButtonIndex == MouseButton.Right))
                 {
                     _from = null;
-                    Painted?.Invoke(from, _at, Brush);
+                    Finish(from, Brush);
                     _erasing = false;
                 }
                 // 手指離開後沒有停在哪一格
@@ -555,6 +590,7 @@ public partial class ArenaEditor(int slot) : Panel
                         DrawString(font, at + new Vector2(2, 12), player ? "人" : "運", HorizontalAlignment.Left, -1, 12, player ? Palette.Paper : Palette.Ink);
                     }
                 foreach ((int x, int y) in stage._marked) Mark(x, y, stage._markColor);
+                if (stage._tile == Hand && !stage._erasing) { DrawHeld(draft); return; }
                 if (stage._at.X < 0) return;
                 Vector2I from = stage._from ?? stage._at, to = stage._at;
                 (int X, int Y)[] area = [.. draft.Area(from.X, from.Y, to.X, to.Y, stage.Brush)];
@@ -564,6 +600,29 @@ public partial class ArenaEditor(int slot) : Panel
                     Mark(x, y, Palette.Gold);
                     Mark(draft.Width - 1 - x, y, new Color(Palette.Gold, .5f));
                 }
+            }
+
+            /// <summary>框住的一塊；拖著走時東西先畫在新位置。</summary>
+            private void DrawHeld(ArenaDraft draft)
+            {
+                if (stage._held is { } held && (stage._from is not { } grip || Within(held, grip)))
+                {
+                    Vector2I by = stage._from is { } from ? stage.Carry(held, from) : Vector2I.Zero;
+                    foreach ((int x, int y) in draft.Pieces(held.From.X, held.From.Y, held.To.X, held.To.Y))
+                    {
+                        Mark(x + by.X, y + by.Y, Palette.Gold);
+                        Mark(draft.Width - 1 - x - by.X, y + by.Y, new Color(Palette.Gold, .5f));
+                    }
+                    Frame(held.From + by, held.To + by);
+                }
+                else if (stage._at.X >= 0) Frame(stage._from ?? stage._at, stage._at);
+            }
+
+            private void Frame(Vector2I from, Vector2I to)
+            {
+                var box = new Rect2((Vector2)new Vector2I(Math.Min(from.X, to.X), Math.Min(from.Y, to.Y)) * S, (Vector2)((from - to).Abs() + Vector2I.One) * S);
+                DrawRect(box.Grow(1), Palette.Ink, false, 4);
+                DrawRect(box.Grow(1), Palette.Paper, false, 2);
             }
 
             /// <summary>踩得住的圖塊，畫的時候標出從上面跳得到多高。</summary>
