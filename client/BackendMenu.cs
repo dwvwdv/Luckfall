@@ -684,7 +684,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private void ShowAccount()
     {
         string email = _backend!.Profile!.Email;
-        Page("帳號", email != "" ? $"已綁定 {Masked(email)}" : "目前的帳號只存在這台裝置，綁定信箱後可以在別台電腦或手機登入，稱號與單機紀錄也會跟著");
+        Page("帳號", email != "" ? $"已綁定 {Masked(email)}" : _backend.Profile.Devices > 1 ? "這個帳號在你的其他裝置也能用。綁定信箱後，裝置都換掉也找得回來" : "帳號只存在這台裝置。綁定信箱或用代碼，就能在別台電腦或手機登入，稱號與單機紀錄也會跟著");
         string address = "", password = "";
         LineEdit mail = Ui.Field("", 100, t => address = t.Trim()), secret = Ui.Field("", 64, t => password = t);
         secret.Secret = true;
@@ -700,17 +700,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Button login = null!;
         login = Small("用信箱登入別的帳號", () =>
         {
-            // 沒綁信箱的帳號換掉就找不回來，要再按一次才繼續
-            if (email == "" && !warned) { warned = true; Say("目前的帳號沒有綁定信箱，換掉後就找不回來。確定的話再按一次", true); return; }
-            Run("登入中……", async () =>
-            {
-                string device = AccountFile.NewDeviceId();
-                await _backend.SwitchToEmail(address, password, device, _closed.Token);
-                account.ChangeAccount(device);
-                settings.PlayerName = _backend.Profile!.Name;
-                settings.Save();
-                ShowHome();
-            });
+            if (!MayLeave(ref warned)) return;
+            SwitchAccount(device => _backend.SwitchToEmail(address, password, device, _closed.Token));
         });
         Add(link, login);
         bool sure = false;
@@ -721,10 +712,56 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             // 刪完離開這一頁；留著會馬上又建立新帳號
             Run("刪除中……", async () => { await _backend.DeleteAccount(_closed.Token); Back(); });
         }), back = Return(() => ShowHome());
-        Add(delete, back);
-        // 上一排的按鈕離得更近，方向鍵會跳過「返回」，所以直接指定
-        delete.FocusNeighborRight = delete.GetPathTo(back);
+        Add(Small("用代碼登入", ShowDeviceCode), delete, back);
         TypeFirst(mail, back).GrabFocus();
+    }
+
+    /// <summary>沒綁信箱的帳號換掉就找不回來，要再按一次才繼續。</summary>
+    private bool MayLeave(ref bool warned)
+    {
+        if (_backend!.Profile!.Email != "" || _backend.Profile.Devices > 1 || warned) return true;
+        warned = true;
+        Say("這台目前的帳號沒有綁定信箱，換掉後就找不回來。確定的話再按一次", true);
+        return false;
+    }
+
+    private void SwitchAccount(Func<string, Task> login) => Run("登入中……", async () =>
+    {
+        string device = AccountFile.NewDeviceId();
+        await login(device);
+        account.ChangeAccount(device);
+        settings.PlayerName = _backend!.Profile!.Name;
+        settings.Save();
+        ShowHome();
+    });
+
+    /// <summary>兩台裝置用同一個帳號，不必綁信箱：一台顯示代碼，另一台輸入。</summary>
+    private void ShowDeviceCode()
+    {
+        Page("用代碼登入", "兩台裝置都打開這一頁，把一台的代碼填到另一台，就會用同一個帳號");
+        Label mine = Ui.Text("", 48, Palette.Jade);
+        Button show = Small("顯示這台的代碼", () => Run("產生中……", async () =>
+        {
+            string code = await _backend!.DeviceCode(_closed.Token);
+            if (IsInstanceValid(mine)) mine.Text = $"{code[..4]} {code[4..]}";
+            Say("5 分鐘內有效，只能用一次。拿到代碼的人能用你的帳號，不要傳給別人");
+            // 成績先送上去，另一台一登入就看得到
+            Elsewhere.Sync(_backend, _closed.Token, ahead: true);
+        }));
+        Add(show, mine);
+        string typed = "";
+        LineEdit field = Ui.Field("", 12, t => typed = t);
+        field.PlaceholderText = "另一台的代碼";
+        bool warned = false;
+        void Go()
+        {
+            if (typed.Count(char.IsLetterOrDigit) != 8) { Say("代碼是 8 個字，在另一台按「顯示這台的代碼」就看得到", true); return; }
+            if (MayLeave(ref warned)) SwitchAccount(device => _backend!.SwitchToDevice(typed, device, _closed.Token));
+        }
+        field.TextSubmitted += _ => Go();
+        Add(field, Small("換成那個帳號", Go));
+        Add(Return(ShowAccount));
+        show.GrabFocus();
     }
 
     /// <summary>這一頁多半是來打字的，一打開就停在欄位上；手機會因此馬上彈出鍵盤蓋住畫面，改停在別處。</summary>
