@@ -197,8 +197,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         {
             bool now = url == account.Url;
             string note = now ? _offline == null ? "使用中" : "連不上" : AccountFile.IsExposed(url) ? "沒有加密" : "";
-            Label state = Cell(note, 120, now && _offline == null ? Palette.Jade : Palette.Cinnabar);
-            if (!now) Probe(url, state);
+            Label state = Cell(note, 236, now && _offline == null ? Palette.Jade : Palette.Cinnabar);
+            if (!now) Probe(url, state); else if (_offline == null) Time(_backend!, state);
             List<Control> cells = [Cell(account.NameOf(url) is { Length: > 0 } name ? name : "還沒取名字", 230, account.NameOf(url) == "" ? Palette.InkSoft : null), Cell(AccountFile.Show(url), 290, Palette.InkSoft), state, new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill }];
             if (account.CanForget(url))
             {
@@ -222,24 +222,37 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         }
     }
 
+    /// <summary>在後面補上來回要多久，選伺服器時才比得出哪台順；量不到就不寫。</summary>
+    private async void Time(BackendClient server, Label state)
+    {
+        try
+        {
+            int ms = await server.Ping(_closed.Token);
+            if (IsInstanceValid(state)) state.Text += $"　{ms} ms";
+        }
+        catch (Exception e) when (e is BackendException or OperationCanceledException) { }
+    }
+
     /// <summary>先看別台現在能不能玩，不必換過去才知道。各自用那台自己的帳號問，沒有帳號的不會因此建立。</summary>
     private async void Probe(string url, Label state)
     {
         string text;
         int others = 0;
+        BackendClient? other = null;
         try
         {
             if (account.DeviceAt(url) is not { } device) return;
-            var other = new BackendClient(url);
+            other = new(url);
             if (!await other.Resume(device, _closed.Token)) return;
             text = !other.Profile!.Outdated ? "" : other.Profile.ServerVersion > Wire.Version ? "遊戲要更新" : "伺服器是舊版";
             others = other.Profile.Others;
         }
         catch (BackendException) { text = "連不上"; }
         catch (OperationCanceledException) { return; }
-        if (text != "" && IsInstanceValid(state)) (state.Text, state.LabelSettings.FontColor) = (text, Palette.Cinnabar);
-        else if (IsInstanceValid(state) && state.Text == "" && others > 0) (state.Text, state.LabelSettings.FontColor) = ($"{others} 人在線", Palette.Jade);
-        else if (IsInstanceValid(state) && state.Text == "") (state.Text, state.LabelSettings.FontColor) = ("可以連線", Palette.InkSoft);
+        if (!IsInstanceValid(state)) return;
+        if (text != "") { (state.Text, state.LabelSettings.FontColor) = (text, Palette.Cinnabar); return; }
+        if (state.Text == "") (state.Text, state.LabelSettings.FontColor) = others > 0 ? ($"{others} 人在線", Palette.Jade) : ("可以連線", Palette.InkSoft);
+        Time(other!, state);
     }
 
     /// <summary>放得進按鈕與一行訊息的伺服器名稱。</summary>

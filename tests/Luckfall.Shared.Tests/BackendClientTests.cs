@@ -56,6 +56,9 @@ public class BackendClientTests : IAsyncLifetime
     }
 
     [BackendFact]
+    public async Task Ping_measures_one_round_trip() => Assert.InRange(await (await SignIn("甲")).Ping(), 0, 500);
+
+    [BackendFact]
     public async Task Device_account_keeps_its_name()
     {
         string device = NewId();

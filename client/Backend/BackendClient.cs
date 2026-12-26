@@ -131,6 +131,20 @@ public sealed class BackendClient
     /// <summary>現在的遊戲伺服器收不收這個版本的連線格式。</summary>
     public Task<bool> Accepts(int version, CancellationToken cancel = default) => Guard(async () => !(await Call<Profile>("profile", new { version }, cancel)).Outdated);
 
+    /// <summary>來回一趟要幾毫秒。問三次取最短的，連線剛建立或剛好塞車的那次才不算數。
+    /// 離開主執行緒量，否則回覆要等到下一幀才處理，會多算十幾毫秒。</summary>
+    public Task<int> Ping(CancellationToken cancel = default) => Guard(() => Task.Run(async () =>
+    {
+        double best = double.MaxValue;
+        for (int i = 0; i < 3; i++)
+        {
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            await Call<Profile>("profile", new { version = Wire.Version }, cancel);
+            best = Math.Min(best, System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        }
+        return (int)Math.Round(best);
+    }, cancel));
+
     public Task Refresh(CancellationToken cancel = default) => Guard(() => Load(cancel));
 
     /// <summary>剛打完的對局送到後端後的戰績；還沒送到就等一下再讀。</summary>
