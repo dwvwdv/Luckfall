@@ -3,8 +3,10 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>把每一幀讀到的按鍵整理成每個 tick 一份，快速點按才不會漏掉。</summary>
-public sealed class InputLatch
+/// <param name="pilot">省略就是只有一個人玩。</param>
+public sealed class InputLatch(IPilot? pilot = null)
 {
+    private readonly IPilot _pilot = pilot ?? new SolePilot();
     private Buttons _latched, _held, _sent;
     /// <summary>關選單時還按著的鍵。放開之前不算，免得按 B 返回時順便放了技能。</summary>
     private Buttons _stale;
@@ -14,16 +16,16 @@ public sealed class InputLatch
     public void Clear() => _latched = Buttons.None;
 
     /// <summary>現在按著的鍵先不算，等放開。</summary>
-    public void Forget() => _stale = PlayerInput.Held();
+    public void Forget() => _stale = _pilot.Held();
 
     /// <summary>每一幀呼叫一次，記住兩個 tick 之間按過又放開的鍵。</summary>
     /// <param name="blocked">開著選單，當作全部放開。</param>
     public void Poll(bool blocked)
     {
-        _stale &= PlayerInput.Held();
-        _held = blocked ? Buttons.None : PlayerInput.Held() & ~_stale;
-        _latched |= blocked ? Buttons.None : _held | PlayerInput.Tapped() & ~_stale;
-        _bombAgain |= !blocked && !_stale.HasFlag(Buttons.Bomb) && PlayerInput.BombTapped();
+        _stale &= _pilot.Held();
+        _held = blocked ? Buttons.None : _pilot.Held() & ~_stale;
+        _latched |= blocked ? Buttons.None : _held | _pilot.Tapped() & ~_stale;
+        _bombAgain |= !blocked && !_stale.HasFlag(Buttons.Bomb) && _pilot.BombTapped();
     }
 
     /// <summary>這個 tick 要送出的按鍵。</summary>

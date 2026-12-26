@@ -64,7 +64,7 @@ public partial class MatchView : Node2D
     private int _grudge = -1;
     private float _grudgeUntil;
     private bool _avenged;
-    private DodgeWatch _dodges = null!;
+    private DodgeWatch _dodges = null!, _partnerDodges = null!;
     private bool _dodged;
     private Camera2D _camera = null!;
     private Backdrop _backdrop = null!;
@@ -79,6 +79,16 @@ public partial class MatchView : Node2D
     public bool Playing { private get; init; }
     /// <summary>跟著 <c>localId</c> 這個人看，看的人自己沒有下場；大字要寫出在說誰，手把也不震。</summary>
     public bool Watching { private get; init; }
+    /// <summary>兩人同機時 2P 的編號，否則為 -1。這時一直看全場，大字也寫出在說誰。</summary>
+    public int Partner { private get; init; } = -1;
+    public Func<int> PartnerCooldown { private get; init; } = () => 0;
+    private bool Couch => Partner >= 0;
+    /// <summary>兩人同機時，畫面上方的狀態牌與底下那行說明各占多高（畫面像素）。</summary>
+    private const int CouchTop = 104, CouchBottom = 30;
+    /// <summary>坐在這台電腦前的人。</summary>
+    private bool Mine(int id) => id == _localId || id == Partner;
+    /// <summary>耳朵在哪裡；兩人同機時在兩個人中間。</summary>
+    private Vector2 Ear => Couch ? (V(_now.Players[_localId].Pos) + V(_now.Players[Partner].Pos)) / 2 : V(_now.Players[_localId].Pos);
 
     /// <summary>單機時自己叫「你」；做給別人看的動圖要換成名字。</summary>
     public (int Id, string Name)? Signed { private get; init; }
@@ -90,6 +100,7 @@ public partial class MatchView : Node2D
         _prev = _now = first;
         _localId = localId;
         _dodges = new(map, Rules);
+        _partnerDodges = new(map, Rules);
         (_fx.NameCulprit, _fx.Wet, _fx.TitleOf) = (!Staged, InWater, TitleOf);
         _font = ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
         _backdrop = new(map) { ZIndex = -20 };
@@ -108,7 +119,7 @@ public partial class MatchView : Node2D
                 // 八個人跑來跑去時不要響個不停
                 if (_time < _chimeAfter) return;
                 _chimeAfter = _time + ChimeEvery;
-                audio.Play(Audio.Sound.Chime, at - V(_now.Players[_localId].Pos), Chimes[GD.Randi() % Chimes.Length]);
+                audio.Play(Audio.Sound.Chime, at - Ear, Chimes[GD.Randi() % Chimes.Length]);
             };
             _backdrop.Boomed += () => audio.Play(Audio.Sound.Firework, FarAway, (float)GD.RandRange(.8, 1.15));
         }
@@ -216,6 +227,11 @@ public partial class MatchView : Node2D
         _fx.Advance(_prev, next, events, _localId);
         _dodged = !Staged && next.Phase == MatchPhase.Playing && _dodges.Advance(next, events, _localId);
         if (_dodged) _fx.Dodge(V(next.Players[_localId].Pos), V(next.Players[_localId].Vel));
+        if (Couch && next.Phase == MatchPhase.Playing && _partnerDodges.Advance(next, events, Partner))
+        {
+            _fx.Dodge(V(next.Players[Partner].Pos), V(next.Players[Partner].Vel));
+            if (!_dodged) _audio?.Play(Audio.Sound.Whoosh, default, 1.6f);
+        }
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
         foreach (BombView b in next.Bombs)
         {
@@ -228,17 +244,17 @@ public partial class MatchView : Node2D
         foreach (Vector2 at in _screens.JustFell) _fx.Drum(at);
         if (!Staged && !Watching) Rumble(events);
         if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0) _ready = _time;
-        if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId) && !(Watching && Whole)) _hurt = 1;
+        if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId) && !Whole) _hurt = 1;
         Scored = _tookLead || events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == _localId && e.PlayerId != _localId);
         if (_audio != null)
         {
             _audio.Rush = next.Phase == MatchPhase.Playing && Second(next.TicksLeft) <= Hud.RushSeconds;
             PlaySounds(events, _audio);
             // 炸到越多人鼓聲越高
-            if (_fx.ChainGrew > 0) _audio.Play(Audio.Sound.Drum, default, .9f + _fx.ChainGrew * .15f);
+            if (_fx.ChainGrew > 0 && !Couch) _audio.Play(Audio.Sound.Drum, default, .9f + _fx.ChainGrew * .15f);
             else if (_overtake != null) _audio.Play(Audio.Sound.Drum, default, _side > 0 ? 1.4f : .7f);
-            else if (_avenged || _tookLead) _audio.Play(Audio.Sound.Drum, default, 1.4f);
-            else if (_lostLead) _audio.Play(Audio.Sound.Drum, default, .7f);
+            else if (_avenged && !Couch || _tookLead) _audio.Play(Audio.Sound.Drum, default, 1.4f);
+            else if (_lostLead && !Couch) _audio.Play(Audio.Sound.Drum, default, .7f);
             if (_dodged) _audio.Play(Audio.Sound.Whoosh, default, 1.6f);
         }
     }
@@ -267,6 +283,18 @@ public partial class MatchView : Node2D
     /// <summary>自己被炸、炸到人、踩鼓與近處爆炸時震動手把。</summary>
     private void Rumble(IReadOnlyList<GameEvent> events)
     {
+        if (Couch)
+        {
+            // 各震各的手把
+            foreach (int id in (int[])[_localId, Partner])
+            {
+                int pad = CouchPilot.PadOf(id == Partner ? 1 : 0);
+                if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == id)) PlayerInput.Rumble(pad, .9f, .3f);
+                else if (events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == id)) PlayerInput.Rumble(pad, .5f, .15f);
+                else if (Bounced(id)) PlayerInput.Rumble(pad, .4f, .12f);
+            }
+            return;
+        }
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) PlayerInput.Rumble(.9f, .3f);
         else if (events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == _localId)) PlayerInput.Rumble(.5f, .15f);
         else if (Bounced(_localId) || _dodged) PlayerInput.Rumble(.4f, .12f);
@@ -298,22 +326,25 @@ public partial class MatchView : Node2D
     /// <summary>兩隊剛換人領先、自己剛炸到好幾個人、剛奪下或丟掉榜首時的大字，沒有就是 null。</summary>
     public string? Praise =>
         _overtake != null ? _overtake
-        : _fx.ChainGrew > 0 ? Whose(_localId) + Effects.Praise(_fx.ChainGrew)
-        : _avenged ? Whose(_localId) + "報仇！"
+        : _fx.ChainGrew > 0 && !Couch ? Whose(_localId) + Effects.Praise(_fx.ChainGrew)
+        : _avenged && !Couch ? Whose(_localId) + "報仇！"
         : _tookLead ? Whose(_leader) + "登上榜首！"
-        : _lostLead ? "榜首被搶走了！"
+        : _lostLead && !Couch ? "榜首被搶走了！"
         : null;
 
     /// <summary>觀戰時說哪隊反超，就用那一隊的顏色；其他照平常。</summary>
     public Color? PraiseColor => Watching && _overtake != null ? Palette.Team(_now.TeamLuck(Teams.Blue) > _now.TeamLuck(Teams.Red) ? Teams.Blue : Teams.Red) : null;
 
     /// <summary>自己下場時不必寫名字；觀戰時沒寫會以為在說自己。</summary>
-    private string Whose(int id) => Watching ? $"{_now.Players[id].Name} " : "";
+    private string Whose(int id) => Watching || Couch ? $"{_now.Players[id].Name} " : "";
 
     private readonly int[] _hitBy = new int[MatchSim.MaxPlayers], _hitOn = new int[MatchSim.MaxPlayers];
 
     /// <summary>這局最常炸自己的人，與自己最常炸的人；只炸過一次不算，沒有則為 null。</summary>
     public ((int Id, int Times)? By, (int Id, int Times)? On) Rivals => (Most(_hitBy), Most(_hitOn));
+
+    /// <summary>兩人同機時 1P 炸到 2P 幾次、2P 炸到 1P 幾次。</summary>
+    public (int Dealt, int Taken) Exchange => Couch ? (_hitOn[Partner], _hitBy[Partner]) : default;
 
     /// <summary>這局驚險閃過幾次。</summary>
     public int Dodges => _dodges.Count;
@@ -330,7 +361,7 @@ public partial class MatchView : Node2D
             if (e.PlayerId == _localId) _hitBy[e.OtherId]++;
             if (e.OtherId == _localId) _hitOn[e.PlayerId]++;
             if (e.OtherId == _localId && e.PlayerId == _grudge) (_avenged, _grudge) = (true, -1);
-            else if (e.PlayerId == _localId) (_grudge, _grudgeUntil) = (e.OtherId, _time + GrudgeSeconds);
+            else if (e.PlayerId == _localId && !Couch) (_grudge, _grudgeUntil) = (e.OtherId, _time + GrudgeSeconds);
         }
     }
 
@@ -340,7 +371,7 @@ public partial class MatchView : Node2D
         // 「還我氣運」和「好險」不做動作：揮手的樣子會被當成放爆竹或施法
         foreach (Shout s in shouts)
             if (s.Line is Shouts.GoodFortune or Shouts.Thanks && _time - _poses.GetValueOrDefault(s.PlayerId, (Art.Pose.Auto, -1)).Since > .6f) _poses[s.PlayerId] = (Art.Pose.Cheer, _time);
-        foreach (Shout s in shouts) _audio?.Play(Audio.Sound.ShoutFortune + s.Line, V(_now.Players[s.PlayerId].Pos) - V(_now.Players[_localId].Pos));
+        foreach (Shout s in shouts) _audio?.Play(Audio.Sound.ShoutFortune + s.Line, V(_now.Players[s.PlayerId].Pos) - Ear);
     }
 
     public void Say(ChatLine line)
@@ -350,7 +381,7 @@ public partial class MatchView : Node2D
 
     private void PlaySounds(IReadOnlyList<GameEvent> events, Audio audio)
     {
-        Vector2 ear = V(_now.Players[_localId].Pos);
+        Vector2 ear = Ear;
         int scored = 0;
         foreach (GameEvent e in events)
         {
@@ -366,13 +397,13 @@ public partial class MatchView : Node2D
                     if (big) audio.Play(Audio.Sound.Drum, at, .6f);
                     break;
                 // 自己挨炸的聲音低一些
-                case EventKind.PlayerHit when e.PlayerId == _localId: audio.Play(Audio.Sound.Hit, at, .8f); break;
+                case EventKind.PlayerHit when Mine(e.PlayerId): audio.Play(Audio.Sound.Hit, at, .8f); break;
                 // 炸到人不管多遠都聽得到，同時炸到幾個就一聲比一聲高
-                case EventKind.PlayerHit when e.OtherId == _localId:
+                case EventKind.PlayerHit when Mine(e.OtherId):
                     audio.Play(Audio.Sound.Hit, at);
                     audio.Play(Audio.Sound.Score, default, 1 + scored++ * .12f);
                     break;
-                case EventKind.LuckPicked when e.PlayerId == _localId: audio.PlayCoin(_time); break;
+                case EventKind.LuckPicked when Mine(e.PlayerId): audio.PlayCoin(_time); break;
                 case EventKind.NaturalSpawned: audio.Play(Audio.Sound.Natural); break;
                 case EventKind.BagPicked: audio.Play(Audio.Sound.Bag, at); break;
                 case EventKind.Warded: audio.Play(Audio.Sound.Ward, at); break;
@@ -561,8 +592,19 @@ public partial class MatchView : Node2D
         if (follow) near = 1 - Mathf.SmoothStep(0, 1, _away);
         if (near == 1 && Zoom == CloseUp) return;
         Vector2 screen = GetViewportRect().Size, whole = new(_map.PixelWidth + BoardMargin, _map.PixelHeight);
-        Zoom = near == 1 ? CloseUp : Mathf.Lerp(Mathf.Min(CloseUp, Mathf.Max(screen.X / whole.X, screen.Y / whole.Y)), CloseUp, near);
+        float wide = screen.X / whole.X, tall = (screen.Y - (Couch ? CouchTop + CouchBottom : 0)) / whole.Y;
+        // 兩人同機時整張都要放得下，兩個人離再遠也都在畫面裡
+        Zoom = near == 1 ? CloseUp : Mathf.Lerp(Mathf.Min(CloseUp, Couch ? Mathf.Min(wide, tall) : Mathf.Max(wide, tall)), CloseUp, near);
         _camera.Zoom = Vector2.One * Zoom;
+        if (Couch && _away == 1)
+        {
+            // 鏡頭釘住不動：場地放在上方牌子與底下說明之間，窄的場地左右置中
+            Vector2 view = screen / Zoom;
+            float spare = view.Y - _map.PixelHeight - (CouchTop + CouchBottom) / Zoom;
+            _camera.LimitLeft = -(int)((view.X - whole.X) / 2);
+            _camera.LimitTop = -(int)(CouchTop / Zoom + spare / 2);
+            (_camera.LimitRight, _camera.LimitBottom) = (_camera.LimitLeft + (int)Mathf.Ceil(view.X), _camera.LimitTop + (int)Mathf.Ceil(view.Y));
+        }
         if (!follow) _camera.Position = (whole / 2).Lerp(target, near);
     }
 
@@ -606,6 +648,7 @@ public partial class MatchView : Node2D
         if (_leader >= 0) Effects.DrawAura(this, PlayerPos(_leader), _time);
         foreach (PlayerView p in _now.Players) if (p.Id != _localId) DrawPlayer(p);
         DrawPlayer(_now.Players[_localId]);
+        if (Couch && PartnerCooldown() is > 0 and var wait) Effects.DrawCooldown(this, PlayerPos(Partner), 1 - (float)wait / _now.Players[Partner].Profession.Info().CooldownTicks);
         _fx.DrawGrabs(this, PlayerPos);
         Effects.DrawReady(this, PlayerPos(_localId), _now.Players[_localId].Profession, _time - _ready);
         DrawNames();
@@ -661,7 +704,7 @@ public partial class MatchView : Node2D
     {
         if (_now.Phase == MatchPhase.Countdown) _introduced = _time + 4;
         _names.Clear();
-        foreach (PlayerView p in _now.Players.OrderByDescending(p => p.Id == _localId).ThenByDescending(p => p.Pos.Y).ThenBy(p => p.Id))
+        foreach (PlayerView p in _now.Players.OrderByDescending(p => Mine(p.Id)).ThenByDescending(p => p.Pos.Y).ThenBy(p => p.Id))
         {
             string name = Signed is { } own && own.Id == p.Id ? own.Name : p.Away ? $"{p.Name}・離線" : p.Name;
             Color ink = p.Away ? Palette.InkSoft : Palette.Players[p.Id].Darkened(.3f);
@@ -669,7 +712,7 @@ public partial class MatchView : Node2D
             string title = _time < _introduced && !Staged ? TitleOf(p.Id) : "";
             float wide = _font.GetStringSize(title, HorizontalAlignment.Left, -1, NameSize).X, above = title == "" ? 0 : NameSize;
             // 榜首連同皇冠、自己連同箭頭一起占位
-            float crown = (p.Id == _leader ? 16 : p.Id == _localId ? 9 : 0) + above;
+            float crown = (p.Id == _leader ? 16 : Mine(p.Id) ? 9 : 0) + above;
             size.X = Mathf.Max(size.X, wide);
             float inset = Mathf.Round((size.X - _font.GetStringSize(name, HorizontalAlignment.Left, -1, NameSize).X) / 2);
             // 鏡頭到不了場地左緣以外，貼著左牆的人名字往內移才不會被切掉
@@ -701,7 +744,7 @@ public partial class MatchView : Node2D
                 DrawString(_font, new(at.X - 15, at.Y), "仇", HorizontalAlignment.Left, -1, NameSize, Palette.Paper);
             }
             // 名字用氣運榜的顏色；自己另有箭頭，當上榜首時換成皇冠
-            if (p.Id == _localId && p.Id != _leader && !Showcase) Effects.DrawMarker(this, new(feet.X, at.Y - 13 - above), Palette.Players[p.Id]);
+            if (Mine(p.Id) && p.Id != _leader && !Showcase) Effects.DrawMarker(this, new(feet.X, at.Y - 13 - above), Palette.Players[p.Id]);
             // 榜首標記：告訴所有人現在炸誰最值得
             if (p.Id == _leader) DrawCrown(new(feet.X, at.Y - 18 - above + Mathf.Sin(_time * 4) * 2));
         }
@@ -743,7 +786,7 @@ public partial class MatchView : Node2D
             (_crowned, _landed) = (_time, false);
             // 開局大家差不多時換得很快，不必每次都喊
             // 觀戰的人沒有自己，誰登上榜首都值得說
-            if ((Watching || leader == _localId) && _now.Phase == MatchPhase.Playing && _time > _cheerAfter && _now.Players[leader].Luck >= LeadWorthCheering)
+            if ((Watching || Mine(leader)) && _now.Phase == MatchPhase.Playing && _time > _cheerAfter && _now.Players[leader].Luck >= LeadWorthCheering)
                 (_tookLead, _cheerAfter) = (true, _time + CheerEvery);
             _lastLeader = leader;
         }
