@@ -49,7 +49,7 @@ public static class PlayerInput
         if (UsingPad && RumbleOn) Input.StartJoyVibration(_device, strength, strength * strength, seconds);
     }
 
-    /// <summary>兩人同機時震動指定的那支，不管最近是誰在按。</summary>
+    /// <summary>多人同機時震動指定的那支，不管最近是誰在按。</summary>
     public static void Rumble(int pad, float strength, float seconds)
     {
         if (pad >= 0 && RumbleOn) Input.StartJoyVibration(pad, strength, strength * strength, seconds);
