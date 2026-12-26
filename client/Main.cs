@@ -425,7 +425,7 @@ public partial class Main : Node
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
         _audio?.Battle(Art.ThemeOf(_match.Map), Skies.On(_match.Map));
-        _hud = new() { Partner = _partner != null ? 1 : -1, PartnerCooldown = PartnerCooldown, Exchange = () => _view?.Exchange ?? default, Place = Where(), Drafting = _drafting, Trail = _session == null ? _trail : null, Twist = _session?.Client.Twist ?? _rules.Twist, Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map, Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, NextMaps = () => _session?.Client.NextMaps ?? [], Highlight = _highlight = new(), Replay = PlayBest, Retake = best => new(_match!.Map, best, null, () => { }) { Small = true, TitleOf = TitleOf, Signed = _session == null && _partner == null && !_dev.Demo ? (_match.LocalId, _settings.PlayerName) : null }, Rivals = _partner != null ? null : () => _view?.Rivals ?? default, Dodges = () => _view?.Dodges ?? 0 };
+        _hud = new() { Partner = _partner != null ? 1 : -1, PartnerCooldown = PartnerCooldown, Exchange = () => _view?.Exchange ?? default, Place = Where(), Drafting = _drafting, Trail = _session == null ? _trail : null, Twist = _session?.Client.Twist ?? _rules.Twist, Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map, Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, Series = () => _session?.Client.Series ?? SeriesInfo.None, NextMaps = () => _session?.Client.NextMaps ?? [], Highlight = _highlight = new(), Replay = PlayBest, Retake = best => new(_match!.Map, best, null, () => { }) { Small = true, TitleOf = TitleOf, Signed = _session == null && _partner == null && !_dev.Demo ? (_match.LocalId, _settings.PlayerName) : null }, Rivals = _partner != null ? null : () => _view?.Rivals ?? default, Dodges = () => _view?.Dodges ?? 0 };
         AddChild(_hud);
         _hud.Setup(_match!.Map, first, _match.LocalId);
         _curtain.Sweep();
@@ -508,7 +508,7 @@ public partial class Main : Node
             l.Settings.Teamed ? "分成兩隊" : "",
             l.Settings.Twist != Twist.None ? "選了特別玩法" : "",
             !l.LengthLocked && l.Settings.MatchSeconds * MatchConfig.TickRate != new MatchConfig().MatchTicks ? "改過時間" : "",
-            !l.Settings.Bots && l.Seats.Length < MatchSim.MinPlayers ? $"不到 {MatchSim.MinPlayers} 人" : "",
+            !l.Settings.Bots && l.Seats.Count(s => !s.Rest) < MatchSim.MinPlayers ? $"不到 {MatchSim.MinPlayers} 人" : "",
         }.Where(t => t != "")];
         return why.Length == 0 ? null : string.Join("、", why);
     }

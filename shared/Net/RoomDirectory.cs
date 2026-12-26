@@ -53,8 +53,16 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
     public Func<string, EntryPass?>? Redeem { private get; init; }
     public Action<MatchReport>? MatchEnded { private get; init; }
 
-    /// <summary>準備關閉：不開新房，已經開打的打完並看完結算才關房。</summary>
-    public bool Closing { get; set; }
+    /// <summary>準備關閉：不開新房，已經開打的打完並看完結算才關房，並先告訴裡面的人。</summary>
+    public bool Closing
+    {
+        get;
+        set
+        {
+            if (value && !field) _rooms.ForEach(r => r.Host.LastCall());
+            field = value;
+        }
+    }
     public int RoomCount => _rooms.Count;
     /// <summary>不能讓給新房間的房數；已經沒人的房開滿時會讓出來，後端分配玩家時不該算進去。</summary>
     public int BusyRooms => _rooms.Count(r => r.EmptyTicks < ReclaimTicks);
@@ -123,7 +131,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         Room? room = own
             ?? (hello.Room != "" ? _rooms.Find(r => r.Code == hello.Room) : QuickMatch(r => !IsBarred(r, connection, hello)))
             ?? Open(hello.Room, pass?.Matched == true, _addresses.GetValueOrDefault(connection, ""));
-        if (room == null) { Refuse(connection, RejectReason.Full); return; }
+        if (room == null) { Refuse(connection, Closing ? RejectReason.Closed : RejectReason.Full); return; }
         if (own == null && IsBarred(room, connection, hello)) { Refuse(connection, RejectReason.Barred); return; }
         _pending.Remove(connection);
         _roomOf[connection] = room;
@@ -180,7 +188,12 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         _closedBadPackets += room.Host.BadPackets;
         _rooms.Remove(room);
         // 剛被拒絕、還沒踢掉的連線不能跟著房間一起被遺忘
-        foreach (int c in _roomOf.Where(p => p.Value == room).Select(p => p.Key).ToArray()) { _roomOf.Remove(c); Kick(c); }
+        foreach (int c in _roomOf.Where(p => p.Value == room).Select(p => p.Key).ToArray())
+        {
+            _roomOf.Remove(c);
+            // 直接斷線的話，客戶端會以為是網路問題而一直重連
+            if (Closing) Refuse(c, RejectReason.Closed); else Kick(c);
+        }
         Log?.Invoke($"[{room.Code}] 關房（剩 {_rooms.Count} 間）");
     }
 
