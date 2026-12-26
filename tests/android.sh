@@ -206,9 +206,31 @@ PY
   adb shell input tap "$x" "$y"
 }
 
+# 移除後重裝，系統的備份要把設定與成績放回來。用安卓內建的測試用備份，不必登入 Google
+backup() {
+data=/data/data/$app/files
+adb shell am force-stop $app
+adb shell du -sh $data
+before=$(adb shell "cd $data && md5sum *.cfg")
+echo "$before" | grep settings.cfg
+adb shell bmgr enable true
+adb shell bmgr transport com.android.localtransport/.LocalTransport
+adb shell settings put secure backup_local_transport_parameters is_encrypted=true
+adb shell bmgr backupnow $app | tee backup.log
+grep -q "Package $app with result: Success" backup.log
+adb uninstall $app
+adb install "$apk"
+after=$(adb shell "cd $data && md5sum *.cfg")
+test "$after" = "$before" || { echo "重裝後的資料不同"; echo "$after"; return 1; }
+launch "--,--demo,--seed=5,--speed=20,--quit-on-finish"
+wait_for MATCH_FINISHED 180
+clean
+}
+
 part "用手指操作" fingers
 part "結算圖片存起來並分享" picture
 part "自動打完一場" demo
+[ "$sdk" -lt 30 ] || part "移除重裝後找回資料" backup
 part "和電腦上的伺服器連線打一場" online
 # 後端要先用 docker compose 開好，沒有就略過
 [ ! -e backend/.env ] || { part "登入後端配對打一場" matched; part "把好友代碼傳給朋友" share; }
