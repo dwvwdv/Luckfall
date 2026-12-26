@@ -147,6 +147,7 @@ public partial class MatchView : Node2D
             LimitRight = (int)map.PixelWidth + (Staged ? 0 : BoardMargin), LimitBottom = (int)(map.PixelHeight + BottomBar / Zoom),
         };
         AddChild(_camera);
+        foreach (Pointer pointer in _pointers) AddChild(pointer);
         _camera.Position = Whole ? Crowd() : Aim(V(first.Players[localId].Pos));
         _camera.MakeCurrent();
     }
@@ -657,6 +658,7 @@ public partial class MatchView : Node2D
         Vector2 view = GetViewportRect().Size / Zoom;
         var frame = new Rect2(_camera.GetScreenCenterPosition() - view / 2, view);
         _bubbles.Draw(this, _font, frame, _time);
+        foreach (Pointer pointer in _pointers) pointer.Hide();
         if (Staged) return;
         DrawPointers();
         if (_hurt <= 0) return;
@@ -802,7 +804,7 @@ public partial class MatchView : Node2D
         if (_now.Phase != MatchPhase.Playing) return;
         Vector2 size = GetViewportRect().Size / Zoom;
         var view = new Rect2(_camera.GetScreenCenterPosition() - size / 2, size);
-        if (_leader >= 0 && _leader != _localId) Point(view, PlayerPos(_leader) + new Vector2(0, -12), at => Effects.DrawCrown(this, at));
+        if (_leader >= 0 && _leader != _localId) Point(view, PlayerPos(_leader) + new Vector2(0, -12), 0, (c, at) => Effects.DrawCrown(c, at));
         Vector2 me = PlayerPos(_localId);
         // 人少時對手常常全在畫面外，指出最近的一個；榜首已經有皇冠指著
         PlayerView self = _now.Players[_localId];
@@ -810,21 +812,21 @@ public partial class MatchView : Node2D
         if (foes.Length > 0 && !foes.Any(p => view.HasPoint(PlayerPos(p.Id))))
         {
             PlayerView foe = foes.MinBy(p => PlayerPos(p.Id).DistanceSquaredTo(me));
-            if (foe.Id != _leader) Point(view, PlayerPos(foe.Id) + new Vector2(0, -12), at => Art.DrawHead(this, foe.Profession, foe.Id, at));
+            if (foe.Id != _leader) Point(view, PlayerPos(foe.Id) + new Vector2(0, -12), 1, (c, at) => Art.DrawHead(c, foe.Profession, foe.Id, at));
         }
         Vector2[] natural = _now.PendingNatural is { } soon ? [V(soon)] : [.. _now.Orbs.Where(o => o.Natural).Select(o => V(o.Pos))];
         if (natural.Length > 0 && !natural.Any(view.HasPoint))
-            Point(view, natural.MinBy(at => at.DistanceSquaredTo(me)), at => Art.DrawItem(this, Art.Item.Ingot, at));
+            Point(view, natural.MinBy(at => at.DistanceSquaredTo(me)), 2, (c, at) => Art.DrawItem(c, Art.Item.Ingot, at));
         // 手上已經有一個就不能再撿，不必指
         if (_now.Bags.Length > 0 && _now.Players[_localId].Trick == Trick.None && !_now.Bags.Any(b => view.HasPoint(V(b.Pos))))
-            Point(view, _now.Bags.Select(b => V(b.Pos)).MinBy(at => at.DistanceSquaredTo(me)), at => Art.DrawTrick(this, Trick.None, at));
+            Point(view, _now.Bags.Select(b => V(b.Pos)).MinBy(at => at.DistanceSquaredTo(me)), 3, (c, at) => Art.DrawTrick(c, Trick.None, at));
     }
 
     /// <summary>這一格已經畫了哪些指標，兩個之間至少隔多遠。</summary>
     private readonly List<Vector2> _badges = [];
     private const float BadgeRoom = 36;
 
-    private void Point(Rect2 view, Vector2 target, Action<Vector2> icon)
+    private void Point(Rect2 view, Vector2 target, int which, Action<CanvasItem, Vector2> icon)
     {
         if (view.HasPoint(target)) return;
         // 讓開上方的時鐘、右側的氣運榜與下方的操作說明
@@ -837,9 +839,38 @@ public partial class MatchView : Node2D
         while (_badges.Any(b => b.DistanceTo(at) < BadgeRoom)) at += step;
         _badges.Add(at);
         Vector2 dir = (target - at).Normalized();
-        Effects.DrawBadge(this, at);
-        Effects.DrawArrow(this, at + dir * 15, dir);
-        icon(at);
+        // 底下有人或爆竹時變淡，才看得到
+        var area = new Rect2(at - new Vector2(18, 18), new(36, 36));
+        bool covers = _now.Players.Any(p => area.Intersects(new(PlayerPos(p.Id) - new Vector2(8, 28), new(16, 28))))
+            || _now.Bombs.Any(b => area.HasPoint(BombPos(b)));
+        _pointers[which].Show(at, dir, icon, covers);
+    }
+
+    private readonly Pointer[] _pointers = [new(), new(), new(), new()];
+
+    /// <summary>畫面邊緣的一個指標。各自一個節點，才能整個變淡。</summary>
+    private sealed partial class Pointer : Node2D
+    {
+        private const float SeeThrough = .4f, FadePerSecond = 5;
+        private Vector2 _dir;
+        private Action<CanvasItem, Vector2>? _icon;
+
+        public Pointer() => (ZIndex, Visible) = (2, false);
+
+        public void Show(Vector2 at, Vector2 dir, Action<CanvasItem, Vector2> icon, bool covers)
+        {
+            (Position, _dir, _icon, Visible) = (at, dir, icon, true);
+            Modulate = new(Colors.White, Mathf.MoveToward(Modulate.A, covers ? SeeThrough : 1, FadePerSecond * (float)GetProcessDeltaTime()));
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            if (_icon is null) return;
+            Effects.DrawBadge(this, Vector2.Zero);
+            Effects.DrawArrow(this, _dir * 15, _dir);
+            _icon(this, Vector2.Zero);
+        }
     }
 
     private static Vector2 V(Vec2 v) => new(v.X, v.Y);
