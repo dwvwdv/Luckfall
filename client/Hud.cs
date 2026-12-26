@@ -62,6 +62,8 @@ public partial class Hud : CanvasLayer
     public Func<(int Dealt, int Taken)> Exchange { private get; init; } = () => default;
     private CouchPlate[] _pair = [];
     private bool Couch => Partner >= 0;
+    /// <summary>兩人同機而且沒有別人。</summary>
+    private bool _duel;
     /// <summary>底下那一行整局改寫這個，在大廳邊等邊練習時用。</summary>
     public Func<string>? News { private get; init; }
     public bool Teaching => IsInstanceValid(_coach);
@@ -119,6 +121,7 @@ public partial class Hud : CanvasLayer
     public void Setup(ArenaMap map, MatchSnapshot first, int localId)
     {
         _localId = localId;
+        _duel = Couch && first.Players.Length == 2;
         if (Trail != null) (_stage, _need) = (Trail.Passed + 1, Trail.Now.Need);
         _root = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         _root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
@@ -179,8 +182,9 @@ public partial class Hud : CanvasLayer
             foreach (CouchPlate plate in _pair) _root.AddChild(plate);
             _solid.AddRange(_pair);
             _pair[0].Position = new(16, 12);
-            _pair[1].SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 12);
-            (_pair[1].OffsetLeft, _pair[1].OffsetRight) = (66, 66);
+            _pair[1].SetAnchorsAndOffsetsPreset(_duel ? Control.LayoutPreset.TopRight : Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 12);
+            if (_duel) (_pair[1].GrowHorizontal, _pair[1].OffsetLeft, _pair[1].OffsetRight) = (Control.GrowDirection.Begin, -16, -16);
+            else (_pair[1].OffsetLeft, _pair[1].OffsetRight) = (66, 66);
         }
 
         _center = Ui.Text("", 96, Palette.Cinnabar, Palette.Paper);
@@ -231,6 +235,8 @@ public partial class Hud : CanvasLayer
         // 每人固定一列，名次變動時整列滑過去，所以自己擺位置而不用直排容器
         foreach (BoardRow row in _rows) _places.AddChild(row);
         list.AddChild(_places);
+        // 兩個人單挑時，左右兩塊牌子已經寫了氣運與名次
+        board.Visible = !_duel;
         _root.AddChild(board);
         _solid.Add(board);
 

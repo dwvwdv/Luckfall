@@ -539,12 +539,13 @@ public partial class MatchView : Node2D
         // 估計值會隨線路抖動，慢慢跟上，水柱才不會忽前忽後
         _lead = Mathf.Lerp(_lead, Lead(), Math.Min(1, delta * 2));
         _geysers.Tick = _prev.Tick + (_now.Tick - _prev.Tick) * _alpha + _lead;
-        Vector2 target = Whole ? Crowd() : Aim(PlayerPos(_localId));
+        Vector2 target = Couch ? Between() : Whole ? Crowd() : Aim(PlayerPos(_localId));
         // 穿過密道時鏡頭直接切過去，不要橫掃整張圖
         _camera.Position = _camera.Position.DistanceTo(target) > ArenaMap.Teleport ? target : _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
         _away = ShakeOn ? Mathf.MoveToward(_away, Whole ? 1 : 0, delta * 3) : Whole ? 1 : 0;
         Survey(target);
         ClearThumbs(delta);
+        if (Couch) Embrace(delta);
         // 鏡頭的新位置要到這一格結束才生效；先更新，背景才不會用上一格的位置去鋪，在場地邊緣露出黑邊
         _camera.ForceUpdateScroll();
         _camera.Offset = new Vector2(GD.Randf() - .5f, GD.Randf() - .5f) * (ShakeOn ? _fx.Shake : 0);
@@ -592,23 +593,50 @@ public partial class MatchView : Node2D
         // 全場裝不下時（很高的場地）鏡頭仍跟著人，所以拉遠時不動它的位置
         bool follow = _away > 0;
         if (follow) near = 1 - Mathf.SmoothStep(0, 1, _away);
-        if (near == 1 && Zoom == CloseUp) return;
-        Vector2 screen = GetViewportRect().Size, whole = new(_map.PixelWidth + BoardMargin, _map.PixelHeight);
+        if (Couch && _away == 1 || near == 1 && Zoom == CloseUp) return;
+        Vector2 screen = GetViewportRect().Size, whole = new(_map.PixelWidth + Board, _map.PixelHeight);
         float wide = screen.X / whole.X, tall = (screen.Y - (Couch ? CouchTop + CouchBottom : 0)) / whole.Y;
         // 兩人同機時整張都要放得下，兩個人離再遠也都在畫面裡
         Zoom = near == 1 ? CloseUp : Mathf.Lerp(Mathf.Min(CloseUp, Couch ? Mathf.Min(wide, tall) : Mathf.Max(wide, tall)), CloseUp, near);
         _camera.Zoom = Vector2.One * Zoom;
-        if (Couch && _away == 1)
-        {
-            // 鏡頭釘住不動：場地放在上方牌子與底下說明之間，窄的場地左右置中
-            Vector2 view = screen / Zoom;
-            float spare = view.Y - _map.PixelHeight - (CouchTop + CouchBottom) / Zoom;
-            _camera.LimitLeft = -(int)((view.X - whole.X) / 2);
-            _camera.LimitTop = -(int)(CouchTop / Zoom + spare / 2);
-            (_camera.LimitRight, _camera.LimitBottom) = (_camera.LimitLeft + (int)Mathf.Ceil(view.X), _camera.LimitTop + (int)Mathf.Ceil(view.Y));
-        }
         if (!follow) _camera.Position = (whole / 2).Lerp(target, near);
     }
+
+    /// <summary>兩個人單挑時沒有氣運榜，不必替它留位置。</summary>
+    private int Board => Couch && _now.Players.Length == 2 ? 0 : BoardMargin;
+
+    /// <summary>兩人同機時鏡頭對準兩人中間，再讓開上方的牌子與底下的說明。</summary>
+    private Vector2 Between() => (PlayerPos(_localId) + PlayerPos(Partner)) / 2 + new Vector2(0, -20 - (CouchTop - CouchBottom) / 2f / Zoom);
+
+    /// <summary>兩人同機時的倍率：靠在一起就拉近，離得再遠也都在畫面裡。怕暈而關掉畫面震動的人一直看全場。</summary>
+    private void Embrace(float delta)
+    {
+        if (_away < 1) return;
+        // 離兩人多遠的地方也要看得到，夠看見飛過來的爆竹
+        const float Side = 130, Above = 80, Step = .25f;
+        Vector2 screen = GetViewportRect().Size, room = screen - new Vector2(0, CouchTop + CouchBottom);
+        var whole = new Vector2(_map.PixelWidth + Board, _map.PixelHeight);
+        bool started = _now.Phase != MatchPhase.Countdown;
+        float all = Mathf.Min(CloseUp, Mathf.Min(room.X / whole.X, room.Y / whole.Y)), fit = all;
+        if (started && ShakeOn)
+        {
+            Vector2 apart = (PlayerPos(_localId) - PlayerPos(Partner)).Abs() + new Vector2(Side, Above) * 2;
+            fit = Mathf.Clamp(Mathf.Min(room.X / apart.X, room.Y / apart.Y), all, CloseUp);
+        }
+        // 一段一段拉近，差得夠多才動，走兩步時畫面不會一直縮放
+        if (fit < _embrace || !started) _embrace = fit;
+        else if (fit >= _embrace + Step || fit == CloseUp) _embrace = fit;
+        Zoom = Zoom < all || !ShakeOn ? all : Mathf.Lerp(Zoom, _embrace, 1 - Mathf.Exp(-(_embrace < Zoom ? 6 : 2) * delta));
+        _camera.Zoom = Vector2.One * Zoom;
+        // 最遠時整張場地放在上方牌子與底下說明之間，窄的場地左右置中；拉近時也不超出這個範圍
+        Vector2 view = screen / all;
+        float spare = view.Y - _map.PixelHeight - (CouchTop + CouchBottom) / all;
+        _camera.LimitLeft = -(int)((view.X - whole.X) / 2);
+        _camera.LimitTop = -(int)(CouchTop / all + spare / 2);
+        (_camera.LimitRight, _camera.LimitBottom) = (_camera.LimitLeft + (int)Mathf.Ceil(view.X), _camera.LimitTop + (int)Mathf.Ceil(view.Y));
+    }
+
+    private float _embrace;
 
     /// <summary>自己（從頭上的名字到腳）在畫面上占的範圍，讓介面避開。</summary>
     public Rect2 LocalOnScreen => new(ToScreen(PlayerPos(_localId)) - new Vector2(40, 100), new(80, 110));
@@ -831,7 +859,7 @@ public partial class MatchView : Node2D
         if (view.HasPoint(target)) return;
         // 讓開上方的時鐘、右側的氣運榜與下方的操作說明
         float y = Mathf.Clamp(target.Y, view.Position.Y + 96, view.End.Y - 40);
-        float right = y < view.Position.Y + BoardHeight ? BoardMargin + 26 : 26;
+        float right = y < view.Position.Y + BoardHeight ? Board + 26 : 26;
         Vector2 at = new Vector2(Mathf.Clamp(target.X, view.Position.X + 26, view.End.X - right), y).Round();
         // 同一個方向有好幾個時沿著畫面邊緣排開，不疊在一起；往畫面中間讓才不會排出去
         bool side = target.X < view.Position.X || target.X > view.End.X;
