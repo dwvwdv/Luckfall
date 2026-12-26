@@ -1,6 +1,7 @@
 name: 發布
 # 改版本號的 PR 合併、同版本的伺服器映像也放上 GHCR 之後，把那個 commit 通過 CI 的匯出檔公開到 Releases。
-# 遊戲會從最新的 Release 自動更新，所以一發布，玩家下次開遊戲就會換版。已經發布過的版本不會重做。
+# 遊戲會從最新的 Release 自動更新，所以一發布，玩家下次開遊戲就會換版。已經發布過的版本不會重做，
+# 只有一個例外：發布時還沒有簽章金鑰，之後重跑那個 commit 的 android 工作做出了安卓版，手動執行這個流程就會補上去。
 on:
   workflow_run:
     workflows: [映像]
@@ -35,7 +36,9 @@ jobs:
           echo "$version 是 $commit"
           printf 'VERSION=%s\nCOMMIT=%s\n' "$version" "$commit" >> "$GITHUB_ENV"
           git checkout -q "$commit"
-          if gh release view "v$version" > /dev/null 2>&1; then echo "$version 已經發布過"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "$version 已經發布過"
+            gh release download "v$version" --pattern update.json --output - | grep -q '"android"' || echo "late=yes" >> "$GITHUB_OUTPUT"
           elif [ ! -e tools/make_update_json.sh ]; then echo "$version 還沒有自動更新，不發布"
           else echo "build=yes" >> "$GITHUB_OUTPUT"; fi
       - name: 等這個 commit 通過 CI，取得匯出檔
@@ -59,8 +62,22 @@ jobs:
           # 先傳完檔案才公開，玩家不會拿到缺檔的版本
           gh release create "v$VERSION" --latest --target "$COMMIT" --title "奪運 Luckfall $VERSION" --notes-file docs/試玩說明.txt \
             "dist/Luckfall-$VERSION-windows.zip" "dist/Luckfall-$VERSION-linux.tar.gz" dist/*-android.apk dist/update.json
+      - id: late
+        name: 補上安卓版
+        if: steps.v.outputs.late
+        run: |
+          run=$(gh run list --workflow=ci.yml --commit="$COMMIT" --branch=master --event=push --status=success --limit=1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -z "$run" ] || ! gh run download "$run" --name Luckfall-android --dir dist; then echo "這一版還沒有正式簽章的安卓版"; exit 0; fi
+          mv dist/Luckfall.apk "dist/Luckfall-$VERSION-android.apk"
+          # 電腦版用已經公開的那兩個檔，雜湊才會和玩家下載的一樣
+          gh release download "v$VERSION" --dir dist --pattern '*-windows.zip' --pattern '*-linux.tar.gz'
+          tools/make_update_json.sh "$VERSION" dist
+          # 安裝檔先到位，才讓遊戲知道有它
+          gh release upload "v$VERSION" "dist/Luckfall-$VERSION-android.apk" --clobber
+          gh release upload "v$VERSION" dist/update.json --clobber
+          echo "done=yes" >> "$GITHUB_OUTPUT"
       - name: 不登入，照遊戲的方式下載一次
-        if: steps.v.outputs.build
+        if: steps.v.outputs.build || steps.late.outputs.done
         run: |
           base="https://github.com/$GITHUB_REPOSITORY/releases"
           for i in 1 2 3 4 5; do
