@@ -80,8 +80,8 @@ def outlined(im):
 
 
 def skills():
-    """四個 24x24 技能圖示，順序同 Profession：符紙、八卦、護盾、旋風。"""
-    sheet = Image.new("RGBA", (96, 24), CLEAR)
+    """五個 24x24 技能圖示，順序同 Profession：符紙、八卦、護盾、旋風、分身。"""
+    sheet = Image.new("RGBA", (120, 24), CLEAR)
 
     talisman = Image.new("RGBA", (24, 24), CLEAR)
     d = ImageDraw.Draw(talisman)
@@ -126,7 +126,19 @@ def skills():
                 if (px - x) ** 2 + (py - y) ** 2 <= size * size:
                     roll.putpixel((px, py), rgba("#f0c860" if (px - 11.5) ** 2 + (py - 11.5) ** 2 < r * r else GOLD))
 
-    for i, icon in enumerate((talisman, bagua, ward, roll)):
+    # 前面一個實的皮影人，後面錯開一個淡的
+    shadow = Image.new("RGBA", (24, 24), CLEAR)
+    d = ImageDraw.Draw(shadow)
+    for x, y, robe, face, trim in ((7, 0, "#9298c8", "#c8c4d4", "#b4a890"), (0, 2, "#4d508f", PAPER, GOLD)):
+        d.rectangle((x + 3, y + 1, x + 5, y + 3), fill=INK if x == 0 else SOFT)
+        d.rectangle((x + 10, y + 1, x + 12, y + 3), fill=INK if x == 0 else SOFT)
+        d.rectangle((x + 4, y + 2, x + 11, y + 8), fill=INK if x == 0 else SOFT)
+        d.rectangle((x + 5, y + 5, x + 10, y + 9), fill=face)
+        d.point(((x + 6, y + 7), (x + 9, y + 7)), fill=INK)
+        d.polygon(((x + 5, y + 10), (x + 10, y + 10), (x + 14, y + 18), (x + 12, y + 20), (x + 3, y + 20), (x + 1, y + 18)), fill=robe)
+        d.rectangle((x + 4, y + 13, x + 11, y + 14), fill=trim)
+
+    for i, icon in enumerate((talisman, bagua, ward, roll, shadow)):
         sheet.paste(outlined(icon), (i * 24, 0))
     save(sheet, "skills")
 

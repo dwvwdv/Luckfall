@@ -279,6 +279,8 @@ def flourish():
         ["....k....", "...kVk...", "...kVk...", "kkkVVVkkk", "kvVVVVVvk", ".kvVVVvk.", ".kVVvVVk.", "kVvkkkvVk", "kkk...kkk"],
         [".........", "....k....", "...kyk...", "..kysyk..", ".kysysyk.", "kysysysyk", "ksssssssk", ".kkkkkkk.", "........."],
         ["kk.......", "kskkkk...", "ksrrrrkk.", "ksrgrrrrk", "ksrrrrkk.", "kskkkk...", "ksk......", "ksk......", "kkk......"],
+        # 皮影的花臉
+        [".kkkkkkk.", "kvvvrvvvk", "kvpprppvk", "kppprpppk", "kpkkpkkpk", "kpppppppk", "kvppkppvk", ".kvrrrvk.", "..kkkkk.."],
     )])
 
 
