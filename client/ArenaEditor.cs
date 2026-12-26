@@ -112,8 +112,8 @@ public partial class ArenaEditor(int slot) : Panel
             });
             b.CustomMinimumSize = new((SideWidth - 6) / 2, 0);
             (b.ToggleMode, b.ButtonGroup, b.ButtonPressed) = (true, group, i == 0);
-            foreach (string state in (string[])["pressed", "hover_pressed"]) b.AddThemeStyleboxOverride(state, Ui.Skin("main", 16, 8));
-            foreach (string state in (string[])["normal", "hover"]) b.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : "quiet_hover", 16, 8));
+            foreach (string state in (string[])["pressed", "hover_pressed"]) b.AddThemeStyleboxOverride(state, Ui.Skin("main", 16, 6));
+            foreach (string state in (string[])["normal", "hover"]) b.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : "quiet_hover", 16, 6));
             foreach (string state in (string[])["font_pressed_color", "font_hover_pressed_color"]) b.AddThemeColorOverride(state, Palette.Paper);
             grid.AddChild(b);
         }
@@ -549,7 +549,7 @@ public partial class ArenaEditor(int slot) : Panel
             _close = Ui.Cover(this);
             VBoxContainer box = Ui.Screen(this);
             box.AddChild(Ui.Centered("從哪一張開始改", 48, Palette.Cinnabar));
-            var grid = new GridContainer { Columns = 6 };
+            var grid = new GridContainer { Columns = 7 };
             grid.AddThemeConstantOverride("h_separation", 12);
             grid.AddThemeConstantOverride("v_separation", 12);
             for (int i = Random; i < Maps.All.Count; i++) grid.AddChild(Card(i));
