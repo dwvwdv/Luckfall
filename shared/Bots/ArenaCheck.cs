@@ -65,14 +65,15 @@ public static class ArenaCheck
         {
             int foot = c.Y;
             while (Tile(c.X, foot + 1) == '|') foot++;
-            return Run(c.X, c.Y, 0, 1, (x, y) => Tile(x, y) == '|') != ArenaMap.ScreenRows || map.At(c.X, foot + 1) is not (Shared.Tile.Solid or Shared.Tile.OneWay);
+            return Run(c.X, c.Y, 0, 1, (x, y) => Tile(x, y) == '|') != ArenaMap.ScreenRows || map.At(c.X, foot + 1) is not (Shared.Tile.Solid or Shared.Tile.OneWay) || map.CloudAt(c.X, foot + 1);
         }));
 
         var nav = new NavGraph(map);
         // 出生點的腳底正下方要踩得到東西，而且不能是一出場就被彈走的鼓
         (int, int) Cell(Vec2 p) => (ArenaMap.ToTile(p.X), ArenaMap.ToTile(p.Y - 1));
-        bool Stands(Vec2 s) => nav.NodeUnder(s) is >= 0 and var n && nav.CanStand(n) && map.At(ArenaMap.ToTile(s.X), ArenaMap.ToTile(s.Y)) != Shared.Tile.Empty;
-        Report("出生點要在地面或平台正上方，不能在鼓上", map.PlayerSpawns.Where(s => !Stands(s)).Select(Cell));
+        bool Stands(Vec2 s) => nav.NodeUnder(s) is >= 0 and var n && nav.CanStand(n) && map.At(ArenaMap.ToTile(s.X), ArenaMap.ToTile(s.Y)) != Shared.Tile.Empty
+            && !map.CloudAt(ArenaMap.ToTile(s.X), ArenaMap.ToTile(s.Y));
+        Report("出生點要在地面或平台正上方，不能在鼓或雲台上", map.PlayerSpawns.Where(s => !Stands(s)).Select(Cell));
         Report("出生點離屏風太近", map.PlayerSpawns.Where(s => map.Screens.Any(at => MathF.Abs(s.X - at.X) < ArenaMap.TileSize && s.DistanceTo(at) < 3 * ArenaMap.TileSize)).Select(Cell));
         int[] spawns = [.. map.PlayerSpawns.Where(Stands).Select(nav.NodeUnder)];
         if (spawns.Length == 0) return problems;
@@ -83,5 +84,30 @@ public static class ArenaCheck
         Report("走進這裡就出不來了", Enumerable.Range(0, nav.Count)
             .Where(n => nav.CanStand(n) && nav.CostTo(n, home) == int.MaxValue && nav.CostTo(home, n) != int.MaxValue).Select(n => Cell(nav.Feet(n))));
         return problems;
+    }
+
+    /// <summary>站得住卻上不去的平台，回傳腳下那一格。不影響能不能玩，只提醒畫場地的人。</summary>
+    /// <param name="map">已經通過 <see cref="Run(ArenaMap)"/> 的場地。</param>
+    public static List<(int X, int Y)> Unreached(ArenaMap map)
+    {
+        var nav = new NavGraph(map);
+        int home = map.PlayerSpawns.Select(nav.NodeUnder).FirstOrDefault(n => n >= 0 && nav.CanStand(n), -1);
+        if (home < 0) return [];
+        // 只問從這裡走得到哪些，沿著路散開一次就好，不必每個終點都算
+        var reached = new HashSet<int> { home };
+        var open = new Queue<int>([home]);
+        while (open.TryDequeue(out int from))
+            foreach (NavGraph.Edge e in nav.EdgesFrom(from)) if (reached.Add(e.To)) open.Enqueue(e.To);
+        (int X, int Y) Floor(int n) => (ArenaMap.ToTile(nav.Feet(n).X), ArenaMap.ToTile(nav.Feet(n).Y));
+        Dictionary<(int X, int Y), bool> floors = Enumerable.Range(0, nav.Count).ToDictionary(Floor, reached.Contains);
+        // 同一塊平台只要有一格上得去就算；滾貨道會把人從牆角帶走，那幾格不必提醒
+        bool Alone((int X, int Y) at)
+        {
+            for (int side = -1; side <= 1; side += 2)
+                for (int x = at.X; floors.TryGetValue((x, at.Y), out bool up); x += side) if (up) return false;
+            return true;
+        }
+        // 鼓或平台直接疊在另一塊上面時，底下那塊本來就沒有地方站
+        return [.. floors.Keys.Where(c => map.At(c.X, c.Y - 1) == Shared.Tile.Empty && Alone(c))];
     }
 }

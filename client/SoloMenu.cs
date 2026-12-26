@@ -155,8 +155,8 @@ public partial class SoloMenu(Settings settings) : Panel
         return b;
     }
 
-    /// <summary>贏過的場地蓋上電腦難度的頭一個字，看得出哪張還沒贏、哪張可以再挑戰更難的。</summary>
-    private string Seal(int index) => index >= 0 && _wins.TryGetValue(Maps.All[index].Name, out BotLevel level) ? BotTuning.All[(int)level].Name[..1] : "";
+    /// <summary>贏過的場地蓋上電腦難度的頭一個字，看得出哪張還沒贏、哪張可以再挑戰更難的；今日場地排好後和別張縮圖長得一樣，也蓋個字。</summary>
+    private string Seal(int index) => index == ArenaStore.Daily ? "今" : index >= 0 && _wins.TryGetValue(Maps.All[index].Name, out BotLevel level) ? BotTuning.All[(int)level].Name[..1] : "";
 
     /// <summary>第一個還沒用的格子；都滿了就是 -1。</summary>
     private int Blank => Array.IndexOf(_own, null);

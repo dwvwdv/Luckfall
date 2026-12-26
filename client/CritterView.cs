@@ -4,7 +4,7 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>
-/// 場地上的小動物：平台上的麻雀、石窟頂倒掛的蝙蝠、水底的魚群。有人靠近或附近爆炸就整群散開，安靜一陣子再換個地方回來。
+/// 場地上的小動物：平台上的麻雀、雲海的仙鶴、石窟頂倒掛的蝙蝠、水底的魚群。有人靠近或附近爆炸就整群散開，安靜一陣子再換個地方回來。
 /// 純裝飾，各人看到的不必一樣。
 /// </summary>
 public partial class CritterView(ArenaMap map) : Node2D
@@ -117,7 +117,77 @@ public partial class CritterView(ArenaMap map) : Node2D
         ".ddssssdd.",
         "...dddd...",
     ];
-    private static readonly Dictionary<char, Color> Ink = new() { ['k'] = new("3a302c"), ['b'] = new("8a6448"), ['w'] = new("e4d6bc"), ['o'] = new("c08a3c"), ['n'] = new("17121c"), ['p'] = new("6b5478"), ['e'] = new("f0c060"), ['d'] = new("2f6a78"), ['s'] = new("bfe4e0"), ['c'] = new("e88a70") };
+    private static readonly string[] CraneStanding =
+    [
+        "..........rr....",
+        ".........awwa...",
+        ".........awmyyy.",
+        "..........mma...",
+        "..........mm....",
+        ".........mm.....",
+        "...aaaaawwa.....",
+        "..awwwwwwwwa....",
+        ".mwwwwwwwwwa....",
+        "mmmgwwwwwwa.....",
+        "mmmmggwwwa......",
+        "..m..aaaa.......",
+        "......m.m.......",
+        "......m.m.......",
+        "......m.m.......",
+        "......m.m.......",
+        "......mmmm......",
+    ];
+    private static readonly string[] CranePreening =
+    [
+        "................",
+        "................",
+        "................",
+        "................",
+        ".........mm.....",
+        "........mmmm....",
+        "...aaaaawwamm...",
+        "..awwwwwwwwamm..",
+        ".mwwwwwwwwwa.m..",
+        "mmmgwwwwwwa.mm..",
+        "mmmmggwwwa.awmr.",
+        "..m..aaaa..awwr.",
+        "......m.m...yy..",
+        "......m.m...y...",
+        "......m.m.......",
+        "......m.m.......",
+        "......mmmm......",
+    ];
+    private static readonly string[] CraneUp =
+    [
+        "......mm...............",
+        "......mwmm.............",
+        ".......mwwm............",
+        ".......mwwwm...........",
+        "........awwwa..........",
+        "........awwwwa.....rr..",
+        ".....aaaawwwwwaammmwmyy",
+        "mmmmmgwwwwwwwwwmmm..a..",
+        "....mmaaawwwwaa........",
+        ".......................",
+        ".......................",
+        ".......................",
+    ];
+    private static readonly string[] CraneDown =
+    [
+        ".......................",
+        ".......................",
+        ".......................",
+        ".......................",
+        ".......................",
+        "...................rr..",
+        ".....aaaaaaaaaaammmwmyy",
+        "mmmmmgwwwwwwwwwmmm..a..",
+        "....mmaawwwwwaa........",
+        "........gwwwwa.........",
+        ".......mwwwa...........",
+        "......mmmm.............",
+    ];
+    private static readonly Dictionary<char, Color> Ink = new() { ['a'] = new("a9aed0"), ['m'] = new("7276a6"), ['g'] = new("c3c8de"), ['r'] = new("d8443c"), ['y'] = new("c9b06a"), ['k'] = new("3a302c"), ['b'] = new("8a6448"), ['w'] = new("e4d6bc"), ['o'] = new("c08a3c"), ['n'] = new("17121c"), ['p'] = new("6b5478"), ['e'] = new("f0c060"), ['d'] = new("2f6a78"), ['s'] = new("bfe4e0"), ['c'] = new("e88a70") };
 
     private static readonly Dictionary<string[], Texture2D> Pictures = [];
 
@@ -150,7 +220,7 @@ public partial class CritterView(ArenaMap map) : Node2D
 
     public CritterView() : this(Maps.Courtyard) { }
 
-    private enum Kind : byte { Sparrow, Bat, Fish }
+    private enum Kind : byte { Sparrow, Bat, Fish, Crane }
 
     public static bool Lives(ArenaMap map) => KindOf(map) != null;
 
@@ -158,6 +228,7 @@ public partial class CritterView(ArenaMap map) : Node2D
     private static Kind? KindOf(ArenaMap map) =>
         map.Sunken ? Kind.Fish
         : map.Look == Maps.Grotto ? Kind.Bat
+        : map.Look == Maps.CloudSea ? Kind.Crane
         : (Art.ThemeOf(map).Ambience == "birds" || map.Look == Maps.Cliff || map.Look == Maps.Dyeworks) && Skies.On(map) is (Weather.Usual or Weather.Mist) ? Kind.Sparrow
         : null;
 
@@ -165,13 +236,13 @@ public partial class CritterView(ArenaMap map) : Node2D
     private static IEnumerable<Vector2> Perches(ArenaMap map, Kind kind)
     {
         bool Open(int x, int y) => map.At(x, y) == Tile.Empty && !map.PassageAt(x, y);
-        bool Top(int x, int y) => map.At(x, y) is Tile.Solid or Tile.OneWay && Open(x, y - 1) && !map.WaterAt(x, y - 1) && map.BeltAt(x, y) == 0;
+        bool Top(int x, int y) => map.At(x, y) is Tile.Solid or Tile.OneWay && !map.CloudAt(x, y) && Open(x, y - 1) && !map.WaterAt(x, y - 1) && map.BeltAt(x, y) == 0;
         bool Roof(int x, int y) => map.At(x, y) == Tile.Solid && Open(x, y + 1) && Open(x, y + 2) && !map.WaterAt(x, y + 1);
         bool Clear(int x, int y) => Open(x, y - 1) && Open(x, y) && Open(x, y + 1);
         Func<int, int, bool> fits = kind switch { Kind.Bat => Roof, Kind.Fish => Clear, _ => Top };
-        for (int y = kind == Kind.Sparrow ? 3 : 0; y < map.Height; y++)
+        for (int y = kind is Kind.Sparrow or Kind.Crane ? 3 : 0; y < map.Height; y++)
             for (int x = 3; x < map.Width - 3; x++)
-                if (fits(x - 1, y) && fits(x, y) && fits(x + 1, y)) yield return new((x + .5f) * S, (kind == Kind.Sparrow ? y : y + 1) * S);
+                if (fits(x - 1, y) && fits(x, y) && fits(x + 1, y)) yield return new((x + .5f) * S, (kind is Kind.Sparrow or Kind.Crane ? y : y + 1) * S);
     }
 
     public override void _Ready()
@@ -195,9 +266,9 @@ public partial class CritterView(ArenaMap map) : Node2D
             Vector2 spot = _perches[_dice.RandiRange(0, _perches.Count - 1)];
             if (_bodies.Any(b => b.DistanceTo(spot) < Calm) || _flocks.Any(f => f != flock && f.Now != State.Gone && f.Middle.DistanceTo(spot) < Calm)) continue;
             flock.Middle = spot;
-            flock.Members = [.. Enumerable.Range(0, _dice.RandiRange(_kind == Kind.Fish ? 4 : 2, _kind == Kind.Fish ? 6 : 4)).Select(i => new Critter
+            flock.Members = [.. Enumerable.Range(0, _kind switch { Kind.Fish => _dice.RandiRange(4, 6), Kind.Crane => _dice.RandiRange(1, 2), _ => _dice.RandiRange(2, 4) }).Select(i => new Critter
             {
-                Foot = spot + (_kind == Kind.Fish ? new(i % 3 * 14 - 14 + _dice.RandiRange(-3, 3), i / 3 * 9 - 4 + _dice.RandiRange(-2, 2)) : new(i * 13 - 18 + _dice.RandiRange(-2, 2), 0)),
+                Foot = spot + (_kind == Kind.Fish ? new(i % 3 * 14 - 14 + _dice.RandiRange(-3, 3), i / 3 * 9 - 4 + _dice.RandiRange(-2, 2)) : _kind == Kind.Crane ? new(i * 22 - 10 + _dice.RandiRange(-2, 2), 0) : new(i * 13 - 18 + _dice.RandiRange(-2, 2), 0)),
                 Delay = _dice.RandfRange(0, .18f),
                 Phase = _dice.RandfRange(0, 10),
                 Left = _dice.Randf() < .5f,
@@ -231,6 +302,7 @@ public partial class CritterView(ArenaMap map) : Node2D
             {
                 Kind.Bat => new(side * _dice.RandfRange(120, 200), _dice.RandfRange(20, 70)),
                 Kind.Fish => new(side * _dice.RandfRange(150, 230), _dice.RandfRange(-40, 40)),
+                Kind.Crane => new(side * _dice.RandfRange(90, 130), _dice.RandfRange(-95, -70)),
                 _ => new(side * _dice.RandfRange(110, 190), _dice.RandfRange(-190, -130)),
             };
         }
@@ -271,8 +343,8 @@ public partial class CritterView(ArenaMap map) : Node2D
                 float t = f.Time - b.Delay;
                 // 魚群慢慢來回游，每條再各自上下漂一點；竄開與游回來時也算進去才不會跳一下
                 Vector2 foot = _kind == Kind.Fish ? b.Foot + new Vector2(Mathf.Sin(swim) * 14, Mathf.Sin(_time * 1.3f + b.Phase) * 2) : b.Foot;
-                bool flap = (int)((_time + b.Phase) * (_kind == Kind.Fish ? 9 : 14)) % 2 == 0;
-                string[] moving = _kind switch { Kind.Bat => flap ? BatUp : BatDown, Kind.Fish => flap ? FishLeft : FishRight, _ => flap ? WingsUp : WingsDown };
+                bool flap = (int)((_time + b.Phase) * (_kind switch { Kind.Fish => 9, Kind.Crane => 5, _ => 14 })) % 2 == 0;
+                string[] moving = _kind switch { Kind.Bat => flap ? BatUp : BatDown, Kind.Fish => flap ? FishLeft : FishRight, Kind.Crane => flap ? CraneUp : CraneDown, _ => flap ? WingsUp : WingsDown };
                 if (f.Now == State.Fleeing && t > 0)
                 {
                     Vector2 at = foot + b.Flee * t + new Vector2(0, _kind == Kind.Fish ? 0 : _kind == Kind.Bat ? -90 * t * t : -40 * t * t);
@@ -295,6 +367,11 @@ public partial class CritterView(ArenaMap map) : Node2D
                 else if (_kind == Kind.Fish)
                 {
                     Stamp((int)((_time + b.Phase) * 3) % 2 == 0 ? FishLeft : FishRight, foot, Mathf.Cos(swim) < 0, 1);
+                }
+                else if (_kind == Kind.Crane)
+                {
+                    // 站得很久，偶爾彎下脖子理毛
+                    Stamp((_time + b.Phase) % 9 < 2.4f ? CranePreening : CraneStanding, foot, b.Left, 1);
                 }
                 else
                 {

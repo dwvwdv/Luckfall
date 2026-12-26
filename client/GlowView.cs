@@ -12,6 +12,7 @@ public sealed partial class GlowView : Node2D
     [
         Art.Prop.Lantern, Art.Prop.RedLanterns, Art.Prop.PaperLantern, Art.Prop.LanternString, Art.Prop.IronLantern, Art.Prop.OilLamp, Art.Prop.SnowRedLantern, Art.Prop.NewYearLantern, Art.Prop.JellyfishLantern, Art.Prop.PearlClam, Art.Prop.CoralLantern,
         Art.Prop.RabbitLantern, Art.Prop.LotusLantern, Art.Prop.FishLantern, Art.Prop.LanternRack, Art.Prop.SkyLantern, Art.Prop.LotusLamp, Art.Prop.StoneLantern, Art.Prop.Brazier,
+        Art.Prop.MoonLamp, Art.Prop.PillFurnace, Art.Prop.StarString,
     ];
     private static readonly Texture2D Small = Disc(36), Wide = Disc(120);
 

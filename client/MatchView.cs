@@ -44,6 +44,8 @@ public partial class MatchView : Node2D
     private float _alpha, _time, _hurt;
     /// <summary>自己的技能最近一次冷卻完成的時間。</summary>
     private float _ready = float.NegativeInfinity;
+    /// <summary>自己上次走過密道的時刻。</summary>
+    private float _slipped = float.NegativeInfinity;
     /// <summary>皇冠飛到新榜首頭上要花的秒數。</summary>
     private const float CrownFlight = .5f;
     /// <summary>自己奪下榜首時，氣運有這麼多、而且離上次夠久才喝采。</summary>
@@ -135,6 +137,7 @@ public partial class MatchView : Node2D
         AddChild(new BeltView(map) { ZIndex = -9 });
         AddChild(new GustView(map) { ZIndex = -8 });
         AddChild(_geysers = new GeyserView(map) { ZIndex = -8 });
+        AddChild(_clouds = new CloudView(map) { ZIndex = -9 });
         // 整張泡在水裡時，水色幾乎都放在人後面：總濃度不變，人物、名字與氣運才不會跟著發藍而認不出來
         // 平台與擺飾也在水色前面，站得上去的地方才一眼看得出來
         AddChild(new WaterView(map, map.Sunken ? .45f : .34f) { ZIndex = map.Sunken ? -11 : -8 });
@@ -162,6 +165,7 @@ public partial class MatchView : Node2D
     private float _introduced = 4;
     public Func<bool> Teaching { private get; init; } = () => false;
     private GeyserView _geysers = null!;
+    private CloudView _clouds = null!;
     /// <summary>自己的角色比快照早幾個 tick，見 <see cref="NetClient.Lead"/>。</summary>
     public Func<double> Lead { private get; init; } = () => 0;
     private double _lead;
@@ -240,6 +244,15 @@ public partial class MatchView : Node2D
             if (!_dodged) _audio?.Play(Audio.Sound.Whoosh, default, 1.6f);
         }
         for (int i = 0; i < next.Players.Length; i++) if (Bounced(i)) _fx.Drum(V(next.Players[i].Pos));
+        for (int i = 0; i < next.Players.Length; i++)
+        {
+            if (!Slipped(i)) continue;
+            _fx.Slip(V(_prev.Players[i].Pos), V(next.Players[i].Pos));
+            if (i == _localId && !Staged && !Couch) _slipped = _time;
+        }
+        // 分身走密道也要有塵土，不然對手看得出真假
+        foreach (DecoyView d in next.Decoys)
+            if (Slipped(d)) _fx.Slip(V(_decoyPrev[d.Id].Pos), V(d.Pos));
         foreach (BombView b in next.Bombs)
         {
             if (b.Trick == Trick.None) continue;
@@ -453,12 +466,15 @@ public partial class MatchView : Node2D
         for (int i = 0; i < _now.Players.Length; i++)
         {
             PlayerView from = _prev.Players[i], to = _now.Players[i];
-            // 進場與換局不會讓高度剛好不變，只有密道會
-            if (!Swapped(i, from.Pos, to.Pos) && MathF.Abs(to.Pos.X - from.Pos.X) > ArenaMap.Teleport && MathF.Abs(to.Pos.Y - from.Pos.Y) < ArenaMap.TileSize) audio.Play(Audio.Sound.Passage, V(to.Pos) - ear);
+            if (Slipped(i)) audio.Play(Audio.Sound.Passage, V(to.Pos) - ear);
             else if (Riding(to) && !Riding(from)) Gust(i, V(to.Pos) - ear, 1);
             // 橫風大家都在裡面走來走去，只有自己走進去才出聲，音高低一些
             else if (i == _localId && Windy(to) && !Windy(from)) Gust(i, default, .7f);
         }
+        // 聽得出沒有聲音的是分身就白藏了
+        foreach (DecoyView d in _now.Decoys)
+            if (Slipped(d)) audio.Play(Audio.Sound.Passage, V(d.Pos) - ear);
+            else if (_decoyPrev.TryGetValue(d.Id, out DecoyView old) && Riding(Mimic(d)) && !Riding(Mimic(old))) Gust(d.OwnerId, V(d.Pos) - ear, 1);
         PlayerView was = _prev.Players[_localId], me = _now.Players[_localId];
         if (was.OnGround && !me.OnGround && me.Vel.Y < -150 && !me.Stunned && !Bounced(_localId)) audio.Play(Audio.Sound.Jump);
         if (!was.OnGround && me.OnGround && was.Vel.Y >= 150) audio.Play(Audio.Sound.Land, default, 1.25f - Mathf.Min(was.Vel.Y / 1600, .4f));
@@ -487,6 +503,10 @@ public partial class MatchView : Node2D
         if (_prev.SkillCooldown > 0 && _now.SkillCooldown == 0) audio.Play(Audio.Sound.Ready);
         _warned.RemoveWhere(id => _now.Bombs.All(b => b.Id != id));
         PlayerView me = _now.Players[_localId];
+        // 自己踩著的雲開始發抖；別朵雲用看的就好，不然每四秒響一次
+        int row = ArenaMap.ToTile(me.Pos.Y + 1);
+        if (me.OnGround && _map.CloudAt(ArenaMap.ToTile(me.Pos.X), row) && Cloud.Fraying(_now.Tick, row) && !Cloud.Fraying(_prev.Tick, row))
+            audio.Play(Audio.Sound.Fray);
         foreach (BombView b in _now.Bombs)
         {
             // 沖天炮不是站著等爆的；被屏風或牆擋住的、隊友的都炸不到自己
@@ -516,6 +536,18 @@ public partial class MatchView : Node2D
         if (_time - _gusted.GetValueOrDefault(id, -10) < 1.2f) return;
         _gusted[id] = _time;
         _audio?.Play(Audio.Sound.Whoosh, offset, pitch);
+    }
+
+    /// <summary>剛走過密道。進場與換局不會讓高度剛好不變，只有密道會。</summary>
+    private bool Slipped(int id) => Slipped(id, _prev.Players[id].Pos, _now.Players[id].Pos);
+    private bool Slipped(DecoyView d) => _decoyPrev.TryGetValue(d.Id, out DecoyView was) && Slipped(d.OwnerId, was.Pos, d.Pos);
+
+    private bool Slipped(int owner, Vec2 from, Vec2 to)
+    {
+        if (MathF.Abs(to.X - from.X) <= ArenaMap.Teleport || MathF.Abs(to.Y - from.Y) >= ArenaMap.TileSize) return false;
+        // 本尊和分身在快照裡換位子時，上一格那裡就站著他的另一個身體
+        float stride = NetClient.MaxStride * Math.Max(1, _now.Tick - _prev.Tick);
+        return _prev.Players[owner].Pos.DistanceTo(to) > stride && !_prev.Decoys.Any(d => d.OwnerId == owner && d.Pos.DistanceTo(to) <= stride);
     }
 
     /// <summary>踩到大鼓的那一刻：只有鼓能讓上升速度遠超過跳躍。</summary>
@@ -565,7 +597,7 @@ public partial class MatchView : Node2D
         _fx.Update(delta);
         // 估計值會隨線路抖動，慢慢跟上，水柱才不會忽前忽後
         _lead = Mathf.Lerp(_lead, Lead(), Math.Min(1, delta * 2));
-        _geysers.Tick = _prev.Tick + (_now.Tick - _prev.Tick) * _alpha + _lead;
+        _clouds.Tick = _geysers.Tick = _prev.Tick + (_now.Tick - _prev.Tick) * _alpha + _lead;
         Vector2 target = Couch ? Between() : Whole ? Crowd() : Aim(PlayerPos(_localId));
         // 穿過密道時鏡頭直接切過去，不要橫掃整張圖；兩人同機時分身一散，範圍也會突然變，要慢慢移
         _camera.Position = !Couch && _camera.Position.DistanceTo(target) > ArenaMap.Teleport ? target : _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
@@ -734,6 +766,7 @@ public partial class MatchView : Node2D
         if (Couch && PartnerCooldown() is > 0 and var wait) foreach (Vector2 at in Bodies(Partner)) Effects.DrawCooldown(this, at, 1 - (float)wait / _now.Players[Partner].Profession.Info().CooldownTicks);
         _fx.DrawGrabs(this, Taker);
         foreach (Vector2 at in Bodies(_localId)) Effects.DrawReady(this, at, _now.Players[_localId].Profession, _time - _ready);
+        Effects.DrawFound(this, PlayerPos(_localId), _time - _slipped);
         DrawNames();
         _fx.DrawAbove(this, _font);
         Vector2 view = GetViewportRect().Size / Zoom;

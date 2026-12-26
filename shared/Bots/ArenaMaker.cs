@@ -46,7 +46,7 @@ public static class ArenaMaker
         d.Paint(1, 1, half - 1, ground - 1, '.');
 
         // 機關最多挑兩種，太多會看不懂
-        int[] picked = [.. Enumerable.Range(0, 10).OrderBy(_ => rng.Next()).Take(rng.Next(1, 3))];
+        int[] picked = [.. Enumerable.Range(0, 11).OrderBy(_ => rng.Next()).Take(rng.Next(1, 3))];
 
         // 每一層由左往右排幾座平台，留出上下走的空隙；上下層的空隙錯開才爬得上去
         var floors = new List<(int Left, int Right, int Y)>();
@@ -80,6 +80,10 @@ public static class ArenaMaker
             {
                 case 0: Draft(d, x, ground - 1, rng.Next(9, 17), '^'); break;
                 case 9: Draft(d, x, ground - 1, rng.Next(9, 19), '!'); break;
+                case 10:
+                    // 約一半的平台換成雲台
+                    foreach ((int left, int right, int y) in floors.Where(f => d[f.Left, f.Y] == '=').Where(_ => rng.Next(2) == 0)) d.Paint(left, y, right, y, '*');
+                    break;
                 case 1: d.Paint(x, ground, x, ground, 'O'); break;
                 case 2: d.Paint(1, ground, half - 1, ground, '~'); break;
                 case 3: d.Paint(3, ground, half - 1, ground, rng.Next(2) == 0 ? '>' : '<'); break;
@@ -101,7 +105,7 @@ public static class ArenaMaker
 
         // 出生點分散在不同樓層，氣運每層都有
         List<(int X, int Y)> Spots(int inset) => [.. floors.Append((1, half - 1, ground)).Where(f => f.Item2 - f.Item1 >= inset * 2)
-            .Select(f => (rng.Next(f.Item1 + inset, f.Item2 - inset + 1), f.Item3)).Where(c => d[c.Item1, c.Item2] is not ('O' or '.') && d[c.Item1, c.Item2 - 1] is '.' or '^')];
+            .Select(f => (rng.Next(f.Item1 + inset, f.Item2 - inset + 1), f.Item3)).Where(c => d[c.Item1, c.Item2] is not ('O' or '.' or '*') && d[c.Item1, c.Item2 - 1] is '.' or '^')];
         foreach ((int x, int y) in Spots(1).OrderBy(_ => rng.Next()).DistinctBy(c => (c.Y, c.X / 8)).Take(3)) d.Paint(x, y - 1, x, y - 1, 'P');
         for (int x = 3; Count(d, 'P') < MatchSim.MaxPlayers && x < half - 1; x++)
             if (d[x, ground - 1] == '.' && d[x, ground] != 'O') { d.Paint(x, ground - 1, x, ground - 1, 'P'); x += 5; }
@@ -118,6 +122,7 @@ public static class ArenaMaker
         else if (picked.Contains(7)) d.Look = Maps.All.IndexOf(rng.Next(2) == 0 ? Maps.Grotto : Maps.Ferry);
         else if (picked.Contains(2)) d.Look = Maps.All.IndexOf(Maps.FrozenRiver);
         else if (picked.Contains(9) && rng.Next(2) == 0) d.Look = Maps.All.IndexOf(Maps.HotSpring);
+        else if (picked.Contains(10) && rng.Next(2) == 0) d.Look = Maps.All.IndexOf(Maps.CloudSea);
         // 沒有水的場地不能長得像海底
         else if (Maps.All[d.Look] == Maps.DragonPalace) d.Look = Maps.All.IndexOf(Maps.Courtyard);
         return d;

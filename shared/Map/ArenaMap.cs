@@ -7,7 +7,7 @@ public enum Tile : byte
     Drum,
 }
 
-/// <summary>以字元圖描述的格子地圖。# 實心、= 可穿越平台、O 大鼓、^ 上升氣流、&gt; 與 &lt; 滾貨道（實心）、@ 密道（實心）、~ 冰面（實心）、w 水、! 間歇泉、} 與 { 往右與往左的橫風、| 屏風、P 出生點、L 氣運生成點、. 空。</summary>
+/// <summary>以字元圖描述的格子地圖。# 實心、= 可穿越平台、O 大鼓、^ 上升氣流、&gt; 與 &lt; 滾貨道（實心）、@ 密道（實心）、~ 冰面（實心）、w 水、! 間歇泉、* 雲台（會定時散開的平台）、} 與 { 往右與往左的橫風、| 屏風、P 出生點、L 氣運生成點、. 空。</summary>
 public sealed class ArenaMap
 {
     public const int TileSize = 16;
@@ -25,6 +25,7 @@ public sealed class ArenaMap
     private readonly bool[] _water;
     private readonly sbyte[] _gust;
     private readonly bool[] _geyser;
+    private readonly bool[] _cloud;
 
     public string Name { get; }
     public int Width { get; }
@@ -64,6 +65,7 @@ public sealed class ArenaMap
         _water = new bool[_tiles.Length];
         _gust = new sbyte[_tiles.Length];
         _geyser = new bool[_tiles.Length];
+        _cloud = new bool[_tiles.Length];
         var screens = new List<Vec2>();
         var players = new List<Vec2>();
         var luck = new List<Vec2>();
@@ -77,6 +79,7 @@ public sealed class ArenaMap
                 {
                     case '#': _tiles[y * Width + x] = Tile.Solid; break;
                     case '=': _tiles[y * Width + x] = Tile.OneWay; break;
+                    case '*': _tiles[y * Width + x] = Tile.OneWay; _cloud[y * Width + x] = true; break;
                     case 'O': _tiles[y * Width + x] = Tile.Drum; break;
                     case '>': _tiles[y * Width + x] = Tile.Solid; _belt[y * Width + x] = 1; break;
                     case '<': _tiles[y * Width + x] = Tile.Solid; _belt[y * Width + x] = -1; break;
@@ -146,6 +149,12 @@ public sealed class ArenaMap
     /// <summary>間歇泉的水柱會噴到的格子。只有 <see cref="Geyser.Erupting"/> 時才有作用。</summary>
     public bool GeyserAt(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height && _geyser[y * Width + x];
 
+    /// <summary>雲台：和平台一樣，但 <see cref="Cloud.Gone"/> 時踩不到。</summary>
+    public bool CloudAt(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height && _cloud[y * Width + x];
+
+    /// <summary>這一格是可穿越平台，而且此刻踩得到。</summary>
+    public bool PlatformAt(int x, int y, int tick) => At(x, y) == Tile.OneWay && !(CloudAt(x, y) && Cloud.Gone(tick, y));
+
     public static int ToTile(float p) => (int)MathF.Floor(p / TileSize);
 
     public bool SolidAt(float px, float py) => At(ToTile(px), ToTile(py)) == Tile.Solid;
@@ -189,4 +198,21 @@ public static class Geyser
 
     /// <param name="tick">負數表示不知道時間，一律當成沒在噴（尋路就是這樣用）。</param>
     public static bool Erupting(int tick) => tick >= 0 && Until(tick) == 0;
+}
+
+/// <summary>雲台的節奏：每隔幾秒散開一陣子，散開前先變淡。上下相鄰的兩層輪流散，不會同時全沒了。和間歇泉一樣由對局的 tick 直接算出。</summary>
+public static class Cloud
+{
+    public const int Period = 8 * MatchConfig.TickRate, WarnTicks = 45, GoneTicks = 75;
+    /// <summary>幾列算一層，和層距相同。</summary>
+    private const int Storey = 4;
+
+    /// <summary>這一列的雲台在自己的週期裡走到哪裡：先聚著，最後 <see cref="GoneTicks"/> 個 tick 散開。</summary>
+    public static double Phase(double tick, int row) => (tick + (row / Storey % 2 == 0 ? 0 : Period / 2)) % Period;
+
+    /// <param name="tick">負數表示不知道時間，一律當成聚著（尋路就是這樣用）。</param>
+    public static bool Gone(int tick, int row) => tick >= 0 && Phase(tick, row) >= Period - GoneTicks;
+
+    /// <summary>快散了，雲正在發抖。</summary>
+    public static bool Fraying(int tick, int row) => tick >= 0 && !Gone(tick, row) && Phase(tick, row) >= Period - GoneTicks - WarnTicks;
 }
