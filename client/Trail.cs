@@ -101,7 +101,7 @@ public sealed class Trail
         file.SetValue(Run, "passed", Passed);
         file.SetValue(Run, "incense", Incense);
         file.SetValue(Run, "places", _places);
-        file.Save(Path);
+        file.Store(Path);
     }
 }
 

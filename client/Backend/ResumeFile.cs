@@ -31,7 +31,7 @@ public sealed record ResumeFile(string Host, int Port, ulong Token, string Cert,
         file.SetValue("seat", "cert", Cert);
         file.SetValue("seat", "home", Home);
         file.SetValue("seat", "time", Time.GetUnixTimeFromSystem());
-        file.Save(Path);
+        file.Store(Path);
     }
 
     public static void Delete()

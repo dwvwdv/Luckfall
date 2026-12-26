@@ -20,7 +20,7 @@ public static class Career
         Count(Total, "picked", me.Collected);
         Count(Played, $"{me.Profession}", 1);
         Count(Won, $"{me.Profession}", won ? 1 : 0);
-        file.Save(Path);
+        file.Store(Path);
         return won && file.GetValue(Won, $"{me.Profession}", 0).AsInt32() + Elsewhere.Sum("career", Won, $"{me.Profession}") == Titles.MasteryWins ? Titles.Mastery[(int)me.Profession] : "";
     }
 
