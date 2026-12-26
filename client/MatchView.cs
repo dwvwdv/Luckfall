@@ -304,6 +304,9 @@ public partial class MatchView : Node2D
         : _lostLead ? "榜首被搶走了！"
         : null;
 
+    /// <summary>觀戰時說哪隊反超，就用那一隊的顏色；其他照平常。</summary>
+    public Color? PraiseColor => Watching && _overtake != null ? Palette.Team(_now.TeamLuck(Teams.Blue) > _now.TeamLuck(Teams.Red) ? Teams.Blue : Teams.Red) : null;
+
     /// <summary>自己下場時不必寫名字；觀戰時沒寫會以為在說自己。</summary>
     private string Whose(int id) => Watching ? $"{_now.Players[id].Name} " : "";
 

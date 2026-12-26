@@ -210,7 +210,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
                     ShowServers();
                 }));
             }
-            if (now && _offline == null) cells.Add(Small("複製網址", () => { DisplayServer.ClipboardSet(AccountFile.Show(url)); Say("網址已複製，朋友貼到「新的伺服器」就能連過來"); }));
+            if (now && _offline == null) cells.Add(Small(Handheld.GiveLabel("複製網址"), () => { Handheld.Give(AccountFile.Show(url)); Say("網址已複製，朋友貼到「新的伺服器」就能連過來"); }));
             // 正在用的那台不必再選；連不上時可以再試
             if (!now || _offline != null)
             {
@@ -426,7 +426,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         add.PlaceholderText = "朋友的代碼";
         add.CustomMinimumSize = new(190, 0);
         Add(Ui.Text("你的代碼", 24, Palette.InkSoft), Ui.Text(now.Code, 32, Palette.Cinnabar),
-            Small("複製", () => { DisplayServer.ClipboardSet(FriendCode.Text(_seenCode = now.Code, AccountFile.Show(account.Url))); Say("代碼已複製，傳給朋友就能加你"); }),
+            Small(Handheld.GiveLabel("複製"), () => { Handheld.Give(FriendCode.Text(_seenCode = now.Code, AccountFile.Show(account.Url))); Say("代碼已複製，傳給朋友就能加你"); }),
             add, Small("加好友", () =>
             {
                 if (code == "") { Say("先填朋友的代碼", true); return; }
