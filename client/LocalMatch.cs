@@ -9,6 +9,8 @@ public sealed class LocalMatch : IMatchSource
 
     private readonly MatchSim _sim;
     private readonly BotBrain?[] _bots;
+    /// <summary>前面幾個玩家是真人。</summary>
+    private readonly int _humans;
     private readonly Buttons[] _inputs;
     private readonly ShoutBox _shouts = new();
     private readonly BotShouts _botShouts;
@@ -20,7 +22,8 @@ public sealed class LocalMatch : IMatchSource
     public IReadOnlyList<Shout> Said => _shouts.Current;
 
     /// <param name="demo">展示模式：玩家 0 也交給 Bot。</param>
-    public LocalMatch(ArenaMap map, int playerCount, Profession profession, BotLevel level, ulong seed, bool demo, MatchConfig config, bool teamed = false)
+    /// <param name="partner">兩個人用同一台電腦時，2P 的職業；2P 是玩家 1。</param>
+    public LocalMatch(ArenaMap map, int playerCount, Profession profession, BotLevel level, ulong seed, bool demo, MatchConfig config, bool teamed = false, Profession? partner = null)
     {
         if (!Navs.TryGetValue(map, out NavGraph? nav))
         {
@@ -28,23 +31,31 @@ public sealed class LocalMatch : IMatchSource
             // 自己做的場地每次試玩都是新的一張，留著只會越積越多
             if (Maps.All.Contains(map)) Navs[map] = nav;
         }
-        string[] names = [demo ? BotTrait.Cast[^1].Name : "你", .. BotTrait.Cast.Take(playerCount - 1).Select(c => c.Name)];
+        _humans = demo ? 0 : partner != null ? 2 : 1;
+        string[] real = partner != null ? ["1P", "2P"] : [demo ? BotTrait.Cast[^1].Name : "你"];
+        string[] names = [.. real, .. BotTrait.Cast.Take(playerCount - real.Length).Select(c => c.Name)];
         _sim = new(map, names, seed, config,
             // 從玩家的下一個職業開始輪流，四種職業的人數才會平均
-            [.. Enumerable.Range((int)profession, playerCount).Select(i => (Profession)(i % Professions.All.Count))],
+            [.. Enumerable.Range((int)profession, playerCount).Select((job, i) => i == 1 && partner is { } second ? second : (Profession)(job % Professions.All.Count))],
             // 前半紅隊、後半藍隊，各隊的職業才不會重複
             teamed ? [.. Enumerable.Range(0, playerCount).Select(i => i * 2 < playerCount ? Teams.Red : Teams.Blue)] : null);
-        _bots = [.. Enumerable.Range(0, playerCount).Select(i => i == 0 && !demo ? null : new BotBrain(i, nav, seed + (ulong)i + 1, level, BotTrait.Of(names[i])))];
+        _bots = [.. Enumerable.Range(0, playerCount).Select(i => i < _humans ? null : new BotBrain(i, nav, seed + (ulong)i + 1, level, BotTrait.Of(names[i])))];
         _botShouts = new(seed ^ 0x5348_4F55_5453);
         _inputs = new Buttons[playerCount];
         Current = MatchSnapshot.Capture(_sim, LocalId);
     }
 
-    public void Say(int line) => _shouts.TrySay(LocalId, line);
+    public void Say(int line) => Say(LocalId, line);
+    public void Say(int player, int line) => _shouts.TrySay(player, line);
+
+    /// <summary>2P 這一步按的鍵，在 <see cref="Step"/> 之前給。</summary>
+    public Buttons PartnerInput { private get; set; }
+    /// <summary>2P 的技能還要幾個 tick；快照裡只有 1P 的。</summary>
+    public int PartnerCooldown => _sim.Players[1].Motion.SkillCooldown;
 
     public void Step(Buttons local)
     {
-        for (int i = 0; i < _inputs.Length; i++) _inputs[i] = _bots[i]?.Think(_sim) ?? local;
+        for (int i = 0; i < _inputs.Length; i++) _inputs[i] = _bots[i]?.Think(_sim) ?? (i == LocalId ? local : PartnerInput);
         _sim.Step(_inputs);
         if (_botShouts.React(_sim.Events, id => _bots[id] != null) is { } shout) _shouts.Add(shout);
         _shouts.Step();

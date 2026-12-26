@@ -155,6 +155,21 @@ public static class Ui
         return b;
     }
 
+    /// <summary>文字按鈕。沒有底板，才不會壓到標題的筆畫。</summary>
+    public static Button Link(string text, Action pressed)
+    {
+        Button b = Small(text, pressed);
+        b.CustomMinimumSize = default;
+        foreach (string state in (string[])["normal", "hover", "pressed"])
+        {
+            b.AddThemeStyleboxOverride(state, RowBox(state != "normal", 6, 0));
+            b.AddThemeColorOverride(state == "normal" ? "font_color" : $"font_{state}_color", Palette.Cinnabar);
+        }
+        b.AddThemeColorOverride("font_outline_color", Palette.Paper);
+        b.AddThemeConstantOverride("outline_size", 8);
+        return b;
+    }
+
     public static string CountText(int players, bool teamed) => teamed ? $"分隊：{players / 2}對{players / 2}" : $"人數：{players} 人";
     public static string LengthText(int seconds) => seconds % 60 == 0 ? $"時間：{seconds / 60} 分鐘" : $"時間：{seconds} 秒";
 
