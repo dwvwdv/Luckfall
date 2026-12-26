@@ -49,16 +49,33 @@ public static class Handheld
     /// <summary>把存好的圖片給朋友：打開系統的分享清單。</summary>
     public static void GiveFiles(string[] paths) => Share("image/*", (send, activity) =>
     {
-        // 別的程式讀不到這些檔案，要換成系統認得的網址，並允許對方讀
-        string owner = activity.Call("getPackageName").AsString() + ".fileprovider";
-        GodotObject provider = JavaClassWrapper.Singleton.Wrap("androidx.core.content.FileProvider"), file = JavaClassWrapper.Singleton.Wrap("java.io.File");
         GodotObject all = JavaClassWrapper.Singleton.Wrap("java.util.ArrayList").Call("ArrayList").AsGodotObject();
-        foreach (string path in paths) all.Call("add", provider.Call("getUriForFile", activity, owner, file.Call("File", path)));
+        foreach (string path in paths) all.Call("add", UriOf(activity, path));
         if (paths.Length > 1) send.Call("setAction", "android.intent.action.SEND_MULTIPLE");
         if (paths.Length > 1) send.Call("putParcelableArrayListExtra", "android.intent.extra.STREAM", all);
         else send.Call("putExtra", "android.intent.extra.STREAM", all.Call("get", 0));
-        send.Call("addFlags", 1); // FLAG_GRANT_READ_URI_PERMISSION
+        send.Call("addFlags", GrantRead);
     });
+
+    /// <summary>打開系統的安裝畫面；還沒允許遊戲安裝程式時，系統會自己先問。</summary>
+    public static void InstallApk(string path)
+    {
+        if (!Engine.HasSingleton("AndroidRuntime")) return;
+        GodotObject? activity = Engine.GetSingleton("AndroidRuntime").Call("getActivity").AsGodotObject();
+        GodotObject? view = JavaClassWrapper.Singleton.Wrap("android.content.Intent").Call("Intent").AsGodotObject();
+        if (activity == null || view == null) return;
+        view.Call("setAction", "android.intent.action.VIEW");
+        view.Call("setDataAndType", UriOf(activity, path), "application/vnd.android.package-archive");
+        view.Call("addFlags", GrantRead);
+        activity.Call("startActivity", view);
+    }
+
+    private const int GrantRead = 1; // FLAG_GRANT_READ_URI_PERMISSION
+
+    /// <summary>別的程式讀不到遊戲的檔案，要換成系統認得的網址，並允許對方讀。</summary>
+    private static Variant UriOf(GodotObject activity, string path) =>
+        JavaClassWrapper.Singleton.Wrap("androidx.core.content.FileProvider").Call("getUriForFile", activity, activity.Call("getPackageName").AsString() + ".fileprovider",
+            JavaClassWrapper.Singleton.Wrap("java.io.File").Call("File", path));
 
     /// <summary>請系統看一下新存的圖片；不說的話，相簿要等很久才會出現。</summary>
     public static void ShowInAlbum(string path)

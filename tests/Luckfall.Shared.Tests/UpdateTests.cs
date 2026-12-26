@@ -60,6 +60,11 @@ public sealed class UpdateTests : IDisposable
         long seen = 0;
         await source.Download(m, new("a", 5, hash), path, n => seen = n);
         Assert.Equal((5, "hello"), (seen, File.ReadAllText(path)));
+        // 手機重開後不必再下載一次，但只有完全相同的檔案才算
+        Assert.True(await UpdateSource.Matches(new("a", 5, hash), path));
+        Assert.False(await UpdateSource.Matches(new("a", 5, new('a', 64)), path));
+        Assert.False(await UpdateSource.Matches(new("a", 4, hash), path));
+        Assert.False(await UpdateSource.Matches(new("a", 5, hash), path + ".missing"));
         foreach (UpdateFile wrong in (UpdateFile[])[new("a", 5, new('a', 64)), new("a", 4, hash), new("a", 6, hash)])
             await Assert.ThrowsAsync<UpdateException>(() => source.Download(m, wrong, path));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => source.Download(m, new("a", 5, hash), path, cancel: new(true)));

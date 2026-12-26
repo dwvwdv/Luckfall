@@ -47,12 +47,14 @@ public partial class Updater(string? folder, string? failed, Action<bool>? check
             {
                 _nextCheck = DateTime.UtcNow + Interval;
                 await _settled;
+                if (Handheld.Is) File.Delete(UpdatePanel.Apk);
                 checkedOnce?.Invoke(true);
                 return;
             }
             string name = $"有新版 {latest.Version}";
+            bool phone = Handheld.Is && latest.Files.ContainsKey("android");
             bool possible = UpdateInstaller.Platform is { } platform && latest.Files.ContainsKey(platform) && _exe.GetFile() == UpdateInstaller.ExeName;
-            bool early = possible && await TooEarly(latest.Protocol);
+            bool early = (possible || phone) && await TooEarly(latest.Protocol);
             await _settled;
             // 正在改設定、按鍵或看新東西時不要蓋上去
             while (_menu is { } m && IsInstanceValid(m) && m.GetChildren().Any(page => page is OptionsMenu or NewsMenu)) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -60,8 +62,8 @@ public partial class Updater(string? folder, string? failed, Action<bool>? check
             if (_menu is not { } menu || !IsInstanceValid(menu) || menu.IsQueuedForDeletion()) return;
             string now = $"{name}，現在更新";
             if (_paused) checkedOnce?.Invoke(false);
-            // 安卓的程式不能自己換掉自己，下載後由系統安裝
-            if (Handheld.Is && latest.Files.TryGetValue("android", out UpdateFile? apk)) menu.ShowUpdate($"{name}，下載", "下載完點開安裝，設定和成績都會留著", () => OS.ShellOpen(UpdateSource.LinkTo(latest, apk)));
+            // 手機可能正在用行動網路，而且要玩家自己按安裝，所以不主動下載
+            if (phone) menu.ShowUpdate(now, early ? "線上伺服器還沒換版，先更新會暫時連不上" : $"下載 {latest.Files["android"].Size >> 20} MB，設定和成績都會留著", () => Open(menu, latest));
             else if (!possible) menu.ShowUpdate($"{name}，前往下載", "這份遊戲不能自動更新", () => OS.ShellOpen($"https://{UpdateSource.Page}"));
             else if (_paused) menu.ShowUpdate(now, failed == null ? "" : $"剛才更新沒有成功：{failed}", () => Open(menu, latest));
             else if (early) menu.ShowUpdate(now, "線上伺服器換版後會自動更新", () => Open(menu, latest));
@@ -76,7 +78,7 @@ public partial class Updater(string? folder, string? failed, Action<bool>? check
     private void Open(MainMenu menu, UpdateManifest latest)
     {
         menu.ClearUpdate();
-        var panel = new UpdatePanel(_source, latest, _exe.GetBaseDir());
+        var panel = new UpdatePanel(_source, latest, latest.Files[Handheld.Is ? "android" : UpdateInstaller.Platform!], _exe.GetBaseDir());
         panel.Declined += () => { _paused = true; menu.ShowUpdate($"有新版 {latest.Version}，現在更新", "", () => Open(menu, latest)); };
         menu.AddChild(panel);
     }
@@ -98,21 +100,25 @@ public partial class Updater(string? folder, string? failed, Action<bool>? check
 }
 
 /// <summary>蓋在主選單上的更新進度。關掉就取消，已經下載的部分不保留。</summary>
-public partial class UpdatePanel(UpdateSource source, UpdateManifest latest, string install) : Panel
+/// <param name="file">這個平台的安裝檔。</param>
+/// <param name="install">遊戲所在的資料夾，手機用不到。</param>
+public partial class UpdatePanel(UpdateSource source, UpdateManifest latest, UpdateFile file, string install) : Panel
 {
+    /// <summary>手機下載好的安裝檔。裝完才刪，因為玩家第一次允許安裝時，系統會先關掉遊戲。</summary>
+    public static string Apk => Path.Combine(OS.GetUserDataDir(), "update.apk");
+
     private const float Megabyte = 1 << 20;
     private readonly CancellationTokenSource _closed = new();
-    private readonly UpdateFile _file = latest.Files[UpdateInstaller.Platform!];
     private Label _status = null!;
     private ProgressBar _bar = null!;
-    private Button _later = null!;
+    private Button _later = null!, _install = null!;
     private Action _close = null!;
     private long _received;
     private bool _downloading = true;
 
     public event Action? Declined;
 
-    public UpdatePanel() : this(null!, new("0.0.0", 0, new() { [UpdateInstaller.Platform!] = new("", 0, "") }), "") { }
+    public UpdatePanel() : this(null!, new("0.0.0", 0, []), new("", 0, ""), "") { }
 
     public override void _Ready()
     {
@@ -128,9 +134,11 @@ public partial class UpdatePanel(UpdateSource source, UpdateManifest latest, str
         _bar.AddThemeStyleboxOverride("fill", Ui.Box(Palette.Cinnabar, 0));
         box.AddChild(_bar);
         _later = Ui.Small("這次先不更新", Decline);
-        box.AddChild(Ui.Row(_later));
+        _install = Ui.Small("安裝", () => Handheld.InstallApk(Apk));
+        _install.Visible = false;
+        box.AddChild(Ui.Row(_install, _later));
         _later.GrabFocus();
-        Run();
+        if (Handheld.Is) RunPhone(); else Run();
     }
 
     public override void _ExitTree() => _closed.Cancel();
@@ -139,8 +147,8 @@ public partial class UpdatePanel(UpdateSource source, UpdateManifest latest, str
     {
         if (!_downloading) return;
         long received = Interlocked.Read(ref _received);
-        _bar.Value = (double)received / _file.Size;
-        _status.Text = $"下載中 {received / Megabyte:0} / {_file.Size / Megabyte:0} MB，完成後會自動重新開啟";
+        _bar.Value = (double)received / file.Size;
+        _status.Text = $"下載中 {received / Megabyte:0} / {file.Size / Megabyte:0} MB，{(Handheld.Is ? "完成後會請你按安裝" : "完成後會自動重新開啟")}";
     }
 
     private async void Run()
@@ -152,7 +160,7 @@ public partial class UpdatePanel(UpdateSource source, UpdateManifest latest, str
             await Task.Run(async () =>
             {
                 installer.Prepare();
-                await source.Download(latest, _file, installer.PackagePath, n => Interlocked.Exchange(ref _received, n), _closed.Token);
+                await source.Download(latest, file, installer.PackagePath, n => Interlocked.Exchange(ref _received, n), _closed.Token);
             });
             (_downloading, _bar.Value) = (false, 1);
             _status.Text = "安裝中，馬上重新開啟……";
@@ -170,15 +178,38 @@ public partial class UpdatePanel(UpdateSource source, UpdateManifest latest, str
         catch (OperationCanceledException) { }
         catch (UpdateException e)
         {
-            GD.PrintErr($"更新失敗：{e.Message}（{e.InnerException?.Message}）");
-            if (!_closed.IsCancellationRequested)
-            {
-                _downloading = _bar.Visible = false;
-                _status.Text = $"{e.Message}。也可以到 {UpdateSource.Page} 下載";
-                _later.Text = "先用目前的版本";
-            }
+            Failed(e);
         }
         await Task.Run(installer.Dispose);
+    }
+
+    /// <summary>安卓的程式不能自己換掉自己：下載並核對之後，打開系統的安裝畫面讓玩家按。</summary>
+    private async void RunPhone()
+    {
+        try
+        {
+            await Task.Run(async () =>
+            {
+                if (!await UpdateSource.Matches(file, Apk, _closed.Token)) await source.Download(latest, file, Apk, n => Interlocked.Exchange(ref _received, n), _closed.Token);
+            });
+            // 玩家在這時切到別的程式的話，這裡要等回到遊戲才會繼續，安裝畫面不會被系統擋下
+            (_downloading, _bar.Value, _install.Visible) = (false, 1, true);
+            _status.Text = "下載好了，在跳出的畫面按「更新」，裝完再打開遊戲。系統要你先允許奪運安裝程式的話，允許後再按一次就好";
+            _install.GrabFocus();
+            Handheld.InstallApk(Apk);
+        }
+        catch (OperationCanceledException) { }
+        catch (UpdateException e) { Failed(e); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Failed(new("存不下新版，手機空間可能不夠", e)); }
+    }
+
+    private void Failed(UpdateException e)
+    {
+        GD.PrintErr($"更新失敗：{e.Message}（{e.InnerException?.Message}）");
+        if (_closed.IsCancellationRequested) return;
+        _downloading = _bar.Visible = false;
+        _status.Text = $"{e.Message}。也可以到 {UpdateSource.Page} 下載";
+        _later.Text = "先用目前的版本";
     }
 
     private void Decline()

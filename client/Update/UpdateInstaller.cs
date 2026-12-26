@@ -51,9 +51,6 @@ public sealed class UpdateSource : IDisposable
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private readonly string? _folder;
 
-    /// <summary>某一版的安裝檔在哪裡，給瀏覽器下載用。</summary>
-    public static string LinkTo(UpdateManifest manifest, UpdateFile file) => $"{Releases}/download/v{manifest.Version}/{file.Name}";
-
     /// <param name="folder">測試用：放著 update.json 與安裝檔的網址。</param>
     public UpdateSource(string? folder = null)
     {
@@ -96,6 +93,14 @@ public sealed class UpdateSource : IDisposable
             if (total != file.Size || Convert.ToHexStringLower(hash.GetHashAndReset()) != file.Sha256) throw new UpdateException("下載的檔案不完整或內容不符，沒有安裝");
         }
         catch (Exception e) when (Offline(e, cancel)) { throw new UpdateException("下載中斷，請確認網路", e); }
+    }
+
+    /// <summary>這個檔案是不是已經完整下載過。</summary>
+    public static async Task<bool> Matches(UpdateFile file, string path, CancellationToken cancel = default)
+    {
+        if (!File.Exists(path) || new FileInfo(path).Length != file.Size) return false;
+        await using FileStream from = File.OpenRead(path);
+        return Convert.ToHexStringLower(await SHA256.HashDataAsync(from, cancel)) == file.Sha256;
     }
 
     private static bool Offline(Exception e, CancellationToken asked) => e is HttpRequestException or HttpIOException || e is OperationCanceledException && !asked.IsCancellationRequested;
