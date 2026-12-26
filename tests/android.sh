@@ -130,6 +130,9 @@ adb shell ls -l /sdcard/Pictures/奪運/ | tee pictures.log
 shot 14-saved
 grep -q "\.png" pictures.log
 grep -q "\.gif" pictures.log
+# 相簿要看得到
+adb shell content query --uri content://media/external/images/media --projection _data | tee pictures.log
+grep -q "奪運.*png" pictures.log
 adb shell input tap $(at $((view / 2 + 441)) 595); sleep 8
 shot 15-send
 adb shell dumpsys activity activities | grep -i "ResumedActivity" | tee share.log
