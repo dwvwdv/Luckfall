@@ -77,6 +77,8 @@ public partial class MatchView : Node2D
     public bool Showcase { get; init; }
     /// <summary>真的有人在操作，不是自動示範或觀戰。</summary>
     public bool Playing { private get; init; }
+    /// <summary>跟著 <c>localId</c> 這個人看，看的人自己沒有下場；大字要寫出在說誰，手把也不震。</summary>
+    public bool Watching { private get; init; }
 
     public void Setup(ArenaMap map, MatchSnapshot first, int localId, Audio? audio)
     {
@@ -218,9 +220,9 @@ public partial class MatchView : Node2D
         }
         FindSplashes();
         foreach (Vector2 at in _screens.JustFell) _fx.Drum(at);
-        if (!Staged) Rumble(events);
+        if (!Staged && !Watching) Rumble(events);
         if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0) _ready = _time;
-        if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) _hurt = 1;
+        if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId) && !(Watching && Whole)) _hurt = 1;
         Scored = _tookLead || events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == _localId && e.PlayerId != _localId);
         if (_audio != null)
         {
@@ -280,14 +282,23 @@ public partial class MatchView : Node2D
         _side = lead;
         if (!turned) return null;
         _overtakeAfter = _time + CheerEvery;
-        return lead > 0 ? "我隊反超！" : "被反超了！";
+        return Watching ? $"{Teams.Names[lead > 0 ? mine : Teams.Other(mine)]}反超！" : lead > 0 ? "我隊反超！" : "被反超了！";
     }
 
     /// <summary>這一格自己炸到人或登上榜首。</summary>
     public bool Scored { get; private set; }
 
     /// <summary>兩隊剛換人領先、自己剛炸到好幾個人、剛奪下或丟掉榜首時的大字，沒有就是 null。</summary>
-    public string? Praise => _overtake ?? (_fx.ChainGrew > 0 ? Effects.Praise(_fx.ChainGrew) : _avenged ? "報仇！" : _tookLead ? "登上榜首！" : _lostLead ? "榜首被搶走了！" : null);
+    public string? Praise =>
+        _overtake != null ? _overtake
+        : _fx.ChainGrew > 0 ? Whose(_localId) + Effects.Praise(_fx.ChainGrew)
+        : _avenged ? Whose(_localId) + "報仇！"
+        : _tookLead ? Whose(_leader) + "登上榜首！"
+        : _lostLead ? "榜首被搶走了！"
+        : null;
+
+    /// <summary>自己下場時不必寫名字；觀戰時沒寫會以為在說自己。</summary>
+    private string Whose(int id) => Watching ? $"{_now.Players[id].Name} " : "";
 
     private readonly int[] _hitBy = new int[MatchSim.MaxPlayers], _hitOn = new int[MatchSim.MaxPlayers];
 
@@ -719,10 +730,11 @@ public partial class MatchView : Node2D
         {
             if (_lastLeader < 0) _crownFrom = V(_now.Players[leader].Pos) + new Vector2(0, -120);
             bool friend = _now.Teamed && _now.Players[leader].Team == _now.Players[_localId].Team;
-            _lostLead = _lastLeader == _localId && !friend && _now.Phase == MatchPhase.Playing && _time - _crowned > ReignWorthMissing;
+            _lostLead = !Watching && _lastLeader == _localId && !friend && _now.Phase == MatchPhase.Playing && _time - _crowned > ReignWorthMissing;
             (_crowned, _landed) = (_time, false);
             // 開局大家差不多時換得很快，不必每次都喊
-            if (leader == _localId && _now.Phase == MatchPhase.Playing && _time > _cheerAfter && _now.Players[leader].Luck >= LeadWorthCheering)
+            // 觀戰的人沒有自己，誰登上榜首都值得說
+            if ((Watching || leader == _localId) && _now.Phase == MatchPhase.Playing && _time > _cheerAfter && _now.Players[leader].Luck >= LeadWorthCheering)
                 (_tookLead, _cheerAfter) = (true, _time + CheerEvery);
             _lastLeader = leader;
         }

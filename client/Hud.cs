@@ -334,8 +334,8 @@ public partial class Hud : CanvasLayer
         };
         if (big != "" && big != _center.Text) _pop = 1;
         _center.Text = big;
-        // 喝采時還在打，字要小一點，別擋住底下的人
-        _center.LabelSettings.FontSize = big != "" && big == _praise ? 60 : 96;
+        // 喝采時還在打，字要小一點，別擋住底下的人；觀戰時前面多了名字，再小一點才不會壓到兩邊的牌子
+        _center.LabelSettings.FontSize = big == "" || big != _praise ? 96 : Watching ? 48 : 60;
         if (s.Phase != MatchPhase.Countdown && _introLeft == 0 && _intro.Visible) _introLeft = 1;
     }
 
