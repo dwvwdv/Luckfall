@@ -64,12 +64,12 @@ public sealed partial class BotBrain
     }
 
     /// <summary>沖天炮的路線上有沒有人；太近會炸到自己，太遠對方早就走開了。</summary>
-    private static float RocketValue(MatchSim sim, PlayerState me, int dir)
+    private float RocketValue(MatchSim sim, PlayerState me, int dir)
     {
         const float near = 62, far = 240;
         Vec2 from = me.Motion.Pos - new Vec2(0, Tricks.RocketHeight), way = dir == 0 ? new(0, -1) : new(dir, 0);
         float value = 0;
-        foreach (PlayerState p in sim.Players)
+        foreach (PlayerState p in _bodies)
         {
             if (Friendly(me, p)) continue;
             Vec2 to = p.Motion.Center - from;
@@ -91,7 +91,7 @@ public sealed partial class BotBrain
         };
         for (int t = 0; t < sim.Config.BombFuseTicks; t++) body.Step(sim.Map, BombState.Radius, .35f, true);
         float value = 0;
-        foreach (PlayerState p in sim.Players)
+        foreach (PlayerState p in _bodies)
         {
             // 爆炸時還在僵直或保護中的人炸了也沒用
             if (Friendly(me, p) || p.Motion.Stun + p.Protect >= sim.Config.BombFuseTicks - 4) continue;
@@ -141,6 +141,9 @@ public sealed partial class BotBrain
             case Profession.Commoner:
                 if (!me.Motion.OnGround || _edge?.Kind != NavGraph.Kind.Walk) return false;
                 return RollEscapes(sim, me) && Decides(.06f) || RollSteals(sim, me) && Decides(.03f);
+            case Profession.ShadowPuppeteer:
+                // 氣運太少時省著用；有人在附近看著才騙得到人
+                return me.Luck >= 20 && me.Motion.OnGround && Others(sim, me.Motion.Pos, 150, true) > 0 && Decides(.05f);
             default: return false;
         }
     }

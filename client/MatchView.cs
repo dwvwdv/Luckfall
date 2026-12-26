@@ -21,6 +21,7 @@ public partial class MatchView : Node2D
     private readonly Effects _fx = new();
     private readonly ShoutBubbles _bubbles = new();
     private readonly Dictionary<int, Vector2> _bombPrev = [], _orbPrev = [], _bagPrev = [];
+    private readonly Dictionary<int, DecoyView> _decoyPrev = [];
     private readonly List<Vector2> _splashes = [];
     private readonly Dictionary<int, float> _gusted = [];
     /// <summary>每人最近一次出手的動作與開始時間。</summary>
@@ -200,6 +201,8 @@ public partial class MatchView : Node2D
         foreach (OrbView o in _now.Orbs) _orbPrev[o.Id] = V(o.Pos);
         _bagPrev.Clear();
         foreach (BagView b in _now.Bags) _bagPrev[b.Id] = V(b.Pos);
+        _decoyPrev.Clear();
+        foreach (DecoyView d in _now.Decoys) _decoyPrev[d.Id] = d;
         _prev = _now;
         _now = next;
         if (next.Phase == MatchPhase.Playing && !Staged) _hint.Advance(next.Players[_localId], next.Bags, next.Fallen);
@@ -269,10 +272,28 @@ public partial class MatchView : Node2D
             PlayerView was = _prev.Players[i], p = _now.Players[i];
             _arena.Brush(V(p.Pos) - new Vector2(0, PlayerMotion.Height / 2), V(p.Vel));
             _critters?.Brush(V(p.Pos));
-            if (!was.OnGround && p.OnGround && was.Vel.Y >= 150) _squash[i] = (_time, Mathf.Min(was.Vel.Y / 1600, .28f));
-            else if (was.OnGround && !p.OnGround && p.Vel.Y < -150) _squash[i] = (_time, -.2f);
+            Bend(i, was.OnGround, was.Vel.Y, p.OnGround, p.Vel.Y);
+        }
+        foreach (DecoyView d in _now.Decoys)
+        {
+            _arena.Brush(V(d.Pos) - new Vector2(0, PlayerMotion.Height / 2), V(d.Vel));
+            _critters?.Brush(V(d.Pos));
+            if (_decoyPrev.TryGetValue(d.Id, out DecoyView was)) Bend(KeyOf(d), was.OnGround, was.Vel.Y, d.OnGround, d.Vel.Y);
+        }
+
+        void Bend(int key, bool grounded, float fall, bool grounds, float rise)
+        {
+            if (!grounded && grounds && fall >= 150) _squash[key] = (_time, Mathf.Min(fall / 1600, .28f));
+            else if (grounded && !grounds && rise < -150) _squash[key] = (_time, -.2f);
         }
     }
+
+    /// <summary>分身在 <see cref="_squash"/> 裡的鍵；玩家用 0 以上的編號，所以取負數。</summary>
+    private static int KeyOf(DecoyView d) => -d.Id;
+
+    /// <summary>他有分身在場，而且這一格的移動比跑得還遠：是本尊和分身在快照裡換了位子，不是真的移動。</summary>
+    private bool Swapped(int owner, Vec2 from, Vec2 to) =>
+        from.DistanceTo(to) > NetClient.MaxStride * Math.Max(1, _now.Tick - _prev.Tick) && (_now.Decoys.Any(d => d.OwnerId == owner) || _prev.Decoys.Any(d => d.OwnerId == owner));
 
     /// <summary>起跳拉長、落地壓扁，體積不變，很快彈回原狀。</summary>
     private Vector2 Stretch(int id)
@@ -409,6 +430,7 @@ public partial class MatchView : Node2D
                 case EventKind.NaturalSpawned: audio.Play(Audio.Sound.Natural); break;
                 case EventKind.BagPicked: audio.Play(Audio.Sound.Bag, at); break;
                 case EventKind.Warded: audio.Play(Audio.Sound.Ward, at); break;
+                case EventKind.DecoyGone: audio.Play(Audio.Sound.Whoosh, at, 1.3f); break;
                 case EventKind.SkillUsed: audio.Play(Audio.Sound.SkillTalisman + e.Amount, at); break;
             }
         }
@@ -430,7 +452,7 @@ public partial class MatchView : Node2D
         {
             PlayerView from = _prev.Players[i], to = _now.Players[i];
             // 進場與換局不會讓高度剛好不變，只有密道會
-            if (MathF.Abs(to.Pos.X - from.Pos.X) > ArenaMap.Teleport && MathF.Abs(to.Pos.Y - from.Pos.Y) < ArenaMap.TileSize) audio.Play(Audio.Sound.Passage, V(to.Pos) - ear);
+            if (!Swapped(i, from.Pos, to.Pos) && MathF.Abs(to.Pos.X - from.Pos.X) > ArenaMap.Teleport && MathF.Abs(to.Pos.Y - from.Pos.Y) < ArenaMap.TileSize) audio.Play(Audio.Sound.Passage, V(to.Pos) - ear);
             else if (Riding(to) && !Riding(from)) Gust(i, V(to.Pos) - ear, 1);
             // 橫風大家都在裡面走來走去，只有自己走進去才出聲，音高低一些
             else if (i == _localId && Windy(to) && !Windy(from)) Gust(i, default, .7f);
@@ -508,7 +530,10 @@ public partial class MatchView : Node2D
         // 整張在水裡就沒有水面可以穿過，進出氣泡柱不算
         if (_map.Sunken) return;
         var chest = new Vector2(0, -PlayerMotion.Height / 2);
-        for (int i = 0; i < _now.Players.Length; i++) Check(V(_prev.Players[i].Pos) + chest, V(_now.Players[i].Pos) + chest, 12);
+        for (int i = 0; i < _now.Players.Length; i++)
+            if (!Swapped(i, _prev.Players[i].Pos, _now.Players[i].Pos)) Check(V(_prev.Players[i].Pos) + chest, V(_now.Players[i].Pos) + chest, 12);
+        foreach (DecoyView d in _now.Decoys)
+            if (_decoyPrev.TryGetValue(d.Id, out DecoyView old) && !Swapped(d.OwnerId, old.Pos, d.Pos)) Check(V(old.Pos) + chest, V(d.Pos) + chest, 12);
         foreach (BombView b in _now.Bombs)
             if (_bombPrev.TryGetValue(b.Id, out Vector2 was)) Check(was, V(b.Pos), 5);
 
@@ -540,8 +565,8 @@ public partial class MatchView : Node2D
         _lead = Mathf.Lerp(_lead, Lead(), Math.Min(1, delta * 2));
         _geysers.Tick = _prev.Tick + (_now.Tick - _prev.Tick) * _alpha + _lead;
         Vector2 target = Couch ? Between() : Whole ? Crowd() : Aim(PlayerPos(_localId));
-        // 穿過密道時鏡頭直接切過去，不要橫掃整張圖
-        _camera.Position = _camera.Position.DistanceTo(target) > ArenaMap.Teleport ? target : _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
+        // 穿過密道時鏡頭直接切過去，不要橫掃整張圖；兩人同機時分身一散，範圍也會突然變，要慢慢移
+        _camera.Position = !Couch && _camera.Position.DistanceTo(target) > ArenaMap.Teleport ? target : _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
         _away = ShakeOn ? Mathf.MoveToward(_away, Whole ? 1 : 0, delta * 3) : Whole ? 1 : 0;
         Survey(target);
         ClearThumbs(delta);
@@ -605,8 +630,11 @@ public partial class MatchView : Node2D
     /// <summary>兩個人單挑時沒有氣運榜，不必替它留位置。</summary>
     private int Board => Couch && _now.Players.Length == 2 ? 0 : BoardMargin;
 
+    /// <summary>兩人同機時鏡頭要顧到的範圍。單挑時分身也算，只跟著本尊的話，看畫面往哪邊移就知道誰是真的。</summary>
+    private Rect2 Duo() => Bodies(_localId).Concat(Bodies(Partner)).Aggregate(new Rect2(PlayerPos(_localId), default), (area, at) => area.Expand(at));
+
     /// <summary>兩人同機時鏡頭對準兩人中間，再讓開上方的牌子與底下的說明。</summary>
-    private Vector2 Between() => (PlayerPos(_localId) + PlayerPos(Partner)) / 2 + new Vector2(0, -20 - (CouchTop - CouchBottom) / 2f / Zoom);
+    private Vector2 Between() => Duo().GetCenter() + new Vector2(0, -20 - (CouchTop - CouchBottom) / 2f / Zoom);
 
     /// <summary>兩人同機時的倍率：靠在一起就拉近，離得再遠也都在畫面裡。怕暈而關掉畫面震動的人一直看全場。</summary>
     private void Embrace(float delta)
@@ -620,7 +648,7 @@ public partial class MatchView : Node2D
         float all = Mathf.Min(CloseUp, Mathf.Min(room.X / whole.X, room.Y / whole.Y)), fit = all;
         if (started && ShakeOn)
         {
-            Vector2 apart = (PlayerPos(_localId) - PlayerPos(Partner)).Abs() + new Vector2(Side, Above) * 2;
+            Vector2 apart = Duo().Size + new Vector2(Side, Above) * 2;
             fit = Mathf.Clamp(Mathf.Min(room.X / apart.X, room.Y / apart.Y), all, CloseUp);
         }
         // 一段一段拉近，差得夠多才動，走兩步時畫面不會一直縮放
@@ -641,14 +669,31 @@ public partial class MatchView : Node2D
     /// <summary>自己（從頭上的名字到腳）在畫面上占的範圍，讓介面避開。</summary>
     public Rect2 LocalOnScreen => new(ToScreen(PlayerPos(_localId)) - new Vector2(40, 100), new(80, 110));
 
-    /// <summary>場上的人與爆竹在畫面上的範圍；介面蓋住他們時要變淡。</summary>
+    /// <summary>場上的人、分身與爆竹在畫面上的範圍；介面蓋住他們時要變淡。漏掉分身的話，牌子沒變淡就看得出是假的。</summary>
     public IReadOnlyList<Rect2> OnScreen() =>
-        [.. _now.Players.Select(p => new Rect2(ToScreen(PlayerPos(p.Id)) - new Vector2(16, 56), new(32, 56))),
+        [.. _now.Players.Select(p => PlayerPos(p.Id)).Concat(_now.Decoys.Select(DecoyPos)).Select(at => new Rect2(ToScreen(at) - new Vector2(16, 56), new(32, 56))),
             .. _now.Bombs.Select(b => new Rect2(ToScreen(BombPos(b)) - new Vector2(12, 12), new(24, 24)))];
 
     private Vector2 ToScreen(Vector2 at) => (at - _camera.GetScreenCenterPosition()) * Zoom + GetViewportRect().Size / 2;
 
-    private Vector2 PlayerPos(int id) => Between(V(_prev.Players[id].Pos), V(_now.Players[id].Pos));
+    private Vector2 PlayerPos(int id) => Swapped(id, _prev.Players[id].Pos, _now.Players[id].Pos) ? V(_now.Players[id].Pos) : Between(V(_prev.Players[id].Pos), V(_now.Players[id].Pos));
+
+    /// <summary>看起來是這個人的所有身體。兩人同機單挑時共用一個畫面，只在本尊身上畫東西會被對方看出真假。</summary>
+    private IEnumerable<Vector2> Bodies(int id) => _now.Decoys.Where(d => d.OwnerId == id && !d.Known).Select(DecoyPos).Prepend(PlayerPos(id));
+
+    /// <summary>掉在 <paramref name="at"/> 的東西被誰撿走：分身也會替本尊撿，看哪一個身體比較近。</summary>
+    private Vector2 Taker(int owner, Vector2 at)
+    {
+        Vector2 best = PlayerPos(owner);
+        foreach (DecoyView d in _now.Decoys)
+            if (d.OwnerId == owner && DecoyPos(d) is var pos && pos.DistanceTo(at) < best.DistanceTo(at)) best = pos;
+        return best;
+    }
+
+    private Vector2 DecoyPos(DecoyView d) => _decoyPrev.TryGetValue(d.Id, out DecoyView was) && !Swapped(d.OwnerId, was.Pos, d.Pos) ? Between(V(was.Pos), V(d.Pos)) : V(d.Pos);
+
+    /// <summary>分身照本尊的樣子畫，只有位置與動作是它自己的。</summary>
+    private PlayerView Mimic(DecoyView d) => _now.Players[d.OwnerId] with { Pos = d.Pos, Vel = d.Vel, Facing = d.Facing, OnGround = d.OnGround, Stunned = false };
 
     private Vector2 Between(Vector2 from, Vector2 to) => from.DistanceTo(to) > ArenaMap.Teleport ? to : from.Lerp(to, _alpha);
 
@@ -676,11 +721,17 @@ public partial class MatchView : Node2D
         }
         foreach (BombView b in _now.Bombs) Effects.DrawBomb(this, BombPos(b), b, Heading(b), _time);
         if (_leader >= 0) Effects.DrawAura(this, PlayerPos(_leader), _time);
+        foreach (DecoyView d in _now.Decoys)
+        {
+            if (d.OwnerId == _leader && !d.Known) Effects.DrawAura(this, DecoyPos(d), _time);
+            DrawBody(Mimic(d), DecoyPos(d), KeyOf(d), d.Known);
+            if (d.Known && Mine(d.OwnerId)) Effects.DrawDecoyLife(this, DecoyPos(d), (float)d.TicksLeft / Professions.DecoyTicks);
+        }
         foreach (PlayerView p in _now.Players) if (p.Id != _localId) DrawPlayer(p);
         DrawPlayer(_now.Players[_localId]);
-        if (Couch && PartnerCooldown() is > 0 and var wait) Effects.DrawCooldown(this, PlayerPos(Partner), 1 - (float)wait / _now.Players[Partner].Profession.Info().CooldownTicks);
-        _fx.DrawGrabs(this, PlayerPos);
-        Effects.DrawReady(this, PlayerPos(_localId), _now.Players[_localId].Profession, _time - _ready);
+        if (Couch && PartnerCooldown() is > 0 and var wait) foreach (Vector2 at in Bodies(Partner)) Effects.DrawCooldown(this, at, 1 - (float)wait / _now.Players[Partner].Profession.Info().CooldownTicks);
+        _fx.DrawGrabs(this, Taker);
+        foreach (Vector2 at in Bodies(_localId)) Effects.DrawReady(this, at, _now.Players[_localId].Profession, _time - _ready);
         DrawNames();
         _fx.DrawAbove(this, _font);
         Vector2 view = GetViewportRect().Size / Zoom;
@@ -707,9 +758,18 @@ public partial class MatchView : Node2D
     private void DrawPlayer(PlayerView p)
     {
         Vector2 feet = PlayerPos(p.Id);
+        DrawBody(p, feet, p.Id, false);
+        if (p.Id == _localId && _now.SkillCooldown > 0) foreach (Vector2 at in Bodies(p.Id)) Effects.DrawCooldown(this, at, 1 - (float)_now.SkillCooldown / p.Profession.Info().CooldownTicks);
+    }
+
+    /// <param name="key">起跳落地的伸縮用哪一個編號，見 <see cref="KeyOf"/>；負的是分身。</param>
+    /// <param name="faint">自己與隊友的分身畫淡一點，一眼看得出是假的。對手的不行，要和本尊一模一樣。</param>
+    private void DrawBody(PlayerView p, Vector2 feet, int key, bool faint)
+    {
         Color color = Palette.Players[p.Id];
+        if (faint) color.A = .5f;
         // 剛被炸到時整個人閃白，混戰裡才看得出炸中了誰；之後才接無敵的閃爍
-        bool struck = _struck.TryGetValue(p.Id, out float hit) && _time - hit < .13f;
+        bool struck = key >= 0 && _struck.TryGetValue(p.Id, out float hit) && _time - hit < .13f;
         // 閃亮而不是閃到透明，剛站起來的人才找得到自己；腳下的色圈一直都在
         bool blink = !struck && p.Protected && (int)(_time * 16) % 2 == 0;
         // 腳下色圈對應氣運榜顏色，同造型的玩家也分得出來
@@ -717,13 +777,14 @@ public partial class MatchView : Node2D
         // 背在身後，看得出誰手上有特殊爆竹
         if (p.Trick != Trick.None) Art.DrawTrick(this, p.Trick, feet + new Vector2(-p.Facing * 11, -15), null, Palette.Paper);
         (Art.Pose pose, float since) = _poses.GetValueOrDefault(p.Id);
+        // 出手的一定是本尊，那一刻誰都看得出來
+        if (key < 0 && pose == Art.Pose.Throw) pose = Art.Pose.Auto;
         // 剛被炸到的那一下左右抖動
         Vector2 body = struck ? feet + new Vector2((int)(_time * 60) % 2 == 0 ? 2 : -2, 0) : feet;
-        DrawSetTransform(body.Round(), 0, Stretch(p.Id));
-        Art.DrawPlayer(this, p, Vector2.Zero, _time, struck ? new Color(4, 4, 4) : blink ? new Color(1.8f, 1.8f, 1.8f, .75f) : Colors.White, pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color, feet.X);
+        DrawSetTransform(body.Round(), 0, Stretch(key));
+        Art.DrawPlayer(this, p, Vector2.Zero, _time, struck ? new Color(4, 4, 4) : blink ? new Color(1.8f, 1.8f, 1.8f, .75f) : faint ? new Color(.75f, .85f, 1.1f, .5f) : Colors.White, pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color, feet.X);
         DrawSetTransform(Vector2.Zero);
 
-        if (p.Id == _localId && _now.SkillCooldown > 0) Effects.DrawCooldown(this, feet, 1 - (float)_now.SkillCooldown / p.Profession.Info().CooldownTicks);
         if (p.Warded) Effects.DrawWard(this, feet + new Vector2(0, -12), _time);
 
         // 僵直時頭上轉星星，讓人看得出現在炸不到也動不了
@@ -735,11 +796,14 @@ public partial class MatchView : Node2D
     {
         if (_now.Phase == MatchPhase.Countdown) _introduced = _time + 4;
         _names.Clear();
-        foreach (PlayerView p in _now.Players.OrderByDescending(p => Mine(p.Id)).ThenByDescending(p => p.Pos.Y).ThenBy(p => p.Id))
+        // 對手的分身也有名字；自己與隊友的已經畫淡，不寫才不會擠
+        IEnumerable<(PlayerView P, Vector2 Feet, bool Decoy)> all = _now.Players.Select(p => (p, PlayerPos(p.Id), false))
+            .Concat(_now.Decoys.Where(d => !d.Known).Select(d => (Mimic(d), DecoyPos(d), true)));
+        foreach (var (p, feet, decoy) in all.OrderByDescending(b => Mine(b.P.Id)).ThenByDescending(b => b.P.Pos.Y).ThenBy(b => b.P.Id))
         {
             string name = Signed is { } own && own.Id == p.Id ? own.Name : p.Away ? $"{p.Name}・離線" : p.Name;
             Color ink = p.Away ? Palette.InkSoft : Palette.Players[p.Id].Darkened(.3f);
-            Vector2 feet = PlayerPos(p.Id), size = _font.GetStringSize(name, HorizontalAlignment.Left, -1, NameSize);
+            Vector2 size = _font.GetStringSize(name, HorizontalAlignment.Left, -1, NameSize);
             string title = _time < _introduced && !Staged ? TitleOf(p.Id) : "";
             float wide = _font.GetStringSize(title, HorizontalAlignment.Left, -1, NameSize).X, above = title == "" ? 0 : NameSize;
             // 榜首連同皇冠、自己連同箭頭一起占位
@@ -758,7 +822,7 @@ public partial class MatchView : Node2D
                 i = -1; // 往上移後可能碰到別人，重新比對
             }
             _names.Add(box);
-            _bubbles.Avoid(p.Id, box);
+            if (!decoy) _bubbles.Avoid(p.Id, box);
             Vector2 at = new(box.Position.X + stamp + inset, box.End.Y - 1);
             if (title != "")
             {
@@ -777,7 +841,8 @@ public partial class MatchView : Node2D
             // 名字用氣運榜的顏色；自己另有箭頭，當上榜首時換成皇冠
             if (Mine(p.Id) && p.Id != _leader && !Showcase) Effects.DrawMarker(this, new(feet.X, at.Y - 13 - above), Palette.Players[p.Id]);
             // 榜首標記：告訴所有人現在炸誰最值得
-            if (p.Id == _leader) DrawCrown(new(feet.X, at.Y - 18 - above + Mathf.Sin(_time * 4) * 2));
+            if (p.Id == _leader && decoy) Effects.DrawCrown(this, new Vector2(feet.X, at.Y - 18 - above + Mathf.Sin(_time * 4) * 2).Round());
+            else if (p.Id == _leader) DrawCrown(new(feet.X, at.Y - 18 - above + Mathf.Sin(_time * 4) * 2));
         }
     }
 
@@ -867,9 +932,9 @@ public partial class MatchView : Node2D
         while (_badges.Any(b => b.DistanceTo(at) < BadgeRoom)) at += step;
         _badges.Add(at);
         Vector2 dir = (target - at).Normalized();
-        // 底下有人或爆竹時變淡，才看得到
+        // 底下有人、分身或爆竹時變淡，才看得到
         var area = new Rect2(at - new Vector2(18, 18), new(36, 36));
-        bool covers = _now.Players.Any(p => area.Intersects(new(PlayerPos(p.Id) - new Vector2(8, 28), new(16, 28))))
+        bool covers = _now.Players.Select(p => PlayerPos(p.Id)).Concat(_now.Decoys.Select(DecoyPos)).Any(feet => area.Intersects(new(feet - new Vector2(8, 28), new(16, 28))))
             || _now.Bombs.Any(b => area.HasPoint(BombPos(b)));
         _pointers[which].Show(at, dir, icon, covers);
     }
