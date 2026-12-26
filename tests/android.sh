@@ -209,7 +209,10 @@ PY
 # 移除後重裝，系統的備份要把設定與成績放回來。用安卓內建的測試用備份，不必登入 Google
 backup() {
 data=/data/data/$app/files
-adb shell am force-stop $app
+# 被強制停止過、還沒再打開的程式，系統不會替它備份
+launch
+sleep 15
+adb shell input keyevent HOME; sleep 3
 adb shell du -sh $data
 before=$(adb shell "cd $data && md5sum *.cfg")
 echo "$before" | grep settings.cfg
