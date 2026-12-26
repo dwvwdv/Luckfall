@@ -19,7 +19,7 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 
 主選單的「線上配對」會自動建立帳號並登入，帳號只存在這台電腦；打到第 5 場還沒綁定信箱會提醒一次，之後場數變成四倍才再提醒。預設連本機的後端。
 
-- 主頁的「伺服器：」按鈕可以新增、選擇與移除伺服器，只填網域就好。登入成功過的會記住，下次自動連最後用的那台；打錯或連不上的網址不會取代它。
+- 主頁的「伺服器：」按鈕可以新增、選擇與移除伺服器，只填網域就好。登入成功過的會記住，下次自動連最後用的那台；打錯或連不上的網址不會取代它。清單上會寫每一台現在能不能玩、有幾人在線、來回要幾毫秒，數字越小越順。
 - 每台伺服器的帳號、好友與戰績分開，登入用的裝置編號也各用一組，不會把這台的登入資料送到別台。換回來時原本的帳號還在。
 - 移除一台會連那裡的登入資料一起丟掉，沒綁信箱的帳號就登不回去，所以要按兩次。`server.cfg` 指定的那台會一直在清單上。
 - 清單會標出其他伺服器現在連不連得上、版本合不合；正在用的那台可以複製網址傳給朋友。`http://` 開頭的會標「沒有加密」。
@@ -98,7 +98,7 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 
 - 一台有固定 IP 的 Linux 主機，裝好 Docker 與 Compose。建議 2 核心、記憶體 2 GB 以上，可同時開 10 間滿房，量測見 [06_network_protocol.md](06_network_protocol.md)。
 - 防火牆開放 TCP 80、TCP 443 與 UDP 7777。這份文件沒有附連線限速的指令，因為還沒有實測過任何一條。
-- 一個 A 記錄指到主機的網域。用 Cloudflare 時要設成「僅 DNS」，它的代理與 Tunnel 不能轉送遊戲用的 UDP。
+- 一個 A 記錄指到主機的網域。用 Cloudflare 時要設成「僅 DNS」，它的代理與 Tunnel 不能轉送遊戲用的 UDP。想用 Tunnel、或主機上已經有別的網站，看[主機上已經有別的網站](#主機上已經有別的網站)。
 
 映像放在 GHCR，標籤就是遊戲版本，x86_64 與 ARM64 主機都能用（ARM64 從 1.0.10 起）。目前是公開的，不用登入。之後改成私有的話，主機要先登入一次：到 GitHub 的 Settings → Developer settings → Personal access tokens → Tokens (classic) 建立只有 `read:packages` 權限的權杖，執行下一行，密碼貼上權杖。
 
@@ -191,6 +191,8 @@ DISCORD_WEBHOOK='https://discord.com/api/webhooks/…'
 
 貼好後執行 `./check.sh`，會告訴你網址有沒有效、設定有沒有套用；只是查詢，不會在頻道發言。
 
+有人在好友頁「約時間」、而且是十分鐘以後，也會說他幾點會來（1.0.11 起），時間由 Discord 換成每個人自己的時區；玩家按之前看得到會送到頻道。
+
 房主把房間設成「路人：可加入」時也會說一聲，附上 `房號@網域`，看到的人複製下來貼到「線上配對」的房號欄就能進房；沒開放的房間不會說出去。
 
 每週一 00:00（台灣時間）換週時，會說上週奪運最多的前三名；上週沒有人奪運，或那一刻伺服器沒開著，就不說。
@@ -199,7 +201,15 @@ DISCORD_WEBHOOK='https://discord.com/api/webhooks/…'
 
 ### 主機上已經有別的網站
 
-80 和 443 被占用時，不要啟動內建的 HTTPS：執行 `setup.sh` 後，刪掉 `.env` 的 `COMPOSE_PROFILES` 與 `DOMAIN` 兩行，再由原本的反向代理轉送到 `127.0.0.1:7350`。`PROXY_COUNT` 填代理層數，一層就維持 1。nginx 的設定：
+80 和 443 被占用、或用 Cloudflare Tunnel 時，第一次設定改成下面這行，最後填主機的 IP：
+
+```bash
+./setup.sh play.example.com --behind 203.0.113.5
+```
+
+這時內建的 Caddy 不申請憑證，只在本機的 8080 等原本的網站伺服器轉送；擋下專用入口與下載首頁都由它負責，不必另外設定。防火牆只需要開 UDP 7777。8080 被占用時，把 `.env` 的 `HTTP_BIND` 換一個埠。架好後 `./check.sh` 會分得出是轉送沒設好，還是後端本身的問題。
+
+nginx 的設定：
 
 ```nginx
 server {
@@ -207,9 +217,8 @@ server {
     server_name play.example.com;
     # ssl_certificate 與 ssl_certificate_key 用你原本的做法
     client_max_body_size 64k;
-    location ~* ^/v2/rpc/(report_match|server_heartbeat|ban) { return 404; }
     location / {
-        proxy_pass http://127.0.0.1:7350;
+        proxy_pass http://127.0.0.1:8080;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -220,9 +229,15 @@ server {
 }
 ```
 
-用 Cloudflare Tunnel 也可以，但 Tunnel 只能負責登入與配對，遊戲的 UDP 7777 仍要直接連到主機：Tunnel 的網域轉到 `http://127.0.0.1:7350`，`.env` 的 `GAME_HOST` 改填主機的 IP，防火牆只需要開 UDP 7777。cloudflared 自己跑在容器裡時，讓它加入 `luckfall-backend_default` 網路，改轉到 `http://nakama:7350`。玩家會看得到主機的 IP。
+`X-Forwarded-For` 那行不能省，否則所有玩家會被當成同一個人，登入次數很快就用完。
 
-nginx 的轉送規則用端到端檢查測過（未含憑證），Tunnel 還沒有測過。
+用 Cloudflare Tunnel 時，把網域轉到 `http://127.0.0.1:8080`。cloudflared 自己跑在容器裡的話，讓它加入 `luckfall-backend_default` 網路，改轉到 `http://https:80`（中間的 `https` 是容器的名字）。Tunnel 只負責登入、配對與首頁，遊戲的 UDP 7777 仍直接連到主機的 IP，玩家會看得到這個 IP。
+
+已經有 `.env` 的話，自己改這幾行再執行 `docker compose up -d`：`GAME_HOST=主機IP`、`BIND_ADDRESS=0.0.0.0`、`PROXY_COUNT=2`、`API_BIND=127.0.0.1`、`DOMAIN=網域`、`COMPOSE_PROFILES=public`、`HTTP_BIND=127.0.0.1:8080`、`HTTPS_BIND=127.0.0.1:`、`SITE_ADDRESS=http://:80`。先前照舊說明直接轉送到 7350 的仍然能用，只是沒有首頁。
+
+`PROXY_COUNT` 是 Nakama 前面有幾層：內建的 Caddy 一層，你的網站伺服器或 Tunnel 一層。前面還有第三層時要加上去。
+
+nginx 的做法用端到端檢查實測過（自簽憑證），Tunnel 還沒有測過。
 
 ### 沒有網域
 
@@ -237,7 +252,7 @@ git pull
 ./update.sh
 ```
 
-它會拉下新版映像、改好 `.env` 的 `LUCKFALL_VERSION`、換版，最後跑一次 `./check.sh`。帳號與戰績都會留著。拉不到映像時不會更改任何東西。要指定版本就寫 `./update.sh 1.0.4`，新版有問題時也這樣退回舊版；朋友的遊戲不會自動換回舊版，兩版協定不同時要請他們到 Releases 下載那一版。
+它會拉下新版映像、改好 `.env` 的 `LUCKFALL_VERSION`、換版，最後跑一次 `./check.sh`。在大廳的人會先離開並看到伺服器正在更新；在對局裡的人會看到「打完這一局就會關閉」，打完看過結算才關，最多等 10 分鐘。帳號與戰績都會留著。拉不到映像時不會更改任何東西。要指定版本就寫 `./update.sh 1.0.4`，新版有問題時也這樣退回舊版；朋友的遊戲不會自動換回舊版，兩版協定不同時要請他們到 Releases 下載那一版。
 
 換版時會通知遊戲伺服器關閉：還在大廳的人會被請出去，進行中的對局打完、看完結算並送出結果後才換成新版，最多等 10 分鐘。這段時間不能開新的對局，沒有人在玩時會立刻換好。不想等就在另一個終端機執行 `docker compose kill game`。
 

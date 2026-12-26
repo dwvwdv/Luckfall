@@ -482,7 +482,7 @@ test("猜登入代碼有次數上限", async () => {
 
 test("伺服器名稱與公告照 .env，太長會截斷", async () => {
   const cut = (text, max) => [...(text || "").trim()].slice(0, max).join("").trim();
-  assert.deepEqual((await (await login("甲")).rpc("profile")).body.server, { name: cut(env.SERVER_NAME, 12), notice: cut(env.SERVER_NOTICE, 40), page: !!env.DOMAIN });
+  assert.deepEqual((await (await login("甲")).rpc("profile")).body.server, { name: cut(env.SERVER_NAME, 12), notice: cut(env.SERVER_NOTICE, 40), page: !!env.DOMAIN, discord: !!env.DISCORD_WEBHOOK });
 });
 
 test("看得到有幾人正在找對手", async () => {

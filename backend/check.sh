@@ -35,7 +35,12 @@ esac
 
 if [ -n "$domain" ]; then url=https://$domain; else url=http://127.0.0.1:7350; fi
 head=$(curl -sS -m 10 -D - -o /dev/null "$url/healthcheck" 2>&1)
-if echo "$head" | grep -q '^HTTP/[0-9.]* 200'; then ok "$url 正常"; else no "$url 連不上：$(echo "$head" | head -1)"; fi
+if echo "$head" | grep -q '^HTTP/[0-9.]* 200'; then ok "$url 正常"; else
+  no "$url 連不上：$(echo "$head" | head -1)"
+  # 前面還有別的網站伺服器或 Tunnel 時，說得出是哪一段不通
+  local=$(env HTTP_BIND)
+  if [ -n "$local" ] && curl -fsS -m 10 -o /dev/null "http://$local/healthcheck" 2>/dev/null; then echo "  本機的 http://$local 正常，要檢查的是把網域轉送過來的設定"; fi
+fi
 if [ "$host" = "$domain" ] && echo "$head" | grep -qi '^server: cloudflare'; then
   no "網域開了 Cloudflare 代理，遊戲的 UDP 過不去，改成「僅 DNS」"
 fi

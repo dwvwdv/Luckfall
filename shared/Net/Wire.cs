@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Luckfall.Shared;
 
-public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Side, Arena, Watch, Vote, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
+public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Side, Arena, Watch, Vote, Rest, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
 
 public enum RejectReason : byte 
 {
@@ -23,7 +23,8 @@ public enum RejectReason : byte
 public readonly record struct PlayerCard(string Name, Profession Profession, int Team = Teams.None, bool Away = false, int Title = 0);
 /// <param name="Wins">在這間房贏過幾局。</param>
 /// <param name="Title">戴著的稱號，見 <see cref="Titles.Worn"/>。</param>
-public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready, int Team = Teams.None, int Wins = 0, int Title = 0);
+/// <param name="Rest">這局先觀戰，開局不必等他。</param>
+public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready, int Team = Teams.None, int Wins = 0, int Title = 0, bool Rest = false);
 /// <param name="Room">房號；空字串為快速配對。</param>
 /// <param name="Ticket">後端簽發的票證；沒有後端時為空字串。</param>
 /// <param name="Title">戴著的稱號。只是好看，伺服器不查有沒有得過。</param>
@@ -34,10 +35,17 @@ public readonly record struct HelloInfo(byte Version, ulong Token, Profession Pr
 /// <param name="Bots">用電腦補滿空位；關掉時只有真人，離線的人也不由電腦代打。</param>
 /// <param name="Teamed">分隊對戰，見 <see cref="Teams"/>。</param>
 /// <param name="Open">朋友房也讓線上配對的陌生人加入。</param>
-public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int MatchSeconds, int FillTo = MatchSim.MaxPlayers, bool Teamed = false, bool Bots = true, bool Open = false, Twist Twist = Twist.None)
+/// <param name="Series">系列賽打幾局，見 <see cref="SeriesLengths"/>；0 是不開。</param>
+public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int MatchSeconds, int FillTo = MatchSim.MaxPlayers, bool Teamed = false, bool Bots = true, bool Open = false, Twist Twist = Twist.None, int Series = 0)
 {
     /// <summary>可選的對局秒數，預設見 <see cref="MatchConfig.MatchTicks"/>。</summary>
     public static readonly IReadOnlyList<int> Lengths = [3 * 60, 5 * 60, 8 * 60, 10 * 60];
+
+    /// <summary>系列賽可選的局數，0 是不開。</summary>
+    public static readonly IReadOnlyList<int> SeriesLengths = [0, 3, 5, 7];
+
+    /// <summary>系列賽按鈕每按一次換到的下一個局數。</summary>
+    public static int NextSeries(int games) => SeriesLengths.FirstOrDefault(l => l > games);
 
     /// <summary>設定按鈕每按一次換到的下一個長度。</summary>
     public static int NextLength(int seconds) => Lengths.FirstOrDefault(l => l > seconds, Lengths[0]);
@@ -53,6 +61,20 @@ public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int
         return next is >= MatchSim.MinPlayers and <= MatchSim.MaxPlayers ? (next, teamed) : (MatchSim.MinPlayers, players == MatchSim.MaxPlayers && !teamed);
     }
 }
+/// <summary>系列賽打到哪裡。伺服器排好名次才送，離線的人也在內，總冠軍才不會因為有人先走而換人。</summary>
+/// <param name="Rounds">打完幾局；和 Games 相同時總冠軍已經出來。</param>
+/// <param name="Games">總共幾局；0 是沒有開系列賽。</param>
+/// <param name="Standings">各人累計的氣運，高的在前。</param>
+public sealed record SeriesInfo(int Rounds, int Games, (string Name, int Score)[] Standings)
+{
+    public static readonly SeriesInfo None = new(0, 0, []);
+
+    /// <summary>總冠軍，同分並列；還沒打完時是空的。</summary>
+    public string[] Champions => Games > 0 && Rounds == Games && Standings.Length > 0 ? [.. Standings.TakeWhile(p => p.Score == Standings[0].Score).Select(p => p.Name)] : [];
+
+    /// <summary>得到總冠軍的稱號；只有自己一個人或全部同分時不算。</summary>
+    public bool Crowns(string name) => Champions is var top && top.Length < Standings.Length && top.Contains(name);
+}
 /// <param name="MapIndex">這一局的地圖；輪替時也會先公布。</param>
 /// <param name="SecondsLeft">0 表示還沒開始倒數。</param>
 /// <param name="LocalSeat">收件者自己的座位。</param>
@@ -61,7 +83,7 @@ public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int
 /// <param name="CanOpen">這間房的房主可以開放給陌生人。</param>
 /// <param name="Arena">房主自己做的場地，見 <see cref="ArenaDraft.ToCode"/>；空字串表示用 MapIndex 那張。</param>
 public sealed record LobbyInfo(LobbySeat[] Seats, int SecondsLeft, int MapIndex, string Room,
-    RoomSettings Settings, int HostSeat, int LocalSeat, bool MapLocked, bool LengthLocked, bool FillLocked = false, bool CanEvict = false, bool CanOpen = false, string Arena = "")
+    RoomSettings Settings, int HostSeat, int LocalSeat, bool MapLocked, bool LengthLocked, bool FillLocked = false, bool CanEvict = false, bool CanOpen = false, string Arena = "", SeriesInfo? Series = null)
 {
     public bool IsHost => LocalSeat == HostSeat;
 }
@@ -81,7 +103,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 54;
+    public const byte Version = 55;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -222,14 +244,17 @@ public static class Wire
         w.Write(s.Bots);
         w.Write(s.Open);
         w.Write((byte)s.Twist);
+        w.Write((byte)s.Series);
     }
 
     private static RoomSettings ReadSettings(BinaryReader r)
     {
         byte map = r.ReadByte(), level = r.ReadByte();
         if (map != RotateMaps && map >= Maps.All.Count || level >= BotTuning.All.Count) throw new InvalidDataException("房間設定不合法");
-        return new(map == RotateMaps ? null : map, (BotLevel)level, r.ReadUInt16(), r.ReadByte(), r.ReadBoolean(), r.ReadBoolean(), r.ReadBoolean(), ReadTwist(r));
+        return new(map == RotateMaps ? null : map, (BotLevel)level, r.ReadUInt16(), r.ReadByte(), r.ReadBoolean(), r.ReadBoolean(), r.ReadBoolean(), ReadTwist(r), ReadSeries(r));
     }
+
+    private static int ReadSeries(BinaryReader r) => r.ReadByte() is var games && RoomSettings.SeriesLengths.Contains(games) ? games : throw new InvalidDataException($"系列賽不能打 {games} 局");
 
     private static Twist ReadTwist(BinaryReader r) => (Twist)ReadCount(r, Twists.All.Count - 1);
 
@@ -242,6 +267,9 @@ public static class Wire
     /// <summary>分隊對戰時換隊。</summary>
     public static byte[] Watch(int player) => Write(MessageKind.Watch, w => w.Write((byte)player));
     public static int ReadWatch(BinaryReader r, int players) => r.ReadByte() is var id && id < players ? id : throw new InvalidDataException($"沒有第 {id} 位玩家");
+
+    /// <summary>在大廳選擇先觀戰或改回下場；按準備或「再來一局」也會改回下場。</summary>
+    public static byte[] Rest(bool rest) => Write(MessageKind.Rest, w => w.Write(rest));
 
     /// <summary>結算時投票選下一張場地，內容是第幾個候選。</summary>
     public static byte[] Vote(int choice) => Write(MessageKind.Vote, w => w.Write((byte)choice));
@@ -287,7 +315,7 @@ public static class Wire
     {
         int seat = r.ReadByte();
         // 名字由伺服器給，重名時會加上編號而超過平常的長度，所以不能用 CleanName 截短
-        return new(Shared.Chat.Clean(ReadText(r)), seat < MatchSim.MaxPlayers ? seat : throw new InvalidDataException("座位不合法"), Shared.Chat.Clean(ReadText(r)));
+        return new(Shared.Chat.Clean(ReadText(r)), seat <= ChatLine.Server ? seat : throw new InvalidDataException("座位不合法"), Shared.Chat.Clean(ReadText(r)));
     }
 
     public static byte[] Welcome(ulong token) => Write(MessageKind.Welcome, w => w.Write(token));
@@ -308,7 +336,8 @@ public static class Wire
         w.Write((byte)info.HostSeat);
         w.Write((byte)info.LocalSeat);
         w.Write((byte)info.Seats.Length);
-        foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write((byte)s.Profession); w.Write(s.Ready); w.Write((byte)s.Team); w.Write((byte)s.Wins); w.Write((byte)s.Title); }
+        foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write((byte)s.Profession); w.Write(s.Ready); w.Write((byte)s.Team); w.Write((byte)s.Wins); w.Write((byte)s.Title); w.Write(s.Rest); }
+        WriteSeriesInfo(w, info.Series ?? SeriesInfo.None);
     });
 
     public static LobbyInfo ReadLobby(BinaryReader r)
@@ -321,9 +350,25 @@ public static class Wire
         string arena = ReadCode(r);
         int host = r.ReadByte(), local = r.ReadByte();
         var seats = new LobbySeat[ReadCount(r, MatchSim.MaxPlayers)];
-        for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean(), ReadTeam(r), r.ReadByte(), ReadTitle(r));
+        for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean(), ReadTeam(r), r.ReadByte(), ReadTitle(r), r.ReadBoolean());
         if (host >= seats.Length || local >= seats.Length) throw new InvalidDataException("座位不合法");
-        return new(seats, seconds, map, room, settings, host, local, mapLocked, lengthLocked, fillLocked, canEvict, canOpen, arena);
+        return new(seats, seconds, map, room, settings, host, local, mapLocked, lengthLocked, fillLocked, canEvict, canOpen, arena, ReadSeriesInfo(r));
+    }
+
+    private static void WriteSeriesInfo(BinaryWriter w, SeriesInfo s)
+    {
+        w.Write((byte)s.Rounds);
+        w.Write((byte)s.Games);
+        w.Write((byte)s.Standings.Length);
+        foreach ((string name, int score) in s.Standings) { WriteText(w, name); w.Write((ushort)score); }
+    }
+
+    private static SeriesInfo ReadSeriesInfo(BinaryReader r)
+    {
+        int rounds = r.ReadByte(), games = ReadSeries(r);
+        var standings = new (string, int)[ReadCount(r, MatchSim.MaxPlayers)];
+        for (int i = 0; i < standings.Length; i++) standings[i] = (ReadText(r), r.ReadUInt16());
+        return new(rounds, games, standings);
     }
 
     public static byte[] MatchStart(MatchStartInfo info) => Write(MessageKind.MatchStart, w =>
@@ -350,15 +395,16 @@ public static class Wire
     /// <summary>對局中有人接手電腦座位，名單改變。</summary>
     public static byte[] Roster(PlayerCard[] cards) => Write(MessageKind.Roster, w => WriteCards(w, cards));
 
-    /// <summary>結算時誰要再來一局：每個角色為 true（已準備）、false（還沒按）或 null（電腦或不在線），以及各自在這間房贏過幾局。後面接著下一張場地的候選與票數，不投票時是空的。</summary>
-    public static byte[] Again((bool? Ready, int Wins)[] players, (int Map, int Votes)[] ballot) => Write(MessageKind.Again, w =>
+    /// <summary>結算時誰要再來一局：每個角色為 true（已準備）、false（還沒按）或 null（電腦或不在線），以及各自在這間房贏過幾局。後面接著下一張場地的候選與票數，不投票時是空的，最後是系列賽。</summary>
+    public static byte[] Again((bool? Ready, int Wins)[] players, (int Map, int Votes)[] ballot, SeriesInfo series) => Write(MessageKind.Again, w =>
     {
         w.Write((byte)players.Length);
         foreach ((bool? ready, int wins) in players) { w.Write(ready switch { null => (byte)0, false => (byte)1, true => (byte)2 }); w.Write((byte)wins); }
         w.Write((byte)ballot.Length);
         foreach ((int map, int votes) in ballot) { w.Write((byte)map); w.Write((byte)votes); }
+        WriteSeriesInfo(w, series);
     });
-    public static ((bool? Ready, int Wins)[] Players, (int Map, int Votes)[] Ballot) ReadAgain(BinaryReader r)
+    public static ((bool? Ready, int Wins)[] Players, (int Map, int Votes)[] Ballot, SeriesInfo Series) ReadAgain(BinaryReader r)
     {
         var players = new (bool?, int)[ReadCount(r, MatchSim.MaxPlayers)];
         for (int i = 0; i < players.Length; i++)
@@ -369,7 +415,7 @@ public static class Wire
             ballot[i] = (r.ReadByte(), r.ReadByte());
             if (ballot[i].Map >= Maps.All.Count) throw new InvalidDataException("未知的地圖");
         }
-        return (players, ballot);
+        return (players, ballot, ReadSeriesInfo(r));
     }
 
     public static byte[] Said(Shout shout) => Write(MessageKind.Said, w => { w.Write((byte)shout.PlayerId); w.Write((byte)shout.Line); });

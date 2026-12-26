@@ -48,6 +48,8 @@ const PLAYING_SECONDS = 40;
 const SEEN_SECONDS = 300;
 /** 約好的時間最遠可以是多久以後，以及過了多久就不再顯示。 */
 const PLAN_AHEAD = 86400, PLAN_LATE = 1800;
+/** 約在這麼多秒以後才到 Discord 說一聲。 */
+const PLAN_CALL = 600;
 const INVITE_SECONDS = 180;
 /** Discord 通知最多多久一次。 */
 const CALL_SECONDS = 600;
@@ -559,6 +561,11 @@ function rpcPlan(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime
   // 玩家的時鐘可能慢一點，剛過的時間也收
   if (time !== 0 && !isInt(time, now - PLAN_LATE, now + PLAN_AHEAD)) throw fail(nkruntime.Codes.INVALID_ARGUMENT, "時間不對");
   nk.storageWrite([{ collection: "player", key: "plan", userId: id, value: { time: time }, permissionRead: 0, permissionWrite: 0 }]);
+  // 約得很近的話他馬上就在線上了，不必特地說
+  if (time > now + PLAN_CALL) callOut(ctx, logger, nk, "plan", function (server, plain) {
+    // Discord 會換成每個人自己的時區，並顯示還有多久
+    return `${plain(displayNames(nk, [id])[id] || DEFAULT_NAME)} <t:${time}:t>（<t:${time}:R>）會來${server}，有空的一起來打`;
+  });
   return "{}";
 }
 
@@ -806,7 +813,9 @@ function rpcProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
     serverVersion: live.reduce(function (most, s) { return Math.max(most, s.version); }, 0),
     server: { name: cleanText(ctx.env["SERVER_NAME"], MAX_SERVER_NAME), notice: cleanText(ctx.env["SERVER_NOTICE"], MAX_NOTICE),
       // 用內建的 HTTPS 架設時，網域的首頁有下載連結
-      page: !!ctx.env["DOMAIN"] } });
+      page: !!ctx.env["DOMAIN"],
+      // 約時間之前要讓玩家知道，看得到的不只是好友
+      discord: !!ctx.env["DISCORD_WEBHOOK"] } });
 }
 
 /** 自己打過的某一場，所有人的結果。只看得到最近對局裡有的，也不給別人的編號。 */

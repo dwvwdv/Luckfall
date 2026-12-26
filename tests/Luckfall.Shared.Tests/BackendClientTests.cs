@@ -56,6 +56,9 @@ public class BackendClientTests : IAsyncLifetime
     }
 
     [BackendFact]
+    public async Task Ping_measures_one_round_trip() => Assert.InRange(await (await SignIn("甲")).Ping(), 0, 500);
+
+    [BackendFact]
     public async Task Device_account_keeps_its_name()
     {
         string device = NewId();
@@ -158,6 +161,101 @@ public class BackendClientTests : IAsyncLifetime
         Assert.Equal("", (await a.FindMatch(TimeSpan.FromMilliseconds(300))).Room);
         using var hurry = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
         Assert.Equal("", (await a.FindMatch(TimeSpan.FromSeconds(60), hurry: hurry.Token).WaitAsync(TimeSpan.FromSeconds(10))).Room);
+    }
+
+    [BackendFact]
+    public async Task A_dropped_connection_rejoins_the_queue()
+    {
+        using var road = new Road(new(BackendFactAttribute.Url));
+        var a = new BackendClient(road.Url);
+        await a.SignIn(NewId(), "甲");
+        BackendClient b = await SignIn("乙");
+        Task<Handoff> first = a.FindMatch(TimeSpan.FromSeconds(40));
+        await Task.Delay(1500);
+        Assert.True(road.Cut() > 0);
+        await Task.Delay(2500);
+        Handoff[] found = await Task.WhenAll(first, b.FindMatch(TimeSpan.FromSeconds(30)));
+        Assert.NotEqual("", found[0].Room);
+        Assert.Equal(found[0].Room, found[1].Room);
+    }
+
+    [BackendFact]
+    public async Task A_silent_connection_does_not_hold_the_search()
+    {
+        using var road = new Road(new(BackendFactAttribute.Url));
+        var a = new BackendClient(road.Url);
+        await a.SignIn(NewId(), "甲");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Task<Handoff> search = a.FindMatch(TimeSpan.FromSeconds(20));
+        await Task.Delay(1500);
+        road.Freeze();
+        // 畫面在等的時候每五秒報到一次，沒回應的連線逾時後就會換新的
+        while (!search.IsCompleted)
+        {
+            try { await a.Friends(searching: true); }
+            catch (BackendException) { }
+            await Task.WhenAny(search, Task.Delay(5000));
+        }
+        Assert.Equal("", (await search).Room);
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 32);
+    }
+
+    /// <summary>轉送到後端的一段路，可以把走到一半的連線全部切斷，或讓它們不再有回應。</summary>
+    private sealed class Road : IDisposable
+    {
+        private readonly System.Net.Sockets.TcpListener _gate = new(System.Net.IPAddress.Loopback, 0);
+        private readonly System.Collections.Concurrent.ConcurrentBag<System.Net.Sockets.TcpClient> _open = [];
+        private readonly HashSet<System.Net.Sockets.TcpClient> _frozen = [];
+        public string Url => $"http://{_gate.LocalEndpoint}";
+
+        public Road(Uri to)
+        {
+            _gate.Start();
+            _ = Accept();
+
+            async Task Accept()
+            {
+                try
+                {
+                    while (true)
+                    {
+                        System.Net.Sockets.TcpClient near = await _gate.AcceptTcpClientAsync(), far = new();
+                        await far.ConnectAsync(to.Host, to.Port);
+                        _open.Add(near);
+                        _open.Add(far);
+                        _ = Pass(near, far);
+                        _ = Pass(far, near);
+                    }
+                }
+                catch (Exception e) when (e is System.Net.Sockets.SocketException or ObjectDisposedException) { }
+            }
+
+            async Task Pass(System.Net.Sockets.TcpClient from, System.Net.Sockets.TcpClient into)
+            {
+                try
+                {
+                    byte[] buffer = new byte[8192];
+                    for (int n; (n = await from.GetStream().ReadAsync(buffer)) > 0;)
+                        if (!Frozen(from)) await into.GetStream().WriteAsync(buffer.AsMemory(0, n));
+                }
+                catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
+                into.Close();
+            }
+        }
+
+        private bool Frozen(System.Net.Sockets.TcpClient c) { lock (_frozen) return _frozen.Contains(c); }
+
+        /// <summary>現有的連線看起來還通，但送什麼都到不了，像手機換了網路；新的連線正常。</summary>
+        public void Freeze() { lock (_frozen) _frozen.UnionWith(_open); }
+
+        public int Cut()
+        {
+            int cut = 0;
+            while (_open.TryTake(out System.Net.Sockets.TcpClient? c)) { c.Close(); cut++; }
+            return cut;
+        }
+
+        public void Dispose() { _gate.Stop(); Cut(); }
     }
 
     [BackendFact]
