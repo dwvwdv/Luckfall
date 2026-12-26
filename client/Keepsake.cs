@@ -64,6 +64,7 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
         shot = shot.GetRegion(new Rect2I((Vector2I)area.Position.Round(), (Vector2I)area.Size.Round()).Intersection(all));
         foreach (var (line, text) in mine) line.Text = text;
         _saved = Write(shot);
+        if (_saved != null) Handheld.ShowInAlbum(_saved);
         _press.Text = _saved == null ? "存不進去" : Film == null ? Stored : "動圖製作中";
         _busy = false;
         if (_saved != null && Film != null) paper.AddChild(Film(Develop));
@@ -99,7 +100,7 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         });
-        if (kept) _moving = path;
+        if (kept) Handheld.ShowInAlbum(_moving = path);
         if (GodotObject.IsInstanceValid(_press)) _press.Text = kept ? Stored : "動圖存不進去";
     }
 

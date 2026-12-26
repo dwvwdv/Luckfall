@@ -60,6 +60,14 @@ public static class Handheld
         send.Call("addFlags", 1); // FLAG_GRANT_READ_URI_PERMISSION
     });
 
+    /// <summary>請系統看一下新存的圖片；不說的話，相簿要等很久才會出現。</summary>
+    public static void ShowInAlbum(string path)
+    {
+        if (!Engine.HasSingleton("AndroidRuntime")) return;
+        Variant context = Engine.GetSingleton("AndroidRuntime").Call("getApplicationContext");
+        JavaClassWrapper.Singleton.Wrap("android.media.MediaScannerConnection").Call("scanFile", context, (string[])[path], (string[])[$"image/{path.GetExtension()}"], default);
+    }
+
     /// <param name="fill">把要給的東西放進 Intent；第二個參數是遊戲的畫面。</param>
     private static void Share(string type, Action<GodotObject, GodotObject> fill)
     {

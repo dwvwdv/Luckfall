@@ -133,6 +133,7 @@ grep -q "\.gif" pictures.log
 # 相簿要看得到
 adb shell content query --uri content://media/external/images/media --projection _data | tee pictures.log
 grep -q "奪運.*png" pictures.log
+grep -q "奪運.*gif" pictures.log
 adb shell input tap $(at $((view / 2 + 441)) 595); sleep 8
 shot 15-send
 adb shell dumpsys activity activities | grep -i "ResumedActivity" | tee share.log
