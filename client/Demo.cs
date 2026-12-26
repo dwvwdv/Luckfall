@@ -55,6 +55,19 @@ public sealed record Demo(string Name, string Title, (float X, int Floor)[] Star
         return sim;
     }
 
+    /// <summary>示範的人會用到哪些操作，照出現的順序；往上加爆竹算成一種「拋」。</summary>
+    public IReadOnlyList<Buttons> Uses => [.. Presses.Where(p => p.Who == 0).OrderBy(p => p.From).SelectMany(Parts).Distinct()];
+
+    /// <summary>這一刻正按著什麼；點一下的動作多亮一會，才看得清楚。</summary>
+    public bool Holding(Buttons what, int tick) =>
+        Presses.Any(p => p.Who == 0 && tick >= p.From && tick < p.From + Math.Max(p.Ticks, 12) && Parts(p).Contains(what));
+
+    private static IEnumerable<Buttons> Parts(Press p)
+    {
+        if (p.Keys == Toss) return [Toss];
+        return new[] { Buttons.Left, Buttons.Right, Buttons.Jump, Buttons.Bomb, Buttons.Skill }.Where(b => p.Keys.HasFlag(b));
+    }
+
     public void Step(MatchSim sim, int tick)
     {
         if (Refill > 0 && tick == Refill) sim.Players[0].Trick = Trick;

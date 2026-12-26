@@ -40,7 +40,12 @@ public partial class DemoMenu(Profession first) : Panel
         box.AddChild(Ui.Row([.. top, Ui.Button("完成", () => _close())]));
         var right = new VBoxContainer();
         right.AddThemeConstantOverride("separation", 8);
-        foreach (Control c in (Control[])[_title, _stage, _step]) right.AddChild(c);
+        _overlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        var framed = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
+        framed.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+        framed.AddChild(_stage);
+        framed.AddChild(_overlay);
+        foreach (Control c in (Control[])[_title, framed, _step]) right.AddChild(c);
         HBoxContainer body = Ui.Row(lists, right);
         body.AddThemeConstantOverride("separation", 28);
         box.AddChild(body);
@@ -61,9 +66,40 @@ public partial class DemoMenu(Profession first) : Panel
     {
         _title.Text = demo.Title;
         _stage.Open(demo);
+        ShowKeys(demo);
     }
 
-    public override void _Process(double delta) => _step.Text = _stage.Words;
+    public override void _Process(double delta)
+    {
+        _step.Text = _stage.Words;
+        foreach (var (what, cap) in _keys)
+        {
+            bool held = _stage.Holding(what);
+            cap.Modulate = new(1, 1, 1, held ? 1 : .7f);
+            cap.AddThemeStyleboxOverride("panel", held ? _lit : _unlit);
+        }
+    }
+
+    /// <summary>畫面上方排出會用到的按鍵，按到哪個就亮哪個。用的是玩家自己的按鍵設定。</summary>
+    private void ShowKeys(Demo demo)
+    {
+        _row?.QueueFree();
+        _keys.Clear();
+        foreach (Buttons what in demo.Uses)
+        {
+            string verb = what switch { Buttons.Left => "往左", Buttons.Right => "往右", Buttons.Jump => "跳", Buttons.Bomb => "放爆竹", Buttons.Skill => "技能", _ => "拋出" };
+            Label key = Ui.Text(PlayerInput.NameOf(what), 24, Palette.Gold);
+            _keys.Add((what, Ui.Plate(PlayerInput.UsingTouch && what is not (Buttons.Left or Buttons.Right) ? key : Ui.Row(key, Ui.Text(verb, 24, Palette.Paper)), "plate_dark", 10)));
+        }
+        _row = Ui.Row([.. _keys.Select(k => k.Cap)]);
+        _row.SetAnchorsAndOffsetsPreset(LayoutPreset.TopWide, LayoutPresetMode.Minsize, 10);
+        _overlay.AddChild(_row);
+    }
+
+    private readonly List<(Buttons What, PanelContainer Cap)> _keys = [];
+    private readonly Control _overlay = new() { MouseFilter = MouseFilterEnum.Ignore };
+    private readonly StyleBox _lit = Ui.Skin("main", 10), _unlit = Ui.Skin("plate_dark", 10);
+    private HBoxContainer? _row;
 
     public override void _UnhandledInput(InputEvent e)
     {
@@ -82,6 +118,8 @@ public partial class DemoStage : SubViewportContainer
     private MatchView _view = null!;
     private double _accumulator;
     private int _tick;
+
+    public bool Holding(Buttons what) => _demo?.Holding(what, _tick) == true;
 
     public string Words => _demo?.Words.Last(w => w.From <= _tick).Text ?? "";
 
