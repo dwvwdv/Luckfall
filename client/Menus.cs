@@ -83,7 +83,9 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
     {
         var rooms = _browser.Rooms.ToArray();
         _search.Text = !_browser.Listening ? "無法搜尋同一個網路的房間，請手動輸入位址"
-            : rooms.Length == 0 ? "正在尋找同一個網路的房間……" : "同一個網路的房間";
+            : rooms.Length > 0 ? "同一個網路的房間"
+            : _browser.Foreign is not { } foreign ? "正在尋找同一個網路的房間……"
+            : foreign > Wire.Version ? "附近有房間，但對方的版本比較新，請更新遊戲" : "附近有房間，但對方是舊版，請對方更新遊戲";
         for (int i = 0; i < _slots.Length; i++)
         {
             Button b = _slots[i].Button;
