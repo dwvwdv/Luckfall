@@ -48,6 +48,7 @@ public partial class Main : Node
         if (_dev.Server) { RunDedicatedServer(); return; }
 
         RenderingServer.SetDefaultClearColor(Palette.Ink);
+        Ui.DressScrollBars();
         _settings = Settings.Load();
         PlayerInput.Register(_settings);
         AddChild(_curtain);
