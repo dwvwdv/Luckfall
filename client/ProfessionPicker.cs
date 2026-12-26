@@ -9,6 +9,7 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
     private readonly List<(Profession Job, Label Name)> _names = [];
     private Label _summary = null!, _skill = null!;
     private TextureRect _icon = null!;
+    private Control? _corner;
 
     private readonly ButtonGroup _group = new();
 
@@ -41,8 +42,18 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
         words.AddChild(_summary);
         _icon.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         AddChild(Ui.Row(_icon, words));
+        if (_corner != null)
+        {
+            // 掛在標籤底下才不受排版管，也不占高度；說明第二行都不長，按鈕貼著第一行下緣
+            _summary.AddChild(_corner);
+            _corner.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
+            (_corner.GrowHorizontal, _corner.OffsetTop) = (GrowDirection.Begin, 31);
+        }
         Describe();
     }
+
+    /// <summary>說明第二行的右邊空著，可以放一顆不寬的按鈕。</summary>
+    public void AddCorner(Control item) => _corner = item;
 
     private Button Card(Profession p)
     {

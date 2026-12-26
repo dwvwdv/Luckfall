@@ -80,6 +80,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         /// <summary>戴著的稱號，見 <see cref="Titles.Worn"/>。</summary>
         public int Title;
         public bool Ready;
+        /// <summary>先觀戰：開局不等他也不算人數，直到他改回來。</summary>
+        public bool Rest;
         /// <summary>選的隊伍；個人戰時也記著，但不使用。</summary>
         public int Team;
         /// <summary>沒有下場時跟著誰觀戰。</summary>
@@ -88,6 +90,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         public int WatchAt;
         /// <summary>在這間房贏過幾局；離開就不留。</summary>
         public int Wins;
+        /// <summary>這輪系列賽累計的氣運。晚到的人從 0 開始，短暫離線的人回來時還在。</summary>
+        public int Score;
         /// <summary>結算時投給第幾個候選，-1 是還沒投。</summary>
         public int Vote = -1;
         public int PlayerId = -1;
@@ -148,6 +152,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private bool _againStale;
     private int _lobbyBudget = LobbyBurst * LobbyRefillTicks;
     private bool _lobbyStale, _counting;
+    /// <summary>這輪系列賽打完幾局。</summary>
+    private int _rounds;
+    /// <summary>最後一局打完時的名次，之後有人離開也不變。</summary>
+    private (string, int)[]? _final;
 
     /// <summary>連線編號、封包、是否需要可靠送達。</summary>
     public required Action<int, byte[], bool> Send { private get; init; }
@@ -233,15 +241,18 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     /// <summary>在房間最久而且在線的人。座位依加入順序排列。</summary>
     private int HostSeat => _seats.FindIndex(s => s.Connection != null);
 
+    /// <summary>下一局會下場的人。</summary>
+    private IEnumerable<Seat> Players => _seats.Where(s => !s.Rest);
+
     /// <summary>沒有電腦時要有對手才能開局：至少兩個人，分隊時兩隊都要有人。</summary>
-    private bool EnoughPeople => _settings.Bots || Sides(_seats) >= 2;
+    private bool EnoughPeople => _settings.Bots ? Players.Any() : Sides(Players) >= 2;
 
     /// <summary>這些人分成幾方：個人戰一人一方。</summary>
     private int Sides(IEnumerable<Seat> seats) => _settings.Teamed ? seats.Select(s => s.Team).Distinct().Count() : seats.Count();
 
     private bool Counting => EnoughPeople && config.Start switch
     {
-        LobbyStart.HostReady => HostSeat >= 0 && _seats[HostSeat].Ready,
+        LobbyStart.HostReady => HostSeat >= 0 && (_seats[HostSeat].Rest ? _seats.Exists(s => s.Ready) : _seats[HostSeat].Ready),
         LobbyStart.AnyReady => _seats.Exists(s => s.Ready),
         _ => true,
     };
@@ -260,12 +271,13 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 bool ready = r.ReadBoolean();
                 if (ready == seat.Ready) break;
                 seat.Ready = ready;
+                if (ready) seat.Rest = false;
                 SendLobby();
                 break;
             // 結算時按「再來一局」：不能送大廳名單，否則客戶端會提早離開結算畫面。按了就不能收回，每人最多引發一次廣播
             case MessageKind.Ready when seat != null && Sim!.Phase == MatchPhase.Finished:
                 if (!r.ReadBoolean() || seat.Ready) break;
-                seat.Ready = true;
+                (seat.Ready, seat.Rest) = (true, false);
                 _againStale = true;
                 break;
             // 每人每個 tick 最多引發一次廣播，因為名單合併到下一個 tick 才送
@@ -274,6 +286,13 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 if (vote >= _ballot.Length || vote == seat.Vote) break;
                 seat.Vote = vote;
                 _againStale = true;
+                break;
+            // 配對進來的房間是來打的，不能先觀戰
+            case MessageKind.Rest when seat != null && Sim == null:
+                bool rest = r.ReadBoolean();
+                if (rest == seat.Rest || config.LengthLocked) break;
+                (seat.Rest, seat.Ready) = (rest, false);
+                SendLobby();
                 break;
             case MessageKind.Pick when seat != null && Sim == null:
                 Profession pick = Wire.ReadPick(r);
@@ -394,8 +413,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (wanted == _settings || config.MapIndex != null && wanted.MapIndex != _settings.MapIndex
             || !config.CanOpen && wanted.Open
             || _lengthLocked && wanted.MatchSeconds != _settings.MatchSeconds
-            || config.LengthLocked && (wanted.FillTo != _settings.FillTo || wanted.Teamed != _settings.Teamed || wanted.Bots != _settings.Bots || wanted.Twist != _settings.Twist)) return;
+            || config.LengthLocked && (wanted.FillTo != _settings.FillTo || wanted.Teamed != _settings.Teamed || wanted.Bots != _settings.Bots || wanted.Twist != _settings.Twist || wanted.Series != _settings.Series)) return;
         if (wanted.MapIndex != _settings.MapIndex) (_arena, _checking) = (null, null);
+        // 個人和分隊的算法不同，分數不能混在一起；換場地、時間或玩法則接著算
+        if (wanted.Series != _settings.Series || wanted.Teamed != _settings.Teamed) RestartSeries();
         bool sameGame = wanted == _settings with { Open = wanted.Open };
         _settings = wanted;
         _map = wanted.MapIndex ?? _map;
@@ -404,6 +425,27 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (!sameGame) foreach (Seat s in _seats) s.Ready = false;
         SendLobby();
     }
+
+    private void RestartSeries()
+    {
+        (_rounds, _final) = (0, null);
+        foreach (Seat s in _seats.Concat(_away)) s.Score = 0;
+    }
+
+    /// <summary>把剛打完的這局算進系列賽。每位真人累計自己的氣運，分隊時累計整隊的；離線由電腦代打的也算。</summary>
+    private void ScoreSeries()
+    {
+        if (_settings.Series == 0) return;
+        _rounds++;
+        foreach (Seat s in _seats)
+            if (s.PlayerId >= 0 && Sim!.Players[s.PlayerId] is var p)
+                s.Score = Math.Min(s.Score + (p.Team == Teams.None ? p.Luck : Teams.Luck(Sim.Players.Select(o => (o.Team, o.Luck)), p.Team)), ushort.MaxValue);
+        if (_rounds == _settings.Series) _final = Standings();
+    }
+
+    private (string, int)[] Standings() => [.. _seats.Concat(_away).OrderByDescending(s => s.Score).ThenBy(s => s.Order).Take(MatchSim.MaxPlayers).Select(s => (s.Name, s.Score))];
+
+    private SeriesInfo Series => _settings.Series == 0 ? SeriesInfo.None : new(_rounds, _settings.Series, _final ?? Standings());
 
     /// <param name="user">已驗證的後端帳號。</param>
     public void Join(int connection, HelloInfo hello, Guid? user = null)
@@ -434,7 +476,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             if (Sim == null && _seats.Count == 1) _timer = config.LobbyTicks;
             // 對局中加入：接手目前氣運最少的電腦。結算畫面時加入則等下一局
             // 沒有電腦座位可接手，也是等下一局
-            if (Sim is { Phase: not MatchPhase.Finished } && _settings.Bots && BotToReplace(exclude: seat) is >= 0 and var bot)
+            // 先觀戰的人斷線又回來，還是觀戰
+            if (!seat.Rest && Sim is { Phase: not MatchPhase.Finished } && _settings.Bots && BotToReplace(exclude: seat) is >= 0 and var bot)
             {
                 seat.PlayerId = bot;
                 PlayerState taken = Sim.Players[seat.PlayerId];
@@ -499,7 +542,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         {
             if (_againStale) SendAgain();
             // 結算時才進來的人就是在等下一局，跟著一起開始
-            if (AgainAll) _seats.ForEach(s => s.Ready = true);
+            if (AgainAll) _seats.ForEach(s => s.Ready = !s.Rest);
             if (--_timer <= 0 || AgainAll) EndMatch();
         }
         else TickMatch();
@@ -508,11 +551,24 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     /// <summary>打完這場還在線的人都按了「再來一局」，不必等結算時間走完。結算時才進來的人不擋大家。</summary>
     private bool AgainAll => _seats.Exists(s => s.Ready) && _seats.TrueForAll(s => s.Connection == null || s.PlayerId < 0 || s.Ready);
 
+    /// <summary>伺服器要關了，打完這局就沒有下一局。關房由 <see cref="RoomDirectory"/> 負責，這裡只告訴大家。</summary>
+    public void LastCall()
+    {
+        _lastCall = true;
+        if (Sim != null) Announce(Sim.Phase == MatchPhase.Finished ? NoMore : "伺服器要更新或重開，打完這一局就會關閉");
+    }
+
+    private const string NoMore = "伺服器要更新或重開，這間房等一下就會關閉，不會有下一局";
+    private bool _lastCall;
+
+    /// <summary>伺服器對整間房說一句話，顯示在聊天的位置。</summary>
+    private void Announce(string text) => Broadcast(Wire.Chatted(new("", ChatLine.Server, text)));
+
     /// <summary>合併到下一個 tick 才送：好幾個人同時離線時，處理到一半就送會送給已經斷開的連線。</summary>
     private void SendAgain()
     {
         _againStale = false;
-        Broadcast(Wire.Again([.. Sim!.Players.Select(p => _seats.Find(s => s.PlayerId == p.Id && s.Connection != null)).Select(s => (s?.Ready, s?.Wins ?? 0))], [.. _ballot.Zip(Votes)]));
+        Broadcast(Wire.Again([.. Sim!.Players.Select(p => _seats.Find(s => s.PlayerId == p.Id && s.Connection != null)).Select(s => (s?.Ready, s?.Wins ?? 0))], [.. _ballot.Zip(Votes)], Series));
     }
 
     /// <summary>每個候選的票數，只算還在線的人；觀戰的人下一局會上場，所以也算。</summary>
@@ -530,11 +586,16 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void TickLobby()
     {
         TakeChecked();
-        if (_seats.Count == 0) return;
+        if (_seats.Count == 0)
+        {
+            // 都走光了，下一批人從頭比
+            if (_away.Count == 0) RestartSeries();
+            return;
+        }
         // 沒在倒數時繞一圈重來，名單仍每秒送一次
         if (--_timer <= 0 && !Counting) _timer = config.LobbyTicks;
         // 等場地檢查完再開局，但最多等到可以再送一次為止
-        if (EnoughPeople && (_checking == null || _ticks >= _arenaAllowedAt) && (_timer <= 0 || _seats.TrueForAll(s => s.Ready))) StartMatch();
+        if (EnoughPeople && (_checking == null || _ticks >= _arenaAllowedAt) && (_timer <= 0 || Players.All(s => s.Ready))) StartMatch();
         else if (_timer % MatchConfig.TickRate == 0 || _lobbyStale) SendLobby();
     }
 
@@ -549,9 +610,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _lobbyStale = _lobbyBudget < LobbyRefillTicks;
         if (_lobbyStale) return;
         _lobbyBudget -= LobbyRefillTicks;
-        var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready, _settings.Teamed ? s.Team : Teams.None, s.Wins, s.Title))],
+        var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready, _settings.Teamed ? s.Team : Teams.None, s.Wins, s.Title, s.Rest))],
             Counting ? Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 1, 255) : 0, _map, config.RoomCode,
-            _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked, config.LengthLocked, CanEvict, config.CanOpen, _arena?.Code ?? "");
+            _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked, config.LengthLocked, CanEvict, config.CanOpen, _arena?.Code ?? "", Series);
         for (int i = 0; i < _seats.Count; i++)
             if (_seats[i].Connection is { } c) Send(c, Wire.Lobby(info with { LocalSeat = i }), true);
     }
@@ -566,15 +627,19 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     /// <summary>照現在的座位與設定，下一局含電腦會有幾人。</summary>
     private int HeadCount()
     {
-        if (!_settings.Bots) return _seats.Count;
-        int total = Math.Clamp(Math.Max(_settings.FillTo, _seats.Count), 1, MatchSim.MaxPlayers);
-        return _settings.Teamed ? Teams.Total([.. _seats.Select(s => s.Team)], total) : total;
+        int people = Players.Count();
+        if (!_settings.Bots) return people;
+        int total = Math.Clamp(Math.Max(_settings.FillTo, people), 1, MatchSim.MaxPlayers);
+        return _settings.Teamed ? Teams.Total([.. Players.Select(s => s.Team)], total) : total;
     }
 
     private void StartMatch()
     {
+        // 總成績留到大家看完，再開局才是新的一輪
+        if (_rounds >= _settings.Series) RestartSeries();
         int total = HeadCount();
-        List<PlayerCard> cards = [.. _seats.Select(s => new PlayerCard(s.Name, s.Profession, _settings.Teamed ? s.Team : Teams.None, Title: s.Title))];
+        Seat[] players = [.. Players];
+        List<PlayerCard> cards = [.. players.Select(s => new PlayerCard(s.Name, s.Profession, _settings.Teamed ? s.Team : Teams.None, Title: s.Title))];
         // 電腦輪流補上目前最少人用的職業
         foreach (string bot in BotTrait.Cast.Select(b => b.Name).Where(b => !_seats.Exists(s => s.Name == b)).Take(total - cards.Count))
         {
@@ -591,16 +656,16 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _endsAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + (match.CountdownTicks + match.MatchTicks) / MatchConfig.TickRate;
         Sim = new(Place, [.. _cards.Select(c => c.Name)], _rng.NextULong(), match, [.. _cards.Select(c => c.Profession)], [.. _cards.Select(c => c.Team)]);
         _puppeteer = new(nav, _puppetRng.NextULong());
-        _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, nav, _rng.NextULong(), _settings.BotLevel, i < _seats.Count ? null : BotTrait.Of(_cards[i].Name)))];
-        for (int i = 0; i < _seats.Count; i++)
+        _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, nav, _rng.NextULong(), _settings.BotLevel, i < players.Length ? null : BotTrait.Of(_cards[i].Name)))];
+        foreach (Seat s in _seats)
         {
-            Seat s = _seats[i];
             s.Ready = false;
-            (s.PlayerId, s.AckSeq, s.Last, s.BusySeconds, s.BusyAt, s.Idle) = (i, 0, Buttons.None, 0, -1, 0);
+            (s.PlayerId, s.AckSeq, s.Last, s.BusySeconds, s.BusyAt, s.Idle) = (Array.IndexOf(players, s), 0, Buttons.None, 0, -1, 0);
             s.Inputs.Clear();
-            SendStart(s);
         }
-        Log?.Invoke($"開局：{_seats.Count} 名玩家、{total - _seats.Count} 名電腦，地圖 {Place.Name}");
+        // 觀戰的人要跟著下場的人，所以等大家都排好才送
+        foreach (Seat s in _seats) SendStart(s);
+        Log?.Invoke($"開局：{players.Length} 名玩家、{total - players.Length} 名電腦，地圖 {Place.Name}");
     }
 
     private void SendStart(Seat s)
@@ -646,9 +711,11 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         // 斷線的人由電腦代打，但不替他說話
         if (_settings.Bots && _botShouts.React(Sim.Events, id => !_seats.Exists(s => s.PlayerId == id)) is { } shout) SendShout(shout);
         if (Sim.Phase != MatchPhase.Finished) return;
+        if (_lastCall) Announce(NoMore);
 
         _timer = config.ResultTicks;
-        // 對手跑光才贏的不算
+        // 對手跑光才贏的不算，系列賽也重打這局
+        if (!_cutShort) ScoreSeries();
         if (!_cutShort) foreach (int id in Teams.Winners(Sim.Players)) if (_seats.Find(s => s.PlayerId == id) is { Wins: < byte.MaxValue } s) s.Wins++;
         // 結束畫面不能依賴會掉的封包
         SendSnapshots(reliable: true);

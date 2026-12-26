@@ -25,10 +25,11 @@ public sealed record Profile(string Name, string Email, PlayerStats Stats, PastM
 }
 /// <summary>架設的人寫給玩家看的，沒寫就是空白。</summary>
 /// <param name="Page">用瀏覽器打開這台的網址有下載連結與連線步驟。</param>
-public sealed record ServerCard(string Name, string Notice, bool Page = false)
+/// <param name="Discord">有人約時間、找對手時，這台會到架設的人的 Discord 頻道說一聲。</param>
+public sealed record ServerCard(string Name, string Notice, bool Page = false, bool Discord = false)
 {
     /// <summary>伺服器可能是任何人架的，內容不能照單全收。</summary>
-    public ServerCard Clean() => new(Wire.CleanText(Name, 12), Wire.CleanText(Notice, 40), Page);
+    public ServerCard Clean() => new(Wire.CleanText(Name, 12), Wire.CleanText(Notice, 40), Page, Discord);
 }
 public sealed record BoardRow(int Rank, string Name, int Score, bool Me);
 /// <param name="Last">上週榜首，只有本週奪運榜才有。</param>
@@ -129,6 +130,20 @@ public sealed class BackendClient
 
     /// <summary>現在的遊戲伺服器收不收這個版本的連線格式。</summary>
     public Task<bool> Accepts(int version, CancellationToken cancel = default) => Guard(async () => !(await Call<Profile>("profile", new { version }, cancel)).Outdated);
+
+    /// <summary>來回一趟要幾毫秒。問三次取最短的，連線剛建立或剛好塞車的那次才不算數。
+    /// 離開主執行緒量，否則回覆要等到下一幀才處理，會多算十幾毫秒。</summary>
+    public Task<int> Ping(CancellationToken cancel = default) => Guard(() => Task.Run(async () =>
+    {
+        double best = double.MaxValue;
+        for (int i = 0; i < 3; i++)
+        {
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            await Call<Profile>("profile", new { version = Wire.Version }, cancel);
+            best = Math.Min(best, System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        }
+        return (int)Math.Round(best);
+    }, cancel));
 
     public Task Refresh(CancellationToken cancel = default) => Guard(() => Load(cancel));
 
@@ -274,30 +289,44 @@ public sealed class BackendClient
         await Load(cancel);
         if (Profile!.Outdated) throw new BackendException(Profile.Mismatch);
         var matched = new TaskCompletionSource<Handoff>(TaskCreationOptions.RunContinuationsAsynchronously);
-        // 預設的轉接器在關閉 IPv6 的電腦上連不出去，改用 .NET 內建的 WebSocket
-        ISocket socket = Socket.From(_client, new WebSocketStdlibAdapter());
-        socket.ReceivedNotification += n =>
+        long until = Environment.TickCount64 + (long)patience.TotalMilliseconds;
+        TimeSpan Left() => TimeSpan.FromMilliseconds(Math.Max(0, until - Environment.TickCount64));
+        for (bool first = true; ; first = false)
         {
-            if (n.Code == NoServerCode) matched.TrySetException(new BackendException(NoServer));
-            if (n.Code != MatchedCode) return;
-            try { matched.TrySetResult(Parse<Handoff>(n.Content)); }
-            catch (JsonException e) { matched.TrySetException(e); }
-        };
-        try
-        {
-            await socket.ConnectAsync(_session!).WaitAsync(cancel);
-            IMatchmakerTicket ticket = await socket.AddMatchmakerAsync("*", 2, 8, new() { ["version"] = $"{Wire.Version}" }).WaitAsync(cancel);
-            if (await Within(matched.Task, patience, cancel, hurry) is { } found) return found;
-            // 退出的同時可能剛好湊成一局，那時退出會失敗，通知隨後就到
-            try { await socket.RemoveMatchmakerAsync(ticket).WaitAsync(cancel); }
-            catch (Exception e) when (e is not OperationCanceledException)
+            // 連線斷了就等於退出配對，後端也不會說，要自己排回去，否則會白等到時間到
+            var dropped = new TaskCompletionSource<Handoff>(TaskCreationOptions.RunContinuationsAsynchronously);
+            // 預設的轉接器在關閉 IPv6 的電腦上連不出去，改用 .NET 內建的 WebSocket
+            ISocket socket = Socket.From(_client, new WebSocketStdlibAdapter());
+            socket.Closed += _ => dropped.TrySetException(new IOException("配對途中斷線"));
+            socket.ReceivedNotification += n =>
             {
-                if (await Within(matched.Task, TimeSpan.FromSeconds(2), cancel) is { } late) return late;
+                if (n.Code == NoServerCode) matched.TrySetException(new BackendException(NoServer));
+                if (n.Code != MatchedCode) return;
+                try { matched.TrySetResult(Parse<Handoff>(n.Content)); }
+                catch (JsonException e) { matched.TrySetException(e); }
+            };
+            try
+            {
+                await socket.ConnectAsync(_session!).WaitAsync(cancel);
+                IMatchmakerTicket ticket = await socket.AddMatchmakerAsync("*", 2, 8, new() { ["version"] = $"{Wire.Version}" }).WaitAsync(cancel);
+                if (await Within(Task.WhenAny(matched.Task, dropped.Task).Unwrap(), Left(), cancel, hurry) is { } found) return found;
+                // 退出的同時可能剛好湊成一局，那時退出會失敗，通知隨後就到。換了網路時連線不會斷，只是沒有回應，也不能一直等
+                try { await socket.RemoveMatchmakerAsync(ticket).WaitAsync(TimeSpan.FromSeconds(3), cancel); }
+                catch (Exception) when (!cancel.IsCancellationRequested) // SDK 等不到回覆也是丟取消例外
+                {
+                    if (await Within(matched.Task, TimeSpan.FromSeconds(2), cancel) is { } late) return late;
+                }
+                return matched.Task.IsCompletedSuccessfully ? matched.Task.Result : await PlayIn("", cancel);
             }
-            return matched.Task.IsCompletedSuccessfully ? matched.Task.Result : await PlayIn("", cancel);
+            // 一開始就連不上照常說明；排過隊之後才斷線的，在時間內每秒重試
+            catch (Exception e) when (e is not (BackendException or JsonException) && !cancel.IsCancellationRequested && !matched.Task.IsCompleted && (dropped.Task.IsCompleted || !first))
+            {
+                await Within(matched.Task, TimeSpan.FromSeconds(Math.Min(1, Left().TotalSeconds)), cancel, hurry);
+                if (Left() == TimeSpan.Zero || hurry.IsCancellationRequested) return await PlayIn("", cancel);
+            }
+            // 中斷連線就會自動退出配對
+            finally { try { await socket.CloseAsync(); } catch (Exception) { /* 已經斷線 */ } }
         }
-        // 中斷連線就會自動退出配對
-        finally { try { await socket.CloseAsync(); } catch (Exception) { /* 已經斷線 */ } }
     });
 
     private static async Task<Handoff?> Within(Task<Handoff> task, TimeSpan limit, CancellationToken cancel, CancellationToken hurry = default)

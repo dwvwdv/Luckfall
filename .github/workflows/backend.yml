@@ -110,6 +110,17 @@ jobs:
           curl -fsS --cacert "$RUNNER_TEMP/root.crt" https://localhost/ | grep '<code id="address">localhost</code>'
           curl -fsS --cacert "$RUNNER_TEMP/root.crt" -o /dev/null https://localhost/title.png
           NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/root.crt" NAKAMA_URL=https://localhost node --test tests/smoke.mjs
+      - name: 前面還有別的網站伺服器時的入口
+        run: |
+          docker compose down
+          sed -i '/^GAME_HOST\|^BIND_ADDRESS\|^PROXY_COUNT\|^API_BIND\|^DOMAIN\|^COMPOSE_PROFILES/d' .env
+          (cd "$(mktemp -d)" && cp "$GITHUB_WORKSPACE/backend/setup.sh" . && ./setup.sh play.example.com --behind 203.0.113.5 > /dev/null && grep -E '^(GAME_HOST|BIND_ADDRESS|PROXY_COUNT|API_BIND|DOMAIN|COMPOSE_PROFILES|HTTP_BIND|HTTPS_BIND|SITE_ADDRESS)=' .env) >> .env
+          docker compose up -d --wait nakama https
+          curl -fsS --retry 5 --retry-all-errors http://127.0.0.1:8080/healthcheck
+          curl -fsS http://127.0.0.1:8080/ | grep '<code id="address">play.example.com</code>'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/v2/rpc/ban)" = 404
+          ./check.sh | tee check.log || true
+          grep "本機的 http://127.0.0.1:8080 正常" check.log
       - if: failure()
         run: |
           sudo ss -ltnp

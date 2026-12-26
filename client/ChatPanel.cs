@@ -166,6 +166,7 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
         _limit.Advance(delta);
         foreach (ChatLine line in session.Client.TakeChat())
         {
+            if (line.Seat == ChatLine.Server) { Notice(line.Text); continue; }
             if (_muted.Contains(line.Name)) continue;
             if (!Mine(line.Seat) && _speakers.FirstOrDefault() != line.Name)
             {
