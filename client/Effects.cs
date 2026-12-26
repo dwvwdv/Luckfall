@@ -28,7 +28,7 @@ public sealed class Effects
         Star = Load("star"), Crown = Load("crown"), Foot = Load("foot"), Badge = Load("badge");
     private static readonly Color LossColor = Palette.Cinnabar, DealtColor = new("c25a14"), GainColor = new("a86a00");
 
-    private enum BitKind { Paper, Spark, Dust, Talisman, Bubble }
+    private enum BitKind { Paper, Spark, Dust, Talisman, Bubble, Flourish }
 
     private sealed class Bit
     {
@@ -37,6 +37,8 @@ public sealed class Effects
         public required float Life;
         public required Color Color;
         public float Age, Seed;
+        /// <summary><see cref="Client.Flourish"/> 的第幾格。</summary>
+        public int Frame;
     }
 
     private sealed class Clip
@@ -88,6 +90,10 @@ public sealed class Effects
     public bool NameCulprit { get; set; } = true;
     /// <summary>這個位置在不在水裡；水裡沒有煙與灰塵，改冒氣泡。</summary>
     public Func<Vector2, bool> Wet { get; set; } = _ => false;
+    /// <summary>這個人戴著的稱號，決定他的爆竹炸出什麼花樣。</summary>
+    public Func<int, string> TitleOf { get; set; } = _ => "";
+    /// <summary>花樣飛出去多快停住；初速除以它就是飛多遠。</summary>
+    private const float FlourishDrag = 8;
     /// <summary>水裡的人平均每個 tick 吐泡的機會，約兩秒一次。</summary>
     private const float Breath = 1f / 60;
 
@@ -234,6 +240,7 @@ public sealed class Effects
                 if (wet) Bubbles(at, (Trick)e.Amount == Trick.Big ? 36 : 22, 260);
                 for (int i = 0; i < 5; i++) Scatter(BitKind.Spark, at, 230, .35f, Palette.Gold);
                 for (int i = 0; i < 12; i++) Scatter(BitKind.Paper, at, 270, 1.1f, i % 5 == 0 ? Palette.Gold : Palette.Cinnabar);
+                if (Flourish.Of(TitleOf(e.PlayerId)) is { } frame) Bloom(at, frame, (Trick)e.Amount == Trick.Big);
                 break;
             case EventKind.PlayerHit:
                 bool mine = e.PlayerId == localId, dealt = e.OtherId == localId;
@@ -284,6 +291,18 @@ public sealed class Effects
         {
             Vector2 dir = Vector2.FromAngle(-Mathf.Pi * (i + .5f) / 4);
             Add(new() { Kind = BitKind.Talisman, Pos = from + dir * 8, Vel = dir * 62, Life = .5f, Color = Colors.White, Seed = i * .3f });
+        }
+    }
+
+    /// <summary>花樣像煙火一樣在爆炸外緣排成一道拱，停一下再淡掉。不往下掉，才不會和地上的氣運混在一起。</summary>
+    private void Bloom(Vector2 at, int frame, bool big)
+    {
+        int count = big ? 11 : 7;
+        for (int i = 0; i < count; i++)
+        {
+            // 只排在上半邊，貼著地面炸開時才看得到整道
+            float angle = -Mathf.Pi / 2 + Mathf.DegToRad(170) * ((float)i / (count - 1) - .5f);
+            Add(new() { Kind = BitKind.Flourish, Pos = at, Vel = Vector2.FromAngle(angle) * (big ? 100 : 64) * FlourishDrag, Life = .95f, Color = Colors.White, Frame = frame });
         }
     }
 
@@ -346,6 +365,7 @@ public sealed class Effects
             {
                 // 紙屑先被炸開，再慢慢飄落
                 case BitKind.Paper: b.Vel = b.Vel.Lerp(new(Mathf.Sin(b.Age * 7 + b.Seed * 9) * 22, 48), 1 - Mathf.Exp(-3.5f * delta)); break;
+                case BitKind.Flourish: b.Vel *= Mathf.Exp(-FlourishDrag * delta); break;
                 case BitKind.Spark: b.Vel += new Vector2(0, 260) * delta; break;
                 case BitKind.Dust: b.Vel *= Mathf.Exp(-5 * delta); break;
                 case BitKind.Bubble:
@@ -424,6 +444,9 @@ public sealed class Effects
                 // 翻面時變窄，看起來是薄紙
                 var size = new Vector2(Mathf.Abs(Mathf.Cos(b.Age * 9 + b.Seed * 5)) > .5f ? 3 : 1, 2);
                 c.DrawRect(new Rect2(b.Pos.Round(), size), new Color(b.Color, Mathf.Min(1, left * 3)));
+                break;
+            case BitKind.Flourish:
+                Flourish.Draw(c, b.Frame, b.Pos, Mathf.Min(1, left * 3));
                 break;
             case BitKind.Bubble:
                 WaterView.DrawBubble(c, b.Pos.Round(), 2 + (int)(b.Seed * 4), Mathf.Min(1, left * 3));
