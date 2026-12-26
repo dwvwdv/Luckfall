@@ -69,9 +69,10 @@ services:
   https:
     image: caddy:2.11.9-alpine
     profiles: [public]
-    environment: { DOMAIN: "${DOMAIN:-}", SERVER_NAME: "${SERVER_NAME:-}", LUCKFALL_VERSION: "${LUCKFALL_VERSION:-}" }
+    environment: { SITE_ADDRESS: "${SITE_ADDRESS:-${DOMAIN:-}}", DOMAIN: "${DOMAIN:-}", SERVER_NAME: "${SERVER_NAME:-}", LUCKFALL_VERSION: "${LUCKFALL_VERSION:-}" }
     depends_on: { nakama: { condition: service_healthy } }
-    ports: ["80:80", "443:443"]
+    # 由別的網站伺服器轉送時只聽本機，見 setup.sh 的 --behind
+    ports: ["${HTTP_BIND:-80}:80", "${HTTPS_BIND:-443}:443"]
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "./site:/srv:ro", "caddy:/data"]
     restart: unless-stopped
     logging: *logging

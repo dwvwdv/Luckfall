@@ -8,7 +8,7 @@ public partial class TitleBook(Settings settings) : Panel
 {
     private const string Path = "user://titles.cfg", Section = "earned";
 
-    /// <summary>名稱與怎麼得到，除了闖關的，規則見 <see cref="Titles.Award"/>。</summary>
+    /// <summary>名稱與怎麼得到，除了闖關與系列賽的，規則見 <see cref="Titles.Award"/>。</summary>
     private static readonly (string Name, string How)[] All =
     [
         (Titles.Peaceful, "拿下榜首，炸中的次數卻比大家少很多"),
@@ -19,6 +19,7 @@ public partial class TitleBook(Settings settings) : Panel
         (Titles.Passing, "撿得最多，最後卻沒留住"),
         (Titles.Tourist, "全場炸中最少"),
         (Titles.Conqueror, "單機闖關，九關全過"),
+        (Titles.Champion, "好友房系列賽，贏過朋友拿下總冠軍"),
     ];
 
     private Action _close = null!;
@@ -47,7 +48,7 @@ public partial class TitleBook(Settings settings) : Panel
         box.AddChild(Ui.Centered("稱號簿", 48, Palette.Cinnabar));
         var table = new GridContainer { Columns = 3, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         table.AddThemeConstantOverride("h_separation", 28);
-        table.AddThemeConstantOverride("v_separation", 4);
+        table.AddThemeConstantOverride("v_separation", 0);
         int have = 0;
         if (Career.Card(Master) is { } career) box.AddChild(career);
         foreach ((string name, string how) in All)

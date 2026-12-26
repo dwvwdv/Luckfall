@@ -5,9 +5,11 @@ public static class Titles
 {
     public const string Peaceful = "悶聲發財", Lucky = "福大命大", Bomber = "爆竹大王", Unlucky = "散財童子", Passing = "過路財神", Collector = "財源廣進", Tourist = "遊山玩水";
     /// <summary>順序即網路上的編號，只能往後加；0 是沒戴。</summary>
-    public static readonly IReadOnlyList<string> Worn = ["", Peaceful, Lucky, Bomber, Unlucky, Passing, Collector, Tourist, .. Mastery.Take(4), Conqueror, Mastery[4]];
+    public static readonly IReadOnlyList<string> Worn = ["", Peaceful, Lucky, Bomber, Unlucky, Passing, Collector, Tourist, .. Mastery.Take(4), Conqueror, Mastery[4], Champion];
     /// <summary>單機闖關九關全過才有。</summary>
     public const string Conqueror = "過關斬將";
+    /// <summary>好友房系列賽的總冠軍，至少要贏過一位真人。</summary>
+    public const string Champion = "獨占鰲頭";
     /// <summary>用同一個職業奪運 <see cref="MasteryWins"/> 次才有的稱號，順序同 <see cref="Profession"/>。</summary>
     public static IReadOnlyList<string> Mastery => ["符到財來", "八卦宗師", "鐵口直斷", "傻人傻福", "以假亂真"];
     public const int MasteryWins = 10;
