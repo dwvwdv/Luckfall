@@ -6,12 +6,14 @@ namespace Luckfall.Client;
 /// <summary>自訂場地：用滑鼠、鍵盤或手把擺平台與機關，另一邊自動對稱。每畫一筆就檢查一次並存檔，沒有問題才能開打。</summary>
 public partial class ArenaEditor(int slot) : Panel
 {
-    private const int Undos = 100, SideWidth = 284;
+    private const int Undos = 100;
+    /// <summary>右欄的寬度與工具排幾欄。手機的畫面比較寬，工具排三欄，每顆就能高一點，手指才按得準。</summary>
+    private int _sideWidth = 284, _columns = 2;
     private static readonly (char Tile, string Name, string Help)[] Tools =
     [
         ('=', "平台", "可以從下面跳上去，按下加跳躍會穿過"),
         ('#', "磚牆", "擋人也擋爆炸"),
-        ('.', "擦掉", "滑鼠右鍵、Delete、手把 X 也能擦"),
+        ('.', "擦掉", Handheld.Is ? "點一下擦一格，拖曳擦掉一塊" : "滑鼠右鍵、Delete、手把 X 也能擦"),
         ('P', "出生點", "放在地面或平台正上方，左右共八個"),
         ('L', "氣運", "氣運會掉在這裡，至少四個"),
         ('O', "大鼓", "踩上去彈得很高，兩格一面"),
@@ -83,7 +85,7 @@ public partial class ArenaEditor(int slot) : Panel
             _back = Ui.Small("復原", Undo),
             _again = Ui.Small("重做", Redo),
             Ui.Small("換底稿", () => AddChild(new TemplatePicker("從哪一張開始改", TemplatePicker.Random, TemplatePicker.Random, i => i < 0 ? ArenaDraft.Blank("").Build() : Maps.All[i], PickTemplate))),
-            Ui.Small("複製代碼", Copy),
+            Ui.Small(Handheld.GiveLabel("複製代碼"), Copy),
             Ui.Small("貼上代碼", Paste),
             _trial = Ui.Small("電腦試打", Trial),
             _play));
@@ -96,12 +98,13 @@ public partial class ArenaEditor(int slot) : Panel
 
     private VBoxContainer Side()
     {
-        var side = new VBoxContainer { CustomMinimumSize = new(SideWidth, 0) };
+        if (Handheld.Is && GetViewportRect().Size.X >= 1500) (_sideWidth, _columns) = (429, 3);
+        var side = new VBoxContainer { CustomMinimumSize = new(_sideWidth, 0) };
         side.AddThemeConstantOverride("separation", 6);
         _name = Ui.Field(_draft.Name, ArenaDraft.MaxName, text => { _draft.Name = text; ArenaStore.Save(slot, _draft); });
         _name.PlaceholderText = "場地名稱";
         side.AddChild(_name);
-        var grid = new GridContainer { Columns = 2 };
+        var grid = new GridContainer { Columns = _columns };
         grid.AddThemeConstantOverride("h_separation", 6);
         grid.AddThemeConstantOverride("v_separation", 4);
         var group = new ButtonGroup();
@@ -114,7 +117,7 @@ public partial class ArenaEditor(int slot) : Panel
                 // 用鍵盤或手把選的，直接到場地上去畫；用滑鼠的自己會移過去
                 if (Input.IsActionJustReleased("ui_accept") || Input.IsActionJustPressed("ui_accept")) _stage.GrabFocus();
             });
-            b.CustomMinimumSize = new((SideWidth - 6) / 2, 0);
+            b.CustomMinimumSize = new((_sideWidth - 6 * (_columns - 1)) / _columns, _columns > 2 ? 64 : 0);
             (b.ToggleMode, b.ButtonGroup, b.ButtonPressed) = (true, group, i == 0);
             foreach (string state in (string[])["pressed", "hover_pressed"]) b.AddThemeStyleboxOverride(state, Ui.Skin("main", 16, 6));
             foreach (string state in (string[])["normal", "hover"]) b.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : "quiet_hover", 16, 6));
@@ -139,13 +142,13 @@ public partial class ArenaEditor(int slot) : Panel
             _draft.Look = look;
             return true;
         }))));
-        _look.CustomMinimumSize = new(SideWidth - small - 6, 0);
+        _look.CustomMinimumSize = new(_sideWidth - small - 6, 0);
         foreach (string state in (string[])["normal", "hover", "pressed"]) _look.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 10, 8));
         HBoxContainer whole = Ui.Row(_look, _size);
         whole.AddThemeConstantOverride("separation", 6);
         side.AddChild(whole);
         // 說明長短不同，留好兩行
-        (_help.AutowrapMode, _help.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(SideWidth, 60));
+        (_help.AutowrapMode, _help.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(_sideWidth, 60));
         side.AddChild(_help);
         return side;
     }
@@ -214,7 +217,7 @@ public partial class ArenaEditor(int slot) : Panel
 
     private void Copy()
     {
-        DisplayServer.ClipboardSet(_draft.ToCode());
+        Handheld.Give(_draft.ToCode());
         Say("已複製，貼給朋友，對方按「貼上代碼」就能玩");
     }
 
