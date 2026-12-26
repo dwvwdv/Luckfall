@@ -298,6 +298,7 @@ public partial class ArenaEditor(int slot) : Panel
         {
             (CustomMinimumSize, ClipContents) = (new(ArenaDraft.MaxWidth * S, ArenaDraft.MaxHeight * S), true);
             AddChild(_frame);
+            AddToGroup(TapHelp.Keep);
             AddChild(_overlay = new Overlay(this) { ZIndex = 40 });
             Resized += Place;
             FocusMode = FocusModeEnum.All;

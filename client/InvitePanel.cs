@@ -33,15 +33,15 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         _all.Visible = false;
         string server = AccountFile.Show(backend.Url), page = backend.Server.Page && backend.Url.StartsWith("https://") ? backend.Url : "";
         // 網址太長時排不出來，就只留複製
-        Button scan = Ui.Button("手機掃碼", () => { });
+        Button scan = Ui.Button(Handheld.Is ? "讓人掃碼" : "手機掃碼", () => { });
         if (QrCode.Make(RoomInvite.Scan(room, server, page)) is { } code)
             scan.Pressed += () => AddChild(new QrPanel(code, $"房號 {room}", [page != "" ? "用手機的相機掃，照著打開的網頁做就能進來" : "用手機的相機掃，把出現的那行字複製起來", "再打開遊戲的「線上配對」，就會問要不要加入"]));
         else scan.Visible = false;
-        box.AddChild(Ui.Row(_all, _back = Ui.Button("返回", Close), Ui.Button("複製邀請", () =>
+        box.AddChild(Ui.Row(_all, _back = Ui.Button("返回", Close), Ui.Button(Handheld.GiveLabel("複製邀請"), () =>
         {
             string text = RoomInvite.Text(room, server, page);
-            DisplayServer.ClipboardSet(text);
             BackendMenu.SeenClip = text;
+            Handheld.Give(text);
             Say($"已複製，傳給朋友貼到「線上配對」的房號欄就能進來（房號 {room}）");
         }), scan));
         _back.GrabFocus();
@@ -77,7 +77,7 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         bool anyone = friends.Any(CanInvite);
         // 只在有沒有人可以邀請改變時換說明，才不會蓋掉剛按下的結果
         if (_shown == null || anyone != _shown.Any(CanInvite))
-            Say(anyone ? $"按「邀請」，好友按「加入」就會到房號 {room}" : $"現在沒有能邀請的好友，按「複製邀請」傳給朋友也可以");
+            Say(anyone ? $"按「邀請」，好友按「加入」就會到房號 {room}" : $"現在沒有能邀請的好友，按「{Handheld.GiveLabel("複製邀請")}」{(Handheld.Is ? "" : "傳給朋友")}也可以");
         _shown = friends;
         bool many = friends.Count(CanInvite) > 1;
         if (!many && _all.HasFocus()) _back.GrabFocus();

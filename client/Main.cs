@@ -56,7 +56,7 @@ public partial class Main : Node
         if (DisplayServer.GetName() != "headless")
         {
             AddChild(_audio = new Audio(_settings));
-            if (Handheld.Is) AddChild(new KeyboardRoom());
+            if (DisplayServer.HasFeature(DisplayServer.Feature.VirtualKeyboard)) AddChild(new KeyboardRoom());
             else if (_settings.Fullscreen) Ui.ApplyFullscreen(_settings);
             Input.SetCustomMouseCursor(Ui.Image("cursor"), Input.CursorShape.Arrow, new(2, 2));
             MatchView.ShakeOn = _settings.Shake;
@@ -404,7 +404,8 @@ public partial class Main : Node
         _hud.MenuRequested += ShowMenu;
         _hud.SetupRequested += _setup;
         _hud.ResumeRequested += ToggleMenu;
-        _hud.ChatRequested += () => _chat?.Open();
+        // 等這次觸控處理完再開，否則聊天欄會把同一次觸控當成點到別處而馬上關掉
+        _hud.ChatRequested += () => Callable.From(() => { _chat?.Open(); }).CallDeferred();
     }
 
     /// <summary>誰在哪張場地打的；單機再加上會影響氣運高低的設定。</summary>
@@ -571,6 +572,7 @@ public partial class Main : Node
         if (_dev.Server || _dev.ApplyUpdate != null) return;
         PlayerInput.Observe(e);
         Ui.MindPointer(e);
+        if (Handheld.Is) TapHelp.Aim(e, this);
         if (e.IsActionPressed(PlayerInput.Fullscreen)) Ui.ToggleFullscreen(_settings);
     }
 

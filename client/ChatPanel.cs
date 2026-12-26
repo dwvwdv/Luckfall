@@ -55,7 +55,6 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
         _field = Ui.Field("", Chat.MaxLength, _ => { });
         _field.PlaceholderText = Handheld.Is ? "說點什麼" : "說點什麼，Enter 送出";
         _field.TextSubmitted += Submit;
-        // 用滑鼠點到別的地方就當作不說了
         _field.FocusExited += () => Close(false);
         _entry = new PanelContainer { Visible = false };
         _entry.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
@@ -67,6 +66,8 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
 
     public override void _Input(InputEvent e)
     {
+        // 點到別的地方就當作不說了；對局裡沒有別的東西會搶走焦點，要自己看
+        if (Typing && e is InputEventScreenTouch { Pressed: true } touch && !_entry.GetGlobalRect().HasPoint(touch.Position) && !(_people.Visible && _people.GetGlobalRect().HasPoint(touch.Position))) { Close(true); return; }
         if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
         if (Typing)
         {

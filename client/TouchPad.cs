@@ -46,7 +46,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
     private readonly HashSet<string> _held = [];
     private int? _stick;
     private Vector2 _disc, _knob;
-    private bool _shouting;
+    private bool _shouting, _typing;
     private Trick _trick;
     private float _cooling;
     /// <summary>左半與右半各自的濃淡。</summary>
@@ -184,6 +184,8 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
 
     public override void _Process(double delta)
     {
+        // 打字時不畫，也要重畫一次才會消失
+        if (PlayerInput.Typing != _typing) { _typing = !_typing; QueueRedraw(); }
         if (!Active) { if (_held.Count > 0 || _fingers.Count > 0 || _stick != null) ReleaseAll(); return; }
         var me = new Rect2(_me.Position - GlobalPosition, _me.Size);
         bool[] hiding = [!watching && me.Grow(Disc * .7f).HasPoint(Home), !watching && _pads.Any(p => p.Action != "" && me.Grow(p.Radius * .7f).HasPoint(At(p)))];

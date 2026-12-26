@@ -5,8 +5,8 @@ namespace Luckfall.Client;
 /// <summary>手機與平板才有的事：瀏海、螢幕鍵盤、返回鍵與震動。</summary>
 public static class Handheld
 {
-    /// <summary>在手機或平板上。</summary>
-    public static bool Is { get; } = OS.HasFeature("mobile");
+    /// <summary>在手機或平板上。電腦上加 --handheld 可以看手機版的介面。</summary>
+    public static bool Is { get; } = OS.HasFeature("mobile") || OS.GetCmdlineUserArgs().Contains("--handheld");
 
     /// <summary>左右兩側被瀏海或圓角吃掉多寬，以介面的單位計。</summary>
     public static (float Left, float Right) SafeSides(Viewport view)
@@ -34,6 +34,24 @@ public static class Handheld
         var held = context?.Call("getSystemService", "wifi").AsGodotObject()?.Call("createMulticastLock", "luckfall").AsGodotObject();
         held?.Call("acquire");
         return held;
+    }
+
+    /// <summary>「複製」類按鈕上寫的字：手機可以直接交給聊天軟體。</summary>
+    public static string GiveLabel(string copy) => Is ? "傳給朋友" : copy;
+
+    /// <summary>把一段文字給朋友：放進剪貼簿，手機上再打開系統的分享清單。</summary>
+    public static void Give(string text)
+    {
+        DisplayServer.ClipboardSet(text);
+        if (!Engine.HasSingleton("AndroidRuntime")) return;
+        GodotObject? activity = Engine.GetSingleton("AndroidRuntime").Call("getActivity").AsGodotObject();
+        GodotObject kind = JavaClassWrapper.Singleton.Wrap("android.content.Intent");
+        GodotObject? send = kind.Call("Intent").AsGodotObject();
+        if (activity == null || send == null) return;
+        send.Call("setAction", "android.intent.action.SEND");
+        send.Call("putExtra", "android.intent.extra.TEXT", text);
+        send.Call("setType", "text/plain");
+        activity.Call("startActivity", kind.Call("createChooser", send, "傳給朋友"));
     }
 
     public static void StopHearing(GodotObject? held) => held?.Call("release");
