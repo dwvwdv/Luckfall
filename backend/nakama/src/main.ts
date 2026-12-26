@@ -894,7 +894,7 @@ function rpcLeaderboard(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
   const row = function (r: nkruntime.LeaderboardRecord) {
     return { rank: Number(r.rank), name: names[r.ownerId] || DEFAULT_NAME, score: Number(r.score), me: r.ownerId === id };
   };
-  return JSON.stringify({ records: records.map(row), own: own.length > 0 ? row(own[0]) : null, last: board === "week_wins" ? lastWeek(nk, ids) : null });
+  return JSON.stringify({ records: records.map(row), own: own.length > 0 ? row(own[0]) : null, last: board === "week_wins" ? lastWeek(nk, id, ids) : null });
 }
 
 /** 用已存的戰績寫排行榜，停用的帳號不上榜。 */
@@ -912,16 +912,17 @@ function rankFromStats(nk: nkruntime.Nakama, ids: string[]): void {
 
 // ---- 對局結果 ----
 
-/** 上週奪運最多的人，同分的都算；ids 不是空的就只看這些人。上週沒有人奪運時是 null。 */
-function lastWeek(nk: nkruntime.Nakama, ids: string[] | null): { names: string[]; score: number } | null {
+/** 上週奪運最多的人，同分的都算，另附自己的名次；ids 不是空的就只看這些人。上週沒有人奪運時是 null。 */
+function lastWeek(nk: nkruntime.Nakama, id: string, ids: string[] | null): { names: string[]; score: number; own: { rank: number; score: number } | null } | null {
   // 上週的紀錄以本週開始的時刻為到期時間，換週後仍然留著
   const ended = WEEK_ORIGIN + weekOf(Math.floor(Date.now() / 1000)) * 7 * 86400;
-  const list = nk.leaderboardRecordsList("week_wins", ids || [], ids ? 1 : BOARD_SIZE, undefined, ended);
-  const records = (ids ? list.ownerRecords : list.records) || [];
-  const score = records.reduce(function (most, r) { return Math.max(most, Number(r.score)); }, 0);
-  if (score === 0) return null;
+  const list = nk.leaderboardRecordsList("week_wins", ids || [id], ids ? 1 : BOARD_SIZE, undefined, ended);
+  const records = ((ids ? list.ownerRecords : list.records) || []).sort(function (a, b) { return Number(b.score) - Number(a.score); });
+  if (records.length === 0) return null;
+  tieRanks(records);
+  const score = Number(records[0].score), mine = records.concat(list.ownerRecords || []).filter(function (r) { return r.ownerId === id; })[0];
   const owners = records.filter(function (r) { return Number(r.score) === score; }).map(function (r) { return r.ownerId; }), names = displayNames(nk, owners);
-  return { names: owners.map(function (o) { return names[o] || DEFAULT_NAME; }), score: score };
+  return { names: owners.map(function (o) { return names[o] || DEFAULT_NAME; }), score: score, own: mine ? { rank: Number(mine.rank), score: Number(mine.score) } : null };
 }
 
 function weekOf(time: number): number { return Math.floor((time - WEEK_ORIGIN) / (7 * 86400)); }

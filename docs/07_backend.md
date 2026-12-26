@@ -51,7 +51,7 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 | `change_password` | 玩家 | 已登入的電腦重設信箱帳號的密碼 |
 | `delete_account` | 玩家 | 永久刪除帳號、戰績與排行榜紀錄；對局紀錄保留但抹掉編號與名字 |
 | `play` | 玩家 | 不等配對，直接取得公開房、指定房號，或好友那裡（`from`：先看邀請，再看他現在的房間）的票證 |
-| `leaderboard` | 玩家 | `week_wins`（每週一 00:00 台灣時間歸零）、`wins` 或 `best_luck` 的前 20 名與自己的名次；`week_wins` 另附上週榜首 `last`；`friends` 為真時只和好友比 |
+| `leaderboard` | 玩家 | `week_wins`（每週一 00:00 台灣時間歸零）、`wins` 或 `best_luck` 的前 20 名與自己的名次；`week_wins` 另附上週榜首與自己上週的名次 `last`；`friends` 為真時只和好友比 |
 | `friends` | 玩家 | 自己的代碼與名單，每 5 秒讀一次；20 秒沒讀就當作離線。`online` 是選單與對局中的總人數，`playing` 是現在直接進場會遇到幾個真人，`searching` 是同版本除了自己有幾人正在找對手，都只供顯示 |
 | `friend_add`、`friend_accept`、`friend_remove` | 玩家 | 用代碼送出邀請、答應、移除（也用來拒絕與收回）；最多 50 人。被拒絕的人 7 天內不能再送申請，除非對方主動加他 |
 | `recent_players` | 玩家 | 最近十場同場過的真人，帶 `matchId` 就只看那一場；`friend_add` 除了代碼，也接受其中一人的 `id` |
