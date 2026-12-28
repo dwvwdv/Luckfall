@@ -518,11 +518,18 @@ public partial class MatchView : Node2D
         {
             _stride -= StepLength;
             _leftFoot = !_leftFoot;
-            audio.Play(Audio.Sound.Step, default, _leftFoot ? 1 : 1.12f);
+            audio.Play(Footing(me), default, _leftFoot ? 1 : 1.12f);
         }
         if (_now.Phase == MatchPhase.Countdown ? Second(_now.CountdownLeft) != Second(_prev.CountdownLeft)
             : _now.Phase == MatchPhase.Playing && Second(_now.TicksLeft) <= 10 && Second(_now.TicksLeft) != Second(_prev.TicksLeft))
             audio.Play(Audio.Sound.Tick);
+    }
+
+    /// <summary>踩在什麼上面，腳步聲就不同：雨天的濕地、雪天與寒江的雪地，其他都是一般的。</summary>
+    private Audio.Sound Footing(PlayerView p)
+    {
+        if (_map.Look == Maps.FrozenRiver) return _map.IceAt(ArenaMap.ToTile(p.Pos.X), ArenaMap.ToTile(p.Pos.Y + 1)) ? Audio.Sound.Step : Audio.Sound.StepSnow;
+        return _settled?.Covers(V(p.Pos)) != true ? Audio.Sound.Step : _settled.Snowy ? Audio.Sound.StepSnow : Audio.Sound.StepWet;
     }
 
     private static readonly MatchConfig Rules = new();

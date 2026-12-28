@@ -160,10 +160,15 @@ public partial class SettleView(ArenaMap map, Weather weather) : Node2D
 
     public bool Snowy => weather == Weather.Snow;
 
+    /// <summary>腳下這一格會濕或會積雪；剛被踩掉的也算。</summary>
+    public bool Covers(Vector2 feet) => _covered.Contains(Under(feet));
+
+    private static Vector2I Under(Vector2 feet) => new(ArenaMap.ToTile(feet.X), ArenaMap.ToTile(feet.Y + 1));
+
     /// <summary>腳下這一格濕著或積著雪；是雪就踩掉。</summary>
     public bool Tread(Vector2 feet)
     {
-        Vector2I at = new(ArenaMap.ToTile(feet.X), ArenaMap.ToTile(feet.Y + 1));
+        Vector2I at = Under(feet);
         if (!_covered.Contains(at)) return false;
         if (Snowy && _trodden.TryAdd(at, _time + Refill)) QueueRedraw();
         else if (Snowy) _trodden[at] = _time + Refill;

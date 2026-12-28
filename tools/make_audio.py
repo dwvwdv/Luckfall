@@ -178,6 +178,19 @@ def footsteps():
     save("land", mix(.2, (0, 1, sweep(.2, 150, 65, 30) * env(.2, 24)), (0, .9, sole(.12, 1600) * env(.12, 40))), .32)
 
 
+def weather_steps():
+    """踩在濕地與雪地上的腳步，和一般腳步一樣輕。用自己的亂數，單獨重做時結果也一樣。"""
+    own = np.random.default_rng(97)
+    env = lambda n, k: np.exp(-seconds(n) * k)
+    band = lambda n, low, high: (lambda x: lowpass(x, high) - lowpass(x, low))(own.uniform(-1, 1, int(n * RATE)))
+    # 啪的一聲，後面跟著兩滴落下的水
+    save("step_wet", mix(.16, (0, 1, band(.09, 500, 3600) * env(.09, 50)), (0, .4, sweep(.07, 190, 110, 50) * env(.07, 60)),
+        (.05, .22, sweep(.05, 700, 1300, 30) * env(.05, 70)), (.09, .14, sweep(.05, 950, 1700, 30) * env(.05, 80))), .15)
+    # 雪被壓實，是一串細碎的咯吱聲
+    grains = [(own.uniform(0, .085), own.uniform(.4, 1), band(.018, 900, 3000) * env(.018, 190)) for _ in range(16)]
+    save("step_snow", mix(.14, (0, .5, band(.12, 300, 1500) * env(.12, 28)), *grains), .15)
+
+
 def verdicts():
     """公布名次時的短曲：奪冠一段，其他名次一句。和 home 同調，接得上配樂；用自己的亂數。"""
     own = np.random.default_rng(81)
@@ -548,6 +561,7 @@ if __name__ == "__main__":
     ambience()
     deep()
     footsteps()
+    weather_steps()
     topple()
     verdicts()
     cues()
