@@ -105,6 +105,21 @@ public static class Handheld
         send.Call("addFlags", GrantRead);
     });
 
+    /// <summary>打開行事曆，填好一件從 <paramref name="at"/> 開始、半小時的事，由玩家自己按儲存；遊戲沒開著也會提醒。</summary>
+    /// <returns>手機上沒有行事曆時為 false。</returns>
+    public static bool AddToCalendar(string title, DateTimeOffset at)
+    {
+        if (!Engine.HasSingleton("AndroidRuntime")) return false;
+        GodotObject? activity = Engine.GetSingleton("AndroidRuntime").Call("getActivity").AsGodotObject();
+        // 時間要用 long 傳，直接呼叫 putExtra 分不出是哪一種整數，所以寫成網址
+        string uri = "intent://com.android.calendar/events#Intent;scheme=content;action=android.intent.action.INSERT;type=vnd.android.cursor.dir/event;"
+            + $"S.title={Uri.EscapeDataString(title)};l.beginTime={at.ToUnixTimeMilliseconds()};l.endTime={at.AddMinutes(30).ToUnixTimeMilliseconds()};end";
+        GodotObject? add = JavaClassWrapper.Singleton.Wrap("android.content.Intent").Call("parseUri", uri, 0).AsGodotObject();
+        if (activity == null || add == null) return false;
+        activity.Call("startActivity", add);
+        return JavaClassWrapper.Singleton.GetException() == null;
+    }
+
     /// <summary>打開系統的安裝畫面；還沒允許遊戲安裝程式時，系統會自己先問。</summary>
     public static void InstallApk(string path)
     {

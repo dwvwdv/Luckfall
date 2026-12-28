@@ -644,14 +644,19 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         foreach (Button hour in hours) hour.CustomMinimumSize = new(160, 0);
         foreach (Button[] row in hours.Chunk(4)) Add(row);
         Button back = Return(ShowFriends);
-        Add(mine > 0 ? [Small("不約了", () => Set(null)), back] : [back]);
+        Button diary = Small("記到行事曆", () =>
+        {
+            string with = string.Join("、", friends.Where(f => f.State == "friend" && f.Plan == mine).Select(f => f.Name).Take(3));
+            if (!Handheld.AddToCalendar(with == "" ? "奪運：約好上線" : $"奪運：和 {with} 約好上線", DateTimeOffset.FromUnixTimeSeconds(mine))) Say("這支手機沒有可以用的行事曆", true);
+        });
+        Add(mine == 0 ? [back] : Handheld.Is ? [diary, Small("不約了", () => Set(null)), back] : [Small("不約了", () => Set(null)), back]);
         (day == 0 ? hours[0] : days[day]).GrabFocus();
 
         void Set(DateTimeOffset? at) => Run("處理中……", async () =>
         {
             await _backend!.Plan(at, _closed.Token);
             await LoadFriends();
-            Say(at is { } time ? $"好友會看到你 {PlanText(time.ToUnixTimeSeconds())} 會來" : "已經取消");
+            Say(at is { } time ? $"好友會看到你 {PlanText(time.ToUnixTimeSeconds())} 會來{(Handheld.Is ? "；再按一次那個時間，可以記到行事曆" : "")}" : "已經取消");
         });
     }
 
