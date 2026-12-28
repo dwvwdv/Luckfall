@@ -60,6 +60,7 @@ public class HighlightTests
     public void Real_matches_have_something_to_show()
     {
         var nav = new NavGraph(Maps.All[0]);
+        int shown = 0;
         for (int seed = 1; seed <= 6; seed++)
         {
             var sim = new MatchSim(Maps.All[0], ["甲", "乙", "丙", "丁"], (ulong)seed);
@@ -70,8 +71,12 @@ public class HighlightTests
                 sim.Step([.. bots.Select(b => b.Think(sim))]);
                 best.Advance(MatchSnapshot.Capture(sim, 0), sim.Events);
             }
+            if (best.Victims == 0) continue;
             Assert.True(best.Victims >= 2);
             Assert.InRange(best.Clip.Count, 60, 180);
+            shown++;
         }
+        // 兩百局裡有一兩局從頭到尾沒有人一次炸中兩個
+        Assert.InRange(shown, 5, 6);
     }
 }

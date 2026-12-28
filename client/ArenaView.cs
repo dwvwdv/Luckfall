@@ -142,6 +142,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
     private void HangDecor()
     {
         Art.Theme theme = Art.ThemeOf(map);
+        if (map.Look == Maps.Courtyard) LightIncense();
         int standing = 0, hanging = 0;
         for (int y = map.Height - 1; y > 0; y--)
         {
@@ -177,9 +178,22 @@ public partial class ArenaView(ArenaMap map) : Node2D
                 }
             }
         }
-        // 廟埕正中央的氣流是香爐冒出來的煙
-        if (map.Look == Maps.Courtyard && map.WindAt(map.Width / 2, map.Height - 3)) _standing.Add((Art.Prop.Censer, new(map.PixelWidth / 2, (map.Height - 2) * S)));
     }
+
+    /// <summary>廟埕的氣流是香爐冒出來的煙：從地面往上吹的每一道，底下正中央放一座。</summary>
+    private void LightIncense()
+    {
+        for (int y = 1; y < map.Height; y++)
+            for (int x = 0, wide = 0; x <= map.Width; x++)
+            {
+                if (map.At(x, y) == Tile.Solid && map.WindAt(x, y - 1)) { wide++; continue; }
+                if (wide > 0) _standing.Add((Art.Prop.Censer, new((x - wide / 2f) * S, y * S)));
+                wide = 0;
+            }
+        _censers = _standing.Count;
+    }
+
+    private int _censers;
 
     /// <summary>短於這麼多格的平台只掛一件；擺飾寬兩格，兩件之間至少空一格。</summary>
     private const int ShortBoard = 6;
@@ -213,6 +227,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
             int row = ArenaMap.ToTile(hanging ? y - 1 : y);
             if (map.At(ArenaMap.ToTile(foot.X - S / 2), row) == Tile.Empty || map.At(ArenaMap.ToTile(foot.X + S / 2 - 1), row) == Tile.Empty) continue;
             if (hanging) { _hung.Hang(prop, foot); continue; }
+            if (_standing.Take(_censers).Any(c => c.Foot.DistanceTo(foot) < S * 3)) continue;
             _standing.Add((prop, foot));
             if (prop == Art.Prop.Capybara) _animals.Add(foot);
             if (LivelyView.Moves(prop)) _lively.Add(prop, foot);
