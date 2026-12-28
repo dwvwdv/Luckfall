@@ -26,7 +26,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
 
     /// <summary>把學會的事存在這台電腦，之後的對局就不再提；自動操作與觀戰時不存。</summary>
     public bool Remember { private get; init; }
-    /// <summary>按鍵的名字；兩人同機時 1P 的鍵和平常不同。</summary>
+    /// <summary>按鍵的名字；多人同機時 1P 的鍵和平常不同。</summary>
     public Func<Buttons, string> NameOf { private get; init; } = PlayerInput.NameOf;
     private Trick _held;
     private Vec2 _last;

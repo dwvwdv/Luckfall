@@ -26,7 +26,7 @@ public sealed class Trail
     private string[] _places;
     private string Path => Pair ? "user://trail2.cfg" : "user://trail.cfg";
 
-    /// <summary>兩人同機一起闖，其中一個進名次就過關。進度另外存，不和一個人的混在一起，也不同步到別台裝置。</summary>
+    /// <summary>多人同機一起闖，其中一個進名次就過關。進度另外存，不和一個人的混在一起，也不同步到別台裝置。</summary>
     public bool Pair { get; }
 
     /// <summary>已經過了幾關。</summary>
