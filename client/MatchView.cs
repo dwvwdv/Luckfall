@@ -675,8 +675,9 @@ public partial class MatchView : Node2D
         _thumbs = Mathf.MoveToward(_thumbs, Playing && !Whole && PlayerInput.UsingTouch ? 1 : 0, delta * 2);
         if (Staged) return;
         var (left, right) = Handheld.SafeSides(GetViewport());
-        _camera.LimitLeft = -(int)(_thumbs * (Stick * TouchPad.Scaled + left / CloseUp));
-        _camera.LimitRight = (int)(_map.PixelWidth + Mathf.Lerp(BoardMargin, Pads * TouchPad.Scaled + right / CloseUp, _thumbs));
+        var (west, east) = TouchPad.Lefty ? (Pads, Stick) : (Stick, Pads);
+        _camera.LimitLeft = -(int)(_thumbs * (west * TouchPad.Scaled + left / CloseUp));
+        _camera.LimitRight = (int)(_map.PixelWidth + Mathf.Lerp(BoardMargin, Math.Max(BoardMargin, east * TouchPad.Scaled + right / CloseUp), _thumbs));
     }
 
     private float _thumbs;
