@@ -140,6 +140,8 @@ public partial class CouchMenu(Settings settings) : Panel
         return settings.Map >= 0 && settings.Map < Maps.All.Count ? Maps.All[settings.Map].Name : "隨機";
     }
 
+    private string About(int map) => MapCard.Misfit(Maps.All[map], Players(settings), "隨機") is not "" and var misfit ? misfit : MapCard.Blurb(map);
+
     private void PickMap(int map)
     {
         settings.Map = map;
@@ -166,7 +168,7 @@ public partial class CouchMenu(Settings settings) : Panel
                 int mapId = ArenaStore.MapOf(slot);
                 return new LobbyMenu.ArenaPicker.Entry(own.Name != "" ? own.Name : ArenaEditor.NameOf(slot), "", own, MapCard.Gimmicks(own), Palette.Jade, settings.Map == mapId, () => PickMap(mapId));
             }),
-            .. Enumerable.Range(0, Maps.All.Count).Select(i => new LobbyMenu.ArenaPicker.Entry(Maps.All[i].Name, "", Maps.All[i], MapCard.Blurb(i), Palette.Ink, settings.Map == i, () => PickMap(i), settings.Skipped.Contains(Maps.All[i].Name))),
+            .. Enumerable.Range(0, Maps.All.Count).Select(i => new LobbyMenu.ArenaPicker.Entry(Maps.All[i].Name, "", Maps.All[i], About(i), Palette.Ink, settings.Map == i, () => PickMap(i), settings.Skipped.Contains(Maps.All[i].Name))),
         ];
         _picker = new(entries);
         _picker.Closed += () =>
