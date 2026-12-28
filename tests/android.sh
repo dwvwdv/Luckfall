@@ -40,12 +40,6 @@ adb root
 adb wait-for-device
 sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 adb shell settings put secure immersive_mode_confirmations confirmed
-# 暫時：故意讓桌面沒有回應
-adb shell input keyevent HOME; sleep 3
-adb shell 'kill -STOP $(pidof com.google.android.apps.nexuslauncher)'
-for i in 1 2 3; do adb shell input tap 500 500 & done; sleep 25
-echo "=== 之前"; adb shell dumpsys window windows | grep -i "not responding" || echo 沒有視窗
-adb exec-out screencap -p > "$shots/0-hang.png"
 # 只擋得住之後才跳出來的視窗，已經開著的由 calm 關掉
 adb shell settings put global hide_error_dialogs 1
 adb shell cmd package resolve-activity --brief $app
@@ -93,7 +87,6 @@ fingers() {
 launch
 sleep 15
 shot 1-menu
-echo "=== 之後"; adb shell dumpsys window windows | grep -i "not responding" || echo 沒有視窗
 adb shell input tap $(at 236 385); sleep 4
 shot 2-solo
 adb shell input tap $(at $((view / 2 + 150)) 665); sleep 25 # 模擬器很慢，等倒數完
