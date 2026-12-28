@@ -474,6 +474,19 @@ test("各裝置的成績分開存，互相看得到，別人看不到", async ()
   assert.equal((await a.rpc("profile")).body.stats.matches, 0, "不進戰績");
 });
 
+test("自己畫的場地每台裝置各存一份，別台拿得到", async () => {
+  const [a, b] = await Promise.all(["甲", "乙"].map(login));
+  const [pc, phone] = [randomUUID(), randomUUID()];
+  const arenas = (u, device, codes) => u.rpc("arenas", { device, codes });
+  const others = async (...x) => (await arenas(...x)).body.others;
+  assert.deepEqual(await others(a, pc, ["LF1-aa", "LF1-b_-"]), []);
+  assert.deepEqual(await others(a, phone, ["LF1-aa", "LF1-cc"]), ["LF1-b_-"], "已經有的不再列");
+  assert.deepEqual(await others(a, pc, []), ["LF1-aa", "LF1-cc"], "刪光了也看得到別台的");
+  assert.deepEqual(await others(a, phone, ["LF1-cc"]), [], "別台刪掉的就沒有了");
+  assert.deepEqual(await others(b, pc, []), [], "別人看不到");
+  for (const bad of [[pc, null], ["pc", []], [pc, ["aa"]], [pc, [1]], [pc, ["LF1-a b"]], [pc, ["LF1-" + "a".repeat(4093)]], [pc, Array(7).fill("LF1-a")]]) assert.equal((await arenas(b, ...bad)).status, 400, JSON.stringify(bad).slice(0, 60));
+});
+
 test("用代碼在另一台裝置登入同一個帳號，代碼只能用一次", async () => {
   const [pc, phone, other] = await Promise.all(["電腦", "手機", "別人"].map(login));
   const before = (await pc.rpc("profile")).body;

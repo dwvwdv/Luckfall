@@ -37,6 +37,7 @@ public partial class ArenaEditor(int slot) : Panel
     private readonly List<string> _undo = [], _redo = [];
     private readonly Button[] _tools = new Button[Tools.Length];
     private int _tool;
+    private const int MaxOthers = 9;
     private ArenaDraft _draft = null!;
     private Stage _stage = null!;
     private LineEdit _name = null!;
@@ -84,7 +85,13 @@ public partial class ArenaEditor(int slot) : Panel
             Ui.Small("返回", () => BackRequested?.Invoke()),
             _back = Ui.Small("復原", Undo),
             _again = Ui.Small("重做", Redo),
-            Ui.Small("換底稿", () => AddChild(new TemplatePicker("從哪一張開始改", TemplatePicker.Random, TemplatePicker.Random, i => i < 0 ? ArenaDraft.Blank("").Build() : Maps.All[i], PickTemplate))),
+            Ui.Small("換底稿", () =>
+            {
+                // 別台裝置畫的接在內建場地後面，選了連名字一起拿來；最多排滿四列
+                ArenaDraft[] others = [.. Elsewhere.Arenas().Take(MaxOthers)];
+                AddChild(new TemplatePicker("從哪一張開始改", TemplatePicker.Random, TemplatePicker.Random, i => i < 0 ? ArenaDraft.Blank("").Build() : Maps.All[i],
+                    i => { if (i < Maps.All.Count) PickTemplate(i); else Replace(others[i - Maps.All.Count]); }) { Others = others });
+            }),
             Ui.Small(Handheld.GiveLabel("複製代碼"), Copy),
             Ui.Small("貼上代碼", Paste),
             _trial = Ui.Small("電腦試打", Trial),
@@ -664,6 +671,8 @@ public partial class ArenaEditor(int slot) : Panel
     private partial class TemplatePicker(string title, int first, int current, Func<int, ArenaMap> preview, Action<int> picked) : Panel
     {
         public const int Random = -2;
+        /// <summary>別台裝置上自己畫的，接在內建場地後面。</summary>
+        public ArenaDraft[] Others { get; init; } = [];
         private Action _close = null!;
 
         public TemplatePicker() : this("", 0, 0, i => Maps.All[i], _ => { }) { }
@@ -674,13 +683,17 @@ public partial class ArenaEditor(int slot) : Panel
             ZIndex = 60;
             _close = Ui.Cover(this);
             VBoxContainer box = Ui.Screen(this);
-            box.AddChild(Ui.Centered(title, 48, Palette.Cinnabar));
+            // 多了別台裝置的可能到四列，排緊一點才放得進 720
+            bool tight = Others.Length > 0;
+            box.AddChild(Ui.Centered(title, tight ? 32 : 48, Palette.Cinnabar));
             var grid = new GridContainer { Columns = 7 };
             grid.AddThemeConstantOverride("h_separation", 12);
-            grid.AddThemeConstantOverride("v_separation", 12);
-            for (int i = first; i < Maps.All.Count; i++) grid.AddChild(Card(i));
+            grid.AddThemeConstantOverride("v_separation", tight ? 4 : 12);
+            for (int i = first; i < Maps.All.Count + Others.Length; i++) grid.AddChild(Card(i));
             box.AddChild(grid);
-            box.AddChild(Ui.Row(Ui.Button("返回", _close)));
+            HBoxContainer foot = Ui.Row(Ui.Button("返回", _close));
+            if (tight) foot.AddChild(Ui.Text("綠字是你在別台裝置畫的", 24, Palette.Jade));
+            box.AddChild(foot);
             grid.GetChild<Control>(current - first).GetChild<Control>(1).GrabFocus();
         }
 
@@ -689,9 +702,10 @@ public partial class ArenaEditor(int slot) : Panel
             var card = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
             card.AddThemeConstantOverride("separation", 4);
             var thumb = new MapCard.Thumb(2);
-            thumb.Show(map == Random ? null : preview(map));
+            ArenaDraft? other = map >= Maps.All.Count ? Others[map - Maps.All.Count] : null;
+            thumb.Show(map == Random ? null : other?.Build() ?? preview(map));
             card.AddChild(thumb);
-            card.AddChild(Ui.Centered(map == Random ? "隨機排" : map < 0 ? "空場地" : Maps.All[map].Name, 24, Palette.Ink));
+            card.AddChild(Ui.Centered(other?.Name ?? (map == Random ? "隨機排" : map < 0 ? "空場地" : Maps.All[map].Name), 24, other == null ? Palette.Ink : Palette.Jade));
             PanelContainer plate = Ui.Plate(card, "inset", 8);
             Ui.Cover(plate, () => { _close(); picked(map); });
             return plate;
