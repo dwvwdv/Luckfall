@@ -116,6 +116,8 @@ public static class Handheld
             + $"S.title={Uri.EscapeDataString(title)};l.beginTime={at.ToUnixTimeMilliseconds()};l.endTime={at.AddMinutes(30).ToUnixTimeMilliseconds()};end";
         GodotObject? add = JavaClassWrapper.Singleton.Wrap("android.content.Intent").Call("parseUri", uri, 0).AsGodotObject();
         if (activity == null || add == null) return false;
+        // 印出系統讀到的內容，自動測試用它確認標題與時間；沒登入 Google 的日曆不讓人看到填好的畫面
+        GD.Print($"CALENDAR {add.Call("getStringExtra", "title")} {add.Call("getLongExtra", "beginTime", 0)} {add.Call("getLongExtra", "endTime", 0)}");
         activity.Call("startActivity", add);
         return JavaClassWrapper.Singleton.GetException() == null;
     }

@@ -143,25 +143,17 @@ launch "--,--online=http://10.0.2.2:7350,--name=Phone"
 for _ in $(seq 10); do sleep 3; adb shell input tap $(at $((view / 2 + 167)) 480); done
 adb shell input tap $(at $((view / 2)) 633); sleep 6
 adb shell input tap $(at $((view / 2 + 125)) 622); sleep 5
-hour=$(( (10#$(adb shell date +%H | tr -d '\r') + 1) % 12 + 1 )) # 第二顆是兩小時後的整點，行事曆用 12 小時制
+hour=$(($(adb shell date +%s | tr -d '\r') / 3600 + 2)) # 第二顆是兩小時後的整點
 adb shell input tap $(at $((view / 2 - 88)) 352); sleep 8
 shot 16-planned
 adb shell input tap $(at $((view / 2 + 125)) 622); sleep 5
 adb shell input tap $(at $((view / 2 - 157)) 546); sleep 12
+shot 17-calendar
 adb shell dumpsys activity activities | grep -A12 -iE "ResumedActivity|INSERT" | tee calendar.log
 grep -q "act=android.intent.action.INSERT.*com.android.calendar/events" calendar.log || { echo "沒有打開行事曆"; log | tail -40; return 1; }
-# 第一次開行事曆有幾頁介紹，要翻完才看得到填好的內容
-for i in $(seq 8); do
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null; adb shell cat /sdcard/ui.xml > ui.xml
-  ! grep -q "奪運：約好上線" ui.xml || break
-  echo "第 $i 頁：$(grep -oE '(text|content-desc)="[^"]+"' ui.xml | tr '\n' ' ')"
-  tap_text "got it|next|skip|continue|allow|while using the app" > /dev/null || adb shell input swipe 900 1200 100 1200 200
-  sleep 5
-done
-shot 17-calendar
-grep -oE 'text="[^"]+"' ui.xml | tee calendar.log
-grep -q "奪運：約好上線" calendar.log || { echo "行事曆裡沒有填好標題"; return 1; }
-grep -qE "(^|[^0-9])$hour:00" calendar.log || { echo "行事曆裡的時間不對"; return 1; }
+# 日曆沒登入 Google 就停在介紹頁，改看系統從遊戲收到的標題與時間（毫秒）
+log | grep CALENDAR
+log | grep -q "CALENDAR 奪運：約好上線 $((hour * 3600000)) $((hour * 3600000 + 1800000))" || { echo "行事曆的標題或時間不對，應該是 $((hour * 3600000))"; return 1; }
 adb shell input keyevent BACK; sleep 3
 adb shell pidof $app
 clean
