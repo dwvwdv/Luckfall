@@ -245,6 +245,7 @@ test("各職業分開計算場數與奪運，不列入戰績的不算", async ()
     await report({ ...match(player(a.id, rank, 5, { profession }), player(b.id, 3 - rank, 1, { profession: 1 })), casual });
   assert.deepEqual((await a.rpc("profile")).body.jobs, [{ profession: 0, matches: 1, wins: 1 }, { profession: 2, matches: 2, wins: 1 }]);
   assert.deepEqual((await b.rpc("profile")).body.jobs, [{ profession: 1, matches: 3, wins: 1 }]);
+  assert.equal((await a.rpc("leaderboard", { board: "wins", friends: true })).body.own.profession, 2, "排行榜畫出最常打的職業");
 });
 
 test("同一人的多場結果同時送達也不會漏算", async () => {

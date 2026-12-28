@@ -276,6 +276,17 @@ public partial class OptionsMenu(Settings settings) : Panel
             });
             more.AddChild(hand);
             more.MoveChild(hand, 1);
+
+            string Power() => $"省電：{(settings.Saver ? "開" : "關")}";
+            Button power = null!;
+            power = Ui.Small(Power(), () =>
+            {
+                Handheld.SavePower(settings.Saver = !settings.Saver);
+                settings.Save();
+                power.Text = Power();
+            });
+            more.AddChild(power);
+            more.MoveChild(power, 2);
         }
         box.AddChild(more);
         options.GetChild<Button>(0).GrabFocus();

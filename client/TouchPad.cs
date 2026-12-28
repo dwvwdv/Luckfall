@@ -279,7 +279,9 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
                 Picture(_skill, at + new Vector2(0, -10), 48, _cooling > 0 ? new Color(.5f, .48f, .5f, fade) : new Color(1, 1, 1, fade));
                 // 外圈順時針補滿就能再用
                 DrawArc(at, Wide(p) - 5, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * (1 - _cooling), RingParts, new Color(Palette.Jade, fade), 6);
-                Word(at + new Vector2(0, 28), Craft == "" ? p.Label : $"{p.Label} {Craft}", 24, ink);
+                // 小號的鈕放不下空格，字也要離外圈遠一點
+                bool tight = Scaled < 1;
+                Word(at + new Vector2(0, tight ? 22 : 28), Craft == "" ? p.Label : $"{p.Label}{(tight ? "" : " ")}{Craft}", 24, ink);
                 break;
             default:
                 AtlasTexture icon = _firecracker;

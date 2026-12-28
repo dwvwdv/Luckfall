@@ -296,7 +296,8 @@ def pals():
     """跟在身後的小東西，每種兩格，頭朝右。順序同 shared/Protocol/Pals.cs；不能像氣運、爆竹或福袋，免得以為撿得到。"""
     c = {"k": INK, "p": (0xF8, 0xF0, 0xD8), "P": (0xD8, 0xC8, 0xA8), "r": (0xC8, 0x34, 0x2C), "R": (0x90, 0x20, 0x28), "g": (0xF0, 0xC0, 0x30), "y": (0xFC, 0xF0, 0x90),
          "b": (0x5C, 0xA8, 0xD8), "B": (0xB4, 0xDC, 0xF0), "l": (0x7C, 0xC0, 0x4C), "L": (0x3C, 0x84, 0x3C), "o": (0xF0, 0x80, 0x30), "O": (0xF8, 0xB8, 0x60),
-         "v": (0xA0, 0x78, 0xD0), "V": (0xD8, 0xC0, 0xF4), "n": MIST}
+         "v": (0xA0, 0x78, 0xD0), "V": (0xD8, 0xC0, 0xF4), "n": MIST,
+         "w": (0xD0, 0x98, 0x58), "W": (0x94, 0x5C, 0x34), "t": (0xC4, 0xA4, 0x40), "T": (0x84, 0x6C, 0x2C)}
     strip("pals", [art(rows, c) for rows in (
         # 紙鶴
         ["............", "...kk.......", "...kpk......", "....kpk..kk.", ".....kppkppk", "kk...kpppkkk", "kpkkkppppk..", ".kppPPppk...", "..kkPPPk....", "....kkk.....", "............", "............"],
@@ -328,6 +329,24 @@ def pals():
         # 月兔
         [".......kk.kk", ".......kpkpk", ".......kpkpk", ".......kpkpk", "...kkkkkpppk", "..kppppppkpk", ".kpppppppppr", "kpppppppPkk.", "kpppPPppPk..", ".kpppkkppk..", "..kkk..kk...", "............"],
         ["............", ".....kk.kk..", ".....kpkkpk.", "......kpkpk.", "...kkkkkpppk", "..kppppppkpk", ".kpppppppppr", "kppppppppkk.", "kpppPPpppk..", ".kkkkkkkpk..", ".......kk...", "............"],
+        # 貓頭鷹
+        ["............", "..kk....kk..", "..kwkkkkwk..", "..kyywwyyk..", "..kykwwkyk..", ".kkyywoyykk.", "kwkwwoowwkwk", "kwwkPPPPkwwk", "kwwkPWPPkwwk", ".kkkPPWPkkk.", "...kkkkkk...", "....o..o...."],
+        ["............", "k.kk....kk.k", "kkkwkkkkwkkk", "kwkyywwyykwk", "kwkykwwkykwk", ".kkyywoyykk.", "..kwwoowwk..", "..kkPPPPkk..", "...kPWPPk...", "...kPPWPk...", "...kkkkkk...", "....o..o...."],
+        # 金龜子
+        ["............", "....kkk.....", "...kBBBk....", "....kBBBk...", "..kkkkBkk...", ".kllLkkkkkk.", "kllllLkkvvk.", "klllLLkkvvkk", "kLLLLkkkkkk.", ".kkkkkk.k...", "..k..k..k...", "............"],
+        ["............", "............", "............", "............", "..kkkkkkk...", ".kllLkkkkkk.", "kllllLkkvvk.", "klllBBkkvvkk", "kLLkBBBkkkk.", ".kkkkBBBk...", "..k..kkk....", "............"],
+        # 木鵲：公輸般削木做的鳥
+        ["............", "...kkk......", "...kwwk.....", "....kwwk.kk.", "kk...kwwkwwk", "kWkkkwwwwkwk", ".kWWWwwwwwwo", "..kWWWWwwwk.", "...kkgkkkk..", ".....k.k....", ".....k.k....", "............"],
+        ["............", "............", "............", ".........kk.", "kk.....kkwwk", "kWkkkkkwwkwk", ".kWWWwwwwwwo", "..kWkkkkwwk.", "...kwwwkkk..", "..kwwwk.k...", "..kkkk..k...", "............"],
+        # 小醒獅
+        [".....kk.....", "..kkkggkkk..", ".krrkrrkrrk.", ".kpppkkpppk.", "kpkyykkyykpk", "kpkkykkykkpk", "krrppggpprrk", "krgrrrrrrgrk", ".kppppppppk.", "..krrrrrrk..", "...kkkkkk...", "............"],
+        [".....kk.....", "..kkkggkkk..", ".krrkrrkrrk.", ".kpppkkpppk.", "kpkyykkyykpk", "kpkykkkkykpk", "krrppggpprrk", "krgrrrrrrgrk", ".kppppppppk.", ".kkkkkkkkkk.", "..kRrrrrRk..", "...kkkkkk..."],
+        # 金蟾
+        ["............", "............", ".......kkk..", "......ktrrk.", ".....kktrkk.", "...kkttttttk", "..ktgttttttk", ".kttttgtkkkk", ".kTttttppppk", "kTTkttpppkk.", "kttkkttkktk.", ".kkkkkkkkkk."],
+        ["............", ".......kkk..", "......ktrrk.", ".....kktrkk.", "...kkttttttk", "..ktgttttttk", ".kttttgtkkkk", ".kTttttppppk", "kTTtttpppkk.", "ktkkkkkktk..", "kk.....kkk..", "............"],
+        # 小鳳凰
+        ["........g...", "....kk..gg..", "...koOk.kkk.", "...krookkrrk", "....krookrkk", "r....krrrrrg", "orrk.krrrrk.", ".oorkrrrrk..", "g..orrrrk...", ".gg.okkk....", "...g.k.k....", "............"],
+        ["........g...", "........gg..", "........kkk.", ".......krrrk", "r......krkrk", "orrk.kkrrrrg", ".oorkrrrrk..", "...orookk...", "g.orrkoOk...", ".gg.okkoOk..", "...g..kkkk..", "............"],
     )])
 
 

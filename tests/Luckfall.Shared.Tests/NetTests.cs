@@ -314,7 +314,7 @@ public class NetTests(ITestOutputHelper output)
         var net = new FakeNetwork(new() { LobbyTicks = 5, ResultTicks = 5, Bots = false, Match = new() { CountdownTicks = 2, MatchTicks = 30 } });
         NetClient[] clients = [net.Join("甲").Client, net.Join("乙").Client];
         var played = new List<ArenaMap>();
-        for (int i = 0, seen = 0; i < 2000 && played.Count < 9; i++)
+        for (int i = 0, seen = 0; i < 2000 && played.Count < 10; i++)
         {
             net.Tick();
             foreach (NetClient c in clients) c.Step(Buttons.None);
@@ -323,7 +323,7 @@ public class NetTests(ITestOutputHelper output)
             played.Add(clients[0].Map);
             Assert.Equal(2, net.Host.Sim!.Players.Count);
         }
-        Assert.Equal([Maps.Market, Maps.Grotto, Maps.Ferry, Maps.Teahouse, Maps.Lanterns, Maps.Beacon, Maps.Leitai, Maps.BambooGrove, Maps.NewYearEve], played);
+        Assert.Equal([Maps.Market, Maps.Grotto, Maps.Ferry, Maps.Teahouse, Maps.Lanterns, Maps.Beacon, Maps.Leitai, Maps.BambooGrove, Maps.NewYearEve, Maps.CloudSea], played);
     }
 
     [Fact]

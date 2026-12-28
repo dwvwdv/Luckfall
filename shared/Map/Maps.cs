@@ -497,7 +497,7 @@ public static class Maps
         "######################");
 
     /// <summary>順序即網路上的編號，只能往後加。輪替的順序見 <see cref="MapOrder"/>。</summary>
-    /// <summary>月夜雲海：一半的平台是雲台，每隔幾秒散開一陣子，上下兩層輪流，站在上面的人、爆竹與氣運都會掉下去。</summary>
+    /// <summary>月夜雲海：一半的平台是雲台，每隔幾秒散開一陣子，上下兩層輪流，站在上面的人、爆竹與氣運都會掉下去；中央兩側各一道上升氣流到第三層。</summary>
     public static readonly ArenaMap CloudSea = ArenaMap.Mirrored("雲海",
         "######################",
         "#.....................",
@@ -512,24 +512,24 @@ public static class Maps
         "#..L.......L..........",
         "#.....................",
         "#*****...======...****",
-        "#.....................",
-        "#....L........L.......",
-        "#.....P...............",
+        "#..............^^.....",
+        "#....L........L^^.....",
+        "#.....P........^^.....",
         "#..======...*****...**",
-        "#.....................",
-        "#..........L..........",
-        "#..P...............P..",
-        "#=====..******...=====",
-        "#.....................",
-        "#.........L...........",
-        "#...............P.....",
+        "#..............^^.....",
+        "#..........L...^^.....",
+        "#..P...........^^..P..",
+        "#=====..******.^^=====",
+        "#..............^^.....",
+        "#.........L....^^.....",
+        "#..............^^.P...",
         "######################",
         "######################");
 
     public static readonly List<ArenaMap> All = [Courtyard, Market, Cliff, Grotto, Ferry, Teahouse, Stage, Lanterns, FrozenRiver, Beacon, Leitai, Dyeworks, BambooGrove, NewYearEve, DragonPalace, HotSpring, CloudSea];
 
     /// <summary>兩、三人局還算熱鬧的場地，每人每分鐘命中都在 1.85 以上；其餘的人少時太空。龍宮的命中有三成是自己炸到自己，不算。</summary>
-    private static readonly ArenaMap[] ForFew = [Market, Grotto, Ferry, Teahouse, Lanterns, Beacon, Leitai, BambooGrove, NewYearEve];
+    private static readonly ArenaMap[] ForFew = [Market, Grotto, Ferry, Teahouse, Lanterns, Beacon, Leitai, BambooGrove, NewYearEve, CloudSea];
 
     /// <summary>這個人數適不適合這張場地。只影響輪替與隨機，自己指定時不限制。</summary>
     public static bool Suits(ArenaMap map, int players) => players <= 3 ? ForFew.Contains(map) : players < 7 || map != Leitai && map != NewYearEve;

@@ -12,6 +12,10 @@ public sealed record News(string Version, string[] Maps, (string Title, string[]
 
     private static readonly News[] All =
     [
+        new("1.0.14", [],
+        [
+            ("裝扮", ["六隻新跟班：貓頭鷹、金龜子、木鵲、小醒獅、金蟾、小鳳凰", "用更夫、蠱師、木匠各打完 10 局，就有一隻跟著你"]),
+        ]),
         new("1.0.13", [],
         [
             ("三個新職業", ["更夫：回到三秒前站的地方，炸到之前就溜了", "蠱師：種下對手看不到的毒菇，踩中會慢 3 秒", "木匠：立牆、搭台、拆平台，自己改地形"]),

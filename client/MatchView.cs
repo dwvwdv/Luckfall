@@ -7,7 +7,7 @@ namespace Luckfall.Client;
 public partial class MatchView : Node2D
 {
     /// <summary>重播時拉近，看得清楚是誰炸到誰。</summary>
-    private float CloseUp => Watch == null ? 2 : Closest;
+    private float CloseUp => Fixed?.Zoom ?? (Watch == null ? 2 : Closest);
     /// <summary>重播時一個像素放大幾倍。</summary>
     public int Closest { private get; init; } = 3;
     /// <summary>現在的倍率；開局先縮小看全場，再拉近自己。</summary>
@@ -166,6 +166,7 @@ public partial class MatchView : Node2D
             Zoom = Vector2.One * Zoom, LimitLeft = 0, LimitTop = -(int)(TopBar / Zoom),
             LimitRight = (int)map.PixelWidth + (Staged ? 0 : BoardMargin), LimitBottom = (int)(map.PixelHeight + BottomBar / Zoom),
         };
+        if (Fixed != null) (_camera.LimitTop, _camera.LimitBottom) = (0, (int)map.PixelHeight);
         AddChild(_camera);
         foreach (Pointer pointer in _pointers) AddChild(pointer);
         _camera.Position = Whole ? Crowd() : Aim(V(first.Players[localId].Pos));
@@ -201,9 +202,11 @@ public partial class MatchView : Node2D
     public int BottomBar { private get; init; }
 
     /// <summary>只是給人看的：主頁上的對局與賽後重播。</summary>
+    /// <summary>看示範時鏡頭固定對準這一點與倍率，不跟著人。</summary>
+    public (Vector2 Center, float Zoom)? Fixed { private get; init; }
     private bool Staged => Showcase || Watch != null;
 
-    private Vector2 Aim(Vector2 feet) => Watch is { } spot ? (feet + new Vector2(0, -30)).Lerp(spot, .7f) : feet + new Vector2(0, -30);
+    private Vector2 Aim(Vector2 feet) => Fixed?.Center ?? (Watch is { } spot ? (feet + new Vector2(0, -30)).Lerp(spot, .7f) : feet + new Vector2(0, -30));
 
     private ArenaView _arena = null!;
     private CritterView? _critters;
@@ -421,25 +424,31 @@ public partial class MatchView : Node2D
         return new(1 + amount, 1 - amount);
     }
 
-    /// <summary>自己被炸、炸到人、踩鼓與近處爆炸時震動手把。</summary>
+    /// <summary>自己遇到事時震動手把或手機。同一刻有好幾件時只震最要緊的那一件。</summary>
     private void Rumble(IReadOnlyList<GameEvent> events)
     {
         if (Couch)
         {
             // 各震各的手把
             for (int id = 0; id < Crew; id++)
-            {
-                int pad = CouchPilot.PadOf(id);
-                if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == id)) PlayerInput.Rumble(pad, .9f, .3f);
-                else if (events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == id)) PlayerInput.Rumble(pad, .5f, .15f);
-                else if (Bounced(id)) PlayerInput.Rumble(pad, .4f, .12f);
-            }
+                if (Felt(id, events) is { } each) PlayerInput.Rumble(CouchPilot.PadOf(id), each.Strength, each.Seconds);
             return;
         }
-        if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) PlayerInput.Rumble(.9f, .3f);
-        else if (events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == _localId)) PlayerInput.Rumble(.5f, .15f);
-        else if (Bounced(_localId) || Launched(_localId) || _dodged) PlayerInput.Rumble(.4f, .12f);
+        if (Felt(_localId, events) is { } felt) PlayerInput.Rumble(felt.Strength, felt.Seconds);
+        else if (Launched(_localId) || _dodged) PlayerInput.Rumble(.4f, .12f);
         else if (events.Any(e => e.Kind == EventKind.Exploded && V(e.Pos).DistanceTo(V(_now.Players[_localId].Pos)) < 120)) PlayerInput.Rumble(.3f, .1f);
+    }
+
+    private (float Strength, float Seconds)? Felt(int id, IReadOnlyList<GameEvent> events)
+    {
+        bool Got(EventKind kind) => events.Any(e => e.Kind == kind && e.PlayerId == id);
+        bool Did(EventKind kind) => events.Any(e => e.Kind == kind && e.OtherId == id);
+        return Got(EventKind.PlayerHit) ? (.9f, .3f)
+            // 踩到毒菇時不一定正看著自己的腳下
+            : Got(EventKind.TrapSprung) ? (.6f, .25f)
+            : Got(EventKind.Warded) || Did(EventKind.PlayerHit) ? (.5f, .15f)
+            : Did(EventKind.TrapSprung) || Bounced(id) ? (.4f, .12f)
+            : null;
     }
 
     /// <summary>中途離開對局時，戰鼓不能跟回主選單。</summary>

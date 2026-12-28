@@ -869,6 +869,11 @@ function jobList(s: Stats): { profession: number; matches: number; wins: number 
   return Object.keys(s.jobs || {}).sort().map(function (k) { const j = s.jobs![k]; return { profession: Number(k), matches: j.matches, wins: j.wins }; });
 }
 
+/** 打最多場的職業，一樣多時取編號小的；分職業統計之前的舊戰績沒有，是 null。 */
+function favorite(s: Stats): number | null {
+  return jobList(s).reduce(function (best: { profession: number; matches: number } | null, j) { return best === null || j.matches > best.matches || j.matches === best.matches && j.profession < best.profession ? j : best; }, null)?.profession ?? null;
+}
+
 /** 自己更早的對局，新的在前，每次一頁；`profile` 只帶最近的 20 場。 */
 function rpcHistory(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx), skip = parse(payload).skip;
@@ -1068,9 +1073,9 @@ function rpcLeaderboard(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
     // 自己在榜外但和榜上的人同分時，也是同一個名次
     own.forEach(function (o) { records.forEach(function (r) { if (Number(r.score) === Number(o.score)) o.rank = r.rank; }); });
   }
-  const names = displayNames(nk, records.concat(own).map(function (r) { return r.ownerId; }));
+  const owners = records.concat(own).map(function (r) { return r.ownerId; }), names = displayNames(nk, owners), saved = readPlayers(nk, owners);
   const row = function (r: nkruntime.LeaderboardRecord) {
-    return { rank: Number(r.rank), name: names[r.ownerId] || DEFAULT_NAME, score: Number(r.score), me: r.ownerId === id };
+    return { rank: Number(r.rank), name: names[r.ownerId] || DEFAULT_NAME, score: Number(r.score), me: r.ownerId === id, profession: favorite(saved[r.ownerId].stats) };
   };
   return JSON.stringify({ records: records.map(row), own: own.length > 0 ? row(own[0]) : null, last: board === "week_wins" ? lastWeek(nk, id, ids) : null });
 }

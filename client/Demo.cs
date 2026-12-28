@@ -58,6 +58,24 @@ public sealed record Demo(string Name, string Title, (float X, int Floor)[] Star
         return sim;
     }
 
+    /// <summary>從頭演一遍，人、分身與爆竹到過的範圍；畫面據此拉近，動作才看得清楚。</summary>
+    public (Vec2 Min, Vec2 Max) Area()
+    {
+        MatchSim sim = Begin();
+        float left = float.MaxValue, top = float.MaxValue, right = 0, bottom = 0;
+        void Cover(Vec2 at, float around) => (left, top, right, bottom) =
+            (MathF.Min(left, at.X - around), MathF.Min(top, at.Y - around), MathF.Max(right, at.X + around), MathF.Max(bottom, at.Y + around));
+        for (int tick = 0; tick < Length; tick++)
+        {
+            Step(sim, tick);
+            // 頭上還有名字與跳出來的字
+            foreach (PlayerState p in sim.Players) { Cover(p.Motion.Pos, 14); Cover(p.Motion.Pos - new Vec2(0, 60), 14); }
+            foreach (DecoyState d in sim.Decoys) Cover(d.Body.Motion.Pos, 14);
+            foreach (BombState b in sim.Bombs) Cover(b.Body.Pos, 14);
+        }
+        return (new(left, top), new(right, bottom));
+    }
+
     /// <summary>示範的人會用到哪些操作，照出現的順序；往上加爆竹算成一種「拋」。</summary>
     public IReadOnlyList<Buttons> Uses => [.. Presses.Where(p => p.Who == 0).OrderBy(p => p.From).SelectMany(Parts).Distinct()];
 
@@ -141,7 +159,7 @@ public sealed record Demo(string Name, string Title, (float X, int Floor)[] Star
             [new(10, 14, 1, Buttons.Left), new(26, 2, 1, Buttons.Bomb), new(30, 40, 1, Buttons.Right), new(66, 2, 0, Buttons.Skill)],
             [(0, "對手在旁邊放了爆竹"), (56, "快爆的時候按技能：擋下這一炸，氣運一點都不掉")], 150),
         Profession.Commoner => Skill(p, [(8, Floor), (13, Floor)],
-            [new(10, 14, 1, Buttons.Left), new(26, 2, 1, Buttons.Bomb), new(30, 40, 1, Buttons.Right), new(54, 30, 0, Buttons.Left), new(56, 2, 0, Buttons.Skill)],
+            [new(10, 14, 1, Buttons.Left), new(26, 2, 1, Buttons.Bomb), new(30, 36, 1, Buttons.Right), new(54, 23, 0, Buttons.Left), new(56, 2, 0, Buttons.Skill)],
             [(0, "對手在旁邊放了爆竹"), (50, "按技能：往前翻滾，一下就離開爆炸範圍")], 140),
         Profession.ShadowPuppeteer => Skill(p, [(8, Floor), (19, Floor)],
             [new(25, 2, 0, Buttons.Skill), new(32, 16, 0, Buttons.Left), new(32, 18, Shadow, Buttons.Right), new(50, 2, 1, Toss)],
