@@ -153,6 +153,30 @@ public class NetTests(ITestOutputHelper output)
         Assert.All(clients, c => Assert.Equal(NetState.Lobby, c.Client.State));
     }
 
+    [Fact]
+    public void Drawn_professions_stay_for_the_match_and_leave_the_lobby_pick_alone()
+    {
+        var net = new FakeNetwork(Long);
+        var host = net.Join("P0");
+        net.Tick(5);
+        host.Client.Pick(Profession.Commoner);
+        host.Client.SetRoom(host.Client.Lobby!.Settings with { Twist = Twist.Lots });
+        net.Tick(5);
+        host.Client.SetReady(true);
+        while (net.Host.Sim == null) net.Tick();
+        net.Tick(60);
+        Profession[] cast = [.. net.Host.Sim.Players.Select(p => p.Profession)];
+        Assert.Equal(cast.Length, cast.Distinct().Count());
+        var late = net.Join("P1");
+        net.Tick(60);
+        foreach (var c in (NetClient[])[host.Client, late.Client]) c.Step(Buttons.None);
+        Assert.Equal(cast, net.Host.Sim.Players.Select(p => p.Profession));
+        Assert.All((NetClient[])[host.Client, late.Client], c => Assert.Equal(cast, c.Current!.Players.Select(p => p.Profession)));
+        while (net.Host.Sim != null) net.Tick();
+        net.Tick(5);
+        Assert.Equal(Profession.Commoner, host.Client.Lobby!.Seats[0].Profession);
+    }
+
     [Theory]
     [InlineData(1, Twist.Both)] // 其他七個是電腦
     [InlineData(8, Twist.Both)]

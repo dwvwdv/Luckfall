@@ -37,11 +37,8 @@ public sealed class LocalMatch : IMatchSource
         GuestInputs = new Buttons[guests.Count];
         string[] real = guests.Count > 0 ? [.. Enumerable.Range(1, guests.Count + 1).Select(i => $"{i}P")] : [demo ? BotTrait.Cast[^1].Name : "你"];
         string[] names = [.. real, .. BotTrait.Cast.Take(playerCount - real.Length).Select(c => c.Name)];
-        _sim = new(map, names, seed, config,
-            // 從玩家的下一個職業開始輪流，各職業的人數才會平均
-            [.. Enumerable.Range((int)profession, playerCount).Select((job, i) => i > 0 && i <= guests.Count ? guests[i - 1] : (Profession)(job % Professions.All.Count))],
-            // 前半紅隊、後半藍隊，各隊的職業才不會重複
-            teamed ? [.. Enumerable.Range(0, playerCount).Select(i => i * 2 < playerCount ? Teams.Red : Teams.Blue)] : null);
+        int[] teams = [.. Enumerable.Range(0, playerCount).Select(i => !teamed ? Teams.None : i * 2 < playerCount ? Teams.Red : Teams.Blue)];
+        _sim = new(map, names, seed, config, Professions.Cast([profession, .. guests], teams, new(seed ^ 0xCA57), config.DrawLots), teamed ? teams : null);
         _bots = [.. Enumerable.Range(0, playerCount).Select(i => i < _humans ? null : new BotBrain(i, nav, seed + (ulong)i + 1, level, BotTrait.Of(names[i])))];
         _puppeteer = new(nav, seed ^ 0xDEC0);
         _botShouts = new(seed ^ 0x5348_4F55_5453);
