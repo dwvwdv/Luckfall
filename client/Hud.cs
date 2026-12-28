@@ -84,6 +84,8 @@ public partial class Hud : CanvasLayer
     /// <summary>這局驚險閃過幾次；太少就不值得寫。</summary>
     public Func<int>? Dodges { private get; init; }
     private const int DodgesWorthTelling = 3;
+    /// <summary>這局分身替自己挨了幾次爆竹；只有一次不值得寫。</summary>
+    public Func<int>? Fooled { private get; init; }
     public Action<Highlight, Action>? Replay { get; init; }
     /// <summary>再做一份同樣的重播，拍成動圖用。</summary>
     public Func<Highlight, Replay>? Retake { get; init; }
@@ -627,6 +629,7 @@ public partial class Hud : CanvasLayer
         {
             List<(string Text, Color Color)> tales = [];
             if (by is { } foe) tales.Add(($"{s.Players[foe.Id].Name} 炸你 {foe.Times} 次", Palette.Players[foe.Id]));
+            if (Fooled?.Invoke() is > 1 and var fooled) tales.Add(($"分身騙到爆竹 {fooled} 次", Palette.Jade));
             if (Dodges?.Invoke() is >= DodgesWorthTelling and var dodges) tales.Add(($"驚險閃過 {dodges} 次", Palette.Jade));
             if (on is { } prey) tales.Add(($"你炸 {s.Players[prey.Id].Name} {prey.Times} 次", Palette.Players[prey.Id]));
             told = [.. tales.Select(t => Ui.Centered(t.Text, 24, t.Color))];
