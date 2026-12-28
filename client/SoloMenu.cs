@@ -18,7 +18,7 @@ public partial class SoloMenu(Settings settings) : Panel
     public Func<ArenaMap, int, BotLevel, Task<DailyScore[]>>? Scores { private get; init; }
     private int _shown;
     private readonly ArenaDraft?[] _own = [.. Enumerable.Range(0, ArenaStore.Slots).Select(ArenaStore.Load)];
-    private Button _edit = null!, _delete = null!, _feat = null!, _sky = null!;
+    private Button _edit = null!, _delete = null!, _feat = null!, _skip = null!, _sky = null!;
     private bool _sure;
     /// <summary>剛從新手的設定換回一般的，說一聲；動過任何選項就不再提。</summary>
     private bool _grown;
@@ -26,7 +26,7 @@ public partial class SoloMenu(Settings settings) : Panel
     private readonly HashSet<string> _feats = SoloRecords.Feats();
     /// <summary>今日差事要去使出絕活的場地。</summary>
     private readonly ArenaMap? _wanted = Errands.WantedPlace();
-    private readonly MapCard.Thumb[] _cells = new MapCard.Thumb[ArenaStore.Slots];
+    private readonly MapCard.Thumb[] _cells = new MapCard.Thumb[ArenaStore.Slots], _places = new MapCard.Thumb[Maps.All.Count];
 
     public event Action? StartRequested, TrailRequested, CouchRequested, BackRequested;
     /// <summary>打開第幾格自訂場地的編輯器。</summary>
@@ -99,7 +99,9 @@ public partial class SoloMenu(Settings settings) : Panel
         heading.AddChild(_delete = Ui.Small("刪除", Delete));
         // 內建的場地不能刪，同一個位置改放絕活的示範
         heading.AddChild(_feat = Ui.Small("看絕活", () => AddChild(new FeatMenu(Maps.All[settings.Map]))));
-        _edit.CustomMinimumSize = _delete.CustomMinimumSize = _feat.CustomMinimumSize = new(96, 0);
+        heading.AddChild(_skip = Ui.Small("", Skip));
+        heading.MoveChild(_skip, _edit.GetIndex());
+        _skip.CustomMinimumSize = _edit.CustomMinimumSize = _delete.CustomMinimumSize = _feat.CustomMinimumSize = new(96, 0);
         Describe(settings.Map);
         ShowEdit();
         ShowSky();
@@ -163,6 +165,7 @@ public partial class SoloMenu(Settings settings) : Panel
         thumb.Show(index >= 0 ? Maps.All[index] : ArenaStore.Slot(index) is { } slot ? _own[slot]?.Build() : null);
         if (ArenaStore.Slot(index) is { } own) _cells[own] = thumb;
         if (index == ArenaStore.Daily) _todayCell = thumb;
+        if (index >= 0) (_places[index] = thumb).Skipped = settings.Skipped.Contains(Maps.All[index].Name);
         Button b = Ui.Button("", () => { _grown = false; settings.Map = index; Describe(index); ShowEdit(); ShowSky(); });
         // 還沒選，移上去就先看得到名字與說明
         // 手指可能只是按著捲動清單，不算在看這一張
@@ -204,6 +207,19 @@ public partial class SoloMenu(Settings settings) : Panel
         (_sure, _delete.Text) = (false, "刪除");
         _feat.Visible = settings.Map >= 0;
         _delete.Visible = !_feat.Visible;
+        _skip.Visible = settings.Map >= 0;
+        if (_skip.Visible) _skip.Text = settings.Skipped.Contains(Maps.All[settings.Map].Name) ? "要抽" : "不抽";
+    }
+
+    /// <summary>選「隨機」時要不要抽到這張場地。</summary>
+    private void Skip()
+    {
+        string name = Maps.All[settings.Map].Name;
+        bool skip = settings.Skipped.Add(name);
+        if (!skip) settings.Skipped.Remove(name);
+        _places[settings.Map].Skipped = skip;
+        ShowEdit();
+        _blurb.Text = skip ? "選「隨機」時不會再抽到這張" : "選「隨機」時又會抽到這張了";
     }
 
     /// <summary>刪了救不回來，要按兩次。</summary>
@@ -241,7 +257,7 @@ public partial class SoloMenu(Settings settings) : Panel
             return;
         }
         _place.Text = map < 0 ? "隨機" : Maps.All[map].Name;
-        _blurb.Text = map < 0 ? $"每一局隨機挑一張場地\n絕活學會 {_feats.Count}／{Maps.All.Count} 招"
+        _blurb.Text = map < 0 ? $"每一局隨機挑一張場地{(Maps.All.Count(m => settings.Skipped.Contains(m.Name)) is > 0 and var some ? some < Maps.All.Count ? $"，跳過 {some} 張" : "；全都不抽，只好照挑" : "")}\n絕活學會 {_feats.Count}／{Maps.All.Count} 招"
             : $"{MapCard.Blurb(map)}\n{(Maps.All[map] == _wanted ? "差事" : "絕活")}：{Feat.How(Maps.All[map])}";
     }
 

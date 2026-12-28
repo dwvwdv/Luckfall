@@ -108,6 +108,8 @@ public static partial class MapCard
         public bool Skilled { private get; init; }
         /// <summary>今日差事要去的場地，左下角蓋章。</summary>
         public bool Wanted { private get; init; }
+        /// <summary>選「隨機」時不會抽到，畫淡一點，右下角蓋章。</summary>
+        public bool Skipped { get; set { field = value; QueueRedraw(); } }
 
         /// <param name="map">沒有就畫 <see cref="Mark"/>。</param>
         public void Show(ArenaMap? map)
@@ -155,6 +157,11 @@ public static partial class MapCard
                         case Tile.Drum: DrawRect(cell, Palette.Cinnabar); break;
                     }
                 }
+            if (Skipped)
+            {
+                DrawRect(inner, new Color(Palette.Paper, .6f));
+                Stamp("不抽", new(Frame.X - 28, Frame.Y - 16), Palette.InkSoft);
+            }
             if (Seal != "") Stamp(Seal, new(Frame.X - 16, 2), Palette.Cinnabar);
             if (Skilled) Stamp("絕", new(2, 2), Palette.Jade);
             if (Wanted) Stamp("差事", new(2, Frame.Y - 16), Palette.Cinnabar);
