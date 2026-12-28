@@ -158,7 +158,7 @@ public sealed class MatchSim
             case Profession.TalismanAdept:
                 List<BombState> mine = _bombs.FindAll(b => b.OwnerId == p.Id);
                 if (mine.Count == 0) return; // 沒有爆竹時不浪費冷卻
-                int fuse = Professions.TalismanFuseTicks(_players.Count(q => q != p && !Teams.Allied(p, q)));
+                int fuse = Professions.TalismanFuseTicks(Foes(p));
                 foreach (BombState b in mine) b.Fuse = Math.Min(b.Fuse, fuse);
                 break;
             case Profession.FormationMaster:
@@ -364,7 +364,7 @@ public sealed class MatchSim
 
         Vec2 center = p.Motion.Center;
         float side = center.X >= from.X ? 1 : -1;
-        p.Motion.Stun = (byte)(p.Profession == Profession.Commoner ? Config.StunTicks * Professions.StunPercentCommoner / 100 : Config.StunTicks);
+        p.Motion.Stun = (byte)(p.Profession == Profession.Commoner ? Config.StunTicks * Professions.StunPercentCommoner(Foes(p)) / 100 : Config.StunTicks);
         p.Motion.Vel = new(side * Config.KnockbackSpeed, -Config.KnockbackSpeed * .9f);
         p.Motion.OnGround = false;
         p.Motion.JumpBuffer = p.Motion.Coyote = p.Motion.SkillBuffer = 0;
@@ -424,6 +424,8 @@ public sealed class MatchSim
             _events.Add(new(EventKind.LuckPicked, orb.Body.Pos, winner.Id, -1, orb.Value));
         }
     }
+
+    private int Foes(PlayerState p) => _players.Count(q => q != p && !Teams.Allied(p, q));
 
     private float PickupRadius(PlayerState p) =>
         p.Profession == Profession.Commoner ? Config.PickupRadius * Professions.PickupPercentCommoner / 100 : Config.PickupRadius;
