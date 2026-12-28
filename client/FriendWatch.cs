@@ -202,8 +202,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             if (KnownNames.Renamed(friends) is { } renamed) { (_notice, _shown) = (renamed, 0); return; }
             if (back.Length > 0) { (_notice, _shown) = (back.Length <= 3 ? $"{string.Join("、", back)} 在線上" : $"{string.Join("、", back[..3])} 等 {back.Length} 位好友在線上", 0); return; }
             if (_notice != "" && _shown < ShowSeconds) return;
-            // 同一個時間只說一次，改了時間才再說
-            if (friends.FirstOrDefault(f => f.Plan > 0 && f.Place == "offline" && _plans.GetValueOrDefault(f.Id) != f.Plan) is { } coming)
+            // 同一個時間只說一次，改了時間才再說。約在好幾天後的到前一天才說，才不會每次開遊戲都說
+            if (friends.FirstOrDefault(f => f.Plan > 0 && f.Plan < DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 86400 && f.Place == "offline" && _plans.GetValueOrDefault(f.Id) != f.Plan) is { } coming)
             {
                 _plans[coming.Id] = coming.Plan;
                 (_notice, _shown) = ($"{coming.Name} {BackendMenu.PlanText(coming.Plan)} 會來", 0);

@@ -51,7 +51,7 @@ const OPEN_ROOMS = 5;
 /** 上次上線的時間最多這麼久寫一次資料庫；只用來顯示幾分鐘前、幾天前。 */
 const SEEN_SECONDS = 300;
 /** 約好的時間最遠可以是多久以後，以及過了多久就不再顯示。 */
-const PLAN_AHEAD = 86400, PLAN_LATE = 1800;
+const PLAN_AHEAD = 7 * 86400, PLAN_LATE = 1800;
 /** 約在這麼多秒以後才到 Discord 說一聲。 */
 const PLAN_CALL = 600;
 const INVITE_SECONDS = 180;
@@ -619,7 +619,7 @@ function rpcPlan(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime
   // 約得很近的話他馬上就在線上了，不必特地說
   if (time > now + PLAN_CALL) callOut(ctx, logger, nk, "plan", function (server, plain) {
     // Discord 會換成每個人自己的時區，並顯示還有多久
-    return `${plain(displayNames(nk, [id])[id] || DEFAULT_NAME)} <t:${time}:t>（<t:${time}:R>）會來${server}，有空的一起來打`;
+    return `${plain(displayNames(nk, [id])[id] || DEFAULT_NAME)} <t:${time}:${time > now + 43200 ? "f" : "t"}>（<t:${time}:R>）會來${server}，有空的一起來打`;
   });
   return "{}";
 }

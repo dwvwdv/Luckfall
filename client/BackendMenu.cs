@@ -580,17 +580,22 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     }
 
     /// <summary>朋友不一定同時在線上，先說好幾點會來，好友名單就看得到。</summary>
-    private void ShowPlan(bool planned)
+    /// <param name="day">0 是接下來的十二個小時，1 是明天，最遠六天後。</param>
+    private void ShowPlan(bool planned, int day = 0)
     {
         Page("幾點會來？", _backend!.Server.Discord ? "好友會在名單和主選單看到，這台伺服器的 Discord 頻道也會說一聲" : "好友會在名單和主選單看到。過了半小時就自動取消");
-        DateTime next = DateTime.Now.Date.AddHours(DateTime.Now.Hour + 1);
-        Button[] hours = [.. Enumerable.Range(0, 12).Select(i => new DateTimeOffset(next.AddHours(i))).Select(at => Small(PlanText(at.ToUnixTimeSeconds()), () => Set(at)))];
+        DateTime next = day == 0 ? DateTime.Now.Date.AddHours(DateTime.Now.Hour + 1) : DateTime.Now.Date.AddDays(day).AddHours(12);
+        Button[] days = [.. Enumerable.Range(0, 7).Select(d => Small(d == 0 ? "今天" : DayText(DateTime.Now.Date.AddDays(d)), () => ShowPlan(planned, d)))];
+        // 正在看的那天用深底標出來
+        Ui.Dress(days[day], Ui.Look.Dark);
+        Add(days);
+        Button[] hours = [.. Enumerable.Range(0, 12).Select(i => new DateTimeOffset(next.AddHours(i))).Select(at => Small(day == 0 ? PlanText(at.ToUnixTimeSeconds()) : at.ToString("HH:mm"), () => Set(at)))];
         // 有「明天」的比較寬，全部一樣寬才排得齊
         foreach (Button hour in hours) hour.CustomMinimumSize = new(160, 0);
         foreach (Button[] row in hours.Chunk(4)) Add(row);
         Button back = Return(ShowFriends);
         Add(planned ? [Small("不約了", () => Set(null)), back] : [back]);
-        hours[0].GrabFocus();
+        (day == 0 ? hours[0] : days[day]).GrabFocus();
 
         void Set(DateTimeOffset? at) => Run("處理中……", async () =>
         {
@@ -1012,8 +1017,11 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     internal static string PlanText(long time)
     {
         DateTime at = DateTimeOffset.FromUnixTimeSeconds(time).LocalDateTime;
-        return (at.Date > DateTime.Now.Date ? "明天 " : "") + at.ToString("HH:mm");
+        return (at.Date > DateTime.Now.Date ? DayText(at) + " " : "") + at.ToString("HH:mm");
     }
+
+    /// <summary>最遠只能約六天後，寫星期幾就不會弄錯。</summary>
+    private static string DayText(DateTime day) => day.Date == DateTime.Now.Date.AddDays(1) ? "明天" : "週" + "日一二三四五六"[(int)day.DayOfWeek];
 
     private static string Ago(long seconds) => seconds switch
     {

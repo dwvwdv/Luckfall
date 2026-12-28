@@ -294,7 +294,7 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
     assert.equal((await a.rpc("plan", { time })).status, 200);
     assert.deepEqual(await plans(), [time, time]);
   }
-  for (const time of [now - 3600, now + 90000, 1.5, "1", null]) assert.equal((await a.rpc("plan", { time })).status, 400, String(time));
+  for (const time of [now - 3600, now + 8 * 86400, 1.5, "1", null]) assert.equal((await a.rpc("plan", { time })).status, 400, String(time));
   assert.equal((await a.rpc("plan", { time: 0 })).status, 200);
   assert.deepEqual(await plans(), [0, 0]);
   // 對方略過時邀請的人看得到，但邀請還在，改變主意可以加入
