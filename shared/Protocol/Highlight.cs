@@ -25,6 +25,11 @@ public sealed class Highlight
     private List<Frame> _clip = [];
     private int _step, _tail, _best;
 
+    public Highlight() { }
+
+    /// <summary>已經剪好的片段。</summary>
+    public Highlight(IReadOnlyList<Frame> clip, int player, Vec2 center) => (_clip, PlayerId, Center) = ([.. clip], player, center);
+
     /// <summary>還沒有人一次炸到兩個人時是空的。</summary>
     public IReadOnlyList<Frame> Clip => _clip;
     public int PlayerId { get; private set; } = -1;

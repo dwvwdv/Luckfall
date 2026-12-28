@@ -24,6 +24,8 @@ public partial class Replay(ArenaMap map, Highlight best, Audio? audio, Action d
     /// <summary>這個人帶著的跟班，沒帶是 0。</summary>
     public Func<int, int> PalOf { private get; init; } = _ => 0;
     public bool Over { get; private set; }
+    /// <summary>播到片段的第幾格了。</summary>
+    public int At => _next;
 
     public Replay() : this(Maps.All[0], new(), null, () => { }) { }
 
