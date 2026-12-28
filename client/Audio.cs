@@ -10,12 +10,12 @@ public enum Tune { Day, Night, Stream }
 public partial class Audio(Settings settings) : Node
 {
     // SkillTalisman 起的八項順序必須與 Profession 相同，ShoutFortune 起的四項與 ShoutCatchMe 起的各項必須與 Shouts.Lines 相同
-    public enum Sound { Jump, Place, Explode, Hit, Coin, Natural, SkillTalisman, SkillFormation, SkillFortune, SkillRoll, SkillShadow, SkillRewind, SkillBury, SkillBuild, Ward, Tick, Start, Finish, Click, Drum, Bag, Rocket, Splash, Whoosh, Passage, Topple, ShoutFortune, ShoutGiveBack, ShoutClose, ShoutThanks, Step, Land, Victory, Settled, Ready, Fuse, Move, Score, Chime, Firework, Simmer, Geyser, ExplodeSharp, ExplodeCrackle, ExplodeWet, ExplodeFar, Fray, StepWet, StepSnow, Stamp, Spore, Splinter,
+    public enum Sound { Jump, Place, Explode, Hit, Coin, Natural, SkillTalisman, SkillFormation, SkillFortune, SkillRoll, SkillShadow, SkillRewind, SkillBury, SkillBuild, Ward, Tick, Start, Finish, Click, Drum, Bag, Rocket, Splash, Whoosh, Passage, Topple, ShoutFortune, ShoutGiveBack, ShoutClose, ShoutThanks, Step, Land, Victory, Settled, Ready, Fuse, Move, Score, Chime, Firework, Simmer, Geyser, ExplodeSharp, ExplodeCrackle, ExplodeWet, ExplodeFar, Fray, StepWet, StepSnow, Stamp, Spore, Splinter, Lots,
         ShoutCatchMe, ShoutDontRun, ShoutTogether, ShoutRetreat, ShoutPretty, ShoutSorry, ShoutWait, ShoutHelp, ShoutHaha, ShoutNoWay, ShoutSpareMe, ShoutAgain }
 
     private static readonly string[] Files =
         ["jump", "place", "explode", "hit", "coin", "natural", "skill_talisman", "skill_formation", "skill_fortune", "skill_roll", "skill_shadow", "skill_rewind", "skill_bury", "skill_build", "ward", "tick", "start", "finish", "click", "drum", "bag", "rocket", "splash", "whoosh", "passage", "topple",
-         "shout_fortune", "shout_giveback", "shout_close", "shout_thanks", "step", "land", "victory", "settled", "ready", "fuse", "move", "score", "chime", "firework", "simmer", "geyser", "explode_sharp", "explode_crackle", "explode_wet", "explode_far", "fray", "step_wet", "step_snow", "stamp", "spore", "splinter",
+         "shout_fortune", "shout_giveback", "shout_close", "shout_thanks", "step", "land", "victory", "settled", "ready", "fuse", "move", "score", "chime", "firework", "simmer", "geyser", "explode_sharp", "explode_crackle", "explode_wet", "explode_far", "fray", "step_wet", "step_snow", "stamp", "spore", "splinter", "lots",
          "shout_catchme", "shout_dontrun", "shout_together", "shout_retreat", "shout_pretty", "shout_sorry", "shout_wait", "shout_help", "shout_haha", "shout_noway", "shout_spareme", "shout_again"];
     private const int Voices = 16;
     /// <summary>超過這個距離（像素）就聽不見。</summary>
@@ -61,7 +61,7 @@ public partial class Audio(Settings settings) : Node
     /// <summary>場地裡的聲音與配樂都經過這裡，自己潛進水裡時一起變悶。</summary>
     private static readonly StringName World = "World";
     /// <summary>提醒與介面的聲音不經過 <see cref="World"/>，在水裡也要聽得清楚。</summary>
-    private static readonly HashSet<Sound> Clear = [Sound.Tick, Sound.Start, Sound.Finish, Sound.Click, Sound.Move, Sound.Ready, Sound.Fuse, Sound.Score, Sound.Drum, Sound.Victory, Sound.Settled, Sound.Stamp];
+    private static readonly HashSet<Sound> Clear = [Sound.Tick, Sound.Start, Sound.Finish, Sound.Click, Sound.Move, Sound.Ready, Sound.Fuse, Sound.Score, Sound.Drum, Sound.Victory, Sound.Settled, Sound.Stamp, Sound.Lots];
     /// <summary>濾掉多高的聲音（Hz）：岸上等於不濾，水裡只剩低的。</summary>
     private const float Open = 20000, Muffled = 900;
     /// <summary>入水與出水各花幾秒變過去。</summary>

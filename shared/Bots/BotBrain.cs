@@ -88,7 +88,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         for (int i = 0; i < 8; i++)
         {
             int away = _rng.Range(0, nav.Count - 1);
-            if (nav.Feet(away).DistanceTo(me.Motion.Pos) is < 80 or > 260 || Others(sim, nav.Feet(away), 80, true) > 0) continue;
+            if (!nav.CanStand(away) || nav.Feet(away).DistanceTo(me.Motion.Pos) is < 80 or > 260 || Others(sim, nav.Feet(away), 80, true) > 0) continue;
             (_goal, _retreat) = (away, 40);
             return;
         }
@@ -104,7 +104,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
             _edge = null;
             // 起跳點差一兩個像素就可能撞到天花板落回原地；照原路再試通常還是失敗，先往別處走幾步
             if (!arrived && me.Motion.OnGround && running.Kind != NavGraph.Kind.Walk)
-                (_goal, _rethink, _retreat) = (_rng.Range(0, nav.Count - 1), 20, 0);
+                (_goal, _rethink, _retreat) = (Somewhere(), 20, 0);
         }
         if (!me.Motion.OnGround)
         {
@@ -147,7 +147,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         // 要去的雲台到時候散著：快聚起來就等一下，不然先往別處走走
         if (!danger && Absent(sim, edge) is > 0 and var wait)
         {
-            if (wait > 20) (_goal, _rethink, _retreat) = (_rng.Range(0, nav.Count - 1), wait, 0);
+            if (wait > 20) (_goal, _rethink, _retreat) = (Somewhere(), wait, 0);
             return Buttons.None;
         }
 
@@ -218,7 +218,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         for (int n = 0; n < nav.Count; n++)
         {
             Vec2 feet = nav.Feet(n);
-            if (feet.DistanceTo(from) > 170) continue;
+            if (!nav.CanStand(n) || feet.DistanceTo(from) > 170) continue;
             int cost = nav.CostTo(here, n);
             if (cost == int.MaxValue) continue;
             // 往下跳最快，但每次都往下躲，所有人最後會擠在地面
@@ -307,13 +307,21 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
             {
                 int n = _rng.Range(0, nav.Count - 1);
                 Vec2 feet = nav.Feet(n);
-                if (feet.Y > me.Motion.Pos.Y - 60 || Others(sim, feet, 110, true) > 0) continue;
+                if (!nav.CanStand(n) || feet.Y > me.Motion.Pos.Y - 60 || Others(sim, feet, 110, true) > 0) continue;
                 Consider(n, me.Luck * sim.Config.DropPercent / 100f * pressure);
                 if (bestScore > before) (refuge, before) = (best, bestScore);
             }
             if (refuge >= 0) _retreat = _rng.Range(150, 300);
         }
-        return best >= 0 ? best : _rng.Range(0, nav.Count - 1);
+        return best >= 0 ? best : Somewhere();
+    }
+
+    /// <summary>隨便一個站得住的地方。大鼓一踩就彈走，選它當目的地會在旁邊來回跳個不停。</summary>
+    private int Somewhere()
+    {
+        int n = _rng.Range(0, nav.Count - 1);
+        for (int i = 0; i < 8 && !nav.CanStand(n); i++) n = _rng.Range(0, nav.Count - 1);
+        return n;
     }
 
     /// <summary>把散落的氣運併成堆，否則十顆小的只會被當成十個不值得去的目標。</summary>

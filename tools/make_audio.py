@@ -590,6 +590,18 @@ def stamp():
     save("stamp", mix(.4, (0, .35, paper), (.05, 1, sweep(.3, 210, 95, 30) * env(.3, 16)), (.05, .5, sweep(.08, 900, 520, 60) * env(.08, 55)), (.05, .3, paper)), .6)
 
 
+def lots():
+    """搖籤筒：一把竹籤在筒裡沙沙碰撞，一秒後跳出一支，落在桌上清脆一聲。用自己的亂數。"""
+    own = np.random.default_rng(83)
+    env = lambda n, k: np.exp(-seconds(n) * k)
+    def tap(pitch, length=.05, decay=70):
+        grain = lowpass(own.uniform(-1, 1, int(length * RATE)), 5000) * env(length, decay * 1.6)
+        return .7 * bell(length, pitch, [(1, 1), (2.7, .4)], decay) + .5 * grain
+    # 與 LotCup 的晃動同速（每秒約 12 次到底），每次碰出好幾下，愈搖愈急
+    clicks = [(at / 12.1 + own.uniform(0, .05), (.35 + .3 * at / 12) * own.uniform(.5, 1), tap(own.uniform(900, 1900))) for at in range(12) for _ in range(4)]
+    save("lots", mix(1.45, *clicks, (1.0, .9, tap(1250, .16, 26)), (1.0, .5, sweep(.12, 520, 300, 30) * env(.12, 30)), (1.14, .35, tap(1420, .1, 40))), .5)
+
+
 def more_shouts():
     """後來加的十二句喊話，順序同 Shouts.Lines。旋律跟著語氣走：逗人的跳著走、撤退往下跑、求救一高一低。用自己的亂數。"""
     own = np.random.default_rng(71)
@@ -665,6 +677,7 @@ if __name__ == "__main__":
     trades()
     cloud()
     stamp()
+    lots()
     more_shouts()
     feast()
     blasts()
