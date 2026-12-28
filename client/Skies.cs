@@ -8,7 +8,7 @@ public enum Weather : byte { Usual, Rain, Mist, Snow, Night }
 /// <summary>同一張場地每局的天候。只換遠景的顏色、飄落的東西與環境聲，人物、平台與玩法都不變。</summary>
 public static class Skies
 {
-    private static readonly string[] Names = ["", "細雨", "薄霧", "飄雪", "月夜"];
+    private static readonly string[] Names = ["平常", "細雨", "薄霧", "飄雪", "月夜"];
 
     /// <summary>這一局抽到的天候；重播與存成圖片時沿用同一個。</summary>
     public static Weather Today { get; set; }
@@ -28,6 +28,8 @@ public static class Skies
         if (look == Maps.Ferry) return [Weather.Mist];
         return [];
     }
+
+    public static string NameOf(Weather w) => Names[(int)w];
 
     /// <summary>一半的時候是平常的樣子，其餘平分。</summary>
     public static Weather Pick(ArenaMap map, uint roll)
@@ -55,7 +57,7 @@ public static class Skies
     public static bool Dark(ArenaMap map) => Art.ThemeOf(map).Dim || On(map) == Weather.Night;
 
     /// <summary>場地的名字，天候不同時一起寫出來。</summary>
-    public static string Title(ArenaMap map) => On(map) is var w && w == Weather.Usual ? map.Name : $"{map.Name}・{Names[(int)w]}";
+    public static string Title(ArenaMap map) => On(map) is var w && w == Weather.Usual ? map.Name : $"{map.Name}・{NameOf(w)}";
 
     /// <summary>遠景乘上的顏色：雨雪天暗一點，飄落的東西才看得到。</summary>
     public static Color Tint(Weather w) => w switch

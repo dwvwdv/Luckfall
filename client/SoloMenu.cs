@@ -18,7 +18,7 @@ public partial class SoloMenu(Settings settings) : Panel
     public Func<ArenaMap, int, BotLevel, Task<DailyScore[]>>? Scores { private get; init; }
     private int _shown;
     private readonly ArenaDraft?[] _own = [.. Enumerable.Range(0, ArenaStore.Slots).Select(ArenaStore.Load)];
-    private Button _edit = null!, _delete = null!;
+    private Button _edit = null!, _delete = null!, _sky = null!;
     private bool _sure;
     /// <summary>剛從新手的設定換回一般的，說一聲；動過任何選項就不再提。</summary>
     private bool _grown;
@@ -47,7 +47,8 @@ public partial class SoloMenu(Settings settings) : Panel
         left.AddChild(picker);
         Button twist = Cycle(() => $"玩法：{Twists.All[(int)settings.Twist].Name}", () => settings.Twist = (Twist)(((int)settings.Twist + 1) % Twists.All.Count));
         twist.CustomMinimumSize = new(232, 0);
-        left.AddChild(Ui.Row(Ui.Text("對局", 24, Palette.Cinnabar), new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill }, twist));
+        _sky = Cycle(SkyText, () => settings.Sky = NextSky());
+        left.AddChild(Ui.Row(Ui.Text("對局", 24, Palette.Cinnabar), new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill }, _sky, twist));
         HBoxContainer rules = Ui.Row(
             Cycle(() => Ui.CountText(settings.PlayerCount, settings.Teamed),
                 () => (settings.PlayerCount, settings.Teamed) = RoomSettings.NextFill(settings.PlayerCount, settings.Teamed)),
@@ -97,6 +98,7 @@ public partial class SoloMenu(Settings settings) : Panel
         _edit.CustomMinimumSize = _delete.CustomMinimumSize = new(96, 0);
         Describe(settings.Map);
         ShowEdit();
+        ShowSky();
 
         HBoxContainer body = Ui.Row(left, right);
         body.AddThemeConstantOverride("separation", 28);
@@ -120,6 +122,21 @@ public partial class SoloMenu(Settings settings) : Panel
         return b;
     }
 
+    /// <summary>選好的場地會有的天候；還不知道會抽到哪張時全部都能選。</summary>
+    private Weather[] Skylines => settings.Map >= 0 ? [Weather.Usual, .. Skies.Of(Maps.All[settings.Map])] : Enum.GetValues<Weather>();
+
+    /// <summary>指定的天候這張場地沒有時，打起來就是平常的樣子，照實寫。</summary>
+    private string SkyText() => $"天候：{(Skylines.Length == 1 ? "平常" : settings.Sky is { } sky ? Skies.NameOf(Skylines.Contains(sky) ? sky : Weather.Usual) : "隨機")}";
+
+    private Weather? NextSky()
+    {
+        if (settings.Sky is not { } sky) return Weather.Usual;
+        int next = Math.Max(0, Array.IndexOf(Skylines, sky)) + 1;
+        return next < Skylines.Length ? Skylines[next] : null;
+    }
+
+    private void ShowSky() => (_sky.Text, _sky.Disabled) = (SkyText(), Skylines.Length == 1);
+
     private MapCard.Thumb _todayCell = null!;
     private ArenaDraft? _today;
 
@@ -138,7 +155,7 @@ public partial class SoloMenu(Settings settings) : Panel
         thumb.Show(index >= 0 ? Maps.All[index] : ArenaStore.Slot(index) is { } slot ? _own[slot]?.Build() : null);
         if (ArenaStore.Slot(index) is { } own) _cells[own] = thumb;
         if (index == ArenaStore.Daily) _todayCell = thumb;
-        Button b = Ui.Button("", () => { _grown = false; settings.Map = index; Describe(index); ShowEdit(); });
+        Button b = Ui.Button("", () => { _grown = false; settings.Map = index; Describe(index); ShowEdit(); ShowSky(); });
         // 還沒選，移上去就先看得到名字與說明
         // 手指可能只是按著捲動清單，不算在看這一張
         void Peek() { if (!PlayerInput.UsingTouch) Describe(index); }
