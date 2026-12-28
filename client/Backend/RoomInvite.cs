@@ -37,7 +37,7 @@ public static partial class FriendCode
 {
     public const int Length = 6;
 
-    public static string Text(string code, string server) => $"加我當奪運好友！複製這一行，打開「線上配對」的「好友」頁。代碼 {code}，伺服器 {server}";
+    public static string Text(string code, string server) => $"加我當奪運好友！複製這一行再打開遊戲，按「加好友」就行。代碼 {code}，伺服器 {server}";
 
     /// <returns>伺服器是原文，還沒檢查過。不是 <see cref="Text"/> 寫的就回傳 null，單獨的代碼也是。</returns>
     public static (string Code, string Server)? Parse(string text) =>

@@ -2,7 +2,7 @@ using Godot;
 
 namespace Luckfall.Client;
 
-/// <summary>剪貼簿裡朋友傳來的邀請。提過的、自己複製給別人的不再提。</summary>
+/// <summary>剪貼簿裡朋友傳來的房間邀請或好友代碼。提過的、自己複製給別人的不再提。</summary>
 public static class InviteClip
 {
     private const string Path = "user://invite.cfg";
@@ -13,11 +13,12 @@ public static class InviteClip
     private static string Done => _done ??= Godot.FileAccess.FileExists(Path) ? Godot.FileAccess.GetFileAsString(Path) : "";
 
     /// <summary>還沒提過的邀請，沒有就是 null。看過不算提過，要另外呼叫 <see cref="See"/>。</summary>
-    public static string? Look()
+    /// <param name="friends">好友代碼也算。</param>
+    public static string? Look(bool friends = false)
     {
         if (!DisplayServer.HasFeature(DisplayServer.Feature.Clipboard) || !Handheld.JustCopied()) return null;
         string text = DisplayServer.ClipboardGet();
-        return text != _seen && RoomInvite.IsFromFriend(text) && Name(text) != Done ? text : null;
+        return text != _seen && (RoomInvite.IsFromFriend(text) || friends && FriendCode.Parse(text) != null) && Name(text) != Done ? text : null;
     }
 
     public static void See(string text) => _seen = text;
@@ -29,5 +30,5 @@ public static class InviteClip
         SafeFile.Store(Path, _done = Name(text));
     }
 
-    private static string Name(string text) => RoomInvite.Parse(text) is { } i ? $"{i.Room}@{i.Server}" : "";
+    private static string Name(string text) => FriendCode.Parse(text) is { } f ? $"好友 {f.Code}@{f.Server}" : RoomInvite.Parse(text) is { } i ? $"{i.Room}@{i.Server}" : "";
 }

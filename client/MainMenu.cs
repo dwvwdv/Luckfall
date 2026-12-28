@@ -11,8 +11,8 @@ public partial class MainMenu(Settings settings) : Panel
     private const int ButtonWidth = 368;
     private Label _slogan = null!, _about = null!;
     private Button? _update, _invite;
-    /// <summary>剪貼簿裡朋友的邀請，整段原文。</summary>
-    private string _clip = "";
+    /// <summary>剪貼簿裡朋友的邀請或好友代碼，整段原文。</summary>
+    private string _clip = "", _clipAbout = "";
     private Button _match = null!;
     private int _waiting = -1;
     /// <summary>上次從這裡進了哪一頁，返回時選取框停在原處。</summary>
@@ -21,6 +21,8 @@ public partial class MainMenu(Settings settings) : Panel
     public event Action? SoloRequested, OnlineRequested, MatchmakingRequested;
     /// <summary>要去朋友的房間：房號與伺服器網址。</summary>
     public event Action<string, string>? InviteAccepted;
+    /// <summary>要加朋友為好友：代碼與伺服器網址。</summary>
+    public event Action<string, string>? FriendAccepted;
 
     public MainMenu() : this(new()) { }
 
@@ -105,15 +107,17 @@ public partial class MainMenu(Settings settings) : Panel
     /// <summary>複製了朋友的邀請再打開遊戲，按一下就到他的房間，不必知道要貼在哪裡。</summary>
     private void LookAtClip()
     {
-        if (!IsInsideTree() || InviteClip.Look() is not { } text || text == _clip) return;
-        if (RoomInvite.Parse(text) is not { } found || AccountFile.Clean(found.Server) is not { } url) return;
+        if (!IsInsideTree() || InviteClip.Look(friends: true) is not { } text || text == _clip) return;
+        (string Code, string Server)? friend = FriendCode.Parse(text);
+        if ((friend ?? RoomInvite.Parse(text)) is not var (code, server) || AccountFile.Clean(server) is not { } url) return;
         _clip = text;
         _invite?.QueueFree();
-        _invite = Offer($"加入房號 {found.Room}", $"剪貼簿裡有朋友的邀請，在 {AccountFile.Show(url)}", () =>
+        _clipAbout = friend != null ? "剪貼簿裡有朋友的代碼" : "剪貼簿裡有朋友的邀請";
+        _invite = Offer(friend != null ? $"加好友 {code}" : $"加入房號 {code}", $"{_clipAbout}，在 {AccountFile.Show(url)}", () =>
         {
             settings.Save();
             InviteClip.Finish(_clip);
-            InviteAccepted?.Invoke(found.Room, url);
+            (friend != null ? FriendAccepted : InviteAccepted)?.Invoke(code, url);
         });
         Ui.Dress(_invite, Ui.Look.Main);
         Arrange();
@@ -170,7 +174,7 @@ public partial class MainMenu(Settings settings) : Panel
         // 兩個都有時連說明也放不下
         _about.Visible = _update == null || _invite == null;
         ((VBoxContainer)_slogan.GetParent()).AddThemeConstantOverride("separation", more ? 8 : 14);
-        if (_invite != null) _about.Text = "剪貼簿裡有朋友的邀請";
+        if (_invite != null) _about.Text = _clipAbout;
     }
 
     private void Go(Action? action)

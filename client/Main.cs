@@ -149,6 +149,7 @@ public partial class Main : Node
         menu.OnlineRequested += () => ShowOnline(null);
         menu.MatchmakingRequested += () => ShowMatchmaking(null);
         menu.InviteAccepted += (room, url) => ShowMatchmaking(null, false, (room, url));
+        menu.FriendAccepted += (code, url) => ShowMatchmaking(null, false, friend: (code, url));
         SetMenu(menu);
         _updater?.AtMenu(menu);
     }
@@ -250,11 +251,12 @@ public partial class Main : Node
 
     /// <param name="rejoin">連上後直接進 settings.Room。</param>
     /// <param name="invite">朋友邀請去的房間，可能在另一台伺服器。</param>
-    private void ShowMatchmaking(string? notice, bool rejoin, (string Room, string Url)? invite = null)
+    /// <param name="friend">要加的好友，可能在另一台伺服器。</param>
+    private void ShowMatchmaking(string? notice, bool rejoin, (string Room, string Url)? invite = null, (string Code, string Url)? friend = null)
     {
         LeaveEverything();
         AccountFile account = _dev.Online != null ? AccountFile.Temporary(_dev.Online) : AccountFile.Load();
-        var menu = new BackendMenu(_settings, account, notice, autoStart: _dev.Online != null && notice == null, rejoin, invite);
+        var menu = new BackendMenu(_settings, account, notice, autoStart: _dev.Online != null && notice == null, rejoin, invite, friend);
         menu.Matched += EnterRoom;
         menu.Called += Alert;
         menu.ResumeRequested += (backend, r) =>
