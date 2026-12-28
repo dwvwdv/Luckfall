@@ -524,10 +524,10 @@ public partial class Main : Node
         PlayerView me = s.Players[_match.LocalId];
         // 特別玩法的氣運不能和一般的比，不留紀錄；闖關的進度照算
         if (_rules.Twist == Twist.None) hud.ShowRecord(SoloRecords.Add(_daily ?? _match.Map.Name, _daily != null ? "今日場地" : _match.Map.Name, _rules.Seconds, _rules.Level, me.Luck, Won(s, me), _learned));
+        if (_daily != null) Compare(hud, _daily, _match.Map, hud.Record);
         if (_trail == null) return;
         hud.ShowRecord(_trail.Finish(s.Ranking().First(r => r.PlayerId == me.Id).Rank));
         if (_trail.Passed == Trail.Stages.Length && TitleBook.Keep(Titles.Conqueror)) hud.Mastered = hud.Mastered == "" ? Titles.Conqueror : $"{hud.Mastered}、{Titles.Conqueror}";
-        if (_daily != null) Compare(hud, _daily, _match.Map, hud.Record);
     }
 
     /// <summary>多人同機不記成績，只寫這一輪各贏幾局；一起闖關時記下進度。</summary>
