@@ -32,6 +32,8 @@ adb root
 adb wait-for-device
 sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 adb shell settings put secure immersive_mode_confirmations confirmed
+# 模擬器很慢，系統桌面偶爾會跳出「沒有回應」的視窗，蓋住遊戲又吃掉點按
+adb shell settings put global hide_error_dialogs 1
 adb shell cmd package resolve-activity --brief $app
 read -r wide tall < <(adb shell wm size | sed 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/' | tr -d '\r')
 # 遊戲固定橫放，座標以介面的 720 高換算
@@ -81,6 +83,8 @@ adb shell input tap $(at 236 385); sleep 4
 shot 2-solo
 adb shell input tap $(at $((view / 2 + 150)) 665); sleep 25 # 模擬器很慢，等倒數完
 shot 3-start
+# 按下「開始」會存設定；沒有就是點按沒送到遊戲
+adb shell ls /data/data/$app/files | grep -q settings.cfg || { echo "沒有按到「開始」"; return 1; }
 adb shell input swipe $(at 170 560) $(at 250 560) 3000 & sleep 2
 shot 4-walk
 wait $!

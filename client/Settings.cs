@@ -20,8 +20,9 @@ public sealed class Settings
     public bool Teamed { get; set; }
 
     public Profession Profession { get; set; } = Profession.Commoner;
-    /// <summary>兩人同一台電腦玩時，2P 上次選的職業。</summary>
-    public Profession Partner { get; set; } = Profession.TalismanAdept;
+    /// <summary>幾個人用同一台電腦玩時，2P 起每個人上次選的職業。</summary>
+    public Profession[] Guests { get; } = [Profession.TalismanAdept, Profession.FormationMaster, Profession.FortuneTeller];
+    private static string GuestKey(int i) => i == 0 ? "partner" : $"partner{i + 2}";
     public CouchMode Couch { get; set; }
 
     /// <summary>單機使用的地圖編號；-1 為隨機，-2 起是自己做的場地，見 <see cref="ArenaStore.Slot"/>；<see cref="ArenaStore.Fresh"/> 是每局現排，<see cref="ArenaStore.Daily"/> 是今日場地。</summary>
@@ -112,8 +113,11 @@ public sealed class Settings
         int job = file.GetValue("player", "profession", (int)s.Profession).AsInt32();
         if (job >= 0 && job < Professions.All.Count) s.Profession = (Profession)job;
         s.Couch = (CouchMode)Math.Clamp(file.GetValue("solo", "couch", 0).AsInt32(), 0, 3);
-        int partner = file.GetValue("player", "partner", (int)s.Partner).AsInt32();
-        if (partner >= 0 && partner < Professions.All.Count) s.Partner = (Profession)partner;
+        for (int i = 0; i < s.Guests.Length; i++)
+        {
+            int guest = file.GetValue("player", GuestKey(i), (int)s.Guests[i]).AsInt32();
+            if (guest >= 0 && guest < Professions.All.Count) s.Guests[i] = (Profession)guest;
+        }
         return s;
     }
 
@@ -122,7 +126,7 @@ public sealed class Settings
         var file = new ConfigFile();
         file.SetValue("player", "name", PlayerName);
         file.SetValue("player", "profession", (int)Profession);
-        file.SetValue("player", "partner", (int)Partner);
+        for (int i = 0; i < Guests.Length; i++) file.SetValue("player", GuestKey(i), (int)Guests[i]);
         file.SetValue("solo", "couch", (int)Couch);
         file.SetValue("player", "tutorial_done", TutorialDone);
         file.SetValue("player", "tutorial_step", TutorialStep);

@@ -104,7 +104,7 @@ public partial class SoloMenu(Settings settings) : Panel
         start.CustomMinimumSize = new(320, 0);
         HBoxContainer actions = Ui.Row(Ui.Button("返回", () => Go(BackRequested)), Ui.Button($"闖關 {new Trail().Passed}/{Trail.Stages.Length}", () => Go(TrailRequested)), start);
         // 手機上兩個人擠不下同一個畫面
-        if (!Handheld.Is) { actions.AddChild(Ui.Button("兩人同機", () => Go(CouchRequested))); actions.MoveChild(actions.GetChild(-1), 2); }
+        if (!Handheld.Is) { actions.AddChild(Ui.Button("多人同機", () => Go(CouchRequested))); actions.MoveChild(actions.GetChild(-1), 2); }
         box.AddChild(actions);
         start.GrabFocus();
     }

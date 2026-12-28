@@ -69,7 +69,9 @@ public partial class MatchView : Node2D
     private int _grudge = -1;
     private float _grudgeUntil;
     private bool _avenged;
-    private DodgeWatch _dodges = null!, _partnerDodges = null!;
+    private DodgeWatch _dodges = null!;
+    /// <summary>2P 起每個人的。</summary>
+    private DodgeWatch[] _guestDodges = [];
     private bool _dodged;
     private Camera2D _camera = null!;
     private Backdrop _backdrop = null!;
@@ -84,16 +86,17 @@ public partial class MatchView : Node2D
     public bool Playing { private get; init; }
     /// <summary>跟著 <c>localId</c> 這個人看，看的人自己沒有下場；大字要寫出在說誰，手把也不震。</summary>
     public bool Watching { private get; init; }
-    /// <summary>兩人同機時 2P 的編號，否則為 -1。這時一直看全場，大字也寫出在說誰。</summary>
-    public int Partner { private get; init; } = -1;
-    public Func<int> PartnerCooldown { private get; init; } = () => 0;
-    private bool Couch => Partner >= 0;
-    /// <summary>兩人同機時，畫面上方的狀態牌與底下那行說明各占多高（畫面像素）。</summary>
+    /// <summary>幾個人看著這個畫面，編號從 0 起。不只一個時一直看全場，大字也寫出在說誰。</summary>
+    public int Crew { private get; init; } = 1;
+    /// <summary>2P 起每個人的技能還要幾個 tick。</summary>
+    public Func<int, int> Cooldown { private get; init; } = _ => 0;
+    private bool Couch => Crew > 1;
+    /// <summary>多人同機時，畫面上方的狀態牌與底下那行說明各占多高（畫面像素）。</summary>
     private const int CouchTop = 104, CouchBottom = 30;
     /// <summary>坐在這台電腦前的人。</summary>
-    private bool Mine(int id) => id == _localId || id == Partner;
-    /// <summary>耳朵在哪裡；兩人同機時在兩個人中間。</summary>
-    private Vector2 Ear => Couch ? (V(_now.Players[_localId].Pos) + V(_now.Players[Partner].Pos)) / 2 : V(_now.Players[_localId].Pos);
+    private bool Mine(int id) => id == _localId || Couch && id < Crew;
+    /// <summary>耳朵在哪裡；多人同機時在大家中間。</summary>
+    private Vector2 Ear => Couch ? _now.Players.Take(Crew).Aggregate(Vector2.Zero, (sum, p) => sum + V(p.Pos)) / Crew : V(_now.Players[_localId].Pos);
 
     /// <summary>單機時自己叫「你」；做給別人看的動圖要換成名字。</summary>
     public (int Id, string Name)? Signed { private get; init; }
@@ -105,7 +108,7 @@ public partial class MatchView : Node2D
         _prev = _now = first;
         _localId = localId;
         _dodges = new(map, Rules);
-        _partnerDodges = new(map, Rules);
+        _guestDodges = [.. Enumerable.Range(1, Crew - 1).Select(_ => new DodgeWatch(map, Rules))];
         (_fx.NameCulprit, _fx.Wet, _fx.TitleOf) = (!Staged, InWater, TitleOf);
         _font = ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
         _backdrop = new(map) { ZIndex = -20 };
@@ -234,13 +237,14 @@ public partial class MatchView : Node2D
         FindLeader();
         _overtake = Overtaken();
         if (!Staged) KeepGrudge(events);
-        (_fx.Partner, _fx.Everywhere) = (Partner, Whole);
+        (_fx.Crew, _fx.Everywhere) = (Crew, Whole);
         _fx.Advance(_prev, next, events, _localId);
         _dodged = !Staged && next.Phase == MatchPhase.Playing && _dodges.Advance(next, events, _localId);
         if (_dodged) _fx.Dodge(V(next.Players[_localId].Pos), V(next.Players[_localId].Vel));
-        if (Couch && next.Phase == MatchPhase.Playing && _partnerDodges.Advance(next, events, Partner))
+        for (int id = 1; id < Crew && next.Phase == MatchPhase.Playing; id++)
         {
-            _fx.Dodge(V(next.Players[Partner].Pos), V(next.Players[Partner].Vel));
+            if (!_guestDodges[id - 1].Advance(next, events, id)) continue;
+            _fx.Dodge(V(next.Players[id].Pos), V(next.Players[id].Vel));
             if (!_dodged) _audio?.Play(Audio.Sound.Whoosh, default, 1.6f);
         }
         foreach ((PlayerView was, PlayerView p) in Steps())
@@ -335,9 +339,9 @@ public partial class MatchView : Node2D
         if (Couch)
         {
             // 各震各的手把
-            foreach (int id in (int[])[_localId, Partner])
+            for (int id = 0; id < Crew; id++)
             {
-                int pad = CouchPilot.PadOf(id == Partner ? 1 : 0);
+                int pad = CouchPilot.PadOf(id);
                 if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == id)) PlayerInput.Rumble(pad, .9f, .3f);
                 else if (events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == id)) PlayerInput.Rumble(pad, .5f, .15f);
                 else if (Bounced(id)) PlayerInput.Rumble(pad, .4f, .12f);
@@ -392,8 +396,11 @@ public partial class MatchView : Node2D
     /// <summary>這局最常炸自己的人，與自己最常炸的人；只炸過一次不算，沒有則為 null。</summary>
     public ((int Id, int Times)? By, (int Id, int Times)? On) Rivals => (Most(_hitBy), Most(_hitOn));
 
-    /// <summary>兩人同機時 1P 炸到 2P 幾次、2P 炸到 1P 幾次。</summary>
-    public (int Dealt, int Taken) Exchange => Couch ? (_hitOn[Partner], _hitBy[Partner]) : default;
+    private readonly int[,] _blows = new int[MatchSim.MaxPlayers, MatchSim.MaxPlayers];
+
+    /// <summary>多人同機時誰炸到誰幾次，次數多的在前；沒炸到的不列。</summary>
+    public IEnumerable<(int From, int To, int Times)> Exchange =>
+        from a in Enumerable.Range(0, Crew) from b in Enumerable.Range(0, Crew) where _blows[a, b] > 0 orderby _blows[a, b] descending select (a, b, _blows[a, b]);
 
     /// <summary>這局驚險閃過幾次。</summary>
     public int Dodges => _dodges.Count;
@@ -407,6 +414,7 @@ public partial class MatchView : Node2D
         foreach (GameEvent e in events)
         {
             if (e.Kind != EventKind.PlayerHit || e.OtherId < 0 || e.OtherId == e.PlayerId) continue;
+            _blows[e.OtherId, e.PlayerId]++;
             if (e.PlayerId == _localId) _hitBy[e.OtherId]++;
             if (e.OtherId == _localId) _hitOn[e.PlayerId]++;
             if (e.OtherId == _localId && e.PlayerId == _grudge) (_avenged, _grudge) = (true, -1);
@@ -632,7 +640,7 @@ public partial class MatchView : Node2D
         _lead = Mathf.Lerp(_lead, Lead(), Math.Min(1, delta * 2));
         _clouds.Tick = _geysers.Tick = _prev.Tick + (_now.Tick - _prev.Tick) * _alpha + _lead;
         Vector2 target = Couch ? Between() : Whole ? Crowd() : Aim(PlayerPos(_localId));
-        // 穿過密道時鏡頭直接切過去，不要橫掃整張圖；兩人同機時分身一散，範圍也會突然變，要慢慢移
+        // 穿過密道時鏡頭直接切過去，不要橫掃整張圖；多人同機時分身一散，範圍也會突然變，要慢慢移
         _camera.Position = !Couch && _camera.Position.DistanceTo(target) > ArenaMap.Teleport ? target : _camera.Position.Lerp(target, 1 - Mathf.Exp(-9 * delta));
         _away = ShakeOn ? Mathf.MoveToward(_away, Whole ? 1 : 0, delta * 3) : Whole ? 1 : 0;
         Survey(target);
@@ -689,26 +697,26 @@ public partial class MatchView : Node2D
         if (Couch && _away == 1 || near == 1 && Zoom == CloseUp) return;
         Vector2 screen = GetViewportRect().Size, whole = new(_map.PixelWidth + Board, _map.PixelHeight);
         float wide = screen.X / whole.X, tall = (screen.Y - (Couch ? CouchTop + CouchBottom : 0)) / whole.Y;
-        // 兩人同機時整張都要放得下，兩個人離再遠也都在畫面裡
+        // 多人同機時整張都要放得下，大家離再遠也都在畫面裡
         Zoom = near == 1 ? CloseUp : Mathf.Lerp(Mathf.Min(CloseUp, Couch ? Mathf.Min(wide, tall) : Mathf.Max(wide, tall)), CloseUp, near);
         _camera.Zoom = Vector2.One * Zoom;
         if (!follow) _camera.Position = (whole / 2).Lerp(target, near);
     }
 
-    /// <summary>兩個人單挑時沒有氣運榜，不必替它留位置。</summary>
-    private int Board => Couch && _now.Players.Length == 2 ? 0 : BoardMargin;
+    /// <summary>場上只有自己人時沒有氣運榜，不必替它留位置。</summary>
+    private int Board => Couch && _now.Players.Length == Crew ? 0 : BoardMargin;
 
-    /// <summary>兩人同機時鏡頭要顧到的範圍。單挑時分身也算，只跟著本尊的話，看畫面往哪邊移就知道誰是真的。</summary>
-    private Rect2 Duo() => Bodies(_localId).Concat(Bodies(Partner)).Aggregate(new Rect2(PlayerPos(_localId), default), (area, at) => area.Expand(at));
+    /// <summary>多人同機時鏡頭要顧到的範圍。單挑時分身也算，只跟著本尊的話，看畫面往哪邊移就知道誰是真的。</summary>
+    private Rect2 Together() => Enumerable.Range(0, Crew).SelectMany(Bodies).Aggregate(new Rect2(PlayerPos(_localId), default), (area, at) => area.Expand(at));
 
-    /// <summary>兩人同機時鏡頭對準兩人中間，再讓開上方的牌子與底下的說明。</summary>
-    private Vector2 Between() => Duo().GetCenter() + new Vector2(0, -20 - (CouchTop - CouchBottom) / 2f / Zoom);
+    /// <summary>多人同機時鏡頭對準大家中間，再讓開上方的牌子與底下的說明。</summary>
+    private Vector2 Between() => Together().GetCenter() + new Vector2(0, -20 - (CouchTop - CouchBottom) / 2f / Zoom);
 
-    /// <summary>兩人同機時的倍率：靠在一起就拉近，離得再遠也都在畫面裡。怕暈而關掉畫面震動的人一直看全場。</summary>
+    /// <summary>多人同機時的倍率：靠在一起就拉近，離得再遠也都在畫面裡。怕暈而關掉畫面震動的人一直看全場。</summary>
     private void Embrace(float delta)
     {
         if (_away < 1) return;
-        // 離兩人多遠的地方也要看得到，夠看見飛過來的爆竹
+        // 離每個人多遠的地方也要看得到，夠看見飛過來的爆竹
         const float Side = 130, Above = 80, Step = .25f;
         Vector2 screen = GetViewportRect().Size, room = screen - new Vector2(0, CouchTop + CouchBottom);
         var whole = new Vector2(_map.PixelWidth + Board, _map.PixelHeight);
@@ -716,7 +724,7 @@ public partial class MatchView : Node2D
         float all = Mathf.Min(CloseUp, Mathf.Min(room.X / whole.X, room.Y / whole.Y)), fit = all;
         if (started && ShakeOn)
         {
-            Vector2 apart = Duo().Size + new Vector2(Side, Above) * 2;
+            Vector2 apart = Together().Size + new Vector2(Side, Above) * 2;
             fit = Mathf.Clamp(Mathf.Min(room.X / apart.X, room.Y / apart.Y), all, CloseUp);
         }
         // 一段一段拉近，差得夠多才動，走兩步時畫面不會一直縮放
@@ -746,7 +754,7 @@ public partial class MatchView : Node2D
 
     private Vector2 PlayerPos(int id) => Swapped(id, _prev.Players[id].Pos, _now.Players[id].Pos) ? V(_now.Players[id].Pos) : Between(V(_prev.Players[id].Pos), V(_now.Players[id].Pos));
 
-    /// <summary>看起來是這個人的所有身體。兩人同機單挑時共用一個畫面，只在本尊身上畫東西會被對方看出真假。</summary>
+    /// <summary>看起來是這個人的所有身體。多人同機單挑時共用一個畫面，只在本尊身上畫東西會被對方看出真假。</summary>
     private IEnumerable<Vector2> Bodies(int id) => _now.Decoys.Where(d => d.OwnerId == id && !d.Known).Select(DecoyPos).Prepend(PlayerPos(id));
 
     /// <summary>掉在 <paramref name="at"/> 的東西被誰撿走：分身也會替本尊撿，看哪一個身體比較近。</summary>
@@ -797,7 +805,8 @@ public partial class MatchView : Node2D
         }
         foreach (PlayerView p in _now.Players) if (p.Id != _localId) DrawPlayer(p);
         DrawPlayer(_now.Players[_localId]);
-        if (Couch && PartnerCooldown() is > 0 and var wait) foreach (Vector2 at in Bodies(Partner)) Effects.DrawCooldown(this, at, 1 - (float)wait / _now.Players[Partner].Profession.Info().CooldownTicks);
+        for (int id = 1; id < Crew; id++)
+            if (Cooldown(id) is > 0 and var wait) foreach (Vector2 at in Bodies(id)) Effects.DrawCooldown(this, at, 1 - (float)wait / _now.Players[id].Profession.Info().CooldownTicks);
         _fx.DrawGrabs(this, Taker);
         foreach (Vector2 at in Bodies(_localId)) Effects.DrawReady(this, at, _now.Players[_localId].Profession, _time - _ready);
         Effects.DrawFound(this, PlayerPos(_localId), _time - _slipped);
@@ -872,7 +881,7 @@ public partial class MatchView : Node2D
         {
             string name = Signed is { } own && own.Id == p.Id ? own.Name : p.Away ? $"{p.Name}・離線" : p.Name;
             Color ink = p.Away ? Palette.InkSoft : Palette.Players[p.Id].Darkened(.3f);
-            // 兩人同機的鏡頭常常拉得很遠，自己是哪一個要一眼看到
+            // 多人同機的鏡頭常常拉得很遠，自己是哪一個要一眼看到
             int font = Couch && Zoom < Afar && Mine(p.Id) ? NameSize * 2 : NameSize;
             Vector2 size = _font.GetStringSize(name, HorizontalAlignment.Left, -1, font);
             string title = _time < _introduced && !Staged ? TitleOf(p.Id) : "";
