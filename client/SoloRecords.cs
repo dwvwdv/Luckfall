@@ -11,7 +11,17 @@ public static class SoloRecords
     private static string Key(string place, int seconds, BotLevel level) => $"{place}_{seconds}_{(int)level}";
 
     /// <summary>今日場地每天分開記。</summary>
-    public static string Today => $"今日{DateTime.Today:yyyyMMdd}";
+    public static string Today => Daily + DateTime.Today.ToString(Day);
+    private const string Daily = "今日", Day = "yyyyMMdd";
+
+    /// <summary>今日場地在這台裝置上連續打了幾天，從每天的成績數出來；不滿兩天不提。</summary>
+    private static string Run(ConfigFile file)
+    {
+        if (!file.HasSection(Best)) return "";
+        int run = Streak.Of(file.GetSectionKeys(Best).Where(k => k.StartsWith(Daily) && k.Length > Daily.Length + Day.Length)
+            .Select(k => DateTime.TryParseExact(k.AsSpan(Daily.Length, Day.Length), Day, null, default, out DateTime d) ? d : default), DateTime.Today);
+        return run < 2 ? "" : $"　今日場地連打 {run} 天";
+    }
 
     /// <summary>每張內建場地贏過最強的電腦，沒贏過的不在裡面。</summary>
     public static Dictionary<string, BotLevel> Wins()
@@ -84,7 +94,7 @@ public static class SoloRecords
         if (All(file, "matches") == 0) return "";
         if (place == null) return $"單機 {All(file, "matches")} 局　奪運 {All(file, "wins")} 次　贏過 {Wins().Count}／{Maps.All.Count} 張場地";
         int best = BestIn(file, Key(place, seconds, level));
-        string beaten = Wins().TryGetValue(place, out BotLevel top) ? $"　贏過{BotTuning.All[(int)top].Name}電腦" : "";
+        string beaten = place == Today ? Run(file) : Wins().TryGetValue(place, out BotLevel top) ? $"　贏過{BotTuning.All[(int)top].Name}電腦" : "";
         return (best == 0 ? "這樣的設定還沒打過" : $"你最高拿過 {best} 氣運") + beaten;
     }
 
@@ -122,6 +132,6 @@ public static class SoloRecords
         file.Store(Path);
         (matches, wins) = (All(file, "matches"), All(file, "wins"));
         string record = first ? $"　第一次在{name}奪運！" : feat ? $"　學會{name}的絕活！" : best == 0 ? "" : luck > best ? $"　{name}氣運新高！原本是 {best}" : $"　你在{name}最高拿過 {best}";
-        return $"單機 {matches} 局　奪運 {wins} 次{record}";
+        return $"單機 {matches} 局　奪運 {wins} 次{record}{(place == Today ? Run(file) : "")}";
     }
 }
