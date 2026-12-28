@@ -144,7 +144,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     private readonly MapCard.Thumb _thumb = new();
     private Seat[] _seats = [];
     private Label _vacant = null!;
-    private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!, _side = null!, _open = null!, _deal = null!, _twist = null!, _series = null!, _rest = null!;
+    private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!, _side = null!, _open = null!, _deal = null!, _redeal = null!, _twist = null!, _series = null!, _rest = null!;
 
     public event Action? LeaveRequested, ChatRequested;
     /// <summary>我在大廳等的時候有人進來。</summary>
@@ -167,12 +167,13 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         // 設定那一排已經滿了，不是每次都用得到的放在標題旁邊；比標題矮，出現時整頁不會變高
         _rest = Ui.Small("", () => { if (Lobby is { } l) session.Client.Rest(!l.Seats[l.LocalSeat].Rest); });
         _deal = Ui.Small("重新分隊", session.Client.DealSides);
-        foreach (Button b in (Button[])[_rest, _deal])
+        _redeal = Setting("每局換隊友", s => s with { Redeal = !s.Redeal });
+        foreach (Button b in (Button[])[_rest, _deal, _redeal])
         {
             (b.CustomMinimumSize, b.Visible, b.SizeFlagsVertical) = (new(124, 0), false, SizeFlags.ShrinkCenter);
             foreach (string state in (string[])["normal", "hover", "pressed"]) b.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 16, 7));
         }
-        HBoxContainer heading = Ui.Row(Ui.Text("大廳", 48, Palette.Cinnabar), _rest, _deal);
+        HBoxContainer heading = Ui.Row(Ui.Text("大廳", 48, Palette.Cinnabar), _rest, _deal, _redeal);
         (heading.Alignment, heading.SizeFlagsHorizontal) = (BoxContainer.AlignmentMode.Begin, SizeFlags.Fill);
         heading.AddThemeConstantOverride("separation", 16);
         title.AddChild(heading);
@@ -473,6 +474,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _side.Visible = team != Teams.None;
         if (_side.Visible) _side.Text = $"換到{Teams.Names[Teams.Other(team)]}";
         _deal.Visible = lobby.IsHost && team != Teams.None && playing.Length >= Teams.DealFrom;
+        // 不是房主的人只在打開時才需要知道
+        _redeal.Visible = team != Teams.None && playing.Length >= Teams.DealFrom && (lobby.IsHost || room.Redeal);
+        _redeal.Text = room.Redeal ? "每局換隊友：開" : "每局換隊友：關";
+        _redeal.Disabled = !lobby.IsHost;
         // 開打後的位置：先觀戰的人不下場，排在最後
         int[] lineup = [.. Enumerable.Range(0, lobby.Seats.Length).OrderBy(i => lobby.Seats[i].Rest)];
         // 練習中的顏色由那一局決定
@@ -510,7 +515,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             : room.Open ? "線上的人都看得到這間房，\n有人加入會出現在這裡"
             : "朋友加入後會出現在這裡。\n想多找幾個人，把「路人」改成可加入";
         // 不能改的設定只是文字，手把不該停在上面
-        foreach (Button b in (Button[])[_map, _fill, _level, _length, _open, _twist, _series])
+        foreach (Button b in (Button[])[_map, _fill, _level, _length, _open, _redeal, _twist, _series])
         {
             if (b.Disabled && b.HasFocus()) _ready.GrabFocus();
             b.FocusMode = b.Disabled ? FocusModeEnum.None : FocusModeEnum.All;

@@ -186,6 +186,33 @@ public class TeamTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Sides_change_after_every_match_when_asked(bool redeal)
+    {
+        var lan = new Lan(Short);
+        NetClient[] all = [lan.Join(), lan.Join(), lan.Join(), lan.Join()];
+        NetClient a = all[0];
+        a.SetRoom(a.Lobby!.Settings with { Teamed = true, FillTo = 4 });
+        all[1].SetReady(true);
+        if (redeal) a.SetRoom(a.Lobby.Settings with { Redeal = true });
+        Assert.True(a.Lobby.Seats[1].Ready); // 這一局怎麼打沒有變
+        int[] sides = [.. a.Lobby.Seats.Select(s => s.Team)];
+        foreach (NetClient n in all) n.SetReady(true);
+        for (int round = 0; round < 6; round++)
+        {
+            for (int t = 0; t < 400 && a.Current?.Phase != MatchPhase.Finished; t++) lan.Tick(1);
+            Assert.Equal(sides, a.Current!.Players.Select(p => p.Team)); // 結算還是這一局的隊伍
+            foreach (NetClient n in all) n.SetReady(true);
+            for (int t = 0; t < 60 && a.Current?.Phase != MatchPhase.Countdown; t++) lan.Tick(1); // 都按了就直接開下一局
+            int[] next = [.. a.Current!.Players.Select(p => p.Team)];
+            Assert.Equal(!redeal, sides.Select(t => t == sides[0]).SequenceEqual(next.Select(t => t == next[0])));
+            Assert.Equal(2, next.Count(t => t == R));
+            sides = next;
+        }
+    }
+
+    [Theory]
     [InlineData(3)]
     [InlineData(4)]
     [InlineData(7)]

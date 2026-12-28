@@ -258,7 +258,7 @@ public class RoomTests
     [Fact]
     public void Lobby_and_settings_survive_a_round_trip()
     {
-        foreach (RoomSettings s in (RoomSettings[])[Custom, new(null, BotLevel.Easy, 10 * 60), Custom with { Twist = Twist.Both }, Custom with { Series = 5 }])
+        foreach (RoomSettings s in (RoomSettings[])[Custom, new(null, BotLevel.Easy, 10 * 60), Custom with { Twist = Twist.Both }, Custom with { Series = 5 }, Custom with { Teamed = true, Redeal = true }])
         {
             var (kind, r) = Wire.Open(Wire.Room(s));
             Assert.Equal((MessageKind.Room, s), (kind, Wire.ReadRoom(r)));
