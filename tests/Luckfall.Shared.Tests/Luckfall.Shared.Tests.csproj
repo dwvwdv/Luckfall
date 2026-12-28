@@ -21,6 +21,7 @@
     <Compile Include="../../client/Streak.cs" Link="Streak.cs" />
     <Compile Include="../../client/Errand.cs" Link="Errand.cs" />
     <Compile Include="../../client/Festival.cs" Link="Festival.cs" />
+    <Compile Include="../../client/Ripples.cs" Link="Ripples.cs" />
     <Compile Include="../../client/Demo.cs" Link="Demo.cs" />
     <Compile Include="../../client/LocalMatch.cs" Link="LocalMatch.cs" />
     <Compile Include="../../client/Backend/BackendClient.cs" Link="BackendClient.cs" />

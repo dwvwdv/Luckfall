@@ -270,6 +270,22 @@ public sealed class Effects
         }
     }
 
+    /// <summary>爆炸把地上的雪或冰屑往外掀。</summary>
+    /// <param name="spots">被掀起的每一格地面。</param>
+    public void Kick(Vector2 from, List<Vector2> spots, bool snow)
+    {
+        foreach (Vector2 spot in spots)
+            for (int i = 0; i < (snow ? 4 : 2); i++)
+            {
+                float side = Mathf.Clamp((spot.X - from.X) / 30, -1, 1) + GD.Randf() * .6f - .3f;
+                Add(new()
+                {
+                    Kind = BitKind.Spark, Pos = spot + new Vector2(GD.Randf() * 14 - 7, -1), Vel = new(side * 90, -70 - GD.Randf() * 90),
+                    Life = .6f + GD.Randf() * .4f, Color = snow || i > 0 ? Colors.White : Shard, Seed = GD.Randf(),
+                });
+            }
+    }
+
     /// <summary>雪地很亮，冰屑要深一點才看得到。</summary>
     private static readonly Color Shard = new("2f78a4");
 
@@ -320,6 +336,22 @@ public sealed class Effects
             {
                 Kind = BitKind.Spark, Pos = surface + new Vector2(side * 7, 0), Vel = new(side * 75, -(60 + GD.Randf() * 80) * (1.3f - Mathf.Abs(side) * .6f)),
                 Life = .3f + GD.Randf() * .2f, Color = i % 3 == 0 ? WaterView.Water : WaterView.Foam,
+            });
+        }
+    }
+
+    /// <summary>爆炸把水面掀起一道水柱，中間最高。</summary>
+    /// <param name="force">離水面越近越大，正好在水面上是 1。</param>
+    public void Spout(Vector2 surface, float force)
+    {
+        int drops = 8 + (int)(force * 20);
+        for (int i = 0; i < drops; i++)
+        {
+            float side = GD.Randf() * 2 - 1;
+            Add(new()
+            {
+                Kind = BitKind.Spark, Pos = surface + new Vector2(side * 14, 0), Vel = new(side * 45, -(70 + 150 * force) * (1 - Mathf.Abs(side) * .6f) * (.6f + GD.Randf() * .4f)),
+                Life = .7f + GD.Randf() * .4f, Color = i % 3 == 0 ? WaterView.Water : WaterView.Foam,
             });
         }
     }
