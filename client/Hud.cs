@@ -65,6 +65,8 @@ public partial class Hud : CanvasLayer
     public Func<int, bool?> WantsAgain { get; init; } = _ => null;
     /// <summary>沒有下場，畫面跟著別人。</summary>
     public bool Watching { private get; init; }
+    /// <summary>重看錄影：操作在畫面外的那一排，這裡不必有按鈕與提示。</summary>
+    public bool Rewatching { private get; init; }
     /// <summary>幾個人看著這個畫面，編號從 0 起。</summary>
     public int Crew { private get; init; } = 1;
     public Func<int, int> Cooldown { private get; init; } = _ => 0;
@@ -282,6 +284,7 @@ public partial class Hud : CanvasLayer
         _touch = new(job, Watching, Online);
         _touch.MenuRequested += () => ResumeRequested?.Invoke();
         _touch.ChatRequested += () => ChatRequested?.Invoke();
+        _touch.Visible = !Rewatching;
         _root.AddChild(_touch);
         _help = Ui.Text(Help(), 24, Palette.PaperShade);
         PanelContainer strip = _strip = Ui.Plate(_help);
@@ -382,7 +385,7 @@ public partial class Hud : CanvasLayer
         string help = Help();
         // 改用手把後字變短，墨條要跟著縮回來才會置中
         if (_help.Text != help) { _help.Text = help; _strip.ResetSize(); }
-        _strip.Visible = _overlay != null || Watching || News != null || ++_refreshes < HelpTicks && !PlayerInput.UsingTouch;
+        _strip.Visible = !Rewatching && (_overlay != null || Watching || News != null || ++_refreshes < HelpTicks && !PlayerInput.UsingTouch);
         _over = s.Phase == MatchPhase.Finished;
         int seconds = (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
         // 最後十秒直接在時鐘牌上放大倒數，不擋住場上的人

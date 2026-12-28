@@ -51,6 +51,7 @@ public partial class Main : Node
         Ui.DressScrollBars();
         _settings = Settings.Load();
         PlayerInput.Register(_settings);
+        Journal.Rewatch = ShowTape;
         AddChild(_curtain);
         // 無畫面模式（CI、測試用客戶端）不需要聲音
         if (DisplayServer.GetName() != "headless")
@@ -439,6 +440,36 @@ public partial class Main : Node
     /// <summary>這一局使出過了，今日差事要看；學會過的也算。</summary>
     private bool _skilled;
 
+    /// <summary>這一局會記進「最近對局」，所以邊打邊錄；不記的是 null。</summary>
+    private MatchTape.Recorder? _tape;
+
+    /// <summary>重看以前的一局，看完回到「最近對局」。</summary>
+    private void ShowTape(MatchTape tape)
+    {
+        LeaveEverything();
+        var player = new TapePlayer(tape);
+        player.Closed += () =>
+        {
+            ShowMenu();
+            var book = new TitleBook(_settings);
+            _menu!.AddChild(book);
+            book.AddChild(new Journal());
+        };
+        SetMenu(player);
+    }
+
+    private MatchTape.Recorder StartTape(MatchSnapshot first)
+    {
+        ArenaMap map = _match!.Map;
+        int index = Maps.All.IndexOf(map);
+        return new(new(_match.LocalId, Math.Max(0, index), CardsOf(first), Arena: index < 0 ? ArenaDraft.From(map).ToCode() : "", Twist: _session?.Client.Twist ?? _rules.Twist), Skies.On(map));
+    }
+
+    private PlayerCard[] CardsOf(MatchSnapshot s) => [.. s.Players.Select(p => new PlayerCard(p.Name, p.Profession, p.Team, p.Away, Math.Max(0, Titles.Worn.ToList().IndexOf(TitleOf(p.Id))), PalOf(p.Id), DyeOf(p.Id)))];
+
+    /// <summary>自己認真打的一局，才算進生涯與最近對局。</summary>
+    private bool Counts => !_dev.Demo && !_drafting && Crew == 1 && _session?.Client.Watching != true;
+
     private void OpenMatchView(MatchSnapshot first)
     {
         CloseMatchView();
@@ -464,6 +495,7 @@ public partial class Main : Node
         };
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
+        _tape = Counts ? StartTape(first) : null;
         _audio?.Battle(Art.ThemeOf(_match.Map), Skies.On(_match.Map));
         _hud = new()
         {
@@ -529,10 +561,11 @@ public partial class Main : Node
     /// <summary>生涯成績單機與連線都算。要在 <see cref="KeepSolo"/> 之前記，第一次才不會把這一局算兩遍。</summary>
     private void KeepCareer(MatchSnapshot s)
     {
-        if (_dev.Demo || _drafting || Crew > 1 || _session?.Client.Watching == true) return;
+        if (!Counts) return;
         PlayerView me = s.Players[_match!.LocalId];
         _hud!.Mastered = Career.Add(me, Won(s, me));
-        Journal.Add(_match.Map.Name, _session != null, s, me);
+        Journal.Add(_match.Map.Name, _session != null, s, me, _tape);
+        _tape = null;
         int rank = s.Ranking().First(r => r.PlayerId == me.Id).Rank;
         _hud.Errand = Errands.Add(new(me, s.Teamed ? Won(s, me) ? 1 : s.Players.Length : rank, Won(s, me), _view?.Dodges ?? 0, _daily != null, _trail != null && rank <= _trail.Now.Need, _skilled ? _match.Map : null));
         if (SoloRecords.Feats().Count == Maps.All.Count && !TitleBook.Has(Titles.Versatile) && TitleBook.Keep(Titles.Versatile)) _hud.Mastered = _hud.Mastered == "" ? Titles.Versatile : $"{_hud.Mastered}、{Titles.Versatile}";
@@ -740,6 +773,7 @@ public partial class Main : Node
             _view!.Advance(now, _match.Events);
             _highlight!.Advance(now, _match.Events);
             _view.Say(_match.Said);
+            _tape?.Add(now, _match.Events, _match.Said, CardsOf(now));
             if (_view.Praise is { } praise) _hud!.Praise(praise, _view.PraiseColor);
             if (_feat?.Step(now, _match.Events) == true && _session?.Client.Covered != true)
             {
