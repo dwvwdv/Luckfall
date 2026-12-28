@@ -19,6 +19,8 @@ const DEFAULT_NAME = "無名氏";
 const MAX_SERVER_NAME = 12;
 const MAX_NOTICE = 40;
 const HISTORY_KEEP = 20;
+/** 往前翻時一頁幾場，和客戶端戰績頁的列數相同。 */
+const HISTORY_PAGE = 10;
 const VERSUS_KEEP = 5;
 /** 最近幾場同場過的人可以直接加好友。 */
 const RECENT_MATCHES = 10;
@@ -92,6 +94,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
 
   initializer.registerRpc("profile", rpcProfile);
   initializer.registerRpc("match_detail", rpcMatchDetail);
+  initializer.registerRpc("history", rpcHistory);
   initializer.registerRpc("map_stats", rpcMapStats);
   initializer.registerRpc("rename", rpcRename);
   initializer.registerRpc("change_password", rpcChangePassword);
@@ -865,13 +868,31 @@ function jobList(s: Stats): { profession: number; matches: number; wins: number 
   return Object.keys(s.jobs || {}).sort().map(function (k) { const j = s.jobs![k]; return { profession: Number(k), matches: j.matches, wins: j.wins }; });
 }
 
+/** 自己更早的對局，新的在前，每次一頁；`profile` 只帶最近的 20 場。 */
+function rpcHistory(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx), skip = parse(payload).skip;
+  if (!isInt(skip, 0, 1e6)) throw fail(nkruntime.Codes.INVALID_ARGUMENT, "頁數不對");
+  // 要掃過所有對局
+  limit(nk, "history:" + id, 60, 60);
+  const rows = nk.sqlQuery(
+    `SELECT s.key AS id, (s.value->>'time')::bigint AS time, (s.value->>'map')::int AS map, (m->>'rank')::int AS rank, jsonb_array_length(s.value->'players') AS players,
+       (m->>'luck')::int AS luck, (m->>'profession')::int AS profession, (s.value->>'ranked')::boolean AS ranked
+     FROM storage s, jsonb_array_elements(s.value->'players') m
+     WHERE s.collection = 'matches' AND s.value @> jsonb_build_object('players', jsonb_build_array(jsonb_build_object('userId', $1::text))) AND m->>'userId' = $1
+     ORDER BY 2 DESC, 1 LIMIT ${HISTORY_PAGE + 1} OFFSET $2`, [id, skip]);
+  const matches: HistoryEntry[] = rows.slice(0, HISTORY_PAGE).map(function (r) {
+    return { matchId: r.id, time: Number(r.time), map: Number(r.map), rank: Number(r.rank), players: Number(r.players), luck: Number(r.luck), profession: Number(r.profession), ranked: r.ranked === true };
+  });
+  return JSON.stringify({ matches: matches, more: rows.length > HISTORY_PAGE });
+}
+
 /** 自己在各張場地的場數、奪運次數與勝過的對手人數，只算列入戰績的。沒有另外累計，從保留的對局算，以前打的也算得到。 */
 function rpcMapStats(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
   // 要掃過所有對局
   limit(nk, "maps:" + id, 20, 60);
   const rows = nk.sqlQuery(
-    `SELECT (s.value->>'map')::int AS map, count(*) AS matches, count(*) FILTER (WHERE (m->>'rank')::int = 1) AS wins,
+    `SELECT (s.value->>'map')::int AS map, count(*) AS matches, count(*) FILTER (WHERE (m->>'rank')::int = 1 AND NOT coalesce((m->>'left')::boolean, false)) AS wins,
        sum(jsonb_array_length(s.value->'players') - (m->>'rank')::int) AS beaten, sum(jsonb_array_length(s.value->'players') - 1) AS rivals
      FROM storage s, jsonb_array_elements(s.value->'players') m
      WHERE s.collection = 'matches' AND s.value @> jsonb_build_object('ranked', true, 'players', jsonb_build_array(jsonb_build_object('userId', $1::text)))
@@ -914,9 +935,9 @@ function rpcProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
 /** 自己打過的某一場，所有人的結果。只看得到最近對局裡有的，也不給別人的編號。 */
 function rpcMatchDetail(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx), matchId = parse(payload).matchId;
-  const mine = readPlayers(nk, [id])[id].history.some(function (h) { return h.matchId === matchId; });
-  const found = mine ? nk.storageRead([{ collection: "matches", key: matchId, userId: SYSTEM_USER }])[0] : undefined;
-  if (!found) throw fail(nkruntime.Codes.NOT_FOUND, "沒有這場對局");
+  const found = typeof matchId === "string" && UUID.test(matchId) ? nk.storageRead([{ collection: "matches", key: matchId, userId: SYSTEM_USER }])[0] : undefined;
+  // 自己沒打的和不存在的一樣，不透露有這一場
+  if (!found || !(found.value["players"] as ReportedPlayer[]).some(function (p) { return p.userId === id; })) throw fail(nkruntime.Codes.NOT_FOUND, "沒有這場對局");
   const players = (found.value["players"] as ReportedPlayer[]).map(function (p) {
     // 刪除帳號時編號與名字會一起抹掉；電腦沒有編號但有名字
     return { name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, bot: p.userId === null && p.name !== "", left: p.left, me: p.userId === id };
