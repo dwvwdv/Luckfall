@@ -40,8 +40,10 @@ public sealed class Trail
 
     public bool Over => Passed >= Stages.Length || Incense <= 0;
     public Stage Now => Stages[Math.Min(Passed, Stages.Length - 1)];
+    /// <summary>第幾關對應的場地（只讀不改進度）。</summary>
     // 改版後場地可能換了名字
-    public ArenaMap Map => Maps.All.FirstOrDefault(m => m.Name == _places[Math.Min(Passed, _places.Length - 1)]) ?? Maps.Courtyard;
+    public ArenaMap MapAt(int stage) => Maps.All.FirstOrDefault(m => m.Name == _places[Math.Clamp(stage, 0, _places.Length - 1)]) ?? Maps.Courtyard;
+    public ArenaMap Map => MapAt(Passed);
 
     /// <summary>讀出上次的進度，沒闖過或闖完了就是新的一輪。</summary>
     public Trail(bool pair = false)
@@ -110,9 +112,19 @@ public sealed class Trail
     }
 }
 
-/// <summary>闖關的路線頁：九關走到哪、下一關的場地與目標、還剩幾炷香。</summary>
+/// <summary>闖關的路線頁：九關走到哪、下一關的場地與目標、還剩幾炷香；點選任一關可預覽場地與看絕活。</summary>
 public partial class TrailMenu(Settings settings, Trail trail) : Panel
 {
+    private const int RightWidth = 480;
+    private readonly StyleBox _card = Ui.Skin("card", 8), _inset = Ui.Skin("inset", 8);
+    private readonly PanelContainer[] _stops = new PanelContainer[Trail.Stages.Length];
+    private readonly HashSet<string> _feats = SoloRecords.Feats(), _experts = SoloRecords.Masteries();
+    private readonly Label _stage = Ui.Text("", 36, Palette.Cinnabar), _place = Ui.Text("", 36, Palette.Ink),
+        _tag = Ui.Text("", 24, Palette.InkSoft), _info = Ui.Text("", 24, Palette.Ink), _blurb = Ui.Text("", 24, Palette.InkSoft);
+    private readonly MapCard.Thumb _thumb = new(6, 26) { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+    private Button _start = null!;
+    private int _shown;
+
     public event Action? StartRequested, BackRequested;
     /// <summary>已經從頭來過，整頁要重畫。</summary>
     public event Action? RestartRequested;
@@ -132,26 +144,29 @@ public partial class TrailMenu(Settings settings, Trail trail) : Panel
         left.AddChild(new ProfessionPicker(settings));
         left.AddChild(Ui.Text(trail.Best == 0 ? "三炷香闖九關，沒過關就燒掉一炷" : $"最多過 {trail.Best} 關{(trail.Clears > 0 ? $"　闖完 {trail.Clears} 次" : "")}", 24, Palette.Jade));
 
-        var right = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        // 固定右欄寬度，切換到最長場地名加上「（之後）」時版面也不會跳動
+        var right = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter, CustomMinimumSize = new(RightWidth, 0) };
         right.AddThemeConstantOverride("separation", 10);
-        HBoxContainer heading = Ui.Row(Ui.Text($"第 {trail.Passed + 1} 關", 36, Palette.Cinnabar), Ui.Text(trail.Map.Name, 36, Palette.Ink), new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill }, new Censer(trail.Incense));
+        _tag.SizeFlagsVertical = SizeFlags.ShrinkEnd;
+        HBoxContainer heading = Ui.Row(_stage, _place, _tag, new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill }, new Censer(trail.Incense));
+        heading.AddThemeConstantOverride("separation", 8);
         right.AddChild(heading);
-        var thumb = new MapCard.Thumb(6, 26);
-        thumb.Show(trail.Map);
-        right.AddChild(thumb);
-        right.AddChild(Ui.Text($"{Trail.Tell(trail.Passed)}過關　{Trail.Players} 人、{Trail.Seconds / 60} 分鐘", 24, Palette.Ink));
-        var (twist, how) = Twists.All[(int)trail.Now.Twist];
-        Label blurb = Ui.Text(how == "" ? MapCard.Blurb(Maps.All.IndexOf(trail.Map)) : $"特別關：{twist}\n{how}", 24, how == "" ? Palette.InkSoft : Palette.Cinnabar);
+        right.AddChild(_thumb);
+        Button feat = Ui.Small("看絕活", () => AddChild(new FeatMenu(trail.MapAt(_shown))));
+        feat.CustomMinimumSize = new(96, 0);
+        HBoxContainer meta = Ui.Row(_info, new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill }, feat);
+        meta.AddThemeConstantOverride("separation", 8);
+        right.AddChild(meta);
         // 說明最長的比縮圖寬，折行才不會把紙牌撐大；留好兩行，換關時版面不變
-        (blurb.AutowrapMode, blurb.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(0, 60));
-        right.AddChild(blurb);
+        (_blurb.AutowrapMode, _blurb.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(RightWidth, 60));
+        right.AddChild(_blurb);
 
         HBoxContainer body = Ui.Row(left, right);
         body.AddThemeConstantOverride("separation", 32);
         box.AddChild(body);
 
-        Button start = Ui.Dress(Ui.Button("出發", () => Go(StartRequested)), Ui.Look.Main);
-        start.CustomMinimumSize = new(320, 0);
+        _start = Ui.Dress(Ui.Button("出發", () => Go(StartRequested)), Ui.Look.Main);
+        _start.CustomMinimumSize = new(320, 0);
         HBoxContainer row = Ui.Row(Ui.Button("返回", () => Go(BackRequested)));
         if (trail.Passed > 0 || trail.Incense < Trail.Sticks)
         {
@@ -166,12 +181,38 @@ public partial class TrailMenu(Settings settings, Trail trail) : Panel
             });
             row.AddChild(again);
         }
-        row.AddChild(start);
+        row.AddChild(_start);
         box.AddChild(row);
-        start.GrabFocus();
+        ShowStage(trail.Passed);
+        _start.GrabFocus();
     }
 
-    /// <summary>路上的一站：過了的蓋章，下一關襯金色。</summary>
+    /// <summary>預覽第幾關的場地與目標；只看畫面，不改闖關進度。</summary>
+    private void ShowStage(int stage)
+    {
+        _shown = Math.Clamp(stage, 0, Trail.Stages.Length - 1);
+        int current = Math.Min(trail.Passed, Trail.Stages.Length - 1);
+        ArenaMap map = trail.MapAt(_shown);
+        _stage.Text = $"第 {_shown + 1} 關";
+        _place.Text = map.Name;
+        _tag.Text = _shown == current ? "" : _shown < current ? "（已過）" : "（之後）";
+        _thumb.Skilled = _feats.Contains(map.Name);
+        _thumb.Expert = _experts.Contains(map.Name);
+        _thumb.Show(map);
+        _info.Text = $"{Trail.Tell(_shown)}　{Trail.Players} 人 {Trail.Seconds / 60} 分鐘";
+        var (twist, how) = Twists.All[(int)Trail.Stages[_shown].Twist];
+        _blurb.Text = how == "" ? MapCard.Blurb(Maps.All.IndexOf(map)) : $"特別關：{twist}\n{how}";
+        _blurb.LabelSettings.FontColor = how == "" ? Palette.InkSoft : Palette.Cinnabar;
+        _start.Text = _shown == current ? "出發" : $"出發（第 {current + 1} 關）";
+        for (int i = 0; i < _stops.Length; i++)
+        {
+            bool next = i == current, picked = i == _shown;
+            _stops[i].AddThemeStyleboxOverride("panel", next || picked ? _card : _inset);
+            _stops[i].SelfModulate = next ? new Color("ffe2a0") : picked ? new Color("dfead2") : Colors.White;
+        }
+    }
+
+    /// <summary>路上的一站：過了的蓋章，下一關襯金色；點一下就能預覽那一關。</summary>
     private PanelContainer Stop(int i)
     {
         bool done = i < trail.Passed, next = i == trail.Passed;
@@ -187,8 +228,9 @@ public partial class TrailMenu(Settings settings, Trail trail) : Panel
         words.AddChild(Ui.Centered(Trail.Goal(Trail.Stages[i].Need), 24, next ? Palette.Ink : Palette.InkSoft));
         PanelContainer stop = Ui.Plate(words, next ? "card" : "inset", 8);
         stop.CustomMinimumSize = new(116, 0);
-        if (next) stop.SelfModulate = new Color("ffe2a0");
-        return stop;
+        int stage = i;
+        Ui.Cover(stop, () => ShowStage(stage));
+        return _stops[i] = stop;
     }
 
     public override void _UnhandledInput(InputEvent e)
