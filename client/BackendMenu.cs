@@ -830,7 +830,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private void ShowMatch(PastMatch m, Action? leave = null) => Run("讀取中……", async () =>
     {
         PastPlayer[] players = await _backend!.MatchDetail(m.MatchId, _closed.Token);
-        Page($"{MapName(m.Map)}　第 {m.Rank} 名", $"{When(m.Time)}　{(m.Ranked ? "列入戰績" : "不列入戰績")}");
+        // 後端不把電腦代打的成績算給玩家，不說的話會以為奪運漏記了
+        string covered = players.FirstOrDefault(p => p.Me) is { } mine && (mine.Left || mine.Idle) ? $"。你{(mine.Left ? "中途離開" : "大半時間沒有操作")}，不算奪運與最高氣運" : "";
+        Page($"{MapName(m.Map)}　第 {m.Rank} 名", $"{When(m.Time)}　{(m.Ranked ? "列入戰績" + covered : "不列入戰績")}");
         PanelContainer header = Line(false, Cell("", 32), Cell("", 32), Cell("玩家", 226, Palette.InkSoft), Cell("氣運", 76, Palette.InkSoft, true),
             Cell("炸中", 76, Palette.InkSoft, true), Cell("被炸", 76, Palette.InkSoft, true), Cell("", 110));
         _box.AddChild(Ui.Row(List([header, .. players.Select(p => Line(p.Me,
@@ -838,7 +840,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             Head(p.Profession),
             Cell(p.Name == "" ? "已刪除的玩家" : p.Name, 226, p.Name == "" ? Palette.InkSoft : Palette.Ink),
             Cell($"{p.Luck}", 76, Palette.Ink, true), Cell($"{p.Hits}", 76, Palette.Ink, true), Cell($"{p.Taken}", 76, Palette.Ink, true),
-            Cell(p.Me ? "你" : p.Bot ? "電腦" : p.Left ? "中途離開" : "", 110, p.Me ? Palette.Cinnabar : Palette.InkSoft, true)))])));
+            Cell(p.Me ? "你" : p.Bot ? "電腦" : p.Left ? "中途離開" : p.Idle ? "掛機" : "", 110, p.Me ? Palette.Cinnabar : Palette.InkSoft, true)))])));
         Button back = Return(leave ?? (() => ShowHistory(m)));
         string tape = players.FirstOrDefault(p => p.Me) is { } me ? Journal.TapeOf(m.Map == MatchReport.OwnArena ? null : MapName(m.Map), me) : "";
         Add(tape == "" ? [back] : [Small("重看", () => Run("讀取中……", async () =>
