@@ -2,12 +2,15 @@
 
     python3 tools/steady_android_template.py 原本的.apk 新的.apk
 
-匯出設定沒有這兩項，所以直接改範本裡編譯過的 AndroidManifest：
+匯出設定沒有這幾項，所以直接改範本裡編譯過的 AndroidManifest：
 
 一、手機換桌布配色之類的設定時，系統會關掉畫面重建一個；Godot 的畫面一關，整個遊戲就跟著結束。
 configChanges 列出「不必重建」的變動，Godot 的範本少列了幾種，這裡補齊。
 
 二、讓瀏覽器點 luckfall://join/房號@伺服器 就打開遊戲，讀取的地方在 client/Handheld.cs。
+
+三、遊戲開著時點連結要切回原本那一個。Godot 用的 singleInstancePerTask 安卓 12 才有，更舊的手機會再開一個，
+遊戲就整個重來，所以改成每一版都認得的 singleTask。
 """
 import struct
 import sys
@@ -20,10 +23,11 @@ ALL = LISTED | 0x0001 | 0x0002 | 0x0008 | 0x4000 | 0x8000 | 0x80000000
 STRINGS, ATTRIBUTE_IDS, START, END = 0x0001, 0x0180, 0x0102, 0x0103
 SCHEME = 0x01010027  # android:scheme 的編號
 NONE = 0xFFFFFFFF
+PER_TASK, SINGLE_TASK = 4, 2  # android:launchMode
 
 
 def add_link(manifest):
-    """在打開遊戲的入口（GodotAppLauncher）多加一段 intent-filter。"""
+    """在打開遊戲的入口（GodotAppLauncher）多加一段 intent-filter，並讓遊戲只開一個。"""
     chunks, at = [], 8
     while at < len(manifest):
         kind, _, size = struct.unpack_from("<HHI", manifest, at)
@@ -56,7 +60,7 @@ def add_link(manifest):
         opened = struct.pack("<HHI", START, 16, 8 + len(body)) + body
         return opened, struct.pack("<HHIIIII", END, 16, 24, line, NONE, NONE, number(name))
 
-    body, launcher, added = [], False, 0
+    body, launcher, added, single = [], False, 0, 0
     for kind, chunk in chunks[2:]:
         chunk = bytearray(chunk)
         shift(chunk, kind, moved)
@@ -65,6 +69,10 @@ def add_link(manifest):
             values = [struct.unpack_from("<I", chunk, 36 + 20 * i + 8)[0] for i in range(count)]
             if number("com.godot.game.GodotAppLauncher") in values:
                 launcher = True
+            for at in range(36, 36 + 20 * count, 20):
+                if words[struct.unpack_from("<I", chunk, at + 4)[0]] == "launchMode" and struct.unpack_from("<I", chunk, at + 16)[0] == PER_TASK:
+                    struct.pack_into("<I", chunk, at + 16, SINGLE_TASK)
+                    single += 1
         if launcher and kind == END and words[struct.unpack_from("<I", chunk, 20)[0]] == "activity-alias":
             line = struct.unpack_from("<I", chunk, 8)[0]
             outer = tag("intent-filter", line)
@@ -79,6 +87,8 @@ def add_link(manifest):
         body.append(bytes(chunk))
     if added != 1:
         sys.exit("範本裡找不到打開遊戲的入口")
+    if single != 1:
+        sys.exit("範本的 launchMode 和預期不同")
     inside = write_strings(words, wide) + ids + b"".join(body)
     return manifest[:4] + struct.pack("<I", 8 + len(inside)) + inside
 

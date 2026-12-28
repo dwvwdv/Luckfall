@@ -29,7 +29,7 @@ public static class InviteClip
     public static string? Look(bool any = false)
     {
         // 特地點了連結的一定要提，就算是處理過的同一間房
-        if (Linked) return _link;
+        if (Linked && (any || RoomInvite.IsFromFriend(_link))) return _link;
         if (!DisplayServer.HasFeature(DisplayServer.Feature.Clipboard) || !Handheld.JustCopied()) return null;
         string text = DisplayServer.ClipboardGet();
         return text != _seen && (RoomInvite.IsFromFriend(text) || any && (FriendCode.Parse(text) != null || ArenaGift.Parse(text) != null)) && Name(text) != Done ? text : null;
@@ -37,15 +37,18 @@ public static class InviteClip
 
     public static void See(string text)
     {
-        _seen = text;
-        if (text == _link) _link = "";
+        if (text != _link) { _seen = text; return; }
+        _link = "";
+        // 連結是最後點的，之前複製的別再蓋過它；處理過哪個剪貼簿的邀請也不動
+        if (DisplayServer.HasFeature(DisplayServer.Feature.Clipboard) && Handheld.JustCopied()) _seen = DisplayServer.ClipboardGet();
     }
 
     /// <summary>不必再提：已經按了加入、放著不理，或是自己複製給別人的。</summary>
     public static void Finish(string text)
     {
+        bool link = text == _link;
         See(text);
-        SafeFile.Store(Path, _done = Name(text));
+        if (!link) SafeFile.Store(Path, _done = Name(text));
     }
 
     private static string Name(string text) => FriendCode.Parse(text) is { } f ? $"好友 {f.Code}@{f.Server}" : RoomInvite.Parse(text) is { } i ? $"{i.Room}@{i.Server}" : ArenaGift.Parse(text)?.ToCode() ?? "";
