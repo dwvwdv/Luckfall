@@ -15,7 +15,8 @@ public class FeatNetTests
         ArenaMap map = Maps.All.First(m => m.Name == name);
         var nav = new NavGraph(map);
         int server = 0, client = 0;
-        Parallel.For(1, 9, g =>
+        // 絕活一局平均不到一次，局數太少時，職業或電腦小改一下就會不夠
+        Parallel.For(1, 25, g =>
         {
             var net = new FakeNetwork(new()
             {
