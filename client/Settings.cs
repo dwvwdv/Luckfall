@@ -36,6 +36,8 @@ public sealed class Settings
     public Weather? Sky { get; set; }
     /// <summary>自己開的房要不要用電腦補位，記住上次在大廳的選擇。單機一定有電腦。</summary>
     public bool RoomBots { get; set; } = true;
+    /// <summary>自己當房主時上次選的電腦、時間、人數與系列賽，下次開房沿用；還沒選過是空的。場地、玩法與開不開放路人每次重新決定。</summary>
+    public RoomSettings? RoomRules { get; set; }
     public bool TutorialDone { get; set; }
     /// <summary>教學做到第幾步。大廳練習或上一局沒做完的，下次接著做。</summary>
     public int TutorialStep { get; set; }
@@ -88,6 +90,11 @@ public sealed class Settings
     /// <summary>1.0.5 以前「向上」是一個動作、拋爆竹要按上加爆竹；那時存的按鍵讀進來後由 <see cref="PlayerInput"/> 換成新的動作。</summary>
     public bool OldKeys { get; set; }
 
+    /// <summary>設定檔可能被改壞或來自別的版本，有一項不合就全部當作沒選過。</summary>
+    private static RoomSettings? ReadRules(int[] r) =>
+        r.Length == 6 && r[0] is >= 0 and <= (int)BotLevel.Hard && RoomSettings.Lengths.Contains(r[1]) && r[2] is >= MatchSim.MinPlayers and <= MatchSim.MaxPlayers && RoomSettings.SeriesLengths.Contains(r[5])
+            ? new(null, (BotLevel)r[0], r[1], r[2], r[3] != 0, r[4] != 0, Series: r[5]) : null;
+
     public static Settings Load()
     {
         var file = new ConfigFile();
@@ -116,6 +123,7 @@ public sealed class Settings
         // 舊版沒有記，還沒學會又正好是這組設定的就是
         s._easing = file.GetValue("solo", "easing", !s.TutorialDone && s.Map == 0 && s.PlayerCount == EasyCount).AsBool();
         s.RoomBots = file.GetValue("net", "bots", true).AsBool();
+        s.RoomRules = ReadRules(file.GetValue("net", "rules", Array.Empty<int>()).AsInt32Array());
         s.Room = Wire.CleanRoom(file.GetValue("net", "room", "").AsString());
         s.OldKeys = !file.HasSectionKey("input", "keyboard") && file.HasSectionKey("input", "keys");
         s.Keys = file.GetValue("input", s.OldKeys ? "keys" : "keyboard", "").AsString();
@@ -153,6 +161,7 @@ public sealed class Settings
         file.SetValue("net", "room", Room);
         file.SetValue("net", "internet", OpenToInternet);
         file.SetValue("net", "bots", RoomBots);
+        if (RoomRules is { } r) file.SetValue("net", "rules", (int[])[(int)r.BotLevel, r.MatchSeconds, r.FillTo, r.Teamed ? 1 : 0, r.Bots ? 1 : 0, r.Series]);
         file.SetValue("solo", "players", PlayerCount);
         file.SetValue("solo", "teamed", Teamed);
         file.SetValue("solo", "map", Map);

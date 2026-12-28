@@ -279,10 +279,28 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
 
     private LobbyInfo? Lobby => session.Client.State == NetState.Lobby ? session.Client.Lobby : null;
 
+    /// <summary>改這間房的設定；自己開的房記下來，下次開房沿用。</summary>
+    private void Decide(RoomSettings wanted, LobbyInfo lobby)
+    {
+        session.Client.SetRoom(wanted);
+        if (lobby.FillLocked || lobby.LengthLocked) return;
+        settings.RoomRules = wanted;
+        settings.Save();
+    }
+
+    /// <summary>剛開好房、還沒有別人時，把上次選的設定套上去，不必每次重選。</summary>
+    private void Recall(LobbyInfo lobby)
+    {
+        if (session.Settled) return;
+        session.Settled = true;
+        if (settings.RoomRules is not { } r || !lobby.IsHost || lobby.Seats.Length > 1 || lobby.FillLocked || lobby.LengthLocked) return;
+        session.Client.SetRoom(lobby.Settings with { BotLevel = r.BotLevel, MatchSeconds = r.MatchSeconds, FillTo = r.FillTo, Teamed = r.Teamed, Bots = r.Bots, Series = r.Series });
+    }
+
     /// <summary>每按一次換下一個值的設定按鈕。顯示的永遠是伺服器回報的設定。</summary>
     private Button Setting(string label, Func<RoomSettings, RoomSettings>? next)
     {
-        Button b = Ui.Small(label, () => { if (next != null && Lobby is { } l) session.Client.SetRoom(next(l.Settings)); });
+        Button b = Ui.Small(label, () => { if (next != null && Lobby is { } l) Decide(next(l.Settings), l); });
         // 分隊時一排有六個，用預設寬度會超出畫面
         b.CustomMinimumSize = new(150, 0);
         b.Disabled = true;
@@ -333,6 +351,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _rest.Text = resting ? "改回下場" : "先觀戰";
         _undone = !ready && !resting && (_undone || _agreed);
         _agreed = ready;
+        Recall(lobby);
         RoomSettings room = lobby.Settings;
         _sinceArena += delta;
         bool fresh = lobby.Arena != "" && lobby.Arena == session.FreshArena;

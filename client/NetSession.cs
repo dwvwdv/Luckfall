@@ -49,6 +49,8 @@ public partial class NetSession(string host, int port, Settings settings, string
     public NetClient Client => _client;
     /// <summary>房主最近替房間排的新場地。房裡用的還是這張時，每打完一局就再送一張新的，給下一局用。</summary>
     public string FreshArena { get; set; } = "";
+    /// <summary>進房後第一次看到大廳時已經決定過要不要套用上次的設定。</summary>
+    public bool Settled { get; set; }
     public ArenaMap Map => _client.Map;
     public int LocalId => _client.LocalId;
     public MatchSnapshot? Current => _client.Current;
