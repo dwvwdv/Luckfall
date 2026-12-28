@@ -9,6 +9,10 @@ namespace Luckfall.Shared;
 /// <param name="Idle">幾乎沒有操作，包含一開場就離線的人；不算一名真人。</param>
 public sealed record ReportedPlayer(Guid? UserId, string Name, int Profession, int Luck, int Rank, int Hits, int Taken, bool Left, bool Idle);
 
+/// <param name="Name">玩家名字，累計氣運高的在前。</param>
+public sealed record SeriesScore(string Name, int Score);
+public sealed record SeriesResult(int Games, SeriesScore[] Standings);
+
 /// <summary>一場對局的最終結果，欄位名稱與後端的 report_match 對應。</summary>
 /// <param name="Map">內建場地的編號，或 <see cref="OwnArena"/>。</param>
 /// <param name="Casual">房主改過對局長度、改成分隊、選了特別玩法或用自己做的場地，不能和其他場比較，所以不列入戰績。</param>
@@ -16,6 +20,8 @@ public sealed record MatchReport(Guid MatchId, int Map, int Seconds, bool Casual
 {
     /// <summary>玩家自己做的場地。</summary>
     public const int OwnArena = 255;
+    /// <summary>這一局剛好打完系列賽、分出總冠軍時才有。</summary>
+    public SeriesResult? Series { get; init; }
 }
 
 /// <param name="Room">好友可以直接加入的房號；沒有空位時空白。</param>

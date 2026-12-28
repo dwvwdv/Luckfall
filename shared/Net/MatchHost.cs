@@ -726,8 +726,12 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         foreach (Seat s in _seats) s.Vote = -1;
         _againStale = true;
         Log?.Invoke("終局：" + string.Join("、", Sim.Ranking().Select(r => $"{r.Rank}.{r.Name} {r.Luck}")));
-        MatchEnded?.Invoke(new(Guid.NewGuid(), _arena != null ? MatchReport.OwnArena : _map, Sim.Config.MatchTicks / MatchConfig.TickRate, Sim.Config.MatchTicks != config.Match.MatchTicks || _cutShort || _arena != null || _settings.Teamed || _settings.Twist != Twist.None || _cards.Length < MatchSim.MinPlayers, [.. Sim.Ranking().Select(Report)]));
+        MatchEnded?.Invoke(new(Guid.NewGuid(), _arena != null ? MatchReport.OwnArena : _map, Sim.Config.MatchTicks / MatchConfig.TickRate, Sim.Config.MatchTicks != config.Match.MatchTicks || _cutShort || _arena != null || _settings.Teamed || _settings.Twist != Twist.None || _cards.Length < MatchSim.MinPlayers, [.. Sim.Ranking().Select(Report)]) { Series = _cutShort ? null : Decided(Series) });
     }
+
+    /// <summary>總冠軍出來了而且真的贏過人才值得說，標準和稱號一樣。</summary>
+    private static SeriesResult? Decided(SeriesInfo s) =>
+        s.Champions is { Length: > 0 } top && s.Crowns(top[0]) ? new(s.Games, [.. s.Standings.Select(p => new SeriesScore(p.Name, p.Score))]) : null;
 
     private ReportedPlayer Report(RankEntry r)
     {

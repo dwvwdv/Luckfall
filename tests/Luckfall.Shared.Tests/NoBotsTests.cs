@@ -251,6 +251,10 @@ public class NoBotsTests
             total += _host.Sim!.Players[1].Luck;
             Assert.Equal((round, 3, ("客2", total)), (all[0].Series.Rounds, all[0].Series.Games, all[0].Series.Standings[0]));
             Assert.Equal(round == 3, all[1].Series.Crowns("客2"));
+            // 分出總冠軍的那一局才告訴後端
+            SeriesResult? told = _reports[^1].Series;
+            if (round < 3) Assert.Null(told);
+            else Assert.Equal((3, new SeriesScore("客2", total)), (told!.Games, told.Standings[0]));
             Tick(80);
             Assert.Equal((round, ("客2", total)), (all[0].Lobby!.Series!.Rounds, all[0].Lobby!.Series!.Standings[0]));
             // 換玩法或時間接著算；離線又回來分數還在

@@ -75,7 +75,9 @@ interface FriendRow { id: string; name: string; state: string; place: string; ro
 interface Invite { room: string; server: string; skipped?: boolean; waiting?: boolean }
 /** 房主開放路人加入、現在還進得去的房間；name 是裡面的其中一人，waiting 是還在大廳等人，left 是這一局還剩幾秒。 */
 interface OpenRoom { server: string; room: string; name: string; players: number; waiting: boolean; left: number }
-interface Report { matchId: string; map: number; seconds: number; casual: boolean; players: ReportedPlayer[] }
+interface Report { matchId: string; map: number; seconds: number; casual: boolean; players: ReportedPlayer[]; series: Series | null }
+/** 剛分出總冠軍的系列賽，累計氣運高的在前。 */
+interface Series { games: number; standings: { name: string; score: number }[] }
 
 function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, initializer: nkruntime.Initializer) {
   if (!ctx.env["TICKET_SECRET"] || ctx.env["TICKET_SECRET"].length < 32) throw new Error("TICKET_SECRET 至少要 32 個字元");
@@ -387,6 +389,16 @@ function announceWeek(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkru
     const names = displayNames(nk, top.map(function (r) { return r.ownerId; }));
     if (top.length === 0) return "";
     return `上週在${server}奪運最多的是 ` + top.map(function (r) { return `${plain(names[r.ownerId] || DEFAULT_NAME)} ${r.score} 次`; }).join("、") + "。新的一週從零開始，換你來奪運";
+  });
+}
+
+/** 好友房打完系列賽時說誰是總冠軍，同分的都算；不寫房號。 */
+function announceSeries(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, series: Series): void {
+  callOut(ctx, logger, nk, "series", function (server, plain) {
+    const best = series.standings[0].score;
+    const line = function (p: { name: string; score: number }): string { return `${plain(p.name)} ${p.score}`; };
+    const top = series.standings.filter(function (p) { return p.score === best; }), rest = series.standings.filter(function (p) { return p.score !== best; });
+    return `${top.map(function (p) { return plain(p.name); }).join("、")} 在${server}拿下 ${series.games} 局系列賽的總冠軍，累計 ${best} 氣運${rest.length > 0 ? `。其他人：${rest.map(line).join("、")}` : ""}`;
   });
 }
 
@@ -1031,6 +1043,7 @@ function rpcReportMatch(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
   const duplicate = saveReport(nk, report, members, memberIds, ranked);
   // 排行榜由已存的戰績重算，所以重送時也能補上之前沒寫成功的部分
   if (ranked) rankFromStats(nk, memberIds);
+  if (!duplicate && report.series) announceSeries(ctx, logger, nk, report.series);
   logger.info("對局 %s：%d 名玩家%s%s", report.matchId, members.length, ranked ? "，列入戰績" : "", duplicate ? "（重複回報）" : "");
   return JSON.stringify({ duplicate: duplicate, ranked: ranked });
 }
@@ -1098,5 +1111,12 @@ function checkReport(r: any): Report {
     if (!isInt(p.profession, 0, 255) || !isInt(p.luck, 0, 1e6) || !isInt(p.rank, 1, MAX_PLAYERS) || !isInt(p.hits, 0, 1e6) || !isInt(p.taken, 0, 1e6)) throw bad;
     return { userId: userId, name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, left: p.left, idle: p.idle === true };
   });
-  return { matchId: r.matchId, map: r.map, seconds: r.seconds, casual: r.casual === true, players: players };
+  return { matchId: r.matchId, map: r.map, seconds: r.seconds, casual: r.casual === true, players: players, series: checkSeries(r.series) };
+}
+
+/** 只拿來到 Discord 說一聲，格式不對就當作沒有，不影響戰績。1.0.11 以前的遊戲伺服器不會送。 */
+function checkSeries(s: any): Series | null {
+  if (s === null || typeof s !== "object" || !isInt(s.games, 1, 99) || !Array.isArray(s.standings) || s.standings.length < 2 || s.standings.length > MAX_PLAYERS) return null;
+  const standings = s.standings.map(function (p: any) { return { name: cleanName(p && p.name), score: p && isInt(p.score, 0, 1e6) ? p.score : 0 }; });
+  return { games: s.games, standings: standings };
 }
