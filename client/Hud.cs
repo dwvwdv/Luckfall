@@ -802,13 +802,15 @@ public partial class Hud : CanvasLayer
             };
             _refreshAgain();
             HBoxContainer row = null!;
-            row = AddButtons(box, ResultDelay, ("再來一局", () =>
+            row = AddButtons(box, ResultDelay, [("再來一局", () =>
             {
                 AgainRequested?.Invoke();
                 pressed = true;
                 // 焦點留在這裡，再按也沒有作用；移到旁邊的話，連按跳躍會誤觸離開
                 row.GetChild<Button>(0).Text = "已準備";
-            }), ("離開房間", () => MenuRequested?.Invoke()), trend, ("存成圖片", () => _keepsake!.Save()));
+            }), ("離開房間", () => MenuRequested?.Invoke()), trend, ("存成圖片", () => _keepsake!.Save()),
+                // 結算蓋住了操作鈕，手機沒有別的地方可以打字
+                .. Handheld.Is ? ((string, Action)[])[("聊天", () => ChatRequested?.Invoke())] : []]);
             Shrink(row);
             _keepsake = new(box, row)
             {
@@ -1117,8 +1119,8 @@ public partial class Hud : CanvasLayer
             Drafting ? ("繼續改場地", () => SetupRequested?.Invoke()) : ("回主選單", () => MenuRequested?.Invoke()));
     }
 
-    /// <summary>結算時聊天放在頒獎台上方的空白。</summary>
-    public Rect2 ChatArea => new((_root.Size - new Vector2(1160, 720)) / 2, new(400, 236));
+    /// <summary>結算時聊天放在頒獎台上方的空白，冠軍的皇冠要露出來。</summary>
+    public Rect2 ChatArea => new((_root.Size - new Vector2(1160, 720)) / 2 + new Vector2(0, 14), new(400, 146));
 
     public void CloseOverlay() { _overlay?.QueueFree(); (_overlay, _refreshAgain) = (null, null); }
 

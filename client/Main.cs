@@ -394,7 +394,7 @@ public partial class Main : Node
         AddChild(_session);
         _match = _session;
         // 開著選單或疊在大廳上的頁面時，Enter 仍是按下按鈕
-        AddChild(_chat = new(_session, () => _menuOpen || _menu?.GetChildren().Any(c => c is ControlsMenu or InvitePanel) == true,
+        AddChild(_chat = new(_session, () => _menuOpen || _menu?.GetChildren().Any(c => c is ControlsMenu or InvitePanel) == true, () => _menu?.GetChildren().Any(c => c is Practice) == true,
             () => _menu is LobbyMenu lobby ? lobby.ChatArea : _finished ? _hud?.ChatArea : null));
         _chat.Heard += line => _view?.Say(line);
         _leaveRoom = ShowOnline;

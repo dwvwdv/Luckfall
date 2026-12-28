@@ -17,7 +17,7 @@ public partial class ShoutMenu(Settings settings) : Panel
         _close = Ui.Cover(this);
         VBoxContainer box = Ui.Screen(this);
         box.AddChild(Ui.Centered("喊話", 48, Palette.Cinnabar));
-        box.AddChild(Ui.Centered("先選上面的位置，再挑一句放進去", 24, Palette.InkSoft));
+        box.AddChild(Ui.Centered("先選上面的位置，再挑一句放進去；連線時在大廳與結算也能喊", 24, Palette.InkSoft));
         for (int i = 0; i < Shouts.Slots; i++)
         {
             int slot = i;
