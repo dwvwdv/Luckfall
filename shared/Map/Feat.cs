@@ -78,7 +78,7 @@ public sealed class Feat
         if (_rule is not { } rule) return false;
         PlayerView was = last.Players[_me], me = now.Players[_me];
         if (_emerged > 0) _emerged--;
-        if (was.Pos.DistanceTo(me.Pos) > ArenaMap.Teleport) _emerged = FreshTicks;
+        if (_map.Passed(was.Pos, me.Pos)) _emerged = FreshTicks;
 
         while (_recent.Count > 0 && now.Tick - _recent.Peek() > BurstTicks) _recent.Dequeue();
         int[] foes = [.. events.Where(e => e.Kind == EventKind.PlayerHit && e.OtherId == _me && e.PlayerId != _me && !(me.Team != Teams.None && me.Team == now.Players[e.PlayerId].Team)).Select(e => e.PlayerId).Distinct()];

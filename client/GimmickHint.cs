@@ -107,7 +107,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         LearnIf(me.Vel.Y == -Geyser.Speed, Topic.Geyser);
 
         // 開局第一次呼叫時還沒有上一個位置
-        LearnIf(_last.Length > 0 && _last.DistanceTo(me.Pos) > ArenaMap.Teleport, Topic.Passage);
+        LearnIf(_last.Length > 0 && map.Passed(_last, me.Pos), Topic.Passage);
         _last = me.Pos;
 
         string text = "";

@@ -163,6 +163,10 @@ public sealed class ArenaMap
     /// <summary>密道口：從側面走進去，會從左右對稱的另一個洞口走出來，方向與速度不變。</summary>
     public bool PassageAt(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height && _passage[y * Width + x];
 
+    /// <summary>這一下位移是不是走密道：橫著瞬移到同一層，而且出來的旁邊就是洞口。更夫倒更也會瞬移，不能只看距離。</summary>
+    public bool Passed(Vec2 from, Vec2 to) => MathF.Abs(to.X - from.X) > Teleport && MathF.Abs(to.Y - from.Y) < TileSize
+        && Enumerable.Range(-2, 5).Any(dx => PassageAt(ToTile(to.X) + dx, ToTile(to.Y - PlayerMotion.Height / 2)));
+
     /// <summary>冰面：站在上面起步慢、煞不住，爆竹與氣運也會滑得更遠。</summary>
     public bool IceAt(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height && _ice[y * Width + x];
 
