@@ -57,7 +57,7 @@ jobs:
       - name: 平衡資料認得每一種職業與場地的名字
         run: |
           ./stats.sh balance | tee /tmp/balance
-          grep -q "^職業" /tmp/balance && grep -Eq "^(符師|陣師|算命師|凡人|皮影師)" /tmp/balance && ! grep -q "？" /tmp/balance
+          grep -q "^職業" /tmp/balance && grep -Eq "^(符師|陣師|算命師|凡人|皮影師|更夫|蠱師|木匠)" /tmp/balance && ! grep -q "？" /tmp/balance
       - name: 忘記密碼時能換一組新的
         run: tests/password.sh
       - name: 停用與恢復帳號

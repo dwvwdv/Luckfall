@@ -3,7 +3,7 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>看自己是不是在爆竹炸開前的一瞬間才跑出範圍。只從前後快照判斷，不影響規則。</summary>
-public sealed class DodgeWatch(ArenaMap map, MatchConfig rules)
+public sealed class DodgeWatch(MatchConfig rules)
 {
     /// <summary>炸開前這麼多個 tick 內還在範圍裡才算驚險。</summary>
     private const int Close = 9;
@@ -16,7 +16,8 @@ public sealed class DodgeWatch(ArenaMap map, MatchConfig rules)
     public int Count { get; private set; }
 
     /// <summary>這一格剛閃過別人的爆竹。</summary>
-    public bool Advance(MatchSnapshot now, IReadOnlyList<GameEvent> events, int id)
+    /// <param name="ground">這一刻的地形，木匠立的牆也擋爆炸。</param>
+    public bool Advance(ArenaMap ground, MatchSnapshot now, IReadOnlyList<GameEvent> events, int id)
     {
         PlayerView me = now.Players[id];
         bool dodged = false;
@@ -25,7 +26,7 @@ public sealed class DodgeWatch(ArenaMap map, MatchConfig rules)
             if (e.Kind != EventKind.Exploded) continue;
             // 連線時爆竹從快照消失和爆炸的消息會差幾格到，所以只比位置，不管爆竹還在不在
             foreach (var seen in _inside.Values)
-                if (seen.Pos.DistanceTo(e.Pos) < 30 && now.Tick - seen.Tick <= Close && !MatchSim.BlastReaches(map, e.Pos, me.Pos, rules.Blast((Trick)e.Amount), now.Fallen)) dodged = true;
+                if (seen.Pos.DistanceTo(e.Pos) < 30 && now.Tick - seen.Tick <= Close && !MatchSim.BlastReaches(ground, e.Pos, me.Pos, rules.Blast((Trick)e.Amount), now.Fallen)) dodged = true;
         }
         // 同時被別顆炸到就不算；無敵或有護身時本來就炸不到
         if (me.Stunned || me.Protected || me.Warded || events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == id)) dodged = false;
@@ -35,7 +36,7 @@ public sealed class DodgeWatch(ArenaMap map, MatchConfig rules)
         {
             // 跑離自己放的爆竹是家常便飯；隊友的與沖天炮不是等著爆的
             if (b.OwnerId == id || b.Trick == Trick.Rocket || me.Team != Teams.None && now.Players[b.OwnerId].Team == me.Team) continue;
-            if (b.Fuse <= Close && MatchSim.BlastReaches(map, b.Pos, me.Pos, rules.Blast(b.Trick), now.Fallen)) _inside[b.Id] = (now.Tick, b.Pos);
+            if (b.Fuse <= Close && MatchSim.BlastReaches(ground, b.Pos, me.Pos, rules.Blast(b.Trick), now.Fallen)) _inside[b.Id] = (now.Tick, b.Pos);
             else if (_inside.TryGetValue(b.Id, out var was)) _inside[b.Id] = (was.Tick, b.Pos);
         }
         if (!dodged || now.Tick < _quietUntil) return false;

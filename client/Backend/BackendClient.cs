@@ -8,6 +8,8 @@ namespace Luckfall.Client;
 public sealed record PlayerStats(int Matches, int Wins, int BestLuck);
 /// <param name="Ranked">至少兩名沒有掛機的真人才列入戰績。</param>
 public sealed record PastMatch(string MatchId, long Time, int Map, int Rank, int Players, int Luck, int Profession, bool Ranked);
+/// <param name="More">還有更早的。</param>
+public sealed record PastPage(PastMatch[] Matches, bool More);
 /// <param name="Name">空白表示帳號已經刪除。</param>
 /// <param name="Left">中途離開，由電腦代打到完。</param>
 public sealed record PastPlayer(string Name, int Profession, int Luck, int Rank, int Hits, int Taken, bool Bot, bool Left, bool Me);
@@ -276,6 +278,10 @@ public sealed class BackendClient
     /// <param name="key">場地與設定；一樣的才放在一起比。</param>
     public Task<DailyScore[]> Daily(string day, string key, int luck, CancellationToken cancel = default) =>
         Guard(async () => (await Call<Dictionary<string, DailyScore[]>>("daily", new { day, key, luck }, cancel))["scores"]);
+
+    /// <summary>往前翻更早的對局，新的在前。</summary>
+    /// <param name="skip">跳過最近幾場。</param>
+    public Task<PastPage> History(int skip, CancellationToken cancel = default) => Guard(() => Call<PastPage>("history", new { skip }, cancel));
 
     /// <summary>自己在各張場地的戰績；沒打過的場地不在裡面。</summary>
     public Task<MapStats[]> MapStats(CancellationToken cancel = default) =>

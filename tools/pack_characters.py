@@ -13,7 +13,8 @@ from PIL import Image, ImageEnhance
 
 CELL, COLUMNS, FOOT_ROW = 48, 9, 37  # FOOT_ROW 要等於 Art.FootY - 1
 ROWS = ["idle", "run", "jump", "hurt", "throw", "cast", "victory", "rest", "swim"]
-SKINS = ["talisman_adept", "formation_master", "fortune_teller", "commoner", "shadow_puppeteer"]
+SKINS = ["talisman_adept", "formation_master", "fortune_teller", "commoner", "shadow_puppeteer",
+         "night_watchman", "gu_witch", "carpenter"]
 ATLAS = Path(__file__).resolve().parent.parent / "assets/characters"
 
 
@@ -69,9 +70,10 @@ def align(row):
 def main(source):
     for skin in SKINS:
         path = ATLAS / f"{skin}.png"
-        old = np.array(Image.open(path).convert("RGBA"))
         atlas = np.zeros((CELL * len(ROWS), CELL * COLUMNS, 4), np.uint8)
-        atlas[: min(len(old), len(atlas))] = old[: len(atlas)]
+        if path.exists():
+            old = np.array(Image.open(path).convert("RGBA"))
+            atlas[: min(len(old), len(atlas))] = old[: len(atlas)]
         for i, name in enumerate(ROWS):
             row = atlas[i * CELL : (i + 1) * CELL]
             strip = source / skin / f"{name}.png"

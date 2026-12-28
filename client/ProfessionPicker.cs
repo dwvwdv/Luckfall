@@ -3,7 +3,7 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>五選一的職業牌，主選單與大廳共用。</summary>
+/// <summary>選職業的牌子，主選單與大廳共用。</summary>
 public partial class ProfessionPicker(Settings settings) : VBoxContainer
 {
     private readonly List<(Profession Job, Label Name)> _names = [];
@@ -29,8 +29,10 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
     public override void _Ready()
     {
         AddThemeConstantOverride("separation", 10);
-        HBoxContainer cards = Ui.Row([.. Enum.GetValues<Profession>().Select(p => Card(p))]);
-        cards.AddThemeConstantOverride("separation", 8);
+        var cards = new GridContainer { Columns = 4, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+        cards.AddThemeConstantOverride("h_separation", 8);
+        cards.AddThemeConstantOverride("v_separation", 8);
+        foreach (Profession p in Enum.GetValues<Profession>()) cards.AddChild(Card(p));
         AddChild(cards);
         _icon = Ui.SkillIcon(settings.Profession);
         _skill = Ui.Text("", 24, Palette.Cinnabar);
@@ -63,7 +65,7 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
     private Button Card(Profession p)
     {
         Button card = Ui.Button("", () => Choose(p));
-        card.CustomMinimumSize = new(120, 152);
+        card.CustomMinimumSize = new(152, 76);
         (card.ToggleMode, card.ButtonGroup, card.ButtonPressed) = (true, _group, p == settings.Profession);
         card.AddThemeStyleboxOverride("normal", Ui.Skin("card", 8));
         card.AddThemeStyleboxOverride("hover", Ui.Skin("quiet_hover", 8));
@@ -72,11 +74,12 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
 
         AtlasTexture frames = Art.Portrait(p);
         _portraits[p] = frames;
-        TextureRect portrait = Ui.Picture(frames, 3);
-        portrait.Position = new(12, 8);
+        TextureRect portrait = Ui.Picture(frames, 2);
+        portrait.Position = new(4, 6);
         card.AddChild(portrait);
         Label name = Ui.Centered(p.Info().Name, 24, Palette.Ink);
-        name.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomWide, LayoutPresetMode.Minsize, 10);
+        name.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        (name.OffsetLeft, name.VerticalAlignment) = (64, VerticalAlignment.Center);
         card.AddChild(name);
         _names.Add((p, name));
         if (p == _wanted)

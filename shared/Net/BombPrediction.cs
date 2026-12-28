@@ -65,16 +65,15 @@ internal sealed class BombPrediction
     private int _early;
     private Buttons _pressed;
     private double _playhead;
-    private ArenaMap _map = Maps.All[0];
     private int _localId;
 
     /// <summary>先畫出來的次數，以及其中被伺服器拒絕的次數，供診斷。</summary>
     public int Shown { get; private set; }
     public int Refused { get; private set; }
 
-    public void Reset(ArenaMap map, int localId, Twist twist)
+    public void Reset(int localId, Twist twist)
     {
-        (_map, _localId, _rules) = (map, localId, twist.Apply(new()));
+        (_localId, _rules) = (localId, twist.Apply(new()));
         _entries.Clear();
         _seen.Clear();
         (_nextId, _lastPlaced, _lastTick, _early, _playhead, Shown, Refused) = (-1, int.MinValue / 2, 0, 0, 0, 0, 0);
@@ -87,7 +86,7 @@ internal sealed class BombPrediction
     /// <param name="stunned">套用這一格之前是否僵直。</param>
     /// <param name="own">套用這一格輸入之後的移動狀態。</param>
     /// <param name="slide">自己的角色畫面上偏離預測位置多少，爆竹才會從看到的腳邊出現。</param>
-    public void Step(uint seq, Buttons input, bool pressed, bool stunned, in MotionState own, Vec2 slide, SnapshotPacket newest)
+    public void Step(uint seq, Buttons input, bool pressed, bool stunned, in MotionState own, Vec2 slide, SnapshotPacket newest, ArenaMap ground)
     {
         _early = pressed ? _rules.BombBufferTicks + 1 : Math.Max(0, _early - 1);
         if (pressed) _pressed = input;
@@ -100,12 +99,12 @@ internal sealed class BombPrediction
         if (at - last < _rules.BombCooldownTicks || active >= MatchSim.BombLimit(_rules, own.Profession)) return;
         _early = 0;
 
-        foreach ((Body start, int fuse) in Tricks.Launch(trick, own, _pressed, _map, _rules))
+        foreach ((Body start, int fuse) in Tricks.Launch(trick, own, _pressed, ground, _rules))
         {
             Body body = start;
             var path = new Vec2[fuse + 1];
             path[0] = body.Pos;
-            for (int i = 1; i < path.Length; i++) { Tricks.Step(trick, ref body, _map, at + i - 1); path[i] = body.Pos; }
+            for (int i = 1; i < path.Length; i++) { Tricks.Step(trick, ref body, ground, at + i - 1); path[i] = body.Pos; }
             _entries.Add(new() { Id = _nextId--, Seq = seq, Path = path, Trick = trick, Placed = at, Offset = slide });
             Shown++;
         }

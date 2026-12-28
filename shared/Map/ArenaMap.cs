@@ -17,7 +17,7 @@ public sealed class ArenaMap
     public const int ScreenRows = 3;
     /// <summary>快照用一個 byte 記哪幾面倒著。</summary>
     public const int MaxScreens = 8;
-    private readonly Tile[] _tiles;
+    private Tile[] _tiles;
     private readonly bool[] _wind;
     private readonly sbyte[] _belt;
     private readonly bool[] _passage;
@@ -130,6 +130,29 @@ public sealed class ArenaMap
     /// <summary>地圖外一律視為實心，任何實體都離不開場地。</summary>
     public Tile At(int x, int y) =>
         x < 0 || y < 0 || x >= Width || y >= Height ? Tile.Solid : _tiles[y * Width + x];
+
+    /// <summary>另一份可以改動的地形，其餘（氣流、水、出生點等）共用同一份。</summary>
+    internal ArenaMap Copy()
+    {
+        var copy = (ArenaMap)MemberwiseClone();
+        copy._tiles = [.. _tiles];
+        return copy;
+    }
+
+    /// <summary>照木匠的木作改動地形。只能用在 <see cref="Copy"/> 出來的那一份。</summary>
+    internal void Alter(WorkSite site)
+    {
+        foreach ((int x, int y) in site.Tiles())
+        {
+            Tile now = At(x, y);
+            if (site.Kind == WorkKind.Gap ? now == Tile.OneWay : now == Tile.Empty)
+                _tiles[y * Width + x] = site.Kind switch { WorkKind.Wall => Tile.Solid, WorkKind.Stage => Tile.OneWay, _ => Tile.Empty };
+        }
+    }
+
+    /// <summary>木匠能不能在這一格蓋東西：要是空的，而且不能堵住密道口或氣運落下的地方。</summary>
+    public bool CanBuild(int x, int y) => At(x, y) == Tile.Empty && !PassageAt(x - 1, y) && !PassageAt(x + 1, y)
+        && !LuckSpawns.Any(l => ToTile(l.X) == x && ToTile(l.Y) == y);
 
     /// <summary>上升氣流：在裡面按住跳躍會一路往上。不影響其他東西。</summary>
     public bool WindAt(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height && _wind[y * Width + x];

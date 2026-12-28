@@ -16,7 +16,7 @@ public static class Art
     private const int FootY = 38;
     /// <summary>腰線在格子內的 y，上下半身分開畫時從這裡切。</summary>
     private const int WaistY = 31;
-    private static readonly string[] SkinNames = ["talisman_adept", "formation_master", "fortune_teller", "commoner", "shadow_puppeteer"];
+    private static readonly string[] SkinNames = ["talisman_adept", "formation_master", "fortune_teller", "commoner", "shadow_puppeteer", "night_watchman", "gu_witch", "carpenter"];
     private static readonly Texture2D[] Skins = [.. SkinNames.Select(n => Load($"characters/{n}"))];
     /// <summary>角色外緣一像素的白色描邊，格子與 <see cref="Skins"/> 相同，由遊戲以玩家顏色著色。</summary>
     private static readonly Texture2D[] Rims = [.. Skins.Select(s => Rim(s, Cell))];
@@ -25,7 +25,8 @@ public static class Art
     [
         "cb483f ab473f 8f3e3c e65044 5a3939", "6c9790 577172 608684 557b7b 4b6062 7ea599 94b8a5",
         "5e454c 906d7e 755664 805f72 b689aa 8e5084 9f6d92 684f55 9c7e85 d4aec9", "f3aa56 d1864f e2944f b9754e ffb951 a36060",
-        "6770ca 494d8a 585baa 52589d 6064bb 4d508f 515596 3b3f62",
+        "6770ca 494d8a 585baa 52589d 6064bb 4d508f 515596 3b3f62", "425880 547aa3 6896bf 6d9ac1 5b86ae 577fa8 4e698f",
+        "7de136 49af49 50ac4d 62ca3b 57bc46 51b44b 5ac240 63a163 97cf64", "e1331f c82a22 b32823 a6241f 924b38 b43f2b 8a3130",
     ];
     /// <summary>符師的深色外袍和頭髮同色，只有格子內 <see cref="RobeY"/> 以下的才是衣服。</summary>
     private const string Robe = "554648 594b4d 5e5052 4f4044 7c6d6d";
@@ -39,9 +40,14 @@ public static class Art
     [
         [0, 1, 2, 3, 4, 5, 6, 4, 5, 6, 7], [0, 1, 2, 3, 4, 5, 6, 7], [0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4, 5, 6, 7],
         [1, 2, 3, 4, 5, 6, 3, 4, 5, 6, 7], [0, 1, 2, 3, 4, 5, 6, 7, 4, 5, 6, 7],
+        [0, 1, 2, 3, 4, 4, 5, 6, 7, 8], [0, 1, 2, 3, 4, 5, 4, 5, 6, 7, 8], [0, 1, 2, 3, 3, 4, 5, 6, 5, 6, 7, 8],
     ];
     /// <summary>游泳的影格順序，與 <see cref="Skins"/> 相同；前幾格是從站姿轉過去，不用。</summary>
-    private static readonly int[][] Swims = [[3, 4, 5, 6, 7, 8], [3, 4, 5, 6, 7], [3, 4, 5, 6, 7, 8, 7, 6, 5, 4], [3, 4, 5, 6, 7], [2, 3, 4, 5, 6, 7]];
+    private static readonly int[][] Swims =
+    [
+        [3, 4, 5, 6, 7, 8], [3, 4, 5, 6, 7], [3, 4, 5, 6, 7, 8, 7, 6, 5, 4], [3, 4, 5, 6, 7], [2, 3, 4, 5, 6, 7],
+        [4, 5, 6, 7, 8], [4, 5, 6, 7, 8, 7, 6, 5], [4, 5, 6, 7, 8],
+    ];
     public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum"), Awning = Load("tiles/awning"), Screen = Load("tiles/screen"), Vat = Load("tiles/vat"), BambooSpring = Load("tiles/bamboo_spring");
     /// <summary>曬著的染布，三色各一格，每格和 <see cref="Screen"/> 一樣大。</summary>
     public static readonly Texture2D DyedCloth = Load("tiles/dyed_cloth");
