@@ -28,6 +28,9 @@ public sealed class PlayerState
     /// </summary>
     public PlayerState Shown;
 
+    /// <summary>更夫最近幾秒每個 tick 站的地方，最舊的在前；其他職業是空的。</summary>
+    public readonly Queue<Vec2> Trail = new();
+
     public PlayerState() => Shown = this;
 
     // 結算統計，不影響勝負
@@ -136,6 +139,10 @@ public enum EventKind : byte
     BagPicked,
     /// <summary>分身散掉。PlayerId 是本尊，OtherId 是炸掉它的人，時間到則是 -1。</summary>
     DecoyGone,
+    /// <summary>踩中毒菇。PlayerId 是踩的人，OtherId 是蠱師。</summary>
+    TrapSprung,
+    /// <summary>木牆或木台被炸壞。PlayerId 是木匠，OtherId 是炸的人，Amount 是 <see cref="WorkKind"/>。</summary>
+    WorkBroken,
 }
 
 /// <summary>給畫面與音效用的一次性事件，不影響規則。PlayerId 是主角，OtherId 是來源玩家，沒有則為 -1。</summary>

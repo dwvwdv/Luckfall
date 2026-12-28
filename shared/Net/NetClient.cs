@@ -68,6 +68,8 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     public LobbyInfo? Lobby { get; private set; }
     public int LocalId { get; private set; }
     public ArenaMap Map { get; private set; } = Maps.All[0];
+    /// <summary>伺服器最後告知的地形：<see cref="Map"/> 加上木匠改過的地方。預測自己的移動與爆竹時用。</summary>
+    private ArenaMap _ground = Maps.All[0];
     /// <summary>第一份快照到達前為 null。</summary>
     public MatchSnapshot? Current { get; private set; }
     public IReadOnlyList<GameEvent> Events => _events;
@@ -186,13 +188,14 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     private void Begin(MatchStartInfo info)
     {
         (LocalId, Map, _cards, Watching) = (info.LocalId, info.BuildMap(), info.Cards, info.Watching);
+        _ground = Map;
         _unacked.Clear();
         _buffer.Clear();
         _eventQueue.Clear();
         _events.Clear();
         _shouts = new();
         (_seq, _error, Current, _roundTrip, _received) = (0, Vec2.Zero, null, null, ulong.MaxValue);
-        _bombs.Reset(Map, LocalId, Twist = info.Twist);
+        _bombs.Reset(LocalId, Twist = info.Twist);
         (_ackedInput, _switched, Covered) = (Buttons.None, false, false);
         (_again, NextMaps, Series) = ([], [], SeriesInfo.None);
         MatchNumber++;
@@ -210,6 +213,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         else if (_buffer[^1].State.Tick - packet.State.Tick is < HistoryTicks and var late) _received |= 1ul << late;
         _buffer.Insert(at + 1, packet);
         if (!newest) return;
+        _ground = packet.State.Ground(Map);
         Reconcile(packet);
         _bombs.Confirm(packet);
     }
@@ -253,7 +257,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         if (covered || !playing) return;
         // 和伺服器還手時的處理一致，第一下按鍵才不會被當成電腦按著的那一個
         if (packet.Covered) _predicted.Prev = _ackedInput;
-        foreach (var (seq, input, _) in _unacked.Skip(from)) PlayerMotion.Step(ref _predicted, input, Map, BombPrediction.Expected(packet, seq));
+        foreach (var (seq, input, _) in _unacked.Skip(from)) PlayerMotion.Step(ref _predicted, input, _ground, BombPrediction.Expected(packet, seq));
     }
 
     private Buttons _lastKeys;
@@ -290,8 +294,8 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
             bool bomb = input.HasFlag(Buttons.Bomb) && !(Covered ? _ackedInput : _predicted.Prev).HasFlag(Buttons.Bomb);
             bool stunned = _predicted.Stun > 0;
             if (Covered) Replay(_buffer[^1]);
-            else PlayerMotion.Step(ref _predicted, input, Map, BombPrediction.Expected(_buffer[^1], _seq));
-            if (!Covered) _bombs.Step(_seq, input, bomb, stunned, _predicted, _error, _buffer[^1]);
+            else PlayerMotion.Step(ref _predicted, input, _ground, BombPrediction.Expected(_buffer[^1], _seq));
+            if (!Covered) _bombs.Step(_seq, input, bomb, stunned, _predicted, _error, _buffer[^1], _ground);
             Send(Wire.Input(_seq, [.. _unacked.TakeLast(Wire.InputRedundancy).Select(u => u.Input)]), false);
         }
 
@@ -348,14 +352,14 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         var orbs = b.Orbs.ToDictionary(x => x.Id);
         var bags = b.Bags.ToDictionary(x => x.Id);
         var decoys = b.Decoys.ToDictionary(x => x.Id);
-        // 有分身的人露餡時，本尊和分身會在快照裡對調位子；跳得比跑得還遠就直接換過去，不要滑過去洩漏是誰換誰
+        // 更夫倒更也是直接換過去。有分身的人露餡時，本尊和分身會在快照裡對調位子；跳得比跑得還遠就直接換過去，不要滑過去洩漏是誰換誰
         float stride = Math.Max(1, b.Tick - a.Tick) * MaxStride;
-        Vec2 Step(int owner, Vec2 x, Vec2 y) => (a.Decoys.Any(d => d.OwnerId == owner) || b.Decoys.Any(d => d.OwnerId == owner)) && x.DistanceTo(y) > stride ? Nearer(x, y) : Mix(x, y);
+        Vec2 Step(int owner, Vec2 x, Vec2 y) => (b.Players[owner].Profession == Profession.NightWatchman || a.Decoys.Any(d => d.OwnerId == owner) || b.Decoys.Any(d => d.OwnerId == owner)) && x.DistanceTo(y) > stride ? Nearer(x, y) : Mix(x, y);
         MatchSnapshot near = t < 1 ? a : b;
         return new()
         {
             Tick = near.Tick, Phase = near.Phase, CountdownLeft = near.CountdownLeft, TicksLeft = near.TicksLeft,
-            PendingNatural = near.PendingNatural, Fallen = near.Fallen, Zones = near.Zones, SkillCooldown = near.SkillCooldown,
+            PendingNatural = near.PendingNatural, Fallen = near.Fallen, Zones = near.Zones, Traps = near.Traps, Works = near.Works, SkillCooldown = near.SkillCooldown,
             Players = [.. near.Players.Select((p, i) => p with { Pos = Step(i, a.Players[i].Pos, b.Players[i].Pos) })],
             Bombs = [.. near.Bombs.Select(x => t < 1 && bombs.TryGetValue(x.Id, out BombView y) ? x with { Pos = Mix(x.Pos, y.Pos) } : x)],
             Orbs = [.. near.Orbs.Select(x => t < 1 && orbs.TryGetValue(x.Id, out OrbView y) ? x with { Pos = Mix(x.Pos, y.Pos) } : x)],
