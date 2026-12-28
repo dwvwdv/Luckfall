@@ -6,7 +6,7 @@ namespace Luckfall.Client;
 /// <summary>靠近地圖機關或福袋、拿到特殊爆竹時，在旁邊寫出用法；這一局用過一次就不再出現，兩局都用過以後就不再提。單機與連線都有。</summary>
 public partial class GimmickHint(ArenaMap map) : Node2D
 {
-    private const int S = ArenaMap.TileSize, Reach = 4, FontSize = 12, PadX = 7;
+    private const int S = ArenaMap.TileSize, Reach = 4;
     /// <summary>連續被氣流托住這麼多 tick 才算學會，路過跳一下不算。</summary>
     private const int LearnTicks = 8;
     /// <summary>離福袋多近才提示，像素。</summary>
@@ -32,6 +32,18 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     private Vec2 _last;
     private int _riding, _rolling, _sliding, _wading, _blown, _covered;
     private Vector2 _at;
+    private bool _large;
+    /// <summary>鏡頭拉遠時字放大一倍，才看得清楚。</summary>
+    public bool Large
+    {
+        get => _large;
+        // 位置要跟著重算
+        set { if (_large != value) { _large = value; _text = ""; QueueRedraw(); } }
+    }
+    private int FontSize => _large ? 24 : 12;
+    /// <summary>離腳底多高，要讓過頭上的名字與箭頭。</summary>
+    private int Above => _large ? 80 : 60;
+    private int PadX => _large ? 14 : 7;
     /// <summary>頭上多寫了東西時，提示再往上讓。</summary>
     public float Lift { private get; set; }
     private string _text = "";
@@ -103,7 +115,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         // 站著才找，跳躍途中不讓字跟著跳動
         if (!me.OnGround) text = _text;
         else if (Usage(me, bags) is { } usage)
-            (_topic, text, at) = (usage.Topic, usage.Text, new(me.Pos.X, me.Pos.Y - 60 - Lift));
+            (_topic, text, at) = (usage.Topic, usage.Text, new(me.Pos.X, me.Pos.Y - Above - Lift));
         else if (Nearest(me.Pos) is { } spot)
         {
             (_topic, text) = !_known.Contains(Topic.Screen) && ScreenBeside(me.Pos) >= 0 ? (Topic.Screen, $"{(map.Look == Maps.Dyeworks ? "染布" : "屏風")}擋得住爆炸，炸到會倒")
@@ -117,7 +129,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
                 : map.PassageAt(spot.X, spot.Y) ? (Topic.Passage, "走進洞口，從對面出來")
                 : (Topic.Drum, map.Look == Maps.Market ? "踩上布棚會彈起" : map.Look == Maps.Dyeworks ? "踩上染缸會彈起" : map.Look == Maps.BambooGrove ? "踩上竹床會彈起" : "踩上大鼓會彈起");
             // 高度要讓過頭上的名字與箭頭
-            at = new Vector2((spot.X + .5f) * S, me.Pos.Y - 60 - Lift);
+            at = new Vector2((spot.X + .5f) * S, me.Pos.Y - Above - Lift);
         }
         // 特殊爆竹拿在手上時要一直看得到怎麼用，其他的看夠久就收起來
         if (text != "" && Visible && _topic < Topic.Big)
@@ -137,7 +149,7 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     /// <summary>按鍵名稱用 ` 包起來，畫的時候換成金色。</summary>
     private string Key(Buttons button) => $"`{NameOf(button)}`";
 
-    private static float Width(string text) => TextFont.GetStringSize(text.Replace("`", ""), HorizontalAlignment.Left, -1, FontSize).X;
+    private float Width(string text) => TextFont.GetStringSize(text.Replace("`", ""), HorizontalAlignment.Left, -1, FontSize).X;
 
     /// <summary>底牌的範圍。</summary>
     private Rect2 Plate() => new(Baseline() - new Vector2(PadX, FontSize + 2), new(Width(_text) + PadX * 2, FontSize + 9));
@@ -175,9 +187,9 @@ public partial class GimmickHint(ArenaMap map) : Node2D
 
     private static Font TextFont => ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
 
-    /// <summary>字原本在腳上方 60，改到腳下時要讓過平台與底下的吊飾。</summary>
+    /// <summary>字原本在腳上方，改到腳下時要讓過平台與底下的吊飾。</summary>
     private Vector2 Baseline() =>
-        (_at + new Vector2(-Width(_text) / 2, _below ? 60 + 24 : 0)).Round();
+        (_at + new Vector2(-Width(_text) / 2, _below ? Above + FontSize * 2 : 0)).Round();
 
     /// <summary>同一層上最近、而且還沒學會的機關。</summary>
     private Vector2I? Nearest(Vec2 feet)
