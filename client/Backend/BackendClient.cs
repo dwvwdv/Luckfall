@@ -12,7 +12,10 @@ public sealed record PastMatch(string MatchId, long Time, int Map, int Rank, int
 public sealed record PastPage(PastMatch[] Matches, bool More);
 /// <param name="Name">空白表示帳號已經刪除。</param>
 /// <param name="Left">中途離開，由電腦代打到完。</param>
-public sealed record PastPlayer(string Name, int Profession, int Luck, int Rank, int Hits, int Taken, bool Bot, bool Left, bool Me, bool Idle = false);
+public sealed record PastPlayer(string Name, int Profession, int Luck, int Rank, int Hits, int Taken, bool Bot, bool Left, bool Me, bool Idle = false, int Team = Teams.None);
+
+/// <param name="Why">不列入戰績的原因；真人太少時沒有，舊的對局也沒有。</param>
+public sealed record PastDetail(PastPlayer[] Players, string[]? Why = null);
 /// <summary>某個職業列入戰績的場數與奪運次數。</summary>
 public sealed record JobStats(int Profession, int Matches, int Wins);
 
@@ -241,8 +244,8 @@ public sealed class BackendClient
     public string UserId => _session?.UserId ?? "";
 
     /// <summary>最近對局裡的某一場，所有人的結果，依名次排好。</summary>
-    public Task<PastPlayer[]> MatchDetail(string matchId, CancellationToken cancel = default) =>
-        Guard(async () => (await Call<Dictionary<string, PastPlayer[]>>("match_detail", new { matchId }, cancel))["players"], "找不到這場對局，或後端還沒更新");
+    public Task<PastDetail> MatchDetail(string matchId, CancellationToken cancel = default) =>
+        Guard(() => Call<PastDetail>("match_detail", new { matchId }, cancel), "找不到這場對局，或後端還沒更新");
 
     /// <param name="friends">只和好友比，名次重新算。</param>
     public Task<Board> Leaderboard(string board, bool friends = false, CancellationToken cancel = default) =>

@@ -737,7 +737,19 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         foreach (Seat s in _seats) s.Vote = -1;
         _againStale = true;
         Log?.Invoke("終局：" + string.Join("、", Sim.Ranking().Select(r => $"{r.Rank}.{r.Name} {r.Luck}")));
-        MatchEnded?.Invoke(new(Guid.NewGuid(), _arena != null ? MatchReport.OwnArena : _map, Sim.Config.MatchTicks / MatchConfig.TickRate, Sim.Config.MatchTicks != config.Match.MatchTicks || _cutShort || _arena != null || _settings.Teamed || _twist != Twist.None || _cards.Length < MatchSim.MinPlayers, [.. Sim.Ranking().Select(Report)]) { Series = _cutShort ? null : Decided(Series) });
+        string[] why = [.. Oddities()];
+        MatchEnded?.Invoke(new(Guid.NewGuid(), _arena != null ? MatchReport.OwnArena : _map, Sim.Config.MatchTicks / MatchConfig.TickRate, why.Length > 0, [.. Sim.Ranking().Select(Report)]) { Why = why, Series = _cutShort ? null : Decided(Series) });
+    }
+
+    /// <summary>這一局哪裡和一般的不同；有任何一項就不能和其他場比較，不列入戰績。</summary>
+    private IEnumerable<string> Oddities()
+    {
+        if (_settings.Teamed) yield return "分隊";
+        if (_twist != Twist.None) yield return Twists.All[(int)_twist].Name;
+        if (_arena != null) yield return "自己畫的場地";
+        if (Sim!.Config.MatchTicks != config.Match.MatchTicks) yield return "改過時間";
+        if (_cards.Length < MatchSim.MinPlayers) yield return $"不到 {MatchSim.MinPlayers} 人";
+        if (_cutShort) yield return "對手都離開了";
     }
 
     /// <summary>總冠軍出來了而且真的贏過人才值得說，標準和稱號一樣。</summary>
@@ -749,7 +761,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         PlayerState p = Sim!.Players[r.PlayerId];
         Seat? seat = _seats.Find(s => s.PlayerId == r.PlayerId);
         return new(seat?.UserId, r.Name, (int)p.Profession, r.Luck, r.Rank, p.HitsLanded, p.HitsTaken, seat is { Connection: null },
-            seat != null && seat.BusySeconds * IdleShare < Sim.Config.MatchTicks / MatchConfig.TickRate);
+            seat != null && seat.BusySeconds * IdleShare < Sim.Config.MatchTicks / MatchConfig.TickRate) { Team = p.Team };
     }
 
     /// <summary>每人一份：算命師看得到別人看不到的東西，不能共用同一個封包。</summary>

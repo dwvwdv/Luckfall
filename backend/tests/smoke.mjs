@@ -187,7 +187,7 @@ test("看得到自己打過的那一場所有人的結果，別人的場次看�
   await report(m);
   const see = async u => await u.rpc("match_detail", { matchId: m.matchId });
   const { players } = (await see(a)).body;
-  assert.deepEqual(players[0], { name: "甲", profession: 0, luck: 9, rank: 1, hits: 4, taken: 2, bot: false, left: false, idle: false, me: true });
+  assert.deepEqual(players[0], { name: "甲", profession: 0, luck: 9, rank: 1, hits: 4, taken: 2, bot: false, left: false, idle: false, me: true, team: 0 });
   assert.deepEqual(players.map(p => [p.name, p.bot, p.left, p.me]), [["甲", false, false, true], ["乙", false, true, false], ["電腦", true, false, false]]);
   assert.equal((await see(c)).status, 404);
   for (const matchId of [undefined, 5, "x", randomUUID()]) assert.equal((await a.rpc("match_detail", { matchId })).status, 404);
@@ -218,7 +218,10 @@ test("只有一名真人的對局留在歷史，不進戰績", async () => {
 
 test("房主改過時間的對局只留在歷史", async () => {
   const [a, b] = await Promise.all(["甲", "乙"].map(login));
-  assert.equal((await report({ ...match(player(a.id, 1, 5), player(b.id, 2, 1)), casual: true })).body.ranked, false);
+  const odd = { ...match(player(a.id, 1, 5, { team: 1 }), player(b.id, 2, 1, { team: 2 })), casual: true, why: ["分隊", 5, "改過時間"] };
+  assert.equal((await report(odd)).body.ranked, false);
+  const seen = (await a.rpc("match_detail", { matchId: odd.matchId })).body;
+  assert.deepEqual([seen.why, seen.players.map(p => p.team)], [["分隊", "改過時間"], [1, 2]], "說得出為什麼不列入");
   const p = (await a.rpc("profile")).body;
   assert.deepEqual([p.stats.matches, p.history.length], [0, 1]);
 });

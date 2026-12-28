@@ -999,6 +999,8 @@ public partial class Hud : CanvasLayer
     /// <summary>一排一起歡呼的角色，放大三倍。</summary>
     private sealed partial class Squad(PlayerView[] members, Func<int, int> palOf) : Control
     {
+        // 先查好：離開對局後結算畫面還會多畫一格，那時已經查不到了
+        private readonly int[] _pals = [.. members.Select(m => palOf(m.Id))];
         public const int Width = 348;
         private const int Scaling = 3, Body = 32, Tall = 52;
         private float _time;
@@ -1021,7 +1023,7 @@ public partial class Hud : CanvasLayer
             for (int i = members.Length - 1; i >= 0; i--)
             {
                 float x = (float)Width / Scaling / 2 + (i % 2 == 0 ? -i / 2 : (i + 1) / 2) * gap - (members.Length % 2 == 0 ? gap / 2 : 0);
-                PalView.Stand(this, palOf(members[i].Id), new(x, Tall), _time);
+                PalView.Stand(this, _pals[i], new(x, Tall), _time);
                 Art.DrawPlayer(this, members[i], new(x, Tall), _time, Colors.White, Art.Pose.Victory);
                 if (i == 0) Effects.DrawCrown(this, new(x, 9));
             }

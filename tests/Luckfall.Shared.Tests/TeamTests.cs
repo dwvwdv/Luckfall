@@ -150,7 +150,10 @@ public class TeamTests
         lan.Tick(3);
         Assert.Equal(B, late.Current!.Players[late.LocalId].Team);
         lan.Tick(80);
-        Assert.True(Assert.Single(lan.Reports).Casual);
+        MatchReport report = Assert.Single(lan.Reports);
+        Assert.True(report.Casual);
+        Assert.Contains("分隊", report.Why);
+        Assert.Equal(3, report.Players.Count(p => p.Team == B));
     }
 
     [Fact]

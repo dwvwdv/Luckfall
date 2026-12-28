@@ -104,6 +104,7 @@ public class BackendTests
         for (int i = 0; i < 200 * MatchConfig.TickRate && s.Reports.Count == 0; i++) s.Rooms.Tick();
         MatchReport report = Assert.Single(s.Reports);
         Assert.Equal((180, true), (report.Seconds, report.Casual));
+        Assert.Equal(["改過時間"], report.Why);
     }
 
     [Fact]
@@ -119,7 +120,9 @@ public class BackendTests
         guest.SetReady(true);
         for (int i = 0; i < 200 * MatchConfig.TickRate && s.Reports.Count == 0; i++) s.Rooms.Tick();
         Assert.Equal((Twist.Both, Twist.Both), (host.Twist, guest.Twist));
-        Assert.True(Assert.Single(s.Reports).Casual);
+        MatchReport report = Assert.Single(s.Reports);
+        Assert.True(report.Casual);
+        Assert.Equal(["天翻地覆", "改過時間"], report.Why);
     }
 
     [Fact]
@@ -209,6 +212,7 @@ public class BackendTests
         for (int i = 0; i < 320 * MatchConfig.TickRate && s.Reports.Count == 0; i++) s.Rooms.Tick();
         MatchReport report = Assert.Single(s.Reports);
         Assert.False(report.Casual);
+        Assert.Empty(report.Why);
         Assert.Equal((4, 4), (report.Players.Length, report.Players.Count(p => p.UserId != null)));
     }
 
