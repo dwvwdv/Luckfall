@@ -114,7 +114,7 @@ public static class PlayerInput
     };
 
     /// <summary>四個喊話鍵連在一起時寫成「1-4」，否則逐一列出。</summary>
-    private static string ShoutKeyNames()
+    public static string ShoutKeyNames()
     {
         int[] keys = [.. ShoutSticks.Select((_, i) => Keys[Actions.Length + i][0])];
         string Name(int i) => KeyName((Key)keys[i]);
