@@ -8,6 +8,9 @@ namespace Luckfall.Client;
 /// <param name="Map">先播哪一張場地。</param>
 public sealed record Festival(string Name, string Greeting, string Map)
 {
+    /// <summary>過年的幾天，主頁配樂加上鑼鼓；中秋、重陽這類節日照常。</summary>
+    public bool Drums => Map == "除夕";
+
     private static readonly ChineseLunisolarCalendar Lunar = new();
 
     /// <summary>不是節日就是 null。</summary>

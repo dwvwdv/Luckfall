@@ -414,7 +414,42 @@ def stream():
 
 def home():
     """主頁與大廳的配樂：慢板，笛子主奏，古箏只點幾個音。"""
-    beat, bars = 60 / 69, 12
+    length, layers = homely(60 / 69)
+    loop("home", length, layers, 3, .45)
+
+
+def feast():
+    """過年那幾天的主頁配樂：同一首曲子奏快一點，加上咚咚鏘的鑼鼓。用自己的亂數。"""
+    beat = 60 / 92
+    length, layers = homely(beat)
+    own = np.random.default_rng(73)
+    env = lambda n, k: np.exp(-seconds(n) * k)
+    noise = lambda n: own.uniform(-1, 1, int(n * RATE))
+
+    def dong(high):
+        return mix(.4, (0, 1, sweep(.4, high * 1.9, high, 40) * env(.4, 13)), (0, .35, lowpass(noise(.04), 2500) * env(.04, 90)))
+
+    def qiang():
+        """小鑼尾音往上翹，再疊一片鈸。"""
+        hiss = noise(.35)
+        return mix(.7, (0, .55, sweep(.7, 560, 640, 9) * env(.7, 8)), (0, .3, bell(.7, 640, GONG, 7)), (0, .3, (hiss - lowpass(hiss, 4500)) * env(.35, 14)))
+
+    # 咚咚鏘、咚咚鏘、咚鏘咚鏘咚咚鏘，四小節一輪
+    drums = [0, 1, 4, 5, 8, 10, 12, 12.5, 13]
+    gongs = [2, 6, 9, 11, 14]
+    for bar in range(0, 12, 4):
+        # 笛子休息的最後四小節換鑼鼓當主角
+        loud = 1 if bar == 8 else .6
+        for b in drums:
+            layers.append(((bar * 4 + b) * beat, .34 * loud, dong(150 if b % 4 == 0 else 190)))
+        for b in gongs:
+            layers.append(((bar * 4 + b) * beat, (.3 if b < 14 else .4) * loud, qiang()))
+    loop("feast", length, layers, 3, .45)
+
+
+def homely(beat):
+    """主頁曲子的長度與各聲部。"""
+    bars = 12
     own = np.random.default_rng(52)
     phrases = [
         [(0, 2, 7), (2, 1, 8), (3, 1, 9)], [(0, 3.4, 7)],
@@ -437,7 +472,7 @@ def home():
             layers.append((at + 2.5 * beat, .3, pluck(note(chord[2] + 5), 2.5, .4, own)))
         if bar % 4 == 0:
             layers.append((at, .1, bell(4, 392, CHIME, 1)))
-    loop("home", beat * 4 * bars, layers, 3, .45)
+    return beat * 4 * bars, layers
 
 
 def ambience():
@@ -606,4 +641,5 @@ if __name__ == "__main__":
     cloud()
     stamp()
     more_shouts()
+    feast()
     blasts()
