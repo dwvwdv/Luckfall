@@ -47,7 +47,7 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 
 給別台電腦的人玩時，修改 `backend/.env`：`GAME_HOST` 填他們連得到的位址，`BIND_ADDRESS` 改成 `0.0.0.0`，再執行一次 `docker compose up -d`。
 
-`backend/tests/match.sh` 會用兩個真正的客戶端從登入跑到結算。
+`backend/tests/match.sh` 會用兩個真正的客戶端從登入跑到結算。`node backend/tests/pages.mjs` 會造出資料全滿的帳號，把線上的每一頁打開一次，字或按鈕超出畫面就失敗；線上多了新頁面或新的一行，要在 `tests/menus.gd` 的 `_online` 與這裡的資料補上。
 
 客戶端用官方 Nakama .NET SDK 3.24.0，全部包在 `client/Backend/BackendClient.cs`。SDK 預設的 WebSocket 轉接器在關閉 IPv6 的電腦上連不出去，所以改用內建的 `WebSocketStdlibAdapter`。
 
