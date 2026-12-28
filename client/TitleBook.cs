@@ -79,7 +79,7 @@ public partial class TitleBook(Settings settings) : Panel
         int all = All.Length + Titles.Mastery.Count;
         Button done = Ui.Button("完成", () => _close());
         // 清單長，說明和按鈕同一行才放得下
-        HBoxContainer foot = Ui.Row(Ui.Text(have == 0 ? "打完一局在結算頒發" : $"收集了 {have} / {all}，戴上稱號，爆竹會炸出它的花樣，朋友也看得到", 24, Palette.Jade), Ui.Small("裝扮", () => AddChild(new PalBook(settings))), done);
+        HBoxContainer foot = Ui.Row(Ui.Text(have == 0 ? "打完一局在結算頒發" : $"收集了 {have} / {all}，戴上就炸出它的花樣", 24, Palette.Jade), Ui.Small("最近對局", () => AddChild(new Journal())), Ui.Small("裝扮", () => AddChild(new PalBook(settings))), done);
         foot.AddThemeConstantOverride("separation", 28);
         box.AddChild(foot);
         done.GrabFocus();

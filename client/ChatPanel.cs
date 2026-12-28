@@ -91,8 +91,8 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<bool
         return true;
     }
 
-    /// <summary>大廳與結算沒有人可以冒泡泡，喊話就當成聊天送出。</summary>
-    private void Shout(int line)
+    /// <summary>大廳與結算沒有人可以冒泡泡，觀戰的人又不在場上，喊話就當成聊天送出。</summary>
+    public void Shout(int line)
     {
         if (session.Client.State is not (NetState.Lobby or NetState.Playing)) return;
         if (_limit.TryUse()) session.Client.Chat(Shouts.Lines[line]);
@@ -133,8 +133,8 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<bool
             b.FocusMode = Control.FocusModeEnum.None;
             _people.AddChild(b);
         }
-        // 手機打字慢，大廳與結算又沒有「喊」的按鈕
-        if (Handheld.Is && dock() != null)
+        // 手機打字慢，大廳與結算又沒有「喊」的按鈕，觀戰也是
+        if (Handheld.Is && (dock() != null || session.Client.Watching))
         {
             foreach (int line in PlayerInput.Phrases)
             {
@@ -195,12 +195,15 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<bool
                 _speakers.Insert(0, line.Name);
                 if (Typing) ListPeople();
             }
-            RichTextLabel label = Add($"{line.Name}：", Palette.Players[line.Seat % Palette.Players.Count].Lightened(.35f), line.Name);
+            // 觀戰的人不在場上，用玩家的顏色會被當成別人
+            bool aside = area == null && session.Client.Current?.Players.Any(p => p.Name == line.Name) == false;
+            RichTextLabel label = Add($"{line.Name}{(aside ? "（觀戰）" : "")}：", aside ? Palette.PaperShade : Palette.Players[line.Seat % Palette.Players.Count].Lightened(.35f), line.Name);
             label.PushColor(Palette.Paper);
             label.AddText(line.Text);
             label.Pop();
             Heard?.Invoke(line);
-            if (area != null && Shouts.Lines.ToList().IndexOf(line.Text) is >= 0 and var known) Audio.Instance?.Play(Audio.Sound.ShoutFortune + Shouts.Voice(known));
+            // 場上的人喊話有自己的聲音，只補大廳、結算與觀戰的人喊的
+            if ((area != null || aside) && Shouts.Lines.ToList().IndexOf(line.Text) is >= 0 and var known) Audio.Instance?.Play(Audio.Sound.ShoutFortune + Shouts.Voice(known));
         }
         bool any = false;
         for (int i = 0; i < _lines.Count; i++)

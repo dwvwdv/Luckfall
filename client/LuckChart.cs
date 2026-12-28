@@ -13,6 +13,8 @@ public sealed partial class LuckChart(IReadOnlyList<int[]> all, int seconds, (st
     private const float DrawSeconds = 1.2f;
     /// <summary>點太密會擠成一團鋸齒，整場最多取這麼多點。</summary>
     private const int Points = 50;
+    /// <summary>氣運散落再撿起來大約花這麼久，算成同一次漲跌。</summary>
+    private const int SwingSeconds = 3, WorthTelling = 20;
     private readonly int[][] _samples = all.Count <= Points ? [.. all] : [.. Enumerable.Range(0, Points).Select(i => all[i * (all.Count - 1) / (Points - 1)])];
     private float _shown;
 
@@ -70,6 +72,26 @@ public sealed partial class LuckChart(IReadOnlyList<int[]> all, int seconds, (st
             DrawRect(new Rect2(tip - new Vector2(3, 3), new(6, 6)), lines[i].Color);
         }
         if (_shown < 1) return;
+        if (mine >= 0)
+        {
+            Mark(Swing(-1), Palette.Cinnabar);
+            Mark(Swing(1), Palette.Jade);
+        }
+        // 圓點落在線上，數字寫在外側：跌的在下、漲的在上，貼著邊時往裡面收
+        void Mark((int At, int By) swing, Color color)
+        {
+            if (swing.By == 0) return;
+            float sample = swing.At * (_samples.Length - 1f) / (all.Count - 1);
+            int from = Math.Min((int)sample, _samples.Length - 2);
+            var at = new Vector2(X(sample), Y(Mathf.Lerp(_samples[from][mine], _samples[from + 1][mine], sample - from)));
+            string text = $"{swing.By:+0;-0}";
+            float width = font.GetStringSize(text, HorizontalAlignment.Left, -1, FontSize).X;
+            var spot = new Vector2(Mathf.Clamp(at.X - width / 2, plot.Position.X + 4, plot.End.X - width - 4), Mathf.Clamp(at.Y + (swing.By < 0 ? 34 : -16), plot.Position.Y + 22, plot.End.Y - 4));
+            DrawRect(new Rect2(at - new Vector2(8, 8), new(16, 16)), Palette.Ink);
+            DrawRect(new Rect2(at - new Vector2(5, 5), new(10, 10)), color);
+            DrawStringOutline(font, spot, text, HorizontalAlignment.Left, -1, FontSize, 12, Palette.Paper);
+            DrawString(font, spot, text, HorizontalAlignment.Left, -1, FontSize, color);
+        }
         // 名字寫在線的右端，氣運相近時往下讓開；碰到底就整串往上推，不蓋到時間
         int[] order = [.. Enumerable.Range(0, lines.Length).OrderByDescending(i => _samples[^1][i])];
         var rows = new float[order.Length];
@@ -81,6 +103,19 @@ public sealed partial class LuckChart(IReadOnlyList<int[]> all, int seconds, (st
             DrawLine(new(plot.End.X + 7, Y(_samples[^1][order[k]])), new(plot.End.X + 20, rows[k]), line.Color, 2);
             DrawString(font, new(plot.End.X + 26, rows[k] + 8), Fit(font, line.Name), HorizontalAlignment.Left, -1, FontSize, line.Color);
         }
+    }
+
+    /// <summary>自己的氣運在 <see cref="SwingSeconds"/> 秒內漲或跌得最多的那一次；不夠大就是 0。</summary>
+    /// <param name="sign">1 找漲最多，-1 找跌最多。</param>
+    private (int At, int By) Swing(int sign)
+    {
+        (int At, int By) best = default;
+        for (int i = SwingSeconds; i < all.Count; i++)
+        {
+            int by = all[i][mine] - all[i - SwingSeconds][mine];
+            if (by * sign > best.By * sign) best = (i, by);
+        }
+        return Math.Abs(best.By) >= WorthTelling ? best : default;
     }
 
     /// <summary>橫線大約四到六條，數字取整。</summary>

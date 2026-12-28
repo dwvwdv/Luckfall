@@ -49,6 +49,8 @@ public partial class Hud : CanvasLayer
     public Func<int, int> PalOf { private get; init; } = _ => 0;
     /// <summary>這一局剛得到的跟班。</summary>
     public string[] Joined { get; set; } = [];
+    /// <summary>這一局剛做完的今日差事，沒有就是空字串。</summary>
+    public string Errand { get; set; } = "";
     private Label? _record;
     /// <summary>那行最寬多少，紙牌才不會比排行表撐得更寬。</summary>
     private const float RecordWidth = 1120;
@@ -681,7 +683,7 @@ public partial class Hud : CanvasLayer
         {
             fresh.Visible = news != "";
             // 一個都還沒戴的人多半不知道可以戴
-            tip.Visible = Joined.Length > 0 || news != "" && Settings.Title == "";
+            tip.Visible = Joined.Length > 0 || Errand != "" || news != "" && Settings.Title == "";
             // 底下最多兩行，再多紙牌會超出畫面；有新稱號就讓給它
             for (int i = 0; i < told.Count; i++) told[i].Visible = i < (tip.Visible ? 0 : fresh.Visible ? 1 : 2);
         }
@@ -703,6 +705,7 @@ public partial class Hud : CanvasLayer
         void ShowNews()
         {
             if (news != "") (fresh.Text, tip.Text) = ($"新稱號：{news}", "到稱號簿戴上看看");
+            if (Errand != "") tip.Text = Errand;
             if (Joined.Length > 0) tip.Text = Joined.Length == 1 ? $"新跟班：{Joined[0]}，稱號簿的「裝扮」" : $"新跟班 {Joined.Length} 隻，稱號簿的「裝扮」";
         }
         Action cheer = () =>

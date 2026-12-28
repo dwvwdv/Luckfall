@@ -10,6 +10,8 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
     private Label _summary = null!, _skill = null!;
     private TextureRect _icon = null!;
     private Control? _corner;
+    /// <summary>今日差事要用的職業，牌上蓋個字。</summary>
+    private readonly Profession? _wanted = Errands.Wanted();
 
     private readonly ButtonGroup _group = new();
 
@@ -77,6 +79,16 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
         name.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomWide, LayoutPresetMode.Minsize, 10);
         card.AddChild(name);
         _names.Add((p, name));
+        if (p == _wanted)
+        {
+            // 單寫「差」會被當成這個職業很差
+            var seal = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
+            seal.AddThemeStyleboxOverride("panel", Ui.Box(Palette.Cinnabar, 2));
+            seal.AddChild(Ui.Text("今", 24, Palette.Paper));
+            seal.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight, LayoutPresetMode.Minsize, 6);
+            seal.GrowHorizontal = GrowDirection.Begin;
+            card.AddChild(seal);
+        }
         return card;
     }
 
