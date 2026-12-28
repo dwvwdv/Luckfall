@@ -52,6 +52,8 @@ jobs:
           dotnet build ../Luckfall.csproj
           godot --headless --path .. --import
           tests/match.sh
+      - name: 線上的每一頁填滿時都放得進畫面
+        run: node tests/pages.mjs
       - name: 架站統計數得到剛才的對局
         run: ./stats.sh | tee /dev/stderr | tail -1 | grep -Eq "^../..　 *[1-9]"
       - name: 平衡資料認得每一種職業與場地的名字
