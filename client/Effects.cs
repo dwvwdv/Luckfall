@@ -222,6 +222,21 @@ public sealed class Effects
             });
     }
 
+    /// <summary>雨天踩過濕地濺起水珠，雪天踢起雪粉；落地時往兩邊散開，跑的時候每個 tick 補一點。</summary>
+    public void Tread(Vector2 feet, float speed, bool snow, bool landed)
+    {
+        if (!landed && GD.Randf() > .35f) return;
+        for (int i = 0; i < (landed ? 10 : 2); i++)
+        {
+            float side = landed ? GD.Randf() * 2 - 1 : -Mathf.Sign(speed) * GD.Randf();
+            Add(new()
+            {
+                Kind = BitKind.Spark, Pos = feet + new Vector2(side * 6, -1), Vel = new(side * (landed ? 90 : 60), -(snow ? 35 : 50) - GD.Randf() * (landed ? 70 : 45)),
+                Life = .25f + GD.Randf() * .2f, Color = snow ? Colors.White : GD.Randf() < .5f ? WaterView.Water : WaterView.Foam, Seed = GD.Randf(),
+            });
+        }
+    }
+
     /// <summary>雪地很亮，冰屑要深一點才看得到。</summary>
     private static readonly Color Shard = new("2f78a4");
 
