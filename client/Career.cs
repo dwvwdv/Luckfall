@@ -42,6 +42,10 @@ public static class Career
         return Enum.GetValues<Profession>().Count(p => file.GetValue(Won, $"{p}", 0).AsInt32() + Elsewhere.Sum("career", Won, $"{p}") >= Titles.MasteryWins);
     }
 
+    /// <summary>後來才加的職業，還沒用過。原本就有的不算，免得第一次玩的人看到一整排「新」。</summary>
+    public static bool Untried(Profession p) =>
+        p >= Profession.NightWatchman && Open().GetValue(Played, $"{p}", 0).AsInt32() + Elsewhere.Sum("career", Played, $"{p}") == 0;
+
     /// <summary>最常用的職業，一局都沒打過是 null。</summary>
     public static Profession? Favorite()
     {

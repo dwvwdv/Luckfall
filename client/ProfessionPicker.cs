@@ -79,20 +79,24 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
         card.AddChild(portrait);
         Label name = Ui.Centered(p.Info().Name, 24, Palette.Ink);
         name.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        (name.OffsetLeft, name.VerticalAlignment) = (64, VerticalAlignment.Center);
+        // 靠下排，右上角留給章
+        (name.OffsetLeft, name.OffsetBottom, name.VerticalAlignment) = (64, -6, VerticalAlignment.Bottom);
         card.AddChild(name);
         _names.Add((p, name));
-        if (p == _wanted)
+        // 單寫「差」會被當成這個職業很差
+        if (p == _wanted) Seal("今", Palette.Cinnabar);
+        else if (Career.Untried(p)) Seal("新", Palette.Jade);
+        return card;
+
+        void Seal(string word, Color color)
         {
-            // 單寫「差」會被當成這個職業很差
             var seal = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
-            seal.AddThemeStyleboxOverride("panel", Ui.Box(Palette.Cinnabar, 2));
-            seal.AddChild(Ui.Text("今", 24, Palette.Paper));
-            seal.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight, LayoutPresetMode.Minsize, 6);
+            seal.AddThemeStyleboxOverride("panel", Ui.Box(color, 2));
+            seal.AddChild(Ui.Text(word, 24, Palette.Paper));
+            seal.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight, LayoutPresetMode.Minsize, 4);
             seal.GrowHorizontal = GrowDirection.Begin;
             card.AddChild(seal);
         }
-        return card;
     }
 
     /// <summary>選中的那張牌會動，其他人站著等。</summary>
