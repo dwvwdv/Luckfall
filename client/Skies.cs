@@ -182,6 +182,21 @@ public partial class SettleView(ArenaMap map, Weather weather) : Node2D
         return true;
     }
 
+    /// <summary>爆炸把附近的積雪吹開，回傳雪被吹走的地方。</summary>
+    public List<Vector2> Blow(Vector2 at, bool big)
+    {
+        List<Vector2> blown = [];
+        if (!Snowy) return blown;
+        foreach ((Vector2I tile, _) in CrackView.Blown(map, at, big, (x, y) => _covered.Contains(new(x, y))))
+        {
+            // 本來就踩掉的沒有雪可以揚起來
+            if (!_trodden.ContainsKey(tile)) blown.Add(new((tile.X + .5f) * S, tile.Y * S));
+            _trodden[tile] = _time + Refill;
+        }
+        if (blown.Count > 0) QueueRedraw();
+        return blown;
+    }
+
     public override void _Process(double delta)
     {
         _time += (float)delta;

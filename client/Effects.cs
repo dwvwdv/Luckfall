@@ -255,6 +255,22 @@ public sealed class Effects
         }
     }
 
+    /// <summary>爆炸把地上的雪或冰屑往外掀。</summary>
+    /// <param name="spots">被掀起的每一格地面。</param>
+    public void Kick(Vector2 from, List<Vector2> spots, bool snow)
+    {
+        foreach (Vector2 spot in spots)
+            for (int i = 0; i < (snow ? 4 : 2); i++)
+            {
+                float side = Mathf.Clamp((spot.X - from.X) / 30, -1, 1) + GD.Randf() * .6f - .3f;
+                Add(new()
+                {
+                    Kind = BitKind.Spark, Pos = spot + new Vector2(GD.Randf() * 14 - 7, -1), Vel = new(side * 90, -70 - GD.Randf() * 90),
+                    Life = .6f + GD.Randf() * .4f, Color = snow || i > 0 ? Colors.White : Shard, Seed = GD.Randf(),
+                });
+            }
+    }
+
     /// <summary>雪地很亮，冰屑要深一點才看得到。</summary>
     private static readonly Color Shard = new("2f78a4");
 

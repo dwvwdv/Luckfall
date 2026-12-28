@@ -124,6 +124,7 @@ public partial class MatchView : Node2D
         if (weather == Weather.Mist) AddChild(new MistView(map) { ZIndex = -14 });
         AddChild(_arena = new ArenaView(map) { ZIndex = -10 });
         if (CritterView.Lives(map)) AddChild(_critters = new(map) { ZIndex = -8 });
+        AddChild(_cracks = new CrackView(map) { ZIndex = -9 });
         if (weather is Weather.Rain or Weather.Snow) AddChild(_settled = new SettleView(map, weather) { ZIndex = -9 });
         if (audio != null)
         {
@@ -208,6 +209,7 @@ public partial class MatchView : Node2D
     private ScrapView _scraps = null!;
     private MothView? _moths;
     private SettleView? _settled;
+    private CrackView _cracks = null!;
     private GlowView? _glow;
 
     /// <summary>重播結束後把鏡頭拿回來。</summary>
@@ -247,6 +249,8 @@ public partial class MatchView : Node2D
             _critters?.Shake(V(e.Pos), big ? 1.5f : 1);
             _moths?.Shake(V(e.Pos), big ? 1.5f : 1);
             _scraps.Scatter(V(e.Pos), big);
+            if (_settled?.Blow(V(e.Pos), big) is { Count: > 0 } snow) _fx.Kick(V(e.Pos), snow, true);
+            if (_cracks.Burst(V(e.Pos), big) is { Count: > 0 } ice) _fx.Kick(V(e.Pos), ice, false);
             // 關掉畫面震動的人多半也不想看到閃光
             if (ShakeOn) _glow?.Burst(V(e.Pos), big ? 1.5f : 1);
         }
