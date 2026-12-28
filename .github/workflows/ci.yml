@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+# 同一個分支有更新的 commit 就不必跑完舊的，省下排隊的時間。改版本號的 commit 要等自己的檢查全過才會發布，所以不取消
+concurrency:
+  group: ci-${{ github.event_name == 'push' && (contains(github.event.head_commit.message, '版本') || contains(github.event.head_commit.message, '發布')) && github.sha || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   rules:
     runs-on: ubuntu-latest
