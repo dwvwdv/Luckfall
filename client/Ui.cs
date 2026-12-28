@@ -366,7 +366,8 @@ public partial class InkBackdrop : Control
         QueueRedraw();
     }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         // 等比放大到鋪滿，貼齊底部，寬螢幕只裁掉天空
         Vector2 size = _scene.GetSize() * Mathf.Max(Size.X / _scene.GetWidth(), Size.Y / _scene.GetHeight());

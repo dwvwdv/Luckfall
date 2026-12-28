@@ -13,6 +13,17 @@ public partial class Perf : Node
     private double _since;
     private readonly List<double> _process = [], _draw = [];
 
+    private static readonly Dictionary<string, (double Ms, int Count)> Items = [];
+    private static readonly List<double> Before = [], After = [];
+    private static long _first, _last, _ended;
+    public static void Drawn(string who, long since)
+    {
+        _last = Stopwatch.GetTimestamp();
+        if (_first == 0) _first = since;
+        var (ms, count) = Items.GetValueOrDefault(who);
+        Items[who] = (ms + Stopwatch.GetElapsedTime(since, _last).TotalMilliseconds, count + 1);
+    }
+
     public static void Time(Action work)
     {
         long t = Stopwatch.GetTimestamp();
@@ -24,7 +35,12 @@ public partial class Perf : Node
     {
         ProcessPriority = int.MinValue;
         AddChild(new Last(this) { ProcessPriority = int.MaxValue });
-        RenderingServer.FramePreDraw += () => { if (_end != 0) _draw.Add(Stopwatch.GetElapsedTime(_end).TotalMilliseconds); };
+        RenderingServer.FramePreDraw += () =>
+        {
+            if (_first != 0) { Before.Add(Stopwatch.GetElapsedTime(_ended, _first).TotalMilliseconds); After.Add(Stopwatch.GetElapsedTime(_last).TotalMilliseconds); }
+            _first = 0;
+            if (_end != 0) _draw.Add(Stopwatch.GetElapsedTime(_end).TotalMilliseconds);
+        };
         _bytes = GC.GetTotalAllocatedBytes();
     }
 
@@ -35,6 +51,8 @@ public partial class Perf : Node
         if ((_since += delta) < 5) return;
         long bytes = GC.GetTotalAllocatedBytes();
         GD.Print($"PERF fps={_frames / _since:0} step[{Show(Steps)}] process[{Show(_process)}] draw[{Show(_draw)}] KB/frame={(bytes - _bytes) / 1024 / _frames} gc={GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}");
+        GD.Print($"PERF items before[{Show(Before)}] after[{Show(After)}] {string.Join(" ", Items.OrderByDescending(i => i.Value.Ms).Select(i => $"{i.Key}={i.Value.Ms / _frames:0.00}ms/{(float)i.Value.Count / _frames:0.0}"))}");
+        Items.Clear(); Before.Clear(); After.Clear();
         (_since, _frames, _bytes) = (0, 0, bytes);
         Steps.Clear(); _process.Clear(); _draw.Clear();
     }
@@ -51,7 +69,7 @@ public partial class Perf : Node
         public Last() : this(null!) { }
         public override void _Process(double delta)
         {
-            owner._end = Stopwatch.GetTimestamp();
+            _ended = owner._end = Stopwatch.GetTimestamp();
             owner._process.Add(Stopwatch.GetElapsedTime(owner._start, owner._end).TotalMilliseconds);
         }
     }

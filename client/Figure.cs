@@ -19,7 +19,8 @@ public partial class Figure(Settings settings, int scaling) : Control
         QueueRedraw();
     }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         DrawSetTransform(Vector2.Zero, 0, Vector2.One * scaling);
         var feet = new Vector2(27, 35);

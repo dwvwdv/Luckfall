@@ -1131,7 +1131,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             QueueRedraw();
         }
 
-        public override void _Draw()
+        public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
         {
             DrawSetTransform(Vector2.Zero, 0, Vector2.One * Scaling);
             float loop = Size.X / Scaling + Gap * Professions.All.Count;

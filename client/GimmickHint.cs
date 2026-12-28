@@ -234,7 +234,8 @@ public partial class GimmickHint(ArenaMap map) : Node2D
 
     private bool InGust(Vec2 feet) => map.GustAt(ArenaMap.ToTile(feet.X), ArenaMap.ToTile(feet.Y - PlayerMotion.Height / 2)) != 0;
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         if (_text == "") return;
         Rect2 box = Plate();

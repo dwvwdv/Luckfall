@@ -213,7 +213,8 @@ public partial class MainMenu(Settings settings) : Panel
 
         public override void _Ready() => MouseFilter = MouseFilterEnum.Ignore;
 
-        public override void _Draw()
+        public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
         {
             // 固定的亂數，重畫時毛邊不會跳動
             var random = new Random(8);

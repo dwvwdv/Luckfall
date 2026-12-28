@@ -65,7 +65,8 @@ public sealed partial class ScrapView(ArenaMap map) : Node2D
         if (_time > _settled) SetProcess(false);
     }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         foreach (Scrap s in _scraps) if (s.Lands <= _time) DrawRect(new Rect2(s.At, s.Size), s.Color);
     }

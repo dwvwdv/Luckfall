@@ -975,7 +975,8 @@ public partial class Hud : CanvasLayer
             QueueRedraw();
         }
 
-        public override void _Draw()
+        public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
         {
             DrawSetTransform(Vector2.Zero, 0, Vector2.One * Scaling);
             float gap = members.Length < 2 ? 0 : Mathf.Min(Body, ((float)Width / Scaling - Body) / (members.Length - 1));
@@ -1011,7 +1012,8 @@ public partial class Hud : CanvasLayer
             QueueRedraw();
         }
 
-        public override void _Draw()
+        public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
         {
             DrawSetTransform(Vector2.Zero, 0, Vector2.One * Scaling);
             PalView.Stand(this, pal, new(16, 34), _time);
@@ -1067,7 +1069,8 @@ public partial class Hud : CanvasLayer
             QueueRedraw();
         }
 
-        public override void _Draw()
+        public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
         {
             // 介面的像素是兩倍大，位置都取偶數
             float width = Size.X, split = Mathf.Round(Mathf.Clamp(_shown, .06f, .94f) * width / 2) * 2;

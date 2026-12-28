@@ -742,7 +742,8 @@ public partial class ArenaEditor(int slot) : Panel
         {
             public Overlay() : this(null!) { }
 
-            public override void _Draw()
+            public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
             {
                 ArenaDraft draft = stage._draft!;
                 Font font = ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
@@ -843,7 +844,8 @@ public partial class ArenaEditor(int slot) : Panel
         {
             public HudOverlay() : this(null!) { }
 
-            public override void _Draw()
+            public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
             {
                 if (stage._draft is not { } draft || stage._from is not { } from || stage._at.X < 0) return;
                 string? label = null;

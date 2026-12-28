@@ -26,7 +26,8 @@ public partial class AirView(ArenaMap map) : Node2D
         QueueRedraw();
     }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         int count = map.Width * map.Height / TilesPerMote * _air.Density;
         for (int i = 0; i < count; i++)

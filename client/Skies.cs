@@ -128,7 +128,8 @@ public partial class MistView(ArenaMap map) : Node2D
         QueueRedraw();
     }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         const float wide = Wide * Scaled, tall = Tall * Scaled;
         // 越低越濃
@@ -195,7 +196,8 @@ public partial class SettleView(ArenaMap map, Weather weather) : Node2D
         QueueRedraw();
     }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         if (weather == Weather.Snow)
         {
@@ -264,7 +266,8 @@ public sealed partial class MoonView : Node2D
         }
     }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         float wide = Art.ThemeOf(Maps.Courtyard).Backdrop.GetSize().X;
         for (int copy = 0; copy < 3; copy++)

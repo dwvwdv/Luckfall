@@ -545,7 +545,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             foreach (Control c in (Control[])[Ui.Picture(_head, 2), _name, _badge, _pal, _title, _state, _evict]) AddChild(c);
         }
 
-        public override void _Draw()
+        public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
         {
             // 整列鋪上隊伍的淡色，左緣一條深色，兩隊一眼就分開
             if (_team != Teams.None)

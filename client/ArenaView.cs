@@ -52,7 +52,8 @@ public partial class ArenaView(ArenaMap map) : Node2D
         _animals.Brush(body, velocity);
     }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         // 水豚會動，自己畫
         foreach (var (prop, foot) in _standing) if (prop != Art.Prop.Capybara && !LivelyView.Moves(prop)) Art.DrawProp(this, prop, foot);
@@ -265,7 +266,8 @@ public partial class WindView(ArenaMap map) : Node2D
         }
     }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         foreach (Rect2 c in _columns)
         {
@@ -331,7 +333,8 @@ public partial class GeyserView(ArenaMap map) : Node2D
         QueueRedraw();
     }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         const float quiet = Geyser.Period - Geyser.EruptTicks;
         float phase = (float)Mathf.PosMod(_tick, Geyser.Period);
@@ -438,7 +441,8 @@ public partial class BeltView(ArenaMap map) : Node2D
         QueueRedraw();
     }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         foreach ((int x, int y, int length, int dir) in _runs)
         {
@@ -515,7 +519,8 @@ public partial class GustView(ArenaMap map) : Node2D
         }
     }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         foreach ((Rect2 area, int dir) in _streams)
         {
@@ -584,7 +589,8 @@ public partial class WaterView(ArenaMap map, float alpha) : Node2D
         QueueRedraw();
     }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         foreach (Rect2 pool in _pools)
         {
@@ -681,7 +687,8 @@ public partial class Backdrop(ArenaMap map) : Node2D
         return dusk;
     }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         Vector2 art = _theme.Backdrop.GetSize();
         float scale = Mathf.Max(1, _zooming ? _size.Y / art.Y : Mathf.Ceil(_size.Y / art.Y));
@@ -702,7 +709,8 @@ public partial class Outside(ArenaMap map, Texture2D tiles, Vector2I side) : Nod
 
     public Outside() : this(Maps.Courtyard, Art.Awning, Vector2I.Right) { }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         // 左右兩邊連角落一起畫
         int along = side.X != 0 ? map.Height : map.Width, corner = side.X != 0 ? Depth : 0;

@@ -97,7 +97,8 @@ public static partial class Errands
 
         public override void _Ready() => (MouseFilter, CustomMinimumSize) = (MouseFilterEnum.Ignore, new(PalBook.MoreStamps * (Box + Gap), Box + 12));
 
-        public override void _Draw()
+        public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
         {
             for (int i = 0; i < PalBook.MoreStamps; i++)
             {

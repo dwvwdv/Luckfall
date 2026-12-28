@@ -68,7 +68,8 @@ public partial class ScreenView(ArenaMap map) : Node2D
         if (moved) QueueRedraw();
     }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         // 同一列左右對稱的兩塊同色
         bool cloth = map.Look == Maps.Dyeworks;

@@ -220,7 +220,8 @@ public partial class TrailMenu(Settings settings, Trail trail) : Panel
             QueueRedraw();
         }
 
-        public override void _Draw()
+        public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
         {
             void Box(int x, int y, int w, int h, Color c) => DrawRect(new Rect2(x * Dot, y * Dot, w * Dot, h * Dot), c);
             for (int i = 0; i < Trail.Sticks; i++)

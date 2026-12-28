@@ -69,7 +69,8 @@ public partial class LivelyView : Node2D
         }
     }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         foreach (Item i in _items)
         {

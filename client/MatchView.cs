@@ -818,7 +818,8 @@ public partial class MatchView : Node2D
 
     private Vector2 Between(Vector2 from, Vector2 to) => from.DistanceTo(to) > ArenaMap.Teleport ? to : from.Lerp(to, _alpha);
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         foreach (ZoneView z in _now.Zones) Effects.DrawZone(this, z, _time, _murky);
         if (_now.PendingNatural is { } soon) Effects.DrawOmen(this, V(soon), _time);
@@ -1093,7 +1094,8 @@ public partial class MatchView : Node2D
             QueueRedraw();
         }
 
-        public override void _Draw()
+        public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
         {
             if (_icon is null) return;
             Effects.DrawBadge(this, Vector2.Zero);

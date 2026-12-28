@@ -117,7 +117,8 @@ public static partial class MapCard
             QueueRedraw();
         }
 
-        public override void _Draw()
+        public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
         {
             DrawRect(new Rect2(default, Frame + new Vector2(4, 4)), Palette.Ink);
             var inner = new Rect2(new(2, 2), Frame);

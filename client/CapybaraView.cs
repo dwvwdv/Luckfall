@@ -57,7 +57,8 @@ public partial class CapybaraView : Node2D
         if (moving) QueueRedraw();
     }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw0(); Perf.Drawn(GetType().Name, t0); }
+    private void Draw0()
     {
         Rect2 cell = Art.CellOf(Art.Prop.Capybara);
         foreach (Animal a in _animals)
