@@ -27,6 +27,8 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
     public static Vector2[] Moves { get; private set; } = new Vector2[5];
     public const string Stick = "stick", Jump = "lf_jump", Bomb = "lf_bomb", Throw = "lf_throw", Skill = "lf_skill";
     private static readonly string[] Movable = [Stick, Jump, Bomb, Throw, Skill];
+    /// <summary>這個操作要按哪一顆；走動與往下都是圓盤。</summary>
+    public static string PadOf(Buttons what) => what switch { Buttons.Jump => Jump, Buttons.Bomb => Bomb, Buttons.Skill => Skill, PlayerInput.Throw => Throw, _ => Stick };
     /// <summary>設定檔可能被改壞，數目或數字不對就當作沒搬過。</summary>
     public static void Place(Vector2[] moves) => Moves = moves.Length == Movable.Length && moves.All(m => m.IsFinite()) ? moves : new Vector2[Movable.Length];
     private static Vector2 Moved(string what) => Moves[Array.IndexOf(Movable, what)];
