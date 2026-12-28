@@ -434,17 +434,19 @@ public partial class Main : Node
 
     /// <summary>看這一局有沒有使出場地的絕活；不計的局是 null。</summary>
     private Feat? _feat;
-    /// <summary>這一局第一次學會。</summary>
-    private bool _learned;
+    /// <summary>這一局「學會」或「練熟」了絕活，都沒有是空字串。</summary>
+    private string _learned = "";
     /// <summary>這一局使出過了，今日差事要看；學會過的也算。</summary>
     private bool _skilled;
 
     private void OpenMatchView(MatchSnapshot first)
     {
         CloseMatchView();
-        // 和單機成績一樣，特別玩法、自己做的場地與多人同機不算；連線也算。學會過的只有今日差事要用時才再看
-        string feat = _session?.Client.Watching == true || _dev.Demo || Crew > 1 || (_session?.Client.Twist ?? _rules.Twist) != Twist.None || !_settings.TutorialDone || SoloRecords.Feats().Contains(_match!.Map.Name) && Errands.WantedPlace() != _match.Map ? "" : Feat.How(_match!.Map);
-        (_feat, _learned, _skilled) = (feat == "" ? null : new(_match!.Map, _match.LocalId), false, false);
+        // 和單機成績一樣，特別玩法、自己做的場地與多人同機不算；連線也算。練熟的只有今日差事要用時才再看
+        string feat = _session?.Client.Watching == true || _dev.Demo || Crew > 1 || (_session?.Client.Twist ?? _rules.Twist) != Twist.None || !_settings.TutorialDone || SoloRecords.Masteries().Contains(_match!.Map.Name) && Errands.WantedPlace() != _match.Map ? "" : Feat.How(_match!.Map);
+        // 學會過的再寫出還要幾次才練熟
+        if (feat != "" && SoloRecords.Feats().Contains(_match!.Map.Name) && !SoloRecords.Masteries().Contains(_match.Map.Name)) feat += $"（一局 {Feat.Mastery(_match.Map)} 次就練熟）";
+        (_feat, _learned, _skilled) = (feat == "" ? null : new(_match!.Map, _match.LocalId), "", false);
         SetMenu(null);
         if (_session != null) Alert();
         Palette.Assign([.. first.Players.Select(p => p.Team)], [.. first.Players.Select(p => DyeOf(p.Id))]);
@@ -743,9 +745,16 @@ public partial class Main : Node
             if (_view.Praise is { } praise) _hud!.Praise(praise, _view.PraiseColor);
             if (_feat?.Step(now, _match.Events) == true && _session?.Client.Covered != true)
             {
-                (_feat, _learned, _skilled, _hud!.Feat) = (null, !SoloRecords.Feats().Contains(_match.Map.Name), true, "");
-                SoloRecords.KeepFeat(_match.Map.Name);
-                _hud!.Praise("絕活！", Palette.Jade);
+                string place = _match.Map.Name;
+                int times = _feat.Times, enough = Feat.Mastery(_match.Map);
+                bool expert = SoloRecords.Masteries().Contains(place), mastered = !expert && times >= enough;
+                if (mastered) _learned = "練熟";
+                else if (!SoloRecords.Feats().Contains(place)) _learned = "學會";
+                SoloRecords.KeepFeat(place, times);
+                _skilled = true;
+                _hud!.Feat = expert || mastered ? "" : $"{Feat.How(_match.Map)}（這局 {times}／{enough} 次）";
+                if (expert || mastered) _feat = null;
+                _hud!.Praise(mastered ? "絕活練熟了！" : times == 1 ? "絕活！" : $"絕活 {times}／{enough}", mastered ? Palette.Gold : Palette.Jade);
                 _audio?.Play(Audio.Sound.Firework);
             }
             if (_view.Scored) _hud!.Cheer();

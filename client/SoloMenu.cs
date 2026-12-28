@@ -23,7 +23,7 @@ public partial class SoloMenu(Settings settings) : Panel
     /// <summary>剛從新手的設定換回一般的，說一聲；動過任何選項就不再提。</summary>
     private bool _grown;
     private readonly Dictionary<string, BotLevel> _wins = SoloRecords.Wins();
-    private readonly HashSet<string> _feats = SoloRecords.Feats();
+    private readonly HashSet<string> _feats = SoloRecords.Feats(), _experts = SoloRecords.Masteries();
     /// <summary>今日差事要去使出絕活的場地。</summary>
     private readonly ArenaMap? _wanted = Errands.WantedPlace();
     private readonly Festival? _feast = Festival.On(DateOnly.FromDateTime(DateTime.Now));
@@ -162,7 +162,7 @@ public partial class SoloMenu(Settings settings) : Panel
 
     private Button MapButton(int index, ButtonGroup group)
     {
-        var thumb = new MapCard.Thumb(2, 26) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", ArenaStore.Daily => "今", < -1 => "+", _ => "?" }, Seal = Seal(index), Skilled = index >= 0 && _feats.Contains(Maps.All[index].Name), Call = index < 0 ? "" : Maps.All[index].Name == _feast?.Map ? _feast.Name : Maps.All[index] == _wanted ? "差事" : "" };
+        var thumb = new MapCard.Thumb(2, 26) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", ArenaStore.Daily => "今", < -1 => "+", _ => "?" }, Seal = Seal(index), Skilled = index >= 0 && _feats.Contains(Maps.All[index].Name), Expert = index >= 0 && _experts.Contains(Maps.All[index].Name), Call = index < 0 ? "" : Maps.All[index].Name == _feast?.Map ? _feast.Name : Maps.All[index] == _wanted ? "差事" : "" };
         thumb.Show(index >= 0 ? Maps.All[index] : ArenaStore.Slot(index) is { } slot ? _own[slot]?.Build() : null);
         if (ArenaStore.Slot(index) is { } own) _cells[own] = thumb;
         if (index == ArenaStore.Daily) _todayCell = thumb;
@@ -258,7 +258,7 @@ public partial class SoloMenu(Settings settings) : Panel
             return;
         }
         _place.Text = map < 0 ? "隨機" : Maps.All[map].Name;
-        _blurb.Text = map < 0 ? $"每一局隨機挑一張場地{(Maps.All.Count(m => settings.Skipped.Contains(m.Name)) is > 0 and var some ? some < Maps.All.Count ? $"，跳過 {some} 張" : "；全都不抽，只好照挑" : "")}\n絕活學會 {_feats.Count}／{Maps.All.Count} 招"
+        _blurb.Text = map < 0 ? $"每一局隨機挑一張場地{(Maps.All.Count(m => settings.Skipped.Contains(m.Name)) is > 0 and var some ? some < Maps.All.Count ? $"，跳過 {some} 張" : "；全都不抽，只好照挑" : "")}\n絕活學會 {_feats.Count}／{Maps.All.Count} 招{(_experts.Count > 0 ? $"，練熟 {_experts.Count} 招" : "")}"
             : $"{MapCard.Blurb(map)}\n{(Maps.All[map] == _wanted ? "差事" : "絕活")}：{Feat.How(Maps.All[map])}";
     }
 

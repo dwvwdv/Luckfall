@@ -39,12 +39,20 @@ public static class SoloRecords
         return [.. Maps.All.Select(m => m.Name).Where(m => file.GetValue(Learned, m, 0).AsInt32() + Elsewhere.Sum("solo", Learned, m) > 0)];
     }
 
-    /// <summary>記下使出了這張場地的絕活。一使出就存，中途離開也算；連線時使出的也記在這裡。</summary>
-    public static void KeepFeat(string place)
+    /// <summary>一局裡使出夠多次（<see cref="Feat.Mastery"/>）、已經練熟的場地。</summary>
+    public static HashSet<string> Masteries()
     {
         var file = new ConfigFile();
         file.Load(Path);
-        file.SetValue(Learned, place, 1);
+        return [.. Maps.All.Where(m => Math.Max(file.GetValue(Learned, m.Name, 0).AsInt32(), Elsewhere.Most("solo", Learned, m.Name)) >= Feat.Mastery(m)).Select(m => m.Name)];
+    }
+
+    /// <summary>記下這一局第幾次使出這張場地的絕活，留最多的一局。一使出就存，中途離開也算；連線時使出的也記在這裡。</summary>
+    public static void KeepFeat(string place, int times)
+    {
+        var file = new ConfigFile();
+        file.Load(Path);
+        file.SetValue(Learned, place, Math.Max(times, file.GetValue(Learned, place, 0).AsInt32()));
         file.Store(Path);
     }
 
@@ -110,8 +118,8 @@ public static class SoloRecords
     /// <param name="place">記在哪張場地底下。</param>
     /// <param name="name">寫給玩家看的場地名。</param>
     /// <param name="seconds">對局長度。時間愈長、電腦愈弱，氣運愈高，所以分開比。</param>
-    /// <param name="feat">這一局第一次使出這張場地的絕活。</param>
-    public static string Add(string place, string name, int seconds, BotLevel level, int luck, bool won, bool feat)
+    /// <param name="feat">這一局「學會」或「練熟」了這張場地的絕活；都沒有就是空字串。</param>
+    public static string Add(string place, string name, int seconds, BotLevel level, int luck, bool won, string feat)
     {
         var file = new ConfigFile();
         // 讀不到就當作第一次打
@@ -131,7 +139,7 @@ public static class SoloRecords
         }
         file.Store(Path);
         (matches, wins) = (All(file, "matches"), All(file, "wins"));
-        string record = first ? $"　第一次在{name}奪運！" : feat ? $"　學會{name}的絕活！" : best == 0 ? "" : luck > best ? $"　{name}氣運新高！原本是 {best}" : $"　你在{name}最高拿過 {best}";
+        string record = first ? $"　第一次在{name}奪運！" : feat != "" ? $"　{feat}{name}的絕活！" : best == 0 ? "" : luck > best ? $"　{name}氣運新高！原本是 {best}" : $"　你在{name}最高拿過 {best}";
         return $"單機 {matches} 局　奪運 {wins} 次{record}{(place == Today ? Run(file) : "")}";
     }
 }
