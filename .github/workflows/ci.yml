@@ -218,7 +218,7 @@ jobs:
           script: tests/android.sh build/test/Luckfall-x86_64.apk shots build/test/newer.apk
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: android-shots-${{ matrix.api }}, path: shots, retention-days: 7, if-no-files-found: ignore }
+        with: { name: "android-shots-${{ matrix.api }}", path: shots, retention-days: 7, if-no-files-found: ignore }
       # 有些開發環境只讀得到紀錄、下載不了附件，所以縮小後也寫進紀錄；存成檔名.jpg.b64 再用 base64 -d 還原
       - if: always()
         name: 把截圖寫進紀錄
