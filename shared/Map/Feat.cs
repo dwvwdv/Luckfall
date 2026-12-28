@@ -1,0 +1,94 @@
+namespace Luckfall.Shared;
+
+/// <summary>每張內建場地一招絕活：用那張場地的特色炸到對手。只看快照與事件，不影響規則。</summary>
+public sealed class Feat
+{
+    /// <summary>走過密道之後這麼多 tick 內都算剛出來。</summary>
+    private const int FreshTicks = 3 * MatchConfig.TickRate;
+    /// <summary>這麼多 tick 內接連炸到都算一口氣。</summary>
+    private const int BurstTicks = 5 * MatchConfig.TickRate;
+    /// <summary>居高臨下與隔空炸到要差這麼多格。</summary>
+    private const int Drop = 8;
+    private const int Far = 12;
+
+    /// <param name="Tell">一局裡炸到對手時呼叫，回傳這樣算不算。</param>
+    private readonly record struct Rule(ArenaMap Map, string How, Func<Feat, Hit, bool> Tell);
+
+    /// <param name="Me">炸到人的前一刻的自己。</param>
+    /// <param name="Foe">同一刻的對手。</param>
+    /// <param name="Victims">同一刻一共炸到幾個對手。</param>
+    private readonly record struct Hit(PlayerView Me, PlayerView Foe, int Victims, bool ScreenFell);
+
+    private static readonly Rule[] All =
+    [
+        new(Maps.Courtyard, "炸到正飄在香煙裡的對手", (f, h) => !h.Foe.OnGround && f.InWind(h.Foe.Pos)),
+        new(Maps.Market, "踩布棚彈在空中時炸到對手", (f, _) => f._bouncing),
+        new(Maps.Cliff, $"炸到比你低 {Drop} 格以上的對手", (_, h) => h.Foe.Pos.Y - h.Me.Pos.Y >= Drop * ArenaMap.TileSize),
+        new(Maps.Grotto, "走過密道，三秒內炸到對手", (f, _) => f._emerged > 0),
+        new(Maps.Ferry, "站在水裡，炸到也在水裡的對手", (f, h) => f.InWater(h.Me.Pos) && f.InWater(h.Foe.Pos)),
+        new(Maps.Teahouse, "站在滾動的送菜道上，炸到也在上面的對手", (f, h) => f.OnBelt(h.Me) && f.OnBelt(h.Foe)),
+        new(Maps.Stage, "踩大鼓彈在空中時炸到對手", (f, _) => f._bouncing),
+        new(Maps.Lanterns, "飄在熱氣裡時炸到對手", (f, h) => !h.Me.OnGround && f.InWind(h.Me.Pos)),
+        new(Maps.FrozenRiver, "站在冰上，炸到也在冰上的對手", (f, h) => f.OnIce(h.Me) && f.OnIce(h.Foe)),
+        new(Maps.Beacon, $"跳在橫風裡，炸到 {Far} 格外的對手", (f, h) => !h.Me.OnGround && f.InGust(h.Me.Pos) && MathF.Abs(h.Foe.Pos.X - h.Me.Pos.X) >= Far * ArenaMap.TileSize),
+        new(Maps.Leitai, "五秒內接連炸到三次", (f, _) => f._recent.Count >= 3),
+        new(Maps.Dyeworks, "炸倒染布，同時炸到對手", (_, h) => h.ScreenFell),
+        new(Maps.BambooGrove, "人在半空，炸到頭頂上的對手", (_, h) => !h.Me.OnGround && h.Me.Pos.Y - h.Foe.Pos.Y >= 3 * ArenaMap.TileSize),
+        new(Maps.NewYearEve, "用福袋裡的特殊爆竹炸到對手", (f, _) => f._special),
+        new(Maps.DragonPalace, "炸到正順著氣泡往上的對手", (f, h) => Rising(h.Foe) && f.InWind(h.Foe.Pos)),
+        new(Maps.HotSpring, "被泉水沖上去時炸到對手", (f, h) => h.Me.Vel.Y == -Geyser.Speed),
+        new(Maps.CloudSea, "站在雲上，炸到也在雲上的對手", (f, h) => f.OnCloud(h.Me) && f.OnCloud(h.Foe)),
+    ];
+
+    private readonly ArenaMap _map;
+    private readonly int _me;
+    private readonly Rule? _rule;
+    private readonly Queue<int> _recent = [];
+    private MatchSnapshot? _last;
+    private bool _bouncing, _special;
+    private int _emerged;
+
+    public Feat(ArenaMap map, int me)
+    {
+        (_map, _me) = (map, me);
+        foreach (Rule r in All) if (r.Map == map) _rule = r;
+    }
+
+    /// <summary>這張場地的絕活怎麼做；不是內建的場地沒有，為空字串。</summary>
+    public static string How(ArenaMap map) => All.FirstOrDefault(r => r.Map == map).How ?? "";
+
+    /// <summary>每個 tick 呼叫一次，回傳這一刻有沒有使出絕活。</summary>
+    public bool Step(MatchSnapshot now, IReadOnlyList<GameEvent> events)
+    {
+        MatchSnapshot last = _last ?? now;
+        _last = now;
+        if (_rule is not { } rule) return false;
+        PlayerView was = last.Players[_me], me = now.Players[_me];
+        if (_emerged > 0) _emerged--;
+        if (was.Pos.DistanceTo(me.Pos) > ArenaMap.Teleport) _emerged = FreshTicks;
+
+        while (_recent.Count > 0 && now.Tick - _recent.Peek() > BurstTicks) _recent.Dequeue();
+        bool fell = (now.Fallen & ~last.Fallen) != 0;
+        int[] foes = [.. events.Where(e => e.Kind == EventKind.PlayerHit && e.OtherId == _me && e.PlayerId != _me && !(me.Team != Teams.None && me.Team == now.Players[e.PlayerId].Team)).Select(e => e.PlayerId).Distinct()];
+        foreach (int _ in foes) _recent.Enqueue(now.Tick);
+        // 同一刻炸開的爆竹裡有沒有自己的特殊爆竹
+        _special = last.Bombs.Any(b => b.OwnerId == _me && b.Trick != Trick.None && now.Bombs.All(n => n.Id != b.Id));
+        bool done = foes.Any(id => rule.Tell(this, new(was, last.Players[id], foes.Length, fell)));
+
+        // 泉水也會把人往上沖，不算彈起
+        if (me.OnGround || me.Stunned) _bouncing = false;
+        else if (me.Vel.Y < -PlayerMotion.JumpSpeed - 30 && me.Vel.Y != -Geyser.Speed) _bouncing = true;
+        return done;
+    }
+
+    private static bool Rising(in PlayerView p) => !p.OnGround && p.Vel.Y < 0;
+    private static (int X, int Y) Body(Vec2 feet) => (ArenaMap.ToTile(feet.X), ArenaMap.ToTile(feet.Y - PlayerMotion.Height / 2));
+    private static (int X, int Y) Floor(Vec2 feet) => (ArenaMap.ToTile(feet.X), ArenaMap.ToTile(feet.Y + 1));
+
+    private bool InWind(Vec2 feet) => Body(feet) is var (x, y) && _map.WindAt(x, y);
+    private bool InWater(Vec2 feet) => Body(feet) is var (x, y) && _map.WaterAt(x, y);
+    private bool InGust(Vec2 feet) => Body(feet) is var (x, y) && _map.GustAt(x, y) != 0;
+    private bool OnBelt(in PlayerView p) => p.OnGround && Floor(p.Pos) is var (x, y) && _map.BeltAt(x, y) != 0;
+    private bool OnIce(in PlayerView p) => p.OnGround && Floor(p.Pos) is var (x, y) && _map.IceAt(x, y);
+    private bool OnCloud(in PlayerView p) => p.OnGround && Floor(p.Pos) is var (x, y) && _map.CloudAt(x, y);
+}

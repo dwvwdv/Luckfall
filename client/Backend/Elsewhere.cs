@@ -12,7 +12,7 @@ public static class Elsewhere
     private const string Path = "user://elsewhere.cfg", Me = "me", Daily = "今日";
     private const ulong RetryMsec = 60_000, RefreshMsec = 10 * 60_000;
     private static readonly (string File, string[] Sections)[] Kept =
-        [("career", ["total", "played", "won"]), ("solo", ["total", "best", "beaten"]), ("titles", ["earned"]), ("trail", ["total"])];
+        [("career", ["total", "played", "won"]), ("solo", ["total", "best", "beaten", "feat"]), ("titles", ["earned"]), ("trail", ["total"])];
 
     private static readonly ConfigFile Store = Open();
     private static string _sent = "";

@@ -318,7 +318,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _ready.Disabled = _practice.Disabled = lobby == null;
         if (lobby == null)
         {
-            _status.Text = session.Reconnecting ? $"和伺服器失去連線，重新連線中，還會試 {session.TriesLeft} 秒"
+            _status.Text = session.Reconnecting ? session.RetryingInFull
                 : session.Waiting ? "已經進房，大家正在看結算，馬上就能一起玩" : "連線中……";
             _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = _open.Disabled = _twist.Disabled = _series.Disabled = _rest.Disabled = true;
             return;

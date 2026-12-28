@@ -37,6 +37,8 @@ public partial class Hud : CanvasLayer
     /// <summary>結算後過這麼久按鈕才有反應，免得還在按跳躍就誤觸重開。</summary>
     private const double ResultDelay = 1;
 
+    /// <summary>這張場地還沒學會的絕活怎麼做；不必提就是空的。</summary>
+    public string Feat { private get; init; } = "";
     /// <summary>連線對局不能暫停或重開，選單只留必要選項。</summary>
     public bool Online { get; init; }
     /// <summary>這場會送到後端，結算時留一行給 <see cref="ShowRecord"/>。</summary>
@@ -221,7 +223,11 @@ public partial class Hud : CanvasLayer
         }
         HBoxContainer title = Ui.Row(Ui.Text(Skies.Title(map), 36, Palette.Gold), Ui.Text(About(), 24, Palette.Paper));
         title.AddThemeConstantOverride("separation", 18);
-        _intro = Ui.Plate(title, "plate_dark", 16);
+        var about = new VBoxContainer();
+        about.AddThemeConstantOverride("separation", 0);
+        about.AddChild(title);
+        if (Feat != "") about.AddChild(Ui.Centered($"絕活：{Feat}", 24, Palette.PaperShade));
+        _intro = Ui.Plate(about, "plate_dark", 16);
         // 自己站在低處就放上面，站在高處就放下面，不擋住自己
         bool high = first.Players[localId].Pos.Y < map.PixelHeight * .7f;
         _intro.SetAnchorsAndOffsetsPreset(high ? Control.LayoutPreset.CenterBottom : Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, high ? 56 : 238);

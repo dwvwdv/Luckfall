@@ -654,7 +654,7 @@ public partial class MatchView : Node2D
         if (_audio != null) _audio.Dusk = dusk;
         Vector2 view = GetViewportRect().Size / Zoom, corner = _camera.GetScreenCenterPosition() - view / 2;
         // 左上的狀態、中間的時鐘、右上的氣運榜，尺寸與 Hud 相同
-        _hint.Clear(PlayerPos(_localId), delta);
+        _hint.Clear(Crew > 1 ? Enumerable.Range(0, Crew).Select(PlayerPos) : [PlayerPos(_localId)], delta);
         _hint.Avoid([new(corner, 180, 70), new(corner + new Vector2(view.X / 2 - 30, 0), 60, 52),
             new(corner + new Vector2(view.X - BoardMargin, 0), BoardMargin, BoardHeight)]);
         QueueRedraw();
