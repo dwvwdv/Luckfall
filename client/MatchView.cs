@@ -131,8 +131,8 @@ public partial class MatchView : Node2D
             };
             _backdrop.Boomed += () => audio.Play(Audio.Sound.Firework, FarAway, (float)GD.RandRange(.8, 1.15));
         }
-        _murky = Art.ThemeOf(map).Dim || map.Sunken;
-        if (Art.ThemeOf(map).Dim) AddChild(_glow = new GlowView(_arena.Decor) { ZIndex = -9 });
+        _murky = Skies.Dark(map) || map.Sunken;
+        if (Skies.Dark(map)) AddChild(_glow = new GlowView(_arena.Decor) { ZIndex = -9 });
         AddChild(_scraps = new ScrapView(map) { ZIndex = -8 });
         AddChild(_screens = new ScreenView(map) { ZIndex = -7 });
         _screens.Begin(first.Fallen);

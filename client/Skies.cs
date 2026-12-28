@@ -3,12 +3,12 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-public enum Weather : byte { Usual, Rain, Mist, Snow }
+public enum Weather : byte { Usual, Rain, Mist, Snow, Night }
 
 /// <summary>同一張場地每局的天候。只換遠景的顏色、飄落的東西與環境聲，人物、平台與玩法都不變。</summary>
 public static class Skies
 {
-    private static readonly string[] Names = ["", "細雨", "薄霧", "飄雪"];
+    private static readonly string[] Names = ["", "細雨", "薄霧", "飄雪", "月夜"];
 
     /// <summary>這一局抽到的天候；重播與存成圖片時沿用同一個。</summary>
     public static Weather Today { get; set; }
@@ -18,12 +18,14 @@ public static class Skies
     {
         if (map.Sunken) return [];
         ArenaMap look = map.Look;
-        if (look == Maps.Courtyard || look == Maps.Cliff || look == Maps.HotSpring) return [Weather.Rain, Weather.Mist, Weather.Snow];
-        if (look == Maps.Market || look == Maps.Leitai || look == Maps.BambooGrove) return [Weather.Rain, Weather.Mist];
+        if (look == Maps.Courtyard || look == Maps.Cliff || look == Maps.HotSpring) return [Weather.Rain, Weather.Mist, Weather.Snow, Weather.Night];
+        if (look == Maps.Leitai || look == Maps.BambooGrove) return [Weather.Rain, Weather.Mist, Weather.Night];
+        if (look == Maps.Market) return [Weather.Rain, Weather.Mist];
         if (look == Maps.Lanterns) return [Weather.Mist, Weather.Snow];
-        if (look == Maps.Dyeworks) return [Weather.Rain];
-        if (look == Maps.Beacon) return [Weather.Snow];
-        if (look == Maps.Ferry || look == Maps.FrozenRiver) return [Weather.Mist];
+        if (look == Maps.Dyeworks) return [Weather.Rain, Weather.Night];
+        if (look == Maps.Beacon) return [Weather.Snow, Weather.Night];
+        if (look == Maps.FrozenRiver) return [Weather.Mist, Weather.Night];
+        if (look == Maps.Ferry) return [Weather.Mist];
         return [];
     }
 
@@ -49,6 +51,9 @@ public static class Skies
     /// <summary>抽到的天候不適合這張場地（例如主頁的示範對局）時，照平常的樣子。</summary>
     public static Weather On(ArenaMap map) => Of(map).Contains(Today) ? Today : Weather.Usual;
 
+    /// <summary>這一局的遠景是暗的：夜晚或室內的場地，或是白天的場地遇上月夜。</summary>
+    public static bool Dark(ArenaMap map) => Art.ThemeOf(map).Dim || On(map) == Weather.Night;
+
     /// <summary>場地的名字，天候不同時一起寫出來。</summary>
     public static string Title(ArenaMap map) => On(map) is var w && w == Weather.Usual ? map.Name : $"{map.Name}・{Names[(int)w]}";
 
@@ -57,6 +62,7 @@ public static class Skies
     {
         Weather.Rain => new(.84f, .9f, .96f),
         Weather.Snow => new(.84f, .89f, .97f),
+        Weather.Night => new(.32f, .38f, .6f),
         _ => Colors.White,
     };
 
@@ -68,11 +74,15 @@ public static class Skies
         {
             Weather.Rain => new(theme.Dim ? [new("8fa6d0"), new("b4c4e4")] : [new("6a8894"), new("88a4aa")], new(-40, 330), new(1, 12), 0, Density: 3),
             Weather.Snow => new([new("ffffff"), new("dce8f4")], new(-12, 32), new(2, 2), 16, Density: 3),
+            // 雪地與烽火台仍是雪花與火星，其他場地換成螢火蟲
+            Weather.Night when map.Look != Maps.FrozenRiver && map.Look != Maps.Beacon => new([new("d8f080"), new("f4e890")], new(5, -4), new(2, 2), 14, Twinkle: true),
             _ => theme.Air,
         };
     }
 
-    public static string Ambience(Art.Theme theme, Weather w) => w switch { Weather.Rain => "rain", Weather.Snow => "wind", _ => theme.Ambience };
+    public static Tune Tune(Art.Theme theme, Weather w) => w == Weather.Night && !theme.Flowing ? Client.Tune.Night : theme.Tune;
+
+    public static string Ambience(Art.Theme theme, Weather w) => w switch { Weather.Rain => "rain", Weather.Snow => "wind", Weather.Night when theme.Ambience == "birds" => "crickets", _ => theme.Ambience };
 }
 
 /// <summary>遠景前面緩緩飄過的薄霧，在平台與人物後面，所以平台反而更清楚。</summary>
@@ -178,6 +188,68 @@ public partial class SettleView(ArenaMap map, Weather weather) : Node2D
             var drop = new Color(1, 1, 1, .7f * (1 - age));
             DrawRect(new Rect2(at + new Vector2(-spread, -rise), new(1, 1)), drop);
             DrawRect(new Rect2(at + new Vector2(spread, -rise), new(1, 1)), drop);
+        }
+    }
+}
+
+/// <summary>月夜的月亮與星星，和遠景一起移動。只畫在天空露出來的地方，不會跑到山或屋簷前面。</summary>
+public sealed partial class MoonView : Node2D
+{
+    private const int Radius = 15, Stars = 70;
+    private static readonly Color Light = new("f6efd4"), Mare = new("dfd6ba"), Halo = new(.75f, .82f, 1);
+    /// <summary>各張遠景圖上放得下月亮的那塊天空，盡量避開上方的名牌與計時。</summary>
+    private static readonly Dictionary<ArenaMap, Vector2> Places = new()
+    {
+        [Maps.Courtyard] = new(230, 62), [Maps.Cliff] = new(256, 28), [Maps.HotSpring] = new(255, 78), [Maps.Leitai] = new(300, 92),
+        [Maps.BambooGrove] = new(318, 88), [Maps.Dyeworks] = new(402, 62), [Maps.Beacon] = new(430, 72), [Maps.FrozenRiver] = new(262, 62),
+    };
+    private readonly Vector2 _at;
+    private readonly List<Vector2> _stars = [];
+
+    public MoonView() : this(Maps.Courtyard) { }
+
+    public MoonView(ArenaMap map)
+    {
+        _at = Places.GetValueOrDefault(map.Look, new(230, 62));
+        Art.Theme theme = Art.ThemeOf(map);
+        Image image = theme.Backdrop.GetImage();
+        if (image.IsCompressed()) image.Decompress();
+        (int wide, int tall) = (image.GetWidth(), image.GetHeight());
+        for (uint i = 0; i < Stars; i++)
+        {
+            int x = (int)(i * .7549f % 1 * wide), y = (int)(i * .5698f % 1 * tall / 2);
+            if (new Vector2(x, y).DistanceTo(_at) > Radius * 2 && Sky(x, y)) _stars.Add(new(x, y));
+        }
+
+        // 和底色差不多的地方就是天空
+        bool Sky(int x, int y)
+        {
+            Color c = image.GetPixel(x, y), sky = theme.Sky;
+            return Mathf.Abs(c.R - sky.R) + Mathf.Abs(c.G - sky.G) + Mathf.Abs(c.B - sky.B) < .16f;
+        }
+    }
+
+    public override void _Draw()
+    {
+        float wide = Art.ThemeOf(Maps.Courtyard).Backdrop.GetSize().X;
+        for (int copy = 0; copy < 3; copy++)
+            foreach (Vector2 star in _stars)
+                DrawRect(new Rect2(copy % 2 == 1 ? (copy + 1) * wide - star.X - 1 : copy * wide + star.X, star.Y, 1, 1), new Color(Light, .35f + star.X % 5 * .12f));
+        // 遠景鏡射鋪了三張，月亮只有一個
+        for (int i = 3; i > 0; i--) Disc(_at, Radius + i * 6, new Color(Halo, .07f));
+        Disc(_at, Radius, Light);
+        Disc(_at + new Vector2(-5, -3), 4, Mare);
+        Disc(_at + new Vector2(5, 5), 3, Mare);
+        Disc(_at + new Vector2(4, -7), 2, Mare);
+    }
+
+    /// <summary>一列一列畫，邊緣才是整格的像素。</summary>
+    private void Disc(Vector2 center, int radius, Color color)
+    {
+        for (int y = -radius; y < radius; y++)
+        {
+            int half = (int)MathF.Round(MathF.Sqrt(radius * radius - (y + .5f) * (y + .5f)));
+            DrawRect(new Rect2(center.X - half, center.Y + y, half * 2, 1), color);
         }
     }
 }

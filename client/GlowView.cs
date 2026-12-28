@@ -3,7 +3,7 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>昏暗場地的光：燈籠四周一圈微光，爆炸瞬間照亮附近。用加亮的方式疊上去，只在 <see cref="Art.Theme.Dim"/> 的場地放。</summary>
+/// <summary>昏暗場地的光：燈籠四周一圈微光，爆炸瞬間照亮附近。用加亮的方式疊上去，只在 <see cref="Skies.Dark"/> 的場地放。</summary>
 public sealed partial class GlowView : Node2D
 {
     private const float FlashSeconds = .4f;
