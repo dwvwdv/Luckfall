@@ -230,17 +230,20 @@ public partial class Hud : CanvasLayer
         _center.GrowHorizontal = Control.GrowDirection.Both;
         _root.AddChild(_center);
 
+        // 抽籤時最想知道的是自己抽到誰；觀戰的人看的是別人，多人同機各有各的牌子
+        ProfessionInfo? drawn = Twist == Twist.Lots && !Watching && !Couch ? first.Players[localId].Profession.Info() : null;
         // 有特別玩法時先說玩法，場地的特色玩過就知道
         string About()
         {
             int index = Maps.All.IndexOf(map);
             var (twist, how) = Twists.All[(int)Twist];
+            if (drawn != null) how = $"你抽到{drawn.Name}「{drawn.Skill}」";
             string special = Twist == Twist.None ? "" : $"{twist}：{how}";
             // 多人同機時鏡頭拉得遠、牌子也多，只說這一關多了什麼
             if (Couch && Trail != null) special = how;
             if (Trail != null) return $"第 {_stage} 關　{(Couch ? "一人進" : "")}{Trail.Goal(_need)}{(Couch ? "就" : "")}過關{(special == "" ? "" : $"　{special}")}";
             if (Couch && first.Teamed) return $"{CouchPilot.People(Crew)}同隊，比全隊的氣運總和";
-            if (first.Teamed) return $"你是{Teams.Names[first.Players[localId].Team]}，比全隊的氣運總和{(special == "" ? "" : $"　{twist}")}";
+            if (first.Teamed) return $"你是{Teams.Names[first.Players[localId].Team]}，比全隊的氣運總和{(special == "" ? "" : $"　{(drawn != null ? how : twist)}")}";
             return special != "" ? special : index < 0 ? MapCard.Gimmicks(map) : MapCard.Blurb(index);
         }
         HBoxContainer title = Ui.Row(Ui.Text(Skies.Title(map), 36, Palette.Gold), Ui.Text(About(), 24, Palette.Paper));
@@ -248,6 +251,7 @@ public partial class Hud : CanvasLayer
         var about = new VBoxContainer();
         about.AddThemeConstantOverride("separation", 0);
         about.AddChild(title);
+        if (drawn != null) about.AddChild(Ui.Centered(drawn.Summary.Replace("；", "\n"), 24, Palette.PaperShade));
         if (Feat != "") about.AddChild(Ui.Centered($"絕活：{Feat}", 24, Palette.PaperShade));
         _intro = Ui.Plate(about, "plate_dark", 16);
         // 自己站在低處就放上面，站在高處就放下面，不擋住自己

@@ -180,8 +180,8 @@ public partial class TrailMenu(Settings settings, Trail trail) : Panel
         HBoxContainer top = Ui.Row(Ui.Text(done ? "過" : $"{i + 1}", 36, done || next ? Palette.Cinnabar : Palette.InkSoft));
         top.AddThemeConstantOverride("separation", 4);
         // 特別關畫出多了什麼，還沒走到就知道前面有好玩的
-        if (Trail.Stages[i].Twist.HasFlag(Twist.Bags)) top.AddChild(Ui.Picture(Art.Icon(Trick.None)));
-        if (Trail.Stages[i].Twist.HasFlag(Twist.Bombs)) top.AddChild(Ui.Picture(Art.Icon(Art.Item.Firecracker)));
+        if (Trail.Stages[i].Twist is Twist.Bags or Twist.Both) top.AddChild(Ui.Picture(Art.Icon(Trick.None)));
+        if (Trail.Stages[i].Twist is Twist.Bombs or Twist.Both) top.AddChild(Ui.Picture(Art.Icon(Art.Item.Firecracker)));
         words.AddChild(top);
         words.AddChild(Ui.Centered(BotTuning.All[(int)Trail.Stages[i].Level].Name, 24, next ? Palette.Ink : Palette.InkSoft));
         words.AddChild(Ui.Centered(Trail.Goal(Trail.Stages[i].Need), 24, next ? Palette.Ink : Palette.InkSoft));
