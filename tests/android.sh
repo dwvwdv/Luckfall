@@ -11,6 +11,7 @@ if [ -n "${CI:-}" ]; then
   trap 'setsid sh -c "sleep 60; pkill -9 \"qemu-system|crashpad_handle|netsimd\"" > /dev/null 2>&1 < /dev/null &' EXIT
 fi
 launch() { # 參數以逗號隔開
+  calm
   adb shell am force-stop $app
   adb logcat -c
   if [ -n "${1:-}" ]; then adb shell am start -W -n $app/com.godot.game.GodotApp --esa command_line_params "$1"; else adb shell am start -W -n $app/com.godot.game.GodotAppLauncher; fi
@@ -24,7 +25,14 @@ wait_for() { # 字樣 秒數
 # 模擬器的軟體繪圖裝不下 Godot 的 3D 著色器，這個 2D 遊戲用不到，不算錯
 # 別的程式當掉也會寫進紀錄，只看遊戲自己的
 clean() { ! log | awk 'NR==FNR { if ($6 ~ /^godot/) mine[$3]; next } $6 !~ /^AndroidRuntime/ || $3 in mine' <(log) - | grep -v "SceneShaderGLES3: Program linking failed\|ERROR: Method/function failed" | grep -E "ERROR|Exception|FATAL|檢查更新"; }
-shot() { adb exec-out screencap -p > "$shots/$1.png"; }
+# 模擬器剛開好時很慢，系統桌面偶爾會跳出「沒有回應」的視窗，蓋住遊戲又吃掉點按；把那個程式停掉，視窗就會跟著關。遊戲自己沒有回應的話要留著
+calm() {
+  for other in $(adb shell dumpsys window windows | grep -o "Application Not Responding: [A-Za-z0-9._]*" | sed 's/.*: //' | sort -u); do
+    [ "$other" != $app ] || continue
+    echo "$other 沒有回應，把它停掉"; adb shell am force-stop "$other"; sleep 2
+  done
+}
+shot() { calm; adb exec-out screencap -p > "$shots/$1.png"; }
 
 adb install -r "$apk"
 # 只有系統管理者能直接開內部的畫面，Godot 也只收那裡來的參數
@@ -32,7 +40,13 @@ adb root
 adb wait-for-device
 sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 adb shell settings put secure immersive_mode_confirmations confirmed
-# 模擬器很慢，系統桌面偶爾會跳出「沒有回應」的視窗，蓋住遊戲又吃掉點按
+# 暫時：故意讓桌面沒有回應
+adb shell input keyevent HOME; sleep 3
+adb shell 'kill -STOP $(pidof com.google.android.apps.nexuslauncher)'
+for i in 1 2 3; do adb shell input tap 500 500 & done; sleep 25
+echo "=== 之前"; adb shell dumpsys window windows | grep -i "not responding" || echo 沒有視窗
+adb exec-out screencap -p > "$shots/0-hang.png"
+# 只擋得住之後才跳出來的視窗，已經開著的由 calm 關掉
 adb shell settings put global hide_error_dialogs 1
 adb shell cmd package resolve-activity --brief $app
 read -r wide tall < <(adb shell wm size | sed 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/' | tr -d '\r')
@@ -79,6 +93,7 @@ fingers() {
 launch
 sleep 15
 shot 1-menu
+echo "=== 之後"; adb shell dumpsys window windows | grep -i "not responding" || echo 沒有視窗
 adb shell input tap $(at 236 385); sleep 4
 shot 2-solo
 adb shell input tap $(at $((view / 2 + 150)) 665); sleep 25 # 模擬器很慢，等倒數完
