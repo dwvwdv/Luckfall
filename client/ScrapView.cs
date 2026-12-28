@@ -20,10 +20,18 @@ public sealed partial class ScrapView(ArenaMap map) : Node2D
 
     private readonly Queue<Scrap> _scraps = [];
     private float _time, _settled;
+    private IReadOnlySet<(int X, int Y)> _open = new HashSet<(int, int)>();
 
     public ScrapView() : this(Maps.Courtyard) { }
 
     public override void _Ready() => SetProcess(false);
+
+    /// <summary>木匠拆開的平台上不留紙屑，復原後再露出來。</summary>
+    public void Gap(IReadOnlySet<(int X, int Y)> open)
+    {
+        _open = open;
+        QueueRedraw();
+    }
 
     public void Scatter(Vector2 from, bool big)
     {
@@ -67,6 +75,6 @@ public sealed partial class ScrapView(ArenaMap map) : Node2D
 
     public override void _Draw()
     {
-        foreach (Scrap s in _scraps) if (s.Lands <= _time) DrawRect(new Rect2(s.At, s.Size), s.Color);
+        foreach (Scrap s in _scraps) if (s.Lands <= _time && (_open.Count == 0 || !_open.Contains((ArenaMap.ToTile(s.At.X), ArenaMap.ToTile(s.At.Y + 2))))) DrawRect(new Rect2(s.At, s.Size), s.Color);
     }
 }

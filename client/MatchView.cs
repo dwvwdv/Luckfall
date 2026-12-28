@@ -151,7 +151,7 @@ public partial class MatchView : Node2D
         AddChild(new GustView(map) { ZIndex = -8 });
         AddChild(_geysers = new GeyserView(map) { ZIndex = -8 });
         AddChild(_clouds = new CloudView(map) { ZIndex = -9 });
-        AddChild(_timber = new TimberView { ZIndex = -7 });
+        AddChild(_timber = new TimberView(map) { ZIndex = -7 });
         // 整張泡在水裡時，水色幾乎都放在人後面：總濃度不變，人物、名字與氣運才不會跟著發藍而認不出來
         // 平台與擺飾也在水色前面，站得上去的地方才一眼看得出來
         AddChild(new WaterView(map, map.Sunken ? .45f : .34f, _ripples = new(map)) { ZIndex = map.Sunken ? -11 : -8 });
@@ -239,6 +239,8 @@ public partial class MatchView : Node2D
         {
             _arena.Gap(_timber.Open);
             _settled?.Gap(_timber.Open);
+            _clouds.Gap(_timber.Open);
+            _scraps.Gap(_timber.Open);
         }
         if (!next.Works.Select(w => w.Site).SequenceEqual(_prev.Works.Select(w => w.Site))) _ripples.Ground = _ground = next.Ground(_map);
         KeepTrails(events);
