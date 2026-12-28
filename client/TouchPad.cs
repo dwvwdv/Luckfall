@@ -23,6 +23,22 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
     private static float Spread => Sizes[_size].Spread;
     /// <summary>慣用左手：圓盤換到右下，跳與放爆竹等換到左下。</summary>
     public static bool Lefty { get; set; }
+    /// <summary>玩家把圓盤與四顆鈕各拖離原位多遠，依 <see cref="Movable"/> 的順序；記的是慣用右手的樣子。</summary>
+    public static Vector2[] Moves { get; private set; } = new Vector2[5];
+    private const string Stick = "stick", Bomb = "lf_bomb", Throw = "lf_throw", Skill = "lf_skill";
+    private static readonly string[] Movable = [Stick, Jump, Bomb, Throw, Skill];
+    /// <summary>設定檔可能被改壞，數目或數字不對就當作沒搬過。</summary>
+    public static void Place(Vector2[] moves) => Moves = moves.Length == Movable.Length && moves.All(m => m.IsFinite()) ? moves : new Vector2[Movable.Length];
+    private static Vector2 Moved(string what) => Moves[Array.IndexOf(Movable, what)];
+    /// <summary>圓盤與圓鈕比原位多往畫面中間伸多少，鏡頭要跟著多讓；拖得再裡面也只讓到這麼多，免得場外露出一大片。</summary>
+    public static (float Stick, float Pads) Reach
+    {
+        get
+        {
+            float Inner(bool moved) => Thumbs.Max(p => Wide(p) - p.Offset.X * Spread - (moved ? Moved(p.Action).X : 0));
+            return (Mathf.Clamp(Moved(Stick).X, -120, 120), Mathf.Clamp(Inner(true) - Inner(false), -120, 120));
+        }
+    }
     public static void NextSize() => _size = (_size + 1) % Sizes.Length;
 
     /// <summary>圓盤與推桿的半徑，以及推超過多少才算數。</summary>
@@ -41,17 +57,19 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
     /// <param name="Corner">0 是左邊、.5 是中間、1 是右邊；<paramref name="Offset"/> 從那裡算起，y 為負時從底邊算起。</param>
     private sealed record Pad(string Action, string Label, float Corner, Vector2 Offset, float Radius, Mark Mark = Mark.None);
 
+    private static Pad[] Thumbs =>
+    [
+        new(Jump, PlayerInput.TouchName(Buttons.Jump), 1, new(-112, -112), 76),
+        new(Bomb, PlayerInput.TouchName(Buttons.Bomb), 1, new(-282, -88), 64),
+        new(Throw, PlayerInput.TouchName(PlayerInput.Throw), 1, new(-262, -238), 54),
+        new(Skill, PlayerInput.TouchName(Buttons.Skill), 1, new(-98, -282), 58),
+    ];
+
     private readonly Pad[] _pads =
     [
         .. watching
             ? (Pad[])[new(Left, "", 0, new(110, -110), 62, Mark.Prev), new(Right, "", 0, new(260, -110), 62, Mark.Next), new(Jump, "", 1, new(-110, -110), 62, Mark.Whole)]
-            :
-            [
-                new(Jump, PlayerInput.TouchName(Buttons.Jump), 1, new(-112, -112), 76),
-                new("lf_bomb", PlayerInput.TouchName(Buttons.Bomb), 1, new(-282, -88), 64),
-                new("lf_throw", PlayerInput.TouchName(PlayerInput.Throw), 1, new(-262, -238), 54),
-                new("lf_skill", PlayerInput.TouchName(Buttons.Skill), 1, new(-98, -282), 58),
-            ],
+            : Thumbs,
         .. bare ? (Pad[])[] :
         [
             new("", "", .5f, new(120, 46), 32, Mark.Menu),
@@ -81,10 +99,18 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
 
     public event Action? MenuRequested, ChatRequested;
 
+    /// <summary>正在搬操作鈕：拖動時移動鈕，不送出動作。</summary>
+    public bool Arranging { get; init; }
+    /// <summary>放好一顆之後。</summary>
+    public event Action? Arranged;
+    private string? _grabbed;
+    private int _grabber;
+    private Vector2 _from, _touched;
+
     public TouchPad() : this(Profession.Commoner, false, false) { }
 
     private bool Active => IsVisibleInTree() && !PlayerInput.Typing;
-    private Vector2 Home => new(Mirror(172 * Spread), Size.Y - 160 * Spread);
+    private Vector2 Home => Settle(Stick, new(172 * Spread, Size.Y - 160 * Spread), Disc);
     /// <summary>慣用左手時左右對調；觀戰只有換人看與遠近，箭頭的方向不能反。</summary>
     private bool Flipped => Lefty && !watching;
     private float Mirror(float x) => Flipped ? Size.X - x : x;
@@ -107,7 +133,24 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
     public void MakeRoom(Rect2 me, IReadOnlyList<Rect2> others) => (_me, _others) = (me, others);
 
     /// <summary>上方的選單、喊話與聊天不跟著變大小，那裡沒有多的位置。</summary>
-    private Vector2 At(Pad p) => p.Action == "" ? new(Size.X * p.Corner + p.Offset.X, p.Offset.Y) : new(Mirror(Size.X * p.Corner + p.Offset.X * Spread), Size.Y + p.Offset.Y * Spread);
+    private Vector2 At(Pad p)
+    {
+        if (p.Action == "") return new(Size.X * p.Corner + p.Offset.X, p.Offset.Y);
+        Vector2 at = new(Size.X * p.Corner + p.Offset.X * Spread, Size.Y + p.Offset.Y * Spread);
+        return watching ? at : Settle(p.Action, at, Wide(p));
+    }
+
+    /// <summary>原位加上玩家搬的距離。圓盤與圓鈕各留在自己那半邊，也不蓋住最上面的狀態與選單；換了大小或螢幕後一樣算得回畫面裡。</summary>
+    private Vector2 Settle(string what, Vector2 at, float radius)
+    {
+        bool stick = what == Stick;
+        Vector2 min = new((stick ? 0 : Size.X / 2) + radius, Ceiling + radius), max = new((stick ? Size.X * StickSide : Size.X) - radius, Size.Y - radius);
+        at = (at + Moved(what)).Clamp(min, max.Max(min));
+        return new(Mirror(at.X), at.Y);
+    }
+
+    /// <summary>搬操作鈕時最高只能到這裡。</summary>
+    private const float Ceiling = 170;
     private static float Wide(Pad p) => p.Action == "" ? p.Radius : p.Radius * Scaled;
 
     private Pad? Hit(Vector2 at)
@@ -128,6 +171,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
     public void Feed(InputEvent e)
     {
         if (!Active) return;
+        if (Arranging) { Arrange(e); return; }
         switch (e)
         {
             case InputEventScreenTouch { Pressed: true } t: Press(t.Index, t.Position - GlobalPosition); break;
@@ -136,6 +180,43 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
             default: return;
         }
         Send();
+    }
+
+    private void Arrange(InputEvent e)
+    {
+        switch (e)
+        {
+            case InputEventScreenTouch { Pressed: true } t when _grabbed == null:
+                Vector2 at = t.Position - GlobalPosition;
+                _grabbed = Hit(at)?.Action ?? (Home.DistanceTo(at) <= Disc ? Stick : null);
+                if (_grabbed != null) (_grabber, _from, _touched) = (t.Index, Moved(_grabbed), at);
+                break;
+            case InputEventScreenDrag d when _grabbed != null && d.Index == _grabber:
+                Vector2 way = d.Position - GlobalPosition - _touched;
+                Moves[Array.IndexOf(Movable, _grabbed)] = _from + (Flipped ? way * new Vector2(-1, 1) : way);
+                break;
+            case InputEventScreenTouch { Pressed: false } t when _grabbed != null && t.Index == _grabber:
+                Drop(_grabbed);
+                _grabbed = null;
+                Arranged?.Invoke();
+                break;
+            default: return;
+        }
+        QueueRedraw();
+    }
+
+    /// <summary>放手：記住實際停下的位置，不記拖出界的部分；疊在別顆上就回到原來的地方。</summary>
+    private void Drop(string what)
+    {
+        int i = Array.IndexOf(Movable, what);
+        Pad? pad = _pads.FirstOrDefault(p => p.Action == what);
+        Vector2 Now() => pad == null ? Home : At(pad);
+        if (pad != null && _pads.Any(p => p != pad && p.Action != "" && At(p).DistanceTo(At(pad)) < (Wide(p) + Wide(pad)) * .95f)) { Moves[i] = _from; return; }
+        Vector2 stopped = Now(), wanted = Moves[i];
+        Moves[i] = default;
+        // 原位一定在畫面裡，兩者相減就是真正搬了多遠
+        Vector2 way = stopped - Now();
+        Moves[i] = wanted == default ? default : Flipped ? way * new Vector2(-1, 1) : way;
     }
 
     private void Press(int finger, Vector2 at)
@@ -160,7 +241,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
             case Mark.Shout: _shouting = true; return;
         }
         if (pad != null) _fingers[finger] = pad;
-        else if (!watching && _stick == null && Mirror(at.X) < Size.X * StickSide && at.Y > StickTop)
+        else if (!watching && _stick == null && Mirror(at.X) < Size.X * StickSide && at.Y > Mathf.Min(StickTop, Home.Y - Disc))
         {
             _stick = finger;
             // 在原本的圓盤裡就不移動它，按左緣可以馬上往左走
@@ -240,7 +321,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
         if (!watching)
         {
             Vector2 disc = _stick != null ? _disc : Home, push = _stick != null ? (_knob - _disc).LimitLength(Disc - Knob / 2) : Vector2.Zero;
-            Round(disc, Disc, false, .3f, _fade[0]);
+            Round(disc, Disc, _grabbed == Stick, .3f, _fade[0]);
             foreach (var (action, angle) in (ReadOnlySpan<(string, float)>)[(Left, Mathf.Pi), (Right, 0), (Down, Mathf.Pi / 2)])
                 Arrow(disc + Vector2.FromAngle(angle) * (Disc - 18), angle, 12, new Color(_held.Contains(action) ? Palette.Gold : Palette.Paper, .8f * _fade[0]));
             Round(disc + push, Knob, _stick != null, .5f, _fade[0]);
@@ -259,7 +340,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
     private void Paint(Pad p)
     {
         Vector2 at = At(p);
-        bool down = p.Action != "" && _held.Contains(p.Action) || p.Mark == Mark.Shout && _shouting;
+        bool down = p.Action != "" && _held.Contains(p.Action) || p.Mark == Mark.Shout && _shouting || _grabbed != null && _grabbed == p.Action;
         // 上方的選單與喊話不會擋到人
         float fade = p.Action == "" ? 1 : _fade[(int)p.Corner];
         Round(at, Wide(p), down, .45f, fade);

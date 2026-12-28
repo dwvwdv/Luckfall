@@ -157,6 +157,7 @@ public static class PlayerInput
         Phrases = settings.Phrases;
         TouchPad.SizeIndex = settings.PadSize;
         TouchPad.Lefty = settings.Lefty;
+        TouchPad.Place(settings.PadMoves);
         if (settings.OldKeys)
         {
             int toss = Array.FindIndex(Actions, a => a.Button == Throw);

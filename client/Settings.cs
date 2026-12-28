@@ -89,6 +89,8 @@ public sealed class Settings
     public int PadSize { get; set; } = TouchPad.DefaultSize;
     /// <summary>慣用左手，螢幕操作鈕左右對調。</summary>
     public bool Lefty { get; set; }
+    /// <summary>玩家把螢幕操作鈕搬到哪裡，見 <see cref="TouchPad.Moves"/>。</summary>
+    public Vector2[] PadMoves { get; set; } = [];
     /// <summary>手機省電：每秒只畫一半的格數，見 <see cref="Handheld.SavePower"/>。</summary>
     public bool Saver { get; set; }
     /// <summary>1.0.5 以前「向上」是一個動作、拋爆竹要按上加爆竹；那時存的按鍵讀進來後由 <see cref="PlayerInput"/> 換成新的動作。</summary>
@@ -138,6 +140,7 @@ public sealed class Settings
         s.Phrases = Shouts.Pick(file.GetValue("input", "shouts", Array.Empty<int>()).AsInt32Array());
         s.PadSize = file.GetValue("input", "pad_size", s.PadSize).AsInt32();
         s.Lefty = file.GetValue("input", "lefty", false).AsBool();
+        s.PadMoves = file.GetValue("input", "pad_moves", Array.Empty<Vector2>()).AsVector2Array();
         s.Saver = file.GetValue("video", "saver", false).AsBool();
         int job = file.GetValue("player", "profession", (int)s.Profession).AsInt32();
         if (job >= 0 && job < Professions.All.Count) s.Profession = (Profession)job;
@@ -187,6 +190,7 @@ public sealed class Settings
         file.SetValue("input", "rumble", Rumble);
         file.SetValue("input", "pad_size", PadSize);
         file.SetValue("input", "lefty", Lefty);
+        file.SetValue("input", "pad_moves", PadMoves);
         file.SetValue("video", "saver", Saver);
         file.Store(Path);
     }
