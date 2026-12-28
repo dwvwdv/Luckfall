@@ -428,7 +428,7 @@ public partial class MatchView : Node2D
         // 「還我氣運」和「好險」不做動作：揮手的樣子會被當成放爆竹或施法
         foreach (Shout s in shouts)
             if (s.Line is Shouts.GoodFortune or Shouts.Thanks && _time - _poses.GetValueOrDefault(s.PlayerId, (Art.Pose.Auto, -1)).Since > .6f) _poses[s.PlayerId] = (Art.Pose.Cheer, _time);
-        foreach (Shout s in shouts) _audio?.Play(Audio.Sound.ShoutFortune + s.Line, V(_now.Players[s.PlayerId].Pos) - Ear);
+        foreach (Shout s in shouts) _audio?.Play(Audio.Sound.ShoutFortune + Shouts.Voice(s.Line), V(_now.Players[s.PlayerId].Pos) - Ear);
     }
 
     public void Say(ChatLine line)

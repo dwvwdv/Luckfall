@@ -32,9 +32,9 @@ public partial class ControlsMenu(Settings settings) : Panel
         box.AddChild(grid);
         var shouts = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         shouts.AddThemeConstantOverride("separation", 12);
-        for (int i = 0; i < Shouts.Lines.Count; i++)
+        for (int i = 0; i < Shouts.Slots; i++)
         {
-            shouts.AddChild(Ui.Text($"{Shouts.Lines[i]} {"↑→↓←"[i]}", 24, Palette.Ink));
+            shouts.AddChild(Ui.Text($"{Shouts.Lines[PlayerInput.Phrases[i]]} {"↑→↓←"[i]}", 24, Palette.Ink));
             Button cell = Cell(PlayerInput.Actions.Length + i, false);
             cell.CustomMinimumSize = new(96, 0);
             shouts.AddChild(cell);
@@ -107,7 +107,7 @@ public partial class ControlsMenu(Settings settings) : Panel
         Refresh(taken < 0 ? null : $"這個鍵原本是「{NameOf(taken)}」，已經改給新的動作，「{NameOf(taken)}」現在是 {Text(taken, w.Pad)}");
     }
 
-    private static string NameOf(int action) => action < PlayerInput.Actions.Length ? PlayerInput.Actions[action].Label : Shouts.Lines[action - PlayerInput.Actions.Length];
+    private static string NameOf(int action) => action < PlayerInput.Actions.Length ? PlayerInput.Actions[action].Label : Shouts.Lines[PlayerInput.Phrases[action - PlayerInput.Actions.Length]];
 
     private static string Text(int action, bool pad) => string.Join(" / ", pad
         ? PlayerInput.Pad[action].Select(k => PlayerInput.PadName((JoyButton)k))
