@@ -137,6 +137,28 @@ adb shell pidof $app
 clean
 }
 
+# 好友頁約好時間後，「記到行事曆」要打開系統的行事曆，標題與時間都填好
+planned() {
+launch "--,--online=http://10.0.2.2:7350,--name=Phone"
+for _ in $(seq 10); do sleep 3; adb shell input tap $(at $((view / 2 + 167)) 480); done
+adb shell input tap $(at $((view / 2)) 633); sleep 6
+adb shell input tap $(at $((view / 2 + 125)) 622); sleep 5
+hour=$(($(adb shell date +%s | tr -d '\r') / 3600 + 2)) # 第二顆是兩小時後的整點
+adb shell input tap $(at $((view / 2 - 88)) 352); sleep 8
+shot 16-planned
+adb shell input tap $(at $((view / 2 + 125)) 622); sleep 5
+adb shell input tap $(at $((view / 2 - 157)) 546); sleep 12
+shot 17-calendar
+adb shell dumpsys activity activities | grep -A12 -iE "ResumedActivity|INSERT" | tee calendar.log
+grep -q "act=android.intent.action.INSERT.*com.android.calendar/events" calendar.log || { echo "沒有打開行事曆"; log | tail -40; return 1; }
+# 日曆沒登入 Google 就停在介紹頁，改看系統從遊戲收到的標題與時間（毫秒）
+log | grep CALENDAR
+log | grep -q "CALENDAR 奪運：約好上線 $((hour * 3600000)) $((hour * 3600000 + 1800000))" || { echo "行事曆的標題或時間不對，應該是 $((hour * 3600000))"; return 1; }
+adb shell input keyevent BACK; sleep 3
+adb shell pidof $app
+clean
+}
+
 # 在別的程式複製朋友的邀請，再打開遊戲，主頁就有「加入房號」；按了要換到那台伺服器並進房
 invited() {
 adb shell "am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '來玩奪運！複製這一行再打開遊戲，按「加入」就能進來：AB3D@http://10.0.2.2:7350'"
@@ -296,6 +318,6 @@ part "自動打完一場" demo
 [ "$sdk" -lt 30 ] || part "移除重裝後找回資料" backup
 part "和電腦上的伺服器連線打一場" online
 # 後端要先用 docker compose 開好，沒有就略過
-[ ! -e backend/.env ] || { part "登入後端配對打一場" matched; part "把好友代碼傳給朋友" share; [ "$sdk" -lt 34 ] || part "複製邀請後打開遊戲" invited; part "點連結打開遊戲" linked; }
+[ ! -e backend/.env ] || { part "登入後端配對打一場" matched; part "把好友代碼傳給朋友" share; [ "$sdk" -lt 34 ] || part "約好的時間記到行事曆" planned; [ "$sdk" -lt 34 ] || part "複製邀請後打開遊戲" invited; part "點連結打開遊戲" linked; }
 [ -z "$newer" ] || part "在遊戲裡更新到新版" update
 exit $bad
