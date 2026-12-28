@@ -87,6 +87,8 @@ public partial class Hud : CanvasLayer
     /// <summary>這局驚險閃過幾次；太少就不值得寫。</summary>
     public Func<int>? Dodges { private get; init; }
     private const int DodgesWorthTelling = 3;
+    /// <summary>這局分身替自己挨了幾次爆竹；只有一次不值得寫。</summary>
+    public Func<int>? Fooled { private get; init; }
     public Action<Highlight, Action>? Replay { get; init; }
     /// <summary>再做一份同樣的重播，拍成動圖用。</summary>
     public Func<Highlight, Replay>? Retake { get; init; }
@@ -654,6 +656,7 @@ public partial class Hud : CanvasLayer
         {
             List<(string Text, Color Color)> tales = [];
             if (by is { } foe) tales.Add(($"{s.Players[foe.Id].Name} 炸你 {foe.Times} 次", Palette.Written(foe.Id)));
+            if (Fooled?.Invoke() is > 1 and var fooled) tales.Add(($"分身騙到爆竹 {fooled} 次", Palette.Jade));
             if (Dodges?.Invoke() is >= DodgesWorthTelling and var dodges) tales.Add(($"驚險閃過 {dodges} 次", Palette.Jade));
             if (on is { } prey) tales.Add(($"你炸 {s.Players[prey.Id].Name} {prey.Times} 次", Palette.Written(prey.Id)));
             told = [.. tales.Select(t => Ui.Centered(t.Text, 24, t.Color))];
@@ -808,13 +811,15 @@ public partial class Hud : CanvasLayer
             };
             _refreshAgain();
             HBoxContainer row = null!;
-            row = AddButtons(box, ResultDelay, ("再來一局", () =>
+            row = AddButtons(box, ResultDelay, [("再來一局", () =>
             {
                 AgainRequested?.Invoke();
                 pressed = true;
                 // 焦點留在這裡，再按也沒有作用；移到旁邊的話，連按跳躍會誤觸離開
                 row.GetChild<Button>(0).Text = "已準備";
-            }), ("離開房間", () => MenuRequested?.Invoke()), trend, ("存成圖片", () => _keepsake!.Save()));
+            }), ("離開房間", () => MenuRequested?.Invoke()), trend, ("存成圖片", () => _keepsake!.Save()),
+                // 結算蓋住了操作鈕，手機沒有別的地方可以打字
+                .. Handheld.Is ? ((string, Action)[])[("聊天", () => ChatRequested?.Invoke())] : []]);
             Shrink(row);
             _keepsake = new(box, row)
             {
@@ -1123,8 +1128,8 @@ public partial class Hud : CanvasLayer
             Drafting ? ("繼續改場地", () => SetupRequested?.Invoke()) : ("回主選單", () => MenuRequested?.Invoke()));
     }
 
-    /// <summary>結算時聊天放在頒獎台上方的空白。</summary>
-    public Rect2 ChatArea => new((_root.Size - new Vector2(1160, 720)) / 2, new(400, 236));
+    /// <summary>結算時聊天放在頒獎台上方的空白，冠軍的皇冠要露出來。</summary>
+    public Rect2 ChatArea => new((_root.Size - new Vector2(1160, 720)) / 2 + new Vector2(0, 14), new(400, 146));
 
     public void CloseOverlay() { _overlay?.QueueFree(); (_overlay, _refreshAgain) = (null, null); }
 

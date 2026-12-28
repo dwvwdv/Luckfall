@@ -11,13 +11,17 @@ public sealed class Feat
     private const int Drop = 8;
     private const int Far = 12;
 
+    /// <summary>連線時爆炸的消息和爆竹、屏風的變化可能差一兩個 tick 才到，這麼近就算同時。</summary>
+    private const int SameTicks = 4;
+
     /// <param name="Tell">一局裡炸到對手時呼叫，回傳這樣算不算。</param>
-    private readonly record struct Rule(ArenaMap Map, string How, Func<Feat, Hit, bool> Tell);
+    /// <param name="Along">還要和這件事同時發生。</param>
+    private readonly record struct Rule(ArenaMap Map, string How, Func<Feat, Hit, bool> Tell, Along Along = Along.Nothing);
+    private enum Along { Nothing, ScreenFell, SpecialGone }
 
     /// <param name="Me">炸到人的前一刻的自己。</param>
     /// <param name="Foe">同一刻的對手。</param>
-    /// <param name="Victims">同一刻一共炸到幾個對手。</param>
-    private readonly record struct Hit(PlayerView Me, PlayerView Foe, int Victims, bool ScreenFell);
+    private readonly record struct Hit(PlayerView Me, PlayerView Foe);
 
     private static readonly Rule[] All =
     [
@@ -32,9 +36,9 @@ public sealed class Feat
         new(Maps.FrozenRiver, "站在冰上，炸到也在冰上的對手", (f, h) => f.OnIce(h.Me) && f.OnIce(h.Foe)),
         new(Maps.Beacon, $"跳在橫風裡，炸到 {Far} 格外的對手", (f, h) => !h.Me.OnGround && f.InGust(h.Me.Pos) && MathF.Abs(h.Foe.Pos.X - h.Me.Pos.X) >= Far * ArenaMap.TileSize),
         new(Maps.Leitai, "五秒內接連炸到三次", (f, _) => f._recent.Count >= 3),
-        new(Maps.Dyeworks, "炸倒染布，同時炸到對手", (_, h) => h.ScreenFell),
+        new(Maps.Dyeworks, "炸倒染布，同時炸到對手", (_, _) => true, Along.ScreenFell),
         new(Maps.BambooGrove, "人在半空，炸到頭頂上的對手", (_, h) => !h.Me.OnGround && h.Me.Pos.Y - h.Foe.Pos.Y >= 3 * ArenaMap.TileSize),
-        new(Maps.NewYearEve, "用福袋裡的特殊爆竹炸到對手", (f, _) => f._special),
+        new(Maps.NewYearEve, "用福袋裡的特殊爆竹炸到對手", (_, _) => true, Along.SpecialGone),
         new(Maps.DragonPalace, "炸到正順著氣泡往上的對手", (f, h) => Rising(h.Foe) && f.InWind(h.Foe.Pos)),
         new(Maps.HotSpring, "被泉水沖上去時炸到對手", (f, h) => h.Me.Vel.Y == -Geyser.Speed),
         new(Maps.CloudSea, "站在雲上，炸到也在雲上的對手", (f, h) => f.OnCloud(h.Me) && f.OnCloud(h.Foe)),
@@ -45,8 +49,8 @@ public sealed class Feat
     private readonly Rule? _rule;
     private readonly Queue<int> _recent = [];
     private MatchSnapshot? _last;
-    private bool _bouncing, _special;
-    private int _emerged;
+    private bool _bouncing;
+    private int _emerged, _hit, _along;
 
     public Feat(ArenaMap map, int me)
     {
@@ -68,12 +72,18 @@ public sealed class Feat
         if (was.Pos.DistanceTo(me.Pos) > ArenaMap.Teleport) _emerged = FreshTicks;
 
         while (_recent.Count > 0 && now.Tick - _recent.Peek() > BurstTicks) _recent.Dequeue();
-        bool fell = (now.Fallen & ~last.Fallen) != 0;
         int[] foes = [.. events.Where(e => e.Kind == EventKind.PlayerHit && e.OtherId == _me && e.PlayerId != _me && !(me.Team != Teams.None && me.Team == now.Players[e.PlayerId].Team)).Select(e => e.PlayerId).Distinct()];
         foreach (int _ in foes) _recent.Enqueue(now.Tick);
-        // 同一刻炸開的爆竹裡有沒有自己的特殊爆竹
-        _special = last.Bombs.Any(b => b.OwnerId == _me && b.Trick != Trick.None && now.Bombs.All(n => n.Id != b.Id));
-        bool done = foes.Any(id => rule.Tell(this, new(was, last.Players[id], foes.Length, fell)));
+        bool done = foes.Any(id => rule.Tell(this, new(was, last.Players[id])));
+        if (rule.Along != Along.Nothing)
+        {
+            _hit = done ? SameTicks : _hit - 1;
+            bool along = rule.Along == Along.ScreenFell ? (now.Fallen & ~last.Fallen) != 0
+                : last.Bombs.Any(b => b.OwnerId == _me && b.Trick != Trick.None && now.Bombs.All(n => n.Id != b.Id));
+            _along = along ? SameTicks : _along - 1;
+            done = _hit > 0 && _along > 0;
+            if (done) _hit = 0;
+        }
 
         // 泉水也會把人往上沖，不算彈起
         if (me.OnGround || me.Stunned) _bouncing = false;

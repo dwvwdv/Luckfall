@@ -394,7 +394,7 @@ public partial class Main : Node
         AddChild(_session);
         _match = _session;
         // 開著選單或疊在大廳上的頁面時，Enter 仍是按下按鈕
-        AddChild(_chat = new(_session, () => _menuOpen || _menu?.GetChildren().Any(c => c is ControlsMenu or InvitePanel) == true,
+        AddChild(_chat = new(_session, () => _menuOpen || _menu?.GetChildren().Any(c => c is ControlsMenu or InvitePanel) == true, () => _menu?.GetChildren().Any(c => c is Practice) == true,
             () => _menu is LobbyMenu lobby ? lobby.ChatArea : _finished ? _hud?.ChatArea : null));
         _chat.Heard += line => _view?.Say(line);
         _leaveRoom = ShowOnline;
@@ -423,18 +423,54 @@ public partial class Main : Node
     private void OpenMatchView(MatchSnapshot first)
     {
         CloseMatchView();
-        // 和單機成績一樣，特別玩法、自己做的場地與兩人同機不算
-        string feat = _session != null || _dev.Demo || Crew > 1 || _rules.Twist != Twist.None || !_settings.TutorialDone || SoloRecords.Feats().Contains(_match!.Map.Name) ? "" : Feat.How(_match.Map);
+        // 和單機成績一樣，特別玩法、自己做的場地與多人同機不算；連線也算
+        string feat = _session?.Client.Watching == true || _dev.Demo || Crew > 1 || (_session?.Client.Twist ?? _rules.Twist) != Twist.None || !_settings.TutorialDone || SoloRecords.Feats().Contains(_match!.Map.Name) ? "" : Feat.How(_match.Map);
         (_feat, _learned) = (feat == "" ? null : new(_match!.Map, _match.LocalId), false);
         SetMenu(null);
         if (_session != null) Alert();
         Palette.Assign([.. first.Players.Select(p => p.Team)]);
         Skies.Today = _dev.Weather ?? Skies.Pick(_match!.Map, _session == null ? GD.Randi() : Skies.Roll(_match.Map, first.Tick, DateTimeOffset.UtcNow));
-        _view = new() { Lead = () => _session?.Client.Lead ?? 0, Whole = Crew > 1 || _session?.Client.Watching == true && _whole, Crew = Crew, Cooldown = Cooldown, Teaching = () => _hud?.Teaching == true || _session?.Client.Watching == true, TitleOf = TitleOf, Playing = !_dev.Demo && _session?.Client.Watching != true, Watching = _session?.Client.Watching == true };
+        _view = new()
+        {
+            Lead = () => _session?.Client.Lead ?? 0,
+            Whole = Crew > 1 || _session?.Client.Watching == true && _whole,
+            Crew = Crew,
+            Cooldown = Cooldown,
+            Teaching = () => _hud?.Teaching == true || _session?.Client.Watching == true,
+            TitleOf = TitleOf,
+            Playing = !_dev.Demo && _session?.Client.Watching != true,
+            Watching = _session?.Client.Watching == true,
+        };
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
         _audio?.Battle(Art.ThemeOf(_match.Map), Skies.On(_match.Map));
-        _hud = new() { Feat = feat, Crew = Crew, Cooldown = Cooldown, Exchange = () => _view?.Exchange ?? [], Place = Where(), Drafting = _drafting, Trail = _session == null ? _trail : null, Twist = _session?.Client.Twist ?? _rules.Twist, Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map, Watching = _session?.Client.Watching == true, Online = _session != null, Recorded = _backend != null, Settings = _settings, Instant = _dev.Demo, WantsAgain = id => _session?.Client.WantsAgain(id), Wins = id => _session?.Client.Wins(id) ?? 0, Series = () => _session?.Client.Series ?? SeriesInfo.None, NextMaps = () => _session?.Client.NextMaps ?? [], Highlight = _highlight = new(), Replay = PlayBest, Retake = best => new(_match!.Map, best, null, () => { }) { Small = true, TitleOf = TitleOf, Signed = _session == null && Crew == 1 && !_dev.Demo ? (_match.LocalId, _settings.PlayerName) : null }, Rivals = Crew > 1 ? null : () => _view?.Rivals ?? default, Dodges = () => _view?.Dodges ?? 0 };
+        _hud = new()
+        {
+            Feat = feat,
+            Crew = Crew,
+            Cooldown = Cooldown,
+            Exchange = () => _view?.Exchange ?? [],
+            Place = Where(),
+            Drafting = _drafting,
+            Trail = _session == null ? _trail : null,
+            Twist = _session?.Client.Twist ?? _rules.Twist,
+            Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map,
+            Watching = _session?.Client.Watching == true,
+            Online = _session != null,
+            Recorded = _backend != null,
+            Settings = _settings,
+            Instant = _dev.Demo,
+            WantsAgain = id => _session?.Client.WantsAgain(id),
+            Wins = id => _session?.Client.Wins(id) ?? 0,
+            Series = () => _session?.Client.Series ?? SeriesInfo.None,
+            NextMaps = () => _session?.Client.NextMaps ?? [],
+            Highlight = _highlight = new(),
+            Replay = PlayBest,
+            Retake = best => new(_match!.Map, best, null, () => { }) { Small = true, TitleOf = TitleOf, Signed = _session == null && Crew == 1 && !_dev.Demo ? (_match.LocalId, _settings.PlayerName) : null },
+            Rivals = Crew > 1 ? null : () => _view?.Rivals ?? default,
+            Dodges = () => _view?.Dodges ?? 0,
+            Fooled = () => _view?.Fooled ?? 0,
+        };
         AddChild(_hud);
         _hud.Setup(_match!.Map, first, _match.LocalId);
         _curtain.Sweep();
@@ -442,7 +478,8 @@ public partial class Main : Node
         _hud.RestartRequested += _again;
         _hud.AgainRequested += () => _session?.Client.SetReady(true);
         _hud.VoteRequested += choice => _session?.Client.Vote(choice);
-        _hud.MenuRequested += ShowMenu;
+        // 連線時回到來的地方，和從大廳離開一樣；中途離開的人馬上看得到「回到對局」
+        _hud.MenuRequested += () => { if (_session != null) _leaveRoom(null); else ShowMenu(); };
         _hud.SetupRequested += _setup;
         _hud.ResumeRequested += ToggleMenu;
         // 等這次觸控處理完再開，否則聊天欄會把同一次觸控當成點到別處而馬上關掉
@@ -472,6 +509,7 @@ public partial class Main : Node
         if (_dev.Demo || _drafting || Crew > 1 || _session?.Client.Watching == true) return;
         PlayerView me = s.Players[_match!.LocalId];
         _hud!.Mastered = Career.Add(me, Won(s, me));
+        if (SoloRecords.Feats().Count == Maps.All.Count && !TitleBook.Has(Titles.Versatile) && TitleBook.Keep(Titles.Versatile)) _hud.Mastered = _hud.Mastered == "" ? Titles.Versatile : $"{_hud.Mastered}、{Titles.Versatile}";
     }
 
     /// <summary>記下單機的成績；展示、特別玩法與自己做的場地不算：場地隨時會改，名字也可能和內建的一樣。</summary>
@@ -672,11 +710,12 @@ public partial class Main : Node
             _highlight!.Advance(now, _match.Events);
             _view.Say(_match.Said);
             if (_view.Praise is { } praise) _hud!.Praise(praise, _view.PraiseColor);
-            if (_feat?.Step(now, _match.Events) == true)
+            if (_feat?.Step(now, _match.Events) == true && _session?.Client.Covered != true)
             {
                 (_feat, _learned) = (null, true);
                 SoloRecords.KeepFeat(_match.Map.Name);
                 _hud!.Praise("絕活！", Palette.Jade);
+                _audio?.Play(Audio.Sound.Firework);
             }
             if (_view.Scored) _hud!.Cheer();
             _hud!.Refresh(now);

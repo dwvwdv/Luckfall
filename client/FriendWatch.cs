@@ -39,6 +39,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     /// <summary>多久看一次今日場地有沒有被好友超過。</summary>
     private const ulong CompareMsec = 3 * 60 * 1000;
     private ulong _nextCompare;
+    /// <summary>說到哪一週了。</summary>
+    private const string WeekPath = "user://week.cfg";
     /// <summary>送出好友邀請、還在等對方答應的人。「線上配對」頁也用同一份，才不會兩邊各說一次。</summary>
     private static readonly HashSet<string> Asked = [];
     private string _notice = "";
@@ -48,6 +50,10 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     public event Action<BackendClient, Handoff>? Joined;
     /// <summary>紙牌貼著上緣時底部的位置；沒有顯示則為 0。</summary>
     public static float Bottom { get; private set; }
+    /// <summary>現在有幾個人在找對手，或在開放的房間裡等人；不知道時是 0。</summary>
+    public static int Waiting { get; private set; }
+    /// <summary>已經說過有人在等。</summary>
+    private bool _crowd;
     /// <summary>有新的邀請或好友申請。</summary>
     public event Action? Called;
 
@@ -136,8 +142,11 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         _polling = true;
         try
         {
-            if (!await SignedIn()) { _untilPoll = double.MaxValue; return; }
-            Friend[] friends = (await _backend!.Friends(cancel: _closed.Token)).Friends;
+            if (!await SignedIn()) { (_untilPoll, Waiting) = (double.MaxValue, 0); return; }
+            FriendList list = await _backend!.Friends(cancel: _closed.Token);
+            Friend[] friends = list.Friends;
+            // 自己剛離開的房間還會列著幾秒，不要算進去
+            Waiting = list.Searching + (list.Open ?? []).Where(r => r.Waiting && !(r.Players == 1 && r.Name == _backend?.Profile?.Name)).Sum(r => r.Players);
             if (!playing()) Elsewhere.Sync(_backend, _closed.Token);
             Friend[] hosts = [.. friends.Where(f => f.Room != "")];
             if (!_active || _joining) return;
@@ -174,10 +183,20 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
                 (_notice, _shown) = ($"{coming.Name} {BackendMenu.PlanText(coming.Plan)} 會來", 0);
                 return;
             }
+            // 主選單的按鈕上已經寫著，在單機頁或剛打完單機時才說；等的人走光了再有人來才會再說
+            if (Waiting == 0) _crowd = false;
+            else if (Showcase.OnScreen) _crowd = true;
+            else if (!_crowd)
+            {
+                _crowd = true;
+                (_notice, _shown) = ($"線上有 {Waiting} 人在等，回主選單就能一起打", 0);
+                return;
+            }
+            if ((friends.Any(f => f.State == "friend") ? await LastWeek() : null) is { } week) { if (_host == null) (_notice, _shown) = (week, 0); return; }
             if (await Overtaken() is { } passed && _host == null) (_notice, _shown) = (passed, 0);
         }
         // 在背後做的事，失敗不打擾玩家，晚點再試
-        catch (Exception e) when (e is BackendException or OperationCanceledException) { (_backend, _untilPoll) = (null, RetrySeconds); }
+        catch (Exception e) when (e is BackendException or OperationCanceledException) { (_backend, _untilPoll, Waiting) = (null, RetrySeconds, 0); }
         finally { _polling = false; }
     }
 
@@ -236,6 +255,33 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         if (passed == null) return null;
         SoloRecords.Compared = last with { Ahead = ahead };
         return $"{passed.Name} 在今日場地拿到 {passed.Luck} 氣運，超過你的 {last.Luck}";
+    }
+
+    /// <summary>換週之後說一次上週好友中誰奪運最多；沒有人奪運過就不說。</summary>
+    private async Task<string?> LastWeek()
+    {
+        // 和後端一樣，台灣時間星期一零點換週；1970 年的第一個星期一是 1 月 5 日
+        long week = (DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 8 * 3600 - 4 * 86400) / (7 * 86400);
+        var file = new ConfigFile();
+        file.Load(WeekPath);
+        if (file.GetValue("week", "told", 0).AsInt64() >= week) return null;
+        Champions? last;
+        try { last = (await _backend!.Leaderboard("week_wins", true, _closed.Token)).Last; }
+        catch (BackendException) { return null; }
+        // 等回覆時開打了，下次回到選單再說
+        if (playing()) return null;
+        file.SetValue("week", "told", week);
+        file.Store(WeekPath);
+        return last == null ? null : Told(last);
+    }
+
+    private static string Told(Champions last)
+    {
+        bool mine = last.Own?.Score == last.Score;
+        if (mine) return last.Names.Length == 1 ? $"上週你奪運 {last.Score} 次，好友中最多" : $"上週你奪運 {last.Score} 次，和好友並列最多";
+        // 只寫一個名字，才不會蓋到標題
+        string who = last.Names.Length == 1 ? last.Names[0] : $"{last.Names[0]} 等 {last.Names.Length} 人";
+        return $"上週好友中 {who} 奪運最多，{last.Score} 次{(last.Own is { } own ? $"；你 {own.Score} 次" : "")}";
     }
 
     private async void Join()

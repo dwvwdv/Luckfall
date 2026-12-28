@@ -219,7 +219,7 @@ public partial class WindView(ArenaMap map) : Node2D
     /// <summary>整張在水裡的話，氣流是一串串氣泡。</summary>
     private readonly bool _bubbles = map.Sunken;
     /// <summary>天色亮的場地上白色風紋看不清楚，旁邊加一道深色。</summary>
-    private readonly bool _bright = !Art.ThemeOf(map).Dim;
+    private readonly bool _bright = !Skies.Dark(map);
     private static readonly Color Shade = new("1f5a55");
     private float _time;
 
@@ -637,6 +637,11 @@ public partial class Backdrop(ArenaMap map) : Node2D
 
     public override void _Ready()
     {
+        if (_weather == Weather.Night)
+        {
+            AddChild(_sky);
+            _sky.AddChild(new MoonView(map));
+        }
         if (!_theme.Fireworks.HasArea()) return;
         AddChild(_sky);
         float wide = _theme.Backdrop.GetSize().X;
@@ -668,6 +673,8 @@ public partial class Backdrop(ArenaMap map) : Node2D
     {
         foreach (FireworkView f in _fireworks) f.Left = (float)ticksLeft / MatchConfig.TickRate;
         Color sky = Skies.Tint(_weather);
+        // 只壓暗遠景圖，月亮與星星照樣亮
+        if (_weather == Weather.Night) { SelfModulate = sky; return 0; }
         if (_theme.Dim) { Modulate = sky; return 0; }
         float dusk = Mathf.Clamp(1 - ticksLeft / (DuskSeconds * MatchConfig.TickRate), 0, 1);
         Modulate = sky * Colors.White.Lerp(Dusk, dusk);

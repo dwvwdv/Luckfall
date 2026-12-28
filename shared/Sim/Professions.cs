@@ -18,7 +18,8 @@ public static class Professions
 
     public static ProfessionInfo Info(this Profession p) => All[(int)p];
 
-    public const int StunPercentCommoner = 80;
+    /// <summary>凡人的僵直是別人的幾成。對手少時他的多一顆爆竹與撿得遠派不上用場，所以再短一點；三個以上對手時不變。</summary>
+    public static int StunPercentCommoner(int foes) => foes <= 1 ? 50 : foes == 2 ? 60 : 80;
     public const int ExtraBombsCommoner = 1;
     public const int PickupPercentCommoner = 140;
     /// <summary>

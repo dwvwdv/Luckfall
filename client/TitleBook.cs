@@ -8,7 +8,7 @@ public partial class TitleBook(Settings settings) : Panel
 {
     private const string Path = "user://titles.cfg", Section = "earned";
 
-    /// <summary>名稱與怎麼得到，除了闖關與系列賽的，規則見 <see cref="Titles.Award"/>。</summary>
+    /// <summary>名稱與怎麼得到，除了闖關、系列賽與絕活的，規則見 <see cref="Titles.Award"/>。</summary>
     private static readonly (string Name, string How)[] All =
     [
         (Titles.Peaceful, "拿下榜首，炸中的次數卻比大家少很多"),
@@ -20,6 +20,7 @@ public partial class TitleBook(Settings settings) : Panel
         (Titles.Tourist, "全場炸中最少"),
         (Titles.Conqueror, "單機闖關，九關全過"),
         (Titles.Champion, "好友房系列賽，贏過朋友拿下總冠軍"),
+        (Titles.Versatile, "每張場地的絕活都使出過"),
     ];
 
     private Action _close = null!;
@@ -37,6 +38,14 @@ public partial class TitleBook(Settings settings) : Panel
         file.SetValue(Section, title, before + 1);
         file.Store(Path);
         return before + Elsewhere.Sum("titles", Section, title) == 0;
+    }
+
+    /// <summary>得過沒有，別台裝置的也算。</summary>
+    public static bool Has(string title)
+    {
+        var file = new ConfigFile();
+        file.Load(Path);
+        return file.GetValue(Section, title, 0).AsInt32() + Elsewhere.Sum("titles", Section, title) > 0;
     }
 
     public override void _Ready()
@@ -65,9 +74,11 @@ public partial class TitleBook(Settings settings) : Panel
         box.AddChild(table);
         Refresh();
         int all = All.Length + Titles.Mastery.Count;
-        box.AddChild(Ui.Centered(have == 0 ? "打完一局在結算頒發" : $"收集了 {have} / {all}，戴上稱號，爆竹會炸出它的花樣，朋友也看得到", 24, Palette.Jade));
         Button done = Ui.Button("完成", () => _close());
-        box.AddChild(Ui.Row(done));
+        // 清單長，說明和按鈕同一行才放得下
+        HBoxContainer foot = Ui.Row(Ui.Text(have == 0 ? "打完一局在結算頒發" : $"收集了 {have} / {all}，戴上稱號，爆竹會炸出它的花樣，朋友也看得到", 24, Palette.Jade), done);
+        foot.AddThemeConstantOverride("separation", 28);
+        box.AddChild(foot);
         done.GrabFocus();
 
         // 練成了可以戴上，還沒練成就寫進度

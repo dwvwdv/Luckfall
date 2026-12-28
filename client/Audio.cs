@@ -8,7 +8,7 @@ public enum Tune { Day, Night, Stream }
 /// <summary>音效與背景音樂。音檔由 tools/make_audio.py 合成。</summary>
 public partial class Audio(Settings settings) : Node
 {
-    // SkillTalisman 起的五項順序必須與 Profession 相同，ShoutFortune 起的四項與 Shouts.Lines 相同
+    // SkillTalisman 起的五項順序必須與 Profession 相同，ShoutFortune 起的四項見 Shouts.Voice
     public enum Sound { Jump, Place, Explode, Hit, Coin, Natural, SkillTalisman, SkillFormation, SkillFortune, SkillRoll, SkillShadow, Ward, Tick, Start, Finish, Click, Drum, Bag, Rocket, Splash, Whoosh, Passage, Topple, ShoutFortune, ShoutGiveBack, ShoutClose, ShoutThanks, Step, Land, Victory, Settled, Ready, Fuse, Move, Score, Chime, Firework, Simmer, Geyser, ExplodeSharp, ExplodeCrackle, ExplodeWet, ExplodeFar, Fray }
 
     private static readonly string[] Files =
@@ -103,7 +103,7 @@ public partial class Audio(Settings settings) : Node
     public void Battle(Art.Theme arena, Weather weather)
     {
         string around = Skies.Ambience(arena, weather);
-        (_fighting, _tune) = (true, arena.Tune);
+        (_fighting, _tune) = (true, Skies.Tune(arena, weather));
         _air.Stream = Track(around);
         _air.Play();
         Dusk = 0;

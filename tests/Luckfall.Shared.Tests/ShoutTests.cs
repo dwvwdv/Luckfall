@@ -119,6 +119,32 @@ public class ShoutTests
     }
 
     [Fact]
+    public void Every_line_reaches_the_others_and_has_a_voice()
+    {
+        var room = new Room();
+        for (int line = 0; line < Shouts.Lines.Count; line++)
+        {
+            room.Players[0].Client.Say(line);
+            room.Run(Shouts.GapTicks + 1);
+            Assert.Contains(new(0, line), room.HeardBy(1));
+            Assert.InRange(Shouts.Voice(line), 0, 3);
+        }
+    }
+
+    [Fact]
+    public void Picked_lines_stay_four_different_ones()
+    {
+        Assert.Equal([0, 1, 2, 3], Shouts.Pick([]));
+        Assert.Equal([0, 1, 2, 3], Shouts.Pick([4, 4, 5, 6]));
+        Assert.Equal([0, 1, 2, 3], Shouts.Pick([4, 5, 6, Shouts.Lines.Count]));
+        Assert.Equal([9, 5, 6, 7], Shouts.Pick([9, 5, 6, 7]));
+        Assert.Equal([0, 8, 2, 3], Shouts.Put([0, 1, 2, 3], 1, 8));
+        // 已經在別的位置就對調
+        Assert.Equal([3, 1, 2, 0], Shouts.Put([0, 1, 2, 3], 0, 3));
+        Assert.Equal([0, 1, 2, 3], Shouts.Put([0, 1, 2, 3], 2, 2));
+    }
+
+    [Fact]
     public void Client_ignores_a_shout_from_a_player_that_does_not_exist()
     {
         var room = new Room();
@@ -219,5 +245,24 @@ public class ShoutTests
         }
         // 每分鐘平均不到四句，但不會完全沒聲音
         Assert.InRange(total / 6.0, .5, 4);
+    }
+
+    [Fact]
+    public void Bots_pick_a_line_that_fits_what_happened()
+    {
+        HashSet<int> Said(int speaker, params GameEvent[] events)
+        {
+            HashSet<int> lines = [];
+            for (ulong seed = 1; seed <= 600; seed++)
+                if (new BotShouts(seed).React(events, id => id == speaker) is { } shout) lines.Add(shout.Line);
+            return lines;
+        }
+        GameEvent Hit(int victim, int luck) => new(EventKind.PlayerHit, default, victim, 1, luck);
+        string[] Words(HashSet<int> lines) => [.. lines.Order().Select(l => Shouts.Lines[l])];
+        Assert.Equal(["還我氣運", "別跑"], Words(Said(2, Hit(2, 20))));
+        Assert.Equal(["還我氣運", "不會吧", "饒了我吧"], Words(Said(2, Hit(2, 60))));
+        Assert.Equal(["恭喜發財", "多謝", "來抓我啊"], Words(Said(1, Hit(2, 20))));
+        Assert.Equal(["恭喜發財", "哈哈哈"], Words(Said(1, Hit(2, 20), Hit(3, 20))));
+        Assert.Equal(["好險", "來抓我啊"], Words(Said(2, new GameEvent(EventKind.Warded, default, 2, 1))));
     }
 }

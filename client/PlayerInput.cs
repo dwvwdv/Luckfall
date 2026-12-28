@@ -25,7 +25,10 @@ public static class PlayerInput
     public static readonly KeyMap Pad = new(ToInts<JoyButton>(
         [JoyButton.DpadLeft], [JoyButton.DpadRight], [JoyButton.DpadDown], [JoyButton.A], [JoyButton.X], [JoyButton.Y], [JoyButton.B]));
 
-    /// <summary>順序與 <see cref="Shouts.Lines"/> 相同。鍵盤可以改，手把固定用右類比的上、右、下、左。</summary>
+    /// <summary>四個喊話鍵各喊 <see cref="Shouts.Lines"/> 的哪一句。</summary>
+    public static int[] Phrases { get; set; } = Shouts.Pick([]);
+
+    /// <summary>四個喊話鍵。鍵盤可以改，手把固定用右類比的上、右、下、左。</summary>
     private static readonly (string Name, JoyAxis Axis, float Side)[] ShoutSticks =
         [("lf_shout1", JoyAxis.RightY, -1), ("lf_shout2", JoyAxis.RightX, 1), ("lf_shout3", JoyAxis.RightY, 1), ("lf_shout4", JoyAxis.RightX, -1)];
 
@@ -79,7 +82,8 @@ public static class PlayerInput
         Buttons.Jump => "跳", Buttons.Bomb => "放", Throw => "拋", _ => "技",
     };
 
-    public static string ShoutAction(int line) => ShoutSticks[line].Name;
+    public static string ShoutAction(int slot) => ShoutSticks[slot].Name;
+    public static string ShoutKeyName(int slot) => UsingPad ? $"右類比{"↑→↓←"[slot]}" : KeyName((Key)Keys[Actions.Length + slot][0]);
 
     /// <summary>目前裝置上某個動作的鍵名。</summary>
     public static string NameOf(Buttons button) => UsingTouch ? TouchName(button) : NameOf(button, UsingPad);
@@ -110,7 +114,7 @@ public static class PlayerInput
     };
 
     /// <summary>四個喊話鍵連在一起時寫成「1-4」，否則逐一列出。</summary>
-    private static string ShoutKeyNames()
+    public static string ShoutKeyNames()
     {
         int[] keys = [.. ShoutSticks.Select((_, i) => Keys[Actions.Length + i][0])];
         string Name(int i) => KeyName((Key)keys[i]);
@@ -150,6 +154,7 @@ public static class PlayerInput
     public static void Register(Settings settings)
     {
         RumbleOn = settings.Rumble;
+        Phrases = settings.Phrases;
         TouchPad.SizeIndex = settings.PadSize;
         if (settings.OldKeys)
         {
@@ -214,7 +219,7 @@ public static class PlayerInput
     {
         if (Typing) return null;
         int i = Array.FindIndex(ShoutSticks, k => Input.IsActionJustPressed(k.Name));
-        return i < 0 ? null : i;
+        return i < 0 ? null : Phrases[i];
     }
 
     /// <summary>目前按住的鍵。</summary>

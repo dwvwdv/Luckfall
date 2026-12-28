@@ -283,6 +283,8 @@ def flourish():
         [".kkkkkkk.", "kvvvrvvvk", "kvpprppvk", "kppprpppk", "kpkkpkkpk", "kpppppppk", "kvppkppvk", ".kvrrrvk.", "..kkkkk.."],
         # 大紅彩球；皇冠是榜首的記號，不能用
         ["..kkkkk..", ".krrrrrk.", "krrgggrrk", "krgpgggrk", "krrgggrrk", ".krrrrrk.", "..kgkgk..", ".kggkggk.", ".kkk.kkk."],
+        # 葫蘆
+        ["....k....", "...kLk...", "..kpook..", "..koook..", "...krk...", "..koook..", ".kpooook.", ".koooosk.", "..kkkkk.."],
     )])
 
 
