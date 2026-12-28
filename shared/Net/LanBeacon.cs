@@ -52,16 +52,17 @@ public readonly record struct LanBeacon(ulong Id, ushort Port, string Host, int 
 /// 靠公告上的房主名字認人，不必把別人的位址告訴大家。
 /// </summary>
 /// <param name="Room">最後看到的大廳；接手的人照這份設定開房。</param>
-public sealed record Succession(LobbyInfo Room)
+/// <param name="Closed">確定房主把房間關了，他再開的話也跟過去；只是我自己斷線時不跟，那間房由重連處理。</param>
+public sealed record Succession(LobbyInfo Room, bool Closed)
 {
     /// <summary>除了我和離開的房主還有別人，才值得接手。</summary>
-    public static Succession? Of(LobbyInfo? room) => room is { IsHost: false, Seats.Length: > 2 } ? new(room) : null;
+    public static Succession? Of(LobbyInfo? room, bool closed) => room is { IsHost: false, Seats.Length: > 2 } ? new(room, closed) : null;
 
     /// <summary>接手的人開好的房間；還沒有就是 null。</summary>
     public (LanBeacon Beacon, string Address)? Find(IEnumerable<(LanBeacon Beacon, string Address)> rooms)
     {
         foreach (var r in rooms)
-            if (r.Beacon.CanJoin && Room.Seats.Where((_, i) => i != Room.LocalSeat).Any(s => Same(r.Beacon.Host, s.Name))) return r;
+            if (r.Beacon.CanJoin && Room.Seats.Where((_, i) => i != Room.LocalSeat && (Closed || i != Room.HostSeat)).Any(s => Same(r.Beacon.Host, s.Name))) return r;
         return null;
     }
 

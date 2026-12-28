@@ -47,16 +47,19 @@ public class LanTests
     public void Friends_follow_whoever_reopens_the_room()
     {
         LobbyInfo room = new([new("房主", 0, false), new("我", 0, false), new("阿明2", 0, false)], 0, 0, "1234", new(null, BotLevel.Normal, 300), 0, 1, false, false);
-        var heirs = Succession.Of(room)!;
+        var heirs = Succession.Of(room, true)!;
         LanBeacon From(string name, bool open = true) => Sample with { Host = name, CanJoin = open };
         Assert.Null(heirs.Find([(From("路人"), "a"), (From("阿"), "b"), (From("我"), "c"), (From("阿明", false), "d")]));
         Assert.Equal("e", heirs.Find([(From("路人"), "a"), (From("阿明"), "e")])!.Value.Address);
         // 原本的房主又開了也跟
         Assert.Equal("f", heirs.Find([(From("房主"), "f")])!.Value.Address);
+        // 只是我斷線時不跟原本的房主，那間房由重連處理
+        Assert.Null(Succession.Of(room, false)!.Find([(From("房主"), "f")]));
+        Assert.Equal("e", Succession.Of(room, false)!.Find([(From("阿明"), "e")])!.Value.Address);
         // 只剩自己時沒有人會跟來；自己就是房主也不必接手
-        Assert.Null(Succession.Of(room with { Seats = room.Seats[..2] }));
-        Assert.Null(Succession.Of(room with { LocalSeat = 0 }));
-        Assert.Null(Succession.Of(null));
+        Assert.Null(Succession.Of(room with { Seats = room.Seats[..2] }, true));
+        Assert.Null(Succession.Of(room with { LocalSeat = 0 }, true));
+        Assert.Null(Succession.Of(null, true));
     }
 
     [Fact]

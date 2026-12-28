@@ -414,12 +414,19 @@ public partial class Main : Node
         ShowLobby();
     }
 
+    /// <summary>自己要離開。正和區網房主斷線時，下一頁就能接手開房。</summary>
+    private void LeaveRoom()
+    {
+        if (_session?.Stranded is { } heirs) ShowOnline("和房主斷線了", heirs);
+        else _leaveRoom(null);
+    }
+
     private void ShowLobby()
     {
         CloseMatchView();
         var lobby = new LobbyMenu(_session!, _settings, () => _hint(), _invite);
         lobby.ChatRequested += () => _chat?.Open();
-        lobby.LeaveRequested += () => _leaveRoom(null);
+        lobby.LeaveRequested += LeaveRoom;
         lobby.SomeoneCame += Alert;
         lobby.JustMe += Alert;
         SetMenu(lobby);
@@ -472,7 +479,7 @@ public partial class Main : Node
             Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map,
             Watching = _session?.Client.Watching == true,
             Online = _session != null,
-            Hosting = _server != null,
+            LeaveNote = () => _server != null ? "你是房主，離開後這間房就會關掉" : _session?.Stranded != null ? "不想等房主的話，離開後可以接手開房" : "",
             Recorded = _backend != null,
             Settings = _settings,
             Instant = _dev.Demo,
@@ -495,7 +502,7 @@ public partial class Main : Node
         _hud.AgainRequested += () => _session?.Client.SetReady(true);
         _hud.VoteRequested += choice => _session?.Client.Vote(choice);
         // 連線時回到來的地方，和從大廳離開一樣；中途離開的人馬上看得到「回到對局」
-        _hud.MenuRequested += () => { if (_session != null) _leaveRoom(null); else ShowMenu(); };
+        _hud.MenuRequested += () => { if (_session != null) LeaveRoom(); else ShowMenu(); };
         _hud.SetupRequested += _setup;
         _hud.ResumeRequested += ToggleMenu;
         // 等這次觸控處理完再開，否則聊天欄會把同一次觸控當成點到別處而馬上關掉
@@ -760,6 +767,12 @@ public partial class Main : Node
         {
             if ((_dev.Connect ?? _dev.Online) != null && _dev.QuitOnFinish) { GD.PrintErr($"連線失敗：{reason}"); GetTree().Quit(1); }
             if (_backend != null && _session.Dropped is { CanEvict: true } room) ComeBack(room); else if (_session.Heirs is { } heirs) ShowOnline(reason, heirs); else _leaveRoom(reason);
+            return false;
+        }
+        if (_session.NewHome is { } home)
+        {
+            LeaveEverything();
+            Connect(home.Address, "", home.Beacon.Port);
             return false;
         }
         if (_session.Reconnecting) _hud?.Notice(_session.Retrying);
