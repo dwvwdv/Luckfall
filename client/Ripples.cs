@@ -18,6 +18,9 @@ public sealed class Ripples(ArenaMap map)
     private record struct Wave(int Row, float Left, float Right, float X, float Tall, float Age, float Jet);
     private readonly List<Wave> _waves = [];
 
+    /// <summary>加上木作的地形，木牆擋得住爆炸與水柱。</summary>
+    public ArenaMap Ground { private get; set; } = map;
+
     public void Update(float delta)
     {
         for (int i = 0; i < _waves.Count; i++) _waves[i] = _waves[i] with { Age = _waves[i].Age + delta };
@@ -35,7 +38,7 @@ public sealed class Ripples(ArenaMap map)
         while (Surface(right + 1, row)) right++;
         // 上面有實心樓板就只噴到樓板底下
         float room = 0;
-        while (room < JetTall && !map.SolidAt(surface.X, row * ArenaMap.TileSize - room - 1)) room += 4;
+        while (room < JetTall && !Ground.SolidAt(surface.X, row * ArenaMap.TileSize - room - 1)) room += 4;
         if (_waves.Count >= Most) _waves.RemoveAt(0);
         _waves.Add(new(row, left * ArenaMap.TileSize, (right + 1) * ArenaMap.TileSize, surface.X, tall, 0, MathF.Min(JetTall * jet, room)));
     }
@@ -50,7 +53,7 @@ public sealed class Ripples(ArenaMap map)
             if (!Surface(column, row)) continue;
             var surface = new Vec2(at.X, row * ArenaMap.TileSize + 2);
             float force = 1 - MathF.Abs(surface.Y - at.Y) / Reach;
-            if (force > (best?.Item2 ?? 0) && map.HasLineOfSight(at, surface)) best = (surface, force);
+            if (force > (best?.Item2 ?? 0) && Ground.HasLineOfSight(at, surface)) best = (surface, force);
         }
         return best;
     }

@@ -194,6 +194,17 @@ test("看得到自己打過的那一場所有人的結果，別人的場次看�
   assert.deepEqual((await a.rpc("map_stats")).body.maps, [{ map: m.map, matches: 1, wins: 1, beaten: 2, rivals: 2 }]);
   assert.deepEqual((await b.rpc("map_stats")).body.maps, [{ map: m.map, matches: 1, wins: 0, beaten: 1, rivals: 2 }]);
   assert.deepEqual((await c.rpc("map_stats")).body.maps, [], "沒打過");
+  assert.deepEqual((await a.rpc("history", { skip: 0 })).body, { matches: (await a.rpc("profile")).body.history, more: false });
+  assert.deepEqual((await a.rpc("history", { skip: 1 })).body, { matches: [], more: false });
+  assert.deepEqual((await c.rpc("history", { skip: 0 })).body.matches, []);
+  for (const skip of [undefined, -1, 1.5, "1"]) assert.equal((await a.rpc("history", { skip })).status, 400);
+  // 更早的翻得到，已經不在最近 20 場裡的也看得到詳情
+  for (let i = 0; i < 21; i++) await report(match(player(a.id, 1, 5), player(null, 2, 3, { name: "電腦" })));
+  assert.ok(!(await a.rpc("profile")).body.history.some(h => h.matchId === m.matchId));
+  const pages = await Promise.all([0, 10, 20].map(async skip => (await a.rpc("history", { skip })).body));
+  assert.deepEqual(pages.map(p => [p.matches.length, p.more]), [[10, true], [10, true], [2, false]]);
+  assert.equal(new Set(pages.flatMap(p => p.matches.map(h => h.matchId))).size, 22);
+  assert.equal((await see(a)).status, 200);
   await b.rpc("delete_account");
   assert.deepEqual((await see(a)).body.players.map(p => [p.name, p.bot]), [["甲", false], ["", false], ["電腦", true]], "刪除帳號的人不會變成電腦");
 });

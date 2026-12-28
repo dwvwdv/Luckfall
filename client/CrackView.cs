@@ -21,10 +21,11 @@ public sealed partial class CrackView(ArenaMap map) : Node2D
     public override void _Ready() => SetProcess(false);
 
     /// <summary>炸裂附近的冰面，回傳裂開的地方。</summary>
-    public List<Vector2> Burst(Vector2 at, bool big)
+    /// <param name="ground">加上木作的地形，木牆擋得住爆炸。</param>
+    public List<Vector2> Burst(ArenaMap ground, Vector2 at, bool big)
     {
         List<Vector2> hit = [];
-        foreach ((Vector2I tile, float near) in Blown(map, at, big, map.IceAt))
+        foreach ((Vector2I tile, float near) in Blown(ground, at, big, map.IceAt))
         {
             hit.Add(new((tile.X + .5f) * S, tile.Y * S));
             // 又被炸到就重新裂開，取比較密的那次

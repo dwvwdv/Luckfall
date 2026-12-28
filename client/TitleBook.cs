@@ -62,7 +62,8 @@ public partial class TitleBook(Settings settings) : Panel
         table.AddThemeConstantOverride("h_separation", 28);
         table.AddThemeConstantOverride("v_separation", 0);
         int have = 0;
-        if (Career.Card(Master) is { } career) box.AddChild(career);
+        // 先做成績那頁，練成的專屬稱號才算得進總數
+        Control? career = Career.Card(Master);
         foreach ((string name, string how) in All)
         {
             int times = file.GetValue(Section, name, 0).AsInt32() + Elsewhere.Sum("titles", Section, name);
@@ -74,7 +75,16 @@ public partial class TitleBook(Settings settings) : Panel
             table.AddChild(way);
             table.AddChild(count);
         }
-        box.AddChild(table);
+        Action link = () => { };
+        if (career == null) box.AddChild(table);
+        else
+        {
+            var (heads, pages) = Ui.Tabs(("稱號", table), ("各職業成績", career));
+            box.AddChild(heads);
+            box.AddChild(pages);
+            link = () => Link([.. heads.GetChildren().Cast<Button>()], pages.GetCurrentTabControl(), [.. box.GetChild(-1).GetChildren().OfType<Button>()]);
+            pages.TabChanged += _ => link();
+        }
         Refresh();
         int all = All.Length + Titles.Mastery.Count;
         Button done = Ui.Button("完成", () => _close());
@@ -82,6 +92,7 @@ public partial class TitleBook(Settings settings) : Panel
         HBoxContainer foot = Ui.Row(Ui.Text(have == 0 ? "打完一局在結算頒發" : $"收集了 {have} / {all}，戴上就炸出它的花樣", 24, Palette.Jade), Ui.Small("最近對局", () => AddChild(new Journal())), Ui.Small("裝扮", () => AddChild(new PalBook(settings))), done);
         foot.AddThemeConstantOverride("separation", 28);
         box.AddChild(foot);
+        link();
         done.GrabFocus();
 
         // 練成了可以戴上，還沒練成就寫進度
@@ -94,6 +105,23 @@ public partial class TitleBook(Settings settings) : Panel
             _earned.Add((name, "", mark));
             return Ui.Row(Shown(name, Pick(name)), mark);
         }
+    }
+
+    /// <summary>得過的稱號靠左，方向鍵照位置找會直接跳過，所以接好上下的順序：分頁、稱號、底下那一排。</summary>
+    private static void Link(Button[] heads, Control page, Button[] foot)
+    {
+        Button[] picks = [.. page.FindChildren("*", "Button", owned: false).Cast<Button>()];
+        void Join(Button above, Button below, bool down, bool up)
+        {
+            if (down) above.FocusNeighborBottom = above.GetPathTo(below);
+            if (up) below.FocusNeighborTop = below.GetPathTo(above);
+        }
+        Button first = picks.FirstOrDefault(foot[^1]), last = picks.LastOrDefault(heads.First(h => h.ButtonPressed));
+        foreach (Button h in heads) Join(h, first, true, false);
+        foreach (Button b in foot) Join(last, b, false, true);
+        if (picks.Length == 0) return;
+        Join(heads.First(h => h.ButtonPressed), first, false, true);
+        Join(last, foot[^1], true, false);
     }
 
     /// <summary>前面擺上戴著時爆竹炸出的花樣。</summary>

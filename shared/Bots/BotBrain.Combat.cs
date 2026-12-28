@@ -76,7 +76,7 @@ public sealed partial class BotBrain
             float along = to.X * way.X + to.Y * way.Y;
             if (along is < near or > far || (to - way * along).Length > 16) continue;
             int arrive = (int)(along / (Tricks.RocketSpeed * MatchConfig.Dt));
-            if (p.Motion.Stun + p.Protect < arrive && sim.Map.HasLineOfSight(from, from + way * along)) value = Math.Max(value, p.Luck);
+            if (p.Motion.Stun + p.Protect < arrive && sim.Ground.HasLineOfSight(from, from + way * along)) value = Math.Max(value, p.Luck);
         }
         return value;
     }
@@ -89,14 +89,14 @@ public sealed partial class BotBrain
             Pos = me.Motion.Pos with { Y = me.Motion.Pos.Y - (dir != 0 ? BombState.TossHeight : BombState.Radius) },
             Vel = dir != 0 ? new(dir * BombState.TossSpeed + me.Motion.Vel.X * BombState.TossCarry, -BombState.TossLift) : Vec2.Zero,
         };
-        for (int t = 0; t < sim.Config.BombFuseTicks; t++) body.Step(sim.Map, BombState.Radius, .35f, true);
+        for (int t = 0; t < sim.Config.BombFuseTicks; t++) body.Step(sim.Ground, BombState.Radius, .35f, true);
         float value = 0;
         foreach (PlayerState p in _bodies)
         {
             // 爆炸時還在僵直或保護中的人炸了也沒用
             if (Friendly(me, p) || p.Motion.Stun + p.Protect >= sim.Config.BombFuseTicks - 4) continue;
-            // 對方會動，落點差一點也值得逼他閃；被自己的陣拖慢的人優先
-            if (sim.BlastReaches(body.Pos, p.Motion.Pos, sim.Config.Blast(me.Trick) + 20)) value += InMyZone(sim, p) ? p.Luck * 2 : p.Luck;
+            // 對方會動，落點差一點也值得逼他閃；被自己的陣或毒菇拖慢的人優先
+            if (sim.BlastReaches(body.Pos, p.Motion.Pos, sim.Config.Blast(me.Trick) + 20)) value += InMyZone(sim, p) || p.Motion.Slow > 10 ? p.Luck * 2 : p.Luck;
         }
         return value;
     }
@@ -110,7 +110,7 @@ public sealed partial class BotBrain
 
     private bool Decides(float chance) => _rng.NextFloat() < chance * _tuning.SkillChance;
 
-    private bool WantsSkill(MatchSim sim, PlayerState me)
+    private bool WantsSkill(MatchSim sim, PlayerState me, ref Buttons move)
     {
         switch (me.Profession)
         {
@@ -144,8 +144,76 @@ public sealed partial class BotBrain
             case Profession.ShadowPuppeteer:
                 // 氣運太少時省著用；有人在附近看著才騙得到人
                 return me.Luck >= 20 && me.Motion.OnGround && Others(sim, me.Motion.Pos, 150, true) > 0 && Decides(.05f);
+            case Profession.NightWatchman:
+                if (!me.Trail.TryPeek(out Vec2 back) || back.DistanceTo(me.Motion.Pos) < 60 || InDanger(sim, back)) return false;
+                // 快被炸到，或剛被炸飛、氣運掉在原本站的地方
+                return AboutToBeHit(sim, me) && Decides(.09f)
+                    || _piles.Exists(p => p.Value >= 8 && p.At.DistanceTo(back) < 60 && p.At.DistanceTo(me.Motion.Pos) > 90) && Decides(.12f);
+            case Profession.GuWitch:
+                if (!me.Motion.OnGround || InDanger(sim, me.Motion.Pos)) return false;
+                foreach (TrapState t in sim.Traps)
+                    if (t.OwnerId == playerId && t.Body.Pos.DistanceTo(me.Motion.Pos) < 70) return false;
+                return Others(sim, me.Motion.Pos, 200, true) > 0 && Decides(.05f);
+            case Profession.Carpenter:
+                return me.Motion.OnGround && (WallSaves(sim, me) is not 0 and var side && Decides(.15f) && Hands(ref move, side > 0 ? Buttons.Right : Buttons.Left) || Chased(sim, me) && Decides(.02f) && Hands(ref move, Buttons.None))
+                    || SharesPlatform(sim, me) && Decides(.01f) && Hands(ref move, Buttons.Down);
             default: return false;
         }
+    }
+
+    /// <summary>木匠要做哪一種看上下鍵；走路時按著的跳與下先放開。</summary>
+    private bool Hands(ref Buttons move, Buttons way)
+    {
+        move &= ~(Buttons.Up | Buttons.Down | Buttons.Jump);
+        // 要先轉身的話就別往另一邊走
+        if (way is Buttons.Left or Buttons.Right) (move, _edge) = (move & ~(Buttons.Left | Buttons.Right), null);
+        move |= way;
+        return true;
+    }
+
+    /// <summary>引信快完，而且自己還在範圍裡。反應時間有限，所以只有一部分機會抓得到。</summary>
+    private bool AboutToBeHit(MatchSim sim, PlayerState me)
+    {
+        if (!me.CanBeHit) return false;
+        foreach (BombState b in sim.Bombs)
+            if (b.Fuse is > 2 and < 12 && Harms(sim, b) && sim.BlastReaches(b.Body.Pos, me.Motion.Pos, sim.Config.Blast(b.Trick))) return true;
+        return false;
+    }
+
+    /// <summary>現在往哪一邊立牆，就擋得住快要炸到自己的那顆；都擋不住是 0。</summary>
+    private int WallSaves(MatchSim sim, PlayerState me)
+    {
+        if (!me.CanBeHit) return 0;
+        foreach (BombState b in sim.Bombs)
+        {
+            float blast = sim.Config.Blast(b.Trick);
+            if (b.Fuse is <= 2 or >= 24 || !Harms(sim, b) || !sim.BlastReaches(b.Body.Pos, me.Motion.Pos, blast)) continue;
+            MotionState turned = me.Motion;
+            turned.Facing = (sbyte)(b.Body.Pos.X > me.Motion.Pos.X ? 1 : -1);
+            if (WorkSite.Plan(turned, Buttons.None, sim.Ground) is { } wall
+                && !MatchSim.BlastReaches(WorkSite.Apply(sim.Ground, [wall]), b.Body.Pos, me.Motion.Pos, blast, sim.Fallen)) return turned.Facing;
+        }
+        return 0;
+    }
+
+    /// <summary>氣運比別人多，而有人正面追上來。</summary>
+    private bool Chased(MatchSim sim, PlayerState me)
+    {
+        foreach (PlayerState p in _bodies)
+        {
+            float ahead = (p.Motion.Pos.X - me.Motion.Pos.X) * me.Motion.Facing;
+            if (!Friendly(me, p) && p.Luck < me.Luck && ahead is > 34 and < 90 && MathF.Abs(p.Motion.Pos.Y - me.Motion.Pos.Y) < 8) return true;
+        }
+        return false;
+    }
+
+    /// <summary>和對手站在同一塊平台上，拆掉它兩個人都會掉下去，打亂他的腳步。</summary>
+    private bool SharesPlatform(MatchSim sim, PlayerState me)
+    {
+        if (!me.Motion.OnGround || sim.Ground.At(ArenaMap.ToTile(me.Motion.Pos.X), ArenaMap.ToTile(me.Motion.Pos.Y + 1)) != Tile.OneWay) return false;
+        foreach (PlayerState p in _bodies)
+            if (!Friendly(me, p) && p.Motion.OnGround && p.Luck > me.Luck && MathF.Abs(p.Motion.Pos.X - me.Motion.Pos.X) < 40 && MathF.Abs(p.Motion.Pos.Y - me.Motion.Pos.Y) < 2) return true;
+        return false;
     }
 
     /// <summary>放完技能接著做什麼。</summary>

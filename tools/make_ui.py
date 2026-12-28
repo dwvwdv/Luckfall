@@ -80,8 +80,8 @@ def outlined(im):
 
 
 def skills():
-    """五個 24x24 技能圖示，順序同 Profession：符紙、八卦、護盾、旋風、分身。"""
-    sheet = Image.new("RGBA", (120, 24), CLEAR)
+    """八個 24x24 技能圖示，順序同 Profession：符紙、八卦、護盾、旋風、分身、倒轉的月、毒菇、木牆與鎚子。"""
+    sheet = Image.new("RGBA", (192, 24), CLEAR)
 
     talisman = Image.new("RGBA", (24, 24), CLEAR)
     d = ImageDraw.Draw(talisman)
@@ -138,7 +138,38 @@ def skills():
         d.polygon(((x + 5, y + 10), (x + 10, y + 10), (x + 14, y + 18), (x + 12, y + 20), (x + 3, y + 20), (x + 1, y + 18)), fill=robe)
         d.rectangle((x + 4, y + 13, x + 11, y + 14), fill=trim)
 
-    for i, icon in enumerate((talisman, bagua, ward, roll, shadow)):
+    # 一彎月，外圍繞著往回轉的箭頭
+    rewind = Image.new("RGBA", (24, 24), CLEAR)
+    d = ImageDraw.Draw(rewind)
+    d.arc((1, 1, 22, 22), -60, 200, fill="#547aa3", width=3)
+    d.polygon(((16, 0), (16, 8), (9, 4)), fill="#7fb0dc")
+    d.ellipse((6, 7, 16, 17), fill="#f8dc78")
+    d.ellipse((10, 5, 19, 14), fill=CLEAR)
+
+    mushroom = Image.new("RGBA", (24, 24), CLEAR)
+    d = ImageDraw.Draw(mushroom)
+    d.rectangle((9, 12, 14, 21), fill=PAPER)
+    d.rectangle((13, 12, 14, 21), fill=SHADE)
+    d.pieslice((1, 1, 22, 24), 180, 360, fill="#8f4fc0")
+    d.chord((3, 2, 16, 14), 180, 270, fill="#b880dc")
+    d.rectangle((2, 13, 21, 14), fill="#5f2f86")
+    for x, y, r in ((7, 8, 1), (13, 5, 1), (17, 10, 1)):
+        d.rectangle((x - r, y - r, x + r, y + r), fill="#a8e060")
+    for x, y in ((4, 18), (19, 17), (3, 21), (20, 21)):
+        d.rectangle((x, y, x + 1, y + 1), fill="#7cc04c")
+
+    # 三塊木板立成的牆，前面斜著一把鎚子
+    timber = Image.new("RGBA", (24, 24), CLEAR)
+    d = ImageDraw.Draw(timber)
+    for x, top in ((2, 4), (8, 2), (14, 5)):
+        d.rectangle((x, top, x + 5, 22), fill="#c08048", outline="#7a4a28")
+        d.line((x + 2, top + 3, x + 2, 19), fill="#a06838")
+    d.rectangle((1, 9, 20, 11), fill="#e0a868", outline="#7a4a28")
+    d.line((9, 21, 18, 12), fill=INK, width=4)
+    d.line((9, 21, 18, 12), fill="#f0d890", width=2)
+    d.polygon(((13, 8), (17, 5), (23, 12), (19, 15)), fill="#8d95a8", outline=INK)
+
+    for i, icon in enumerate((talisman, bagua, ward, roll, shadow, rewind, mushroom, timber)):
         sheet.paste(outlined(icon), (i * 24, 0))
     save(sheet, "skills")
 

@@ -47,6 +47,8 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
     /// <summary>沒有照著路線、卻一直在半空中的時間，以及因此決定往哪邊離開。</summary>
     private int _adrift;
     private Buttons _way;
+    /// <summary>站在木匠搭的東西上多久了。</summary>
+    private int _perched;
     /// <summary>目前的目標是躲爆炸選的。</summary>
     private bool _dodging;
     private bool _bombHeld, _skillHeld;
@@ -71,7 +73,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         bool bomb = !_bombHeld && WantsBomb(sim, me, ref move);
         _bombHeld = bomb;
         if (bomb) move |= Buttons.Bomb;
-        bool skill = !_skillHeld && me.Motion.SkillCooldown == 0 && WantsSkill(sim, me);
+        bool skill = !_skillHeld && me.Motion.SkillCooldown == 0 && !(bomb && me.Profession == Profession.Carpenter) && WantsSkill(sim, me, ref move);
         _skillHeld = skill;
         if (!skill) return move;
         FollowUp(me);
@@ -113,7 +115,8 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         }
         _adrift = 0;
         int here = nav.NodeUnder(me.Motion.Pos);
-        if (here < 0) return Buttons.None;
+        if (here < 0) return sim.Works.Count > 0 ? LeaveWork(sim, me) : Buttons.None;
+        _perched = 0;
 
         bool danger = InDanger(sim, nav.Feet(here));
         // 到了高處只喘口氣，不會一直站著等
@@ -156,9 +159,28 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
             if (MathF.Abs(me.Motion.Vel.X) > 20f && _aligning++ < 15) return Buttons.None;
         }
         _aligning = 0;
+        // 前面被木牆擋住就跳過去
+        if (edge.Kind == NavGraph.Kind.Walk && WalledOff(sim, me, edge.Dir)) edge = edge with { Kind = NavGraph.Kind.Jump, JumpHold = 16, Ticks = 30 };
         _edge = edge;
         _edgeTick = 0;
         return edge.Input(_edgeTick++);
+    }
+
+    private static bool WalledOff(MatchSim sim, PlayerState me, int dir)
+    {
+        if (sim.Works.Count == 0) return false;
+        (int x, int y) = (ArenaMap.ToTile(me.Motion.Pos.X + dir * (PlayerMotion.HalfWidth + 10)), ArenaMap.ToTile(me.Motion.Pos.Y - 1));
+        return sim.Ground.At(x, y) == Tile.Solid && sim.Map.At(x, y) != Tile.Solid;
+    }
+
+    /// <summary>尋路圖只認得原本的場地。站在木台上就往下跳，站在牆頂就往目標那一側走下去；一直下不來就換一邊。</summary>
+    private Buttons LeaveWork(MatchSim sim, PlayerState me)
+    {
+        _perched++;
+        if (sim.Ground.At(ArenaMap.ToTile(me.Motion.Pos.X), ArenaMap.ToTile(me.Motion.Pos.Y + 1)) == Tile.OneWay)
+            return _perched % 2 == 0 ? Buttons.None : Buttons.Down | Buttons.Jump;
+        float to = _goal >= 0 ? nav.Feet(_goal).X : sim.Map.PixelWidth / 2;
+        return to < me.Motion.Pos.X == _perched % 80 < 40 ? Buttons.Left : Buttons.Right;
     }
 
     /// <summary>照這條路跳過去時，那裡的雲台還要幾個 tick 才聚起來；踩得到就是 0。</summary>
@@ -272,7 +294,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
             float chase = _trait.Chase * sim.Config.DropPercent / 100f * (me.Profession == Profession.Commoner ? 4 : 1);
             foreach (PlayerState p in _bodies)
                 if (!Friendly(me, p) && p.CanBeHit)
-                    Consider(nav.NodeBelow(p.Motion.Pos with { Y = p.Motion.Pos.Y - 1 }), p.Luck * chase / (Crowded(p.Motion.Pos) - .4f * _trait.Crowd));
+                    Consider(nav.NodeBelow(p.Motion.Pos with { Y = p.Motion.Pos.Y - 1 }), p.Luck * chase * (p.Motion.Slow > 20 ? 2 : 1) / (Crowded(p.Motion.Pos) - .4f * _trait.Crowd));
         }
 
         int pressure = Others(sim, me.Motion.Pos, 110, true);

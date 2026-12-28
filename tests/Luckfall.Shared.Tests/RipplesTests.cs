@@ -59,6 +59,19 @@ public class RipplesTests
         Assert.Equal(0, ripples.Lift(y - 1, end * S - 4));
     }
 
+    /// <summary>木匠在水面上方蓋的牆擋得住爆炸。</summary>
+    [Fact]
+    public void Carpentry_wall_shields_the_surface()
+    {
+        ArenaMap map = Maps.All.First(m => m.Name == "龍舟渡");
+        (int x, int y) = Pool(map);
+        while (Enumerable.Range(1, 6).Any(i => map.At(x, y - i) != Tile.Empty)) x++;
+        var ripples = new Ripples(map);
+        Assert.NotNull(ripples.Blast(new(x * S + 8, y * S - 56)));
+        ripples.Ground = WorkSite.Apply(map, [new(WorkKind.Wall, x, y - WorkSite.WallRows, 7)]);
+        Assert.Null(ripples.Blast(new(x * S + 8, y * S - 56)));
+    }
+
     [Fact]
     public void Only_blasts_near_the_surface_stir_it()
     {
