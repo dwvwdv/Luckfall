@@ -42,9 +42,6 @@ sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 adb shell settings put secure immersive_mode_confirmations confirmed
 # 只擋得住之後才跳出來的視窗，已經開著的由 calm 關掉
 adb shell settings put global hide_error_dialogs 1
-# 設定之前就跳出來的不會自己消失，關掉桌面才會跟著收走；之後按主畫面鍵會重新打開
-home=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1 | tr -d '\r')
-adb shell am force-stop "${home%%/*}"
 adb shell cmd package resolve-activity --brief $app
 read -r wide tall < <(adb shell wm size | sed 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/' | tr -d '\r')
 # 遊戲固定橫放，座標以介面的 720 高換算
