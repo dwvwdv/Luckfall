@@ -12,6 +12,8 @@
 | ![染坊](docs/images/dyeworks.png) | ![黃昏的烽火台](docs/images/beacon_dusk.png) |
 | ![竹林](docs/images/bamboo.png) | ![除夕](docs/images/new_year.png) |
 
+![八種職業與技能](docs/images/professions.webp)
+
 單機、多人同機、同網路與線上配對都能玩，空位由電腦補滿；八種職業、十七張場地，也能每局現排新場地或自己畫。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)，職業見 [docs/04_professions.md](docs/04_professions.md)。
 
 ## 直接試玩
