@@ -1,12 +1,13 @@
 extends SceneTree
 ## 把每個選單頁打開一次，字、按鈕或牌子超出畫面就失敗；頁面出錯由呼叫的人在輸出裡找 ERROR。
-## 用法：godot --headless -s tests/menus.gd [-- --handheld]，要用全新的資料夾（XDG_DATA_HOME）。
+## 用法：godot --headless -s tests/menus.gd -- --match-seconds=6 [--handheld]，要用全新的資料夾（XDG_DATA_HOME）。
 
 const DESKTOP := Vector2i(1280, 720)
 const PHONE := Vector2i(1600, 720)
 
 var _failed := false
 var _page := ""
+var _said: Array[String] = []
 
 
 func _initialize() -> void:
@@ -54,6 +55,16 @@ func _run() -> void:
 	for entry: String in ["闖關", "看絕活"] if phone else ["闖關", "看絕活", "多人同機"]:
 		await _open(entry, entry)
 		await _back(1)
+	# 結算頁的內容最多；換成分隊再打一局
+	for kind: String in ["", "，分隊"]:
+		# 八人之後是一對一分隊，再按三下是四對四
+		if kind != "":
+			for i: int in 4: await _open("人數：", "單機對戰" + kind)
+		await _open("開始", "對局" + kind)
+		await _settled("結算" + kind)
+		await _open("走勢", "走勢" + kind)
+		await _open("名次", "結算" + kind)
+		await _open("換職業或場地", "單機對戰")
 	await _back(1)
 
 	await _open("連線對戰", "連線對戰")
@@ -91,6 +102,17 @@ func _open(text: String, page: String) -> void:
 	if button.toggle_mode: button.button_pressed = true
 	else: button.pressed.emit()
 	await _wait(.5)
+	_check(page)
+
+
+## 等對局打完、名次揭曉完；中間每隔一會兒也量一次。
+func _settled(page: String) -> void:
+	for i: int in 60:
+		await _wait(1)
+		_check("對局或揭曉中")
+		var again := _find("再來一局")
+		if again: break
+	await _wait(1.5)
 	_check(page)
 
 
@@ -142,4 +164,5 @@ func _measure(node: Node, screen: Rect2) -> void:
 
 func _fail(why: String) -> void:
 	_failed = true
-	print("MENU: ", why)
+	if not why in _said: print("MENU: ", why)
+	_said.append(why)
