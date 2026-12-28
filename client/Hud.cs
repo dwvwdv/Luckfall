@@ -430,7 +430,7 @@ public partial class Hud : CanvasLayer
         _trick.Modulate = trick == Trick.None ? Colors.Transparent : Colors.White;
 
         ProfessionInfo job = s.Players[_localId].Profession.Info();
-        _touch.Refresh(trick, (float)s.SkillCooldown / job.CooldownTicks);
+        _touch.Refresh(trick, (float)s.SkillCooldown / job.CooldownTicks, s.Players[_localId].OnGround);
         _cooldown.MaxValue = job.CooldownTicks;
         _cooldown.Value = job.CooldownTicks - s.SkillCooldown;
         bool broke = s.Players[_localId].Profession == Profession.ShadowPuppeteer && s.Players[_localId].Luck < Professions.DecoyCost;

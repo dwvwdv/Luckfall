@@ -68,10 +68,11 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
     private bool _shouting, _typing;
     private Trick _trick;
     private float _cooling;
+    private bool _standing = true;
     /// <summary>圓盤那邊與圓鈕那邊各自的濃淡。</summary>
     private readonly float[] _fade = [1, 1];
     /// <summary>上次畫的時候的樣子。</summary>
-    private (float, float, int, bool, Vector2, Vector2, bool, Trick, int, Vector2, int, bool) _look;
+    private (float, float, int, bool, Vector2, Vector2, bool, Trick, int, Vector2, int, bool, string) _look;
     /// <summary>冷卻那一圈分成幾段。</summary>
     private const int RingParts = 40;
     private Rect2 _me;
@@ -96,8 +97,11 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
 
     public override void _ExitTree() => ReleaseAll();
 
-    /// <summary>每個 tick 呼叫：手上的特殊爆竹與技能還剩幾成冷卻。</summary>
-    public void Refresh(Trick trick, float cooling) => (_trick, _cooling) = (trick, cooling);
+    /// <summary>每個 tick 呼叫：手上的特殊爆竹、技能還剩幾成冷卻，以及人是不是站著。</summary>
+    public void Refresh(Trick trick, float cooling, bool standing) => (_trick, _cooling, _standing) = (trick, cooling, standing);
+
+    /// <summary>木匠的技能看姿勢決定做什麼，先寫出來免得按錯；判斷和 <see cref="WorkSite.Plan"/> 一樣。</summary>
+    private string Craft => profession != Profession.Carpenter ? "" : !_standing ? "台" : _held.Contains(Down) ? "拆" : "牆";
 
     /// <summary>自己、其他人與爆竹在畫面上的位置；被按鈕蓋住時把按鈕變淡。</summary>
     public void MakeRoom(Rect2 me, IReadOnlyList<Rect2> others) => (_me, _others) = (me, others);
@@ -224,7 +228,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
         // 圓與弧每次重畫都要在顯示卡上重建，手機上很花時間，看起來有變才重畫
         int held = 0;
         foreach (string action in _held) held += action.GetHashCode();
-        var look = (_fade[0], _fade[1], held, _stick != null, _disc, _knob, _shouting, _trick, Mathf.CeilToInt(_cooling * RingParts), Size, _size, Lefty);
+        var look = (_fade[0], _fade[1], held, _stick != null, _disc, _knob, _shouting, _trick, Mathf.CeilToInt(_cooling * RingParts), Size, _size, Lefty, Craft);
         if (look == _look) return;
         _look = look;
         QueueRedraw();
@@ -275,7 +279,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
                 Picture(_skill, at + new Vector2(0, -10), 48, _cooling > 0 ? new Color(.5f, .48f, .5f, fade) : new Color(1, 1, 1, fade));
                 // 外圈順時針補滿就能再用
                 DrawArc(at, Wide(p) - 5, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * (1 - _cooling), RingParts, new Color(Palette.Jade, fade), 6);
-                Word(at + new Vector2(0, 28), p.Label, 24, ink);
+                Word(at + new Vector2(0, 28), Craft == "" ? p.Label : $"{p.Label} {Craft}", 24, ink);
                 break;
             default:
                 AtlasTexture icon = _firecracker;
