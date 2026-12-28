@@ -513,7 +513,8 @@ public partial class Main : Node
         PlayerView me = s.Players[_match!.LocalId];
         _hud!.Mastered = Career.Add(me, Won(s, me));
         Journal.Add(_match.Map.Name, _session != null, s, me);
-        _hud.Errand = Errands.Add(new(me, s.Teamed ? Won(s, me) ? 1 : s.Players.Length : s.Ranking().First(r => r.PlayerId == me.Id).Rank, Won(s, me)));
+        int rank = s.Ranking().First(r => r.PlayerId == me.Id).Rank;
+        _hud.Errand = Errands.Add(new(me, s.Teamed ? Won(s, me) ? 1 : s.Players.Length : rank, Won(s, me), _view?.Dodges ?? 0, _daily != null, _trail != null && rank <= _trail.Now.Need));
         if (SoloRecords.Feats().Count == Maps.All.Count && !TitleBook.Has(Titles.Versatile) && TitleBook.Keep(Titles.Versatile)) _hud.Mastered = _hud.Mastered == "" ? Titles.Versatile : $"{_hud.Mastered}、{Titles.Versatile}";
     }
 
