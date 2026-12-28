@@ -118,7 +118,7 @@ public partial class MatchView : Node2D
         if (weather == Weather.Mist) AddChild(new MistView(map) { ZIndex = -14 });
         AddChild(_arena = new ArenaView(map) { ZIndex = -10 });
         if (CritterView.Lives(map)) AddChild(_critters = new(map) { ZIndex = -8 });
-        if (weather is Weather.Rain or Weather.Snow) AddChild(new SettleView(map, weather) { ZIndex = -9 });
+        if (weather is Weather.Rain or Weather.Snow) AddChild(_settled = new SettleView(map, weather) { ZIndex = -9 });
         if (audio != null)
         {
             // 每次高低略有不同，像不同的鈴
@@ -199,6 +199,7 @@ public partial class MatchView : Node2D
     private static readonly Vector2 FarAway = new(300, 0);
     private ScrapView _scraps = null!;
     private MothView? _moths;
+    private SettleView? _settled;
     private GlowView? _glow;
 
     /// <summary>重播結束後把鏡頭拿回來。</summary>
@@ -261,6 +262,9 @@ public partial class MatchView : Node2D
             if (Riding(p)) _fx.Lift(feet);
             if (Launched(was, p)) _fx.Splash(feet, 16);
             if (Skids(was, p)) _fx.Skid(feet, p.Vel.X);
+            if (_settled == null || !p.OnGround) continue;
+            bool landed = !was.OnGround && was.Vel.Y >= 150;
+            if ((landed || MathF.Abs(p.Vel.X) > 60) && _settled.Tread(feet)) _fx.Tread(feet, p.Vel.X, _settled.Snowy, landed);
         }
         for (int i = 0; i < next.Players.Length; i++)
         {

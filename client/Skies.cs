@@ -140,8 +140,12 @@ public partial class MistView(ArenaMap map) : Node2D
 public partial class SettleView(ArenaMap map, Weather weather) : Node2D
 {
     private const int S = ArenaMap.TileSize, TilesPerDrop = 7;
-    private const float Life = .22f;
+    /// <summary>雪被踩掉後幾秒又積起來。</summary>
+    private const float Life = .22f, Refill = 5;
     private readonly List<Vector2I> _tops = [.. Tops(map)];
+    private readonly HashSet<Vector2I> _covered = [.. Tops(map)];
+    /// <summary>剛被踩過的雪，記著什麼時候積回來。</summary>
+    private readonly Dictionary<Vector2I, float> _trodden = [];
     private float _time;
 
     public SettleView() : this(Maps.Courtyard, Weather.Usual) { }
@@ -154,11 +158,28 @@ public partial class SettleView(ArenaMap map, Weather weather) : Node2D
                 if (map.At(x, y) is Tile.Solid or Tile.OneWay && map.At(x, y - 1) == Tile.Empty && !map.WaterAt(x, y - 1) && !map.IceAt(x, y) && !map.CloudAt(x, y) && map.BeltAt(x, y) == 0) yield return new(x, y);
     }
 
-    public override void _Ready() => SetProcess(weather == Weather.Rain);
+    public bool Snowy => weather == Weather.Snow;
+
+    /// <summary>腳下這一格濕著或積著雪；是雪就踩掉。</summary>
+    public bool Tread(Vector2 feet)
+    {
+        Vector2I at = new(ArenaMap.ToTile(feet.X), ArenaMap.ToTile(feet.Y + 1));
+        if (!_covered.Contains(at)) return false;
+        if (Snowy && _trodden.TryAdd(at, _time + Refill)) QueueRedraw();
+        else if (Snowy) _trodden[at] = _time + Refill;
+        return true;
+    }
 
     public override void _Process(double delta)
     {
         _time += (float)delta;
+        if (Snowy)
+        {
+            // 雪只在有哪一格積回來時才重畫
+            Vector2I[] back = [.. _trodden.Where(t => t.Value <= _time).Select(t => t.Key)];
+            foreach (Vector2I at in back) _trodden.Remove(at);
+            if (back.Length == 0) return;
+        }
         QueueRedraw();
     }
 
@@ -171,7 +192,7 @@ public partial class SettleView(ArenaMap map, Weather weather) : Node2D
             {
                 // 每格厚薄不同，偶爾露出底下
                 int pick = Mathf.PosMod(t.X * 7 + t.Y * 13, 5);
-                if (pick == 0) continue;
+                if (pick == 0 || _trodden.ContainsKey(t)) continue;
                 DrawRect(new Rect2(t.X * S + pick % 3, t.Y * S - 1, S - pick % 3 * 2, 2), snow);
                 if (pick > 2) DrawRect(new Rect2(t.X * S + 4, t.Y * S - 2, 7, 1), snow);
             }
