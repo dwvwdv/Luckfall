@@ -32,6 +32,8 @@ public partial class MatchView : Node2D
     private readonly Dictionary<int, (float At, float Amount)> _squash = [];
     /// <summary>每個人（鍵同 <see cref="KeyOf"/>）站在哪裡、從什麼時候開始沒動。</summary>
     private readonly Dictionary<int, (Vector2 Feet, float Since)> _still = [];
+    /// <summary>這一格要標「!」的爆竹。</summary>
+    private readonly List<(Vector2 At, bool Shifted)> _alerts = [];
     /// <summary>自己跑多遠踏一步（像素）。</summary>
     private const float StepLength = 34;
     private float _stride;
@@ -853,6 +855,7 @@ public partial class MatchView : Node2D
             // 輕輕上下浮動，和靜止的氣運分得開
             Art.DrawTrick(this, Trick.None, at + new Vector2(0, -3 + Mathf.Sin(_time * 5 + b.Id) * 1.5f), null, Palette.Paper);
         }
+        _alerts.Clear();
         foreach (BombView b in _now.Bombs)
         {
             Vector2 pos = BombPos(b);
@@ -860,7 +863,7 @@ public partial class MatchView : Node2D
             bool detonateReady = live && mine && _now.Players[b.OwnerId].Profession == Profession.TalismanAdept && SkillReady(b.OwnerId);
             bool danger = live && (Couch ? Enumerable.Range(0, Crew).Any(id => Dangerous(b, id)) : Dangerous(b, _localId));
             Effects.DrawBomb(this, pos, b, Heading(b), _time, mine, detonateReady, _murky);
-            if (danger) Effects.DrawDanger(this, pos, _font, _time, detonateReady);
+            if (danger) _alerts.Add((pos, detonateReady));
         }
         if (_leader >= 0) Effects.DrawAura(this, PlayerPos(_leader), _time);
         // 畫在所有人後面，再擠也不會擋住角色；分身也有，才看不出真假
@@ -880,6 +883,8 @@ public partial class MatchView : Node2D
         foreach (Vector2 at in Bodies(_localId)) Effects.DrawReady(this, at, _now.Players[_localId].Profession, _time - _ready);
         Effects.DrawFound(this, PlayerPos(_localId), _time - _slipped);
         DrawNames();
+        // 爆竹多半就在自己腳邊，畫在人物與名字上面才看得到
+        foreach ((Vector2 at, bool shifted) in _alerts) Effects.DrawDanger(this, at, _time, shifted);
         _fx.DrawAbove(this, _font);
         Vector2 view = GetViewportRect().Size / Zoom;
         var frame = new Rect2(_camera.GetScreenCenterPosition() - view / 2, view);
