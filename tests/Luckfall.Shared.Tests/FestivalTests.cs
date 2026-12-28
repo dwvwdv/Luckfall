@@ -15,6 +15,9 @@ public class FestivalTests
     [InlineData("2027-06-09", "端午", "龍舟渡")]
     [InlineData("2027-09-15", "中秋", "雲海")]
     [InlineData("2027-10-08", "重陽", "懸山")]
+    [InlineData("2025-12-21", "冬至", "溫泉")]
+    [InlineData("2026-12-22", "冬至", "溫泉")]
+    [InlineData("2028-12-21", "冬至", "溫泉")]
     // 有閏月的年份：2025 閏六月、2028 閏五月，閏月的初五不再過一次端午
     [InlineData("2025-10-06", "中秋", "雲海")]
     [InlineData("2028-01-26", "初一", "除夕")]
@@ -37,6 +40,24 @@ public class FestivalTests
     [InlineData("2200-06-01")]
     public void Ordinary_days_say_nothing(string day) => Assert.Null(Festival.On(DateOnly.Parse(day)));
 
+    /// <summary>年節連著好幾天都是同一張場地，差事只有頭一天換，不會天天一樣。</summary>
+    [Theory]
+    [InlineData("2027-02-05", "在除夕使出絕活", "除夕")]
+    [InlineData("2027-02-20", "元宵：在燈會使出絕活", "燈會")]
+    [InlineData("2026-12-22", "冬至：在溫泉使出絕活", "溫泉")]
+    [InlineData("2026-12-31", "跨年：在除夕使出絕活", "除夕")]
+    public void The_errand_of_the_day_goes_to_the_festive_arena(string day, string says, string map)
+    {
+        Errand e = Errand.On(DateOnly.Parse(day))[2];
+        Assert.Equal(says, e.Text);
+        Assert.Equal(map, e.Place?.Name);
+        Assert.Equal(1, e.Gain(new(default, 4, false, Skilled: e.Place)));
+    }
+
+    [Fact]
+    public void Only_the_first_day_of_a_long_festival_changes_the_errand() =>
+        Assert.All(Enumerable.Range(6, 5), d => Assert.DoesNotContain("春節", Errand.On(new(2027, 2, d))[2].Text));
+
     [Fact]
     public void Greetings_fit_and_every_map_exists()
     {
@@ -44,6 +65,7 @@ public class FestivalTests
         {
             if (Festival.On(day) is not { } f) continue;
             Assert.InRange(f.Greeting.Length, 1, 15);
+            Assert.Equal(2, f.Name.Length);
             Assert.Contains(Maps.All, m => m.Name == f.Map);
         }
     }
