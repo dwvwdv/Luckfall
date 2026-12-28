@@ -4,7 +4,7 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>線上配對：登入後端、改名、找對手、好友與同房，以及戰績、排行榜與信箱帳號。</summary>
-public partial class BackendMenu(Settings settings, AccountFile account, string? notice, bool autoStart = false, bool rejoin = false, (string Room, string Url)? invite = null) : Panel
+public partial class BackendMenu(Settings settings, AccountFile account, string? notice, bool autoStart = false, bool rejoin = false, (string Room, string Url)? invite = null, (string Code, string Url)? friend = null) : Panel
 {
     /// <summary>等這麼久還沒湊到人，就進公開房由電腦補位。</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
@@ -55,6 +55,12 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         _box.AddThemeConstantOverride("separation", 12);
         // 連不上時留著，可以再按一次
         _invited = invite;
+        if (friend is { } f)
+        {
+            account.MoveTo(f.Url);
+            Connect(ShowFriends);
+            return;
+        }
         if (invite is not { } i) { Connect(); return; }
         settings.Room = i.Room;
         JoinAt(i.Url);
@@ -492,7 +498,13 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         add.PlaceholderText = "朋友的代碼";
         add.CustomMinimumSize = new(190, 0);
         Add(Ui.Text("你的代碼", 24, Palette.InkSoft), Ui.Text(now.Code, 32, Palette.Cinnabar),
-            Small(Handheld.GiveLabel("複製"), () => { Handheld.Give(FriendCode.Text(_seenCode = now.Code, AccountFile.Show(account.Url))); Say("代碼已複製，傳給朋友就能加你"); }),
+            Small(Handheld.GiveLabel("複製"), () =>
+            {
+                string text = FriendCode.Text(_seenCode = now.Code, AccountFile.Show(account.Url));
+                InviteClip.Finish(text);
+                Handheld.Give(text);
+                Say("代碼已複製，傳給朋友就能加你");
+            }),
             add, Small("加好友", () =>
             {
                 if (code == "") { Say("先填朋友的代碼", true); return; }
@@ -506,10 +518,20 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Control? invited = now.Friends.FirstOrDefault(f => f.Room != "") is { } inviter ? rows.FindChild("yes" + inviter.Id, true, false) as Control : null;
         (invited ?? (now.Friends.Length == 0 ? TypeFirst(add, back) : back)).GrabFocus();
         Watch(Fill);
+        // 在主頁按了「加好友」進來的
+        if (friend is { } wanted)
+        {
+            friend = null;
+            _seenCode = wanted.Code;
+            if (wanted.Code == now.Code) { Say("這是你自己的代碼，要填朋友的", true); return; }
+            Take(wanted);
+            add.GetParent().GetChild<Button>(-1).GrabFocus();
+        }
         // 複製了朋友傳來的代碼再打開這一頁，就先填好；同一個只填一次
-        if (DisplayServer.HasFeature(DisplayServer.Feature.Clipboard) && FriendCode.Parse(DisplayServer.ClipboardGet()) is { } copied && copied.Code != _seenCode && copied.Code != now.Code)
+        else if (DisplayServer.HasFeature(DisplayServer.Feature.Clipboard) && FriendCode.Parse(DisplayServer.ClipboardGet()) is { } copied && copied.Code != _seenCode && copied.Code != now.Code)
         {
             _seenCode = copied.Code;
+            InviteClip.See(DisplayServer.ClipboardGet());
             Take(copied);
             add.GetParent().GetChild<Button>(-1).GrabFocus();
         }
