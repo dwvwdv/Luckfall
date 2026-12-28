@@ -88,8 +88,10 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
             var seal = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
             seal.AddThemeStyleboxOverride("panel", Ui.Box(Palette.Cinnabar, 2));
             seal.AddChild(Ui.Text("今", 24, Palette.Paper));
-            seal.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight, LayoutPresetMode.Minsize, 6);
+            seal.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight, LayoutPresetMode.Minsize, 4);
             seal.GrowHorizontal = GrowDirection.Begin;
+            // 名字往下讓開，三個字的才不會被蓋住
+            name.OffsetTop = 30;
             card.AddChild(seal);
         }
         return card;
