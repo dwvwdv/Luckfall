@@ -65,7 +65,11 @@ public sealed record Friend(string Id, string Name, string State, string Place, 
 public sealed record Versus(long Time, int Map, int Mine, int His, string? MatchId = null, int Players = 0);
 /// <summary>好友的總戰績與各職業戰績。</summary>
 /// <param name="Recent">最近幾次同場，新的在前；舊版後端沒有這項。</param>
-public sealed record FriendProfile(PlayerStats Stats, JobStats[] Jobs, Versus[]? Recent = null);
+/// <param name="Together">舊版後端沒有這項。</param>
+public sealed record FriendProfile(PlayerStats Stats, JobStats[] Jobs, Versus[]? Recent = null, Together? Together = null);
+
+/// <summary>一起打完的局數，不列入戰績的也算；其中同隊幾局、贏幾局。</summary>
+public sealed record Together(int Matches, int Allied, int Won);
 /// <summary>和一位好友同場的場數，以及我名次在前的場數。</summary>
 public sealed record FriendRecord(string Id, int Matches, int Ahead);
 

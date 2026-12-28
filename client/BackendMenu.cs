@@ -729,8 +729,15 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
                         return line;
                     })]));
             Control jobs = JobTable(his.Jobs);
-            jobs.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-            Add(left, jobs);
+            var right = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkBegin };
+            right.AddThemeConstantOverride("separation", 12);
+            right.AddChild(jobs);
+            if (his.Together is { Matches: > 0 } all)
+            {
+                right.AddChild(Ui.Centered($"一起打過 {all.Matches} 局，什麼玩法都算", 24, Palette.InkSoft));
+                if (all.Allied > 0) right.AddChild(Ui.Centered($"同隊 {all.Allied} 局，贏 {all.Won} 局", 24, all.Won * 2 > all.Allied ? Palette.Cinnabar : Palette.InkSoft));
+            }
+            Add(left, right);
         }
         else Add(Ui.Text("現在讀不到對方的戰績", 24, Palette.InkSoft));
         bool sure = false;
