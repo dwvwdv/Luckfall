@@ -172,6 +172,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _rest = Ui.Small("", () => { if (Lobby is { } l) session.Client.Rest(!l.Seats[l.LocalSeat].Rest); });
         _rest.CustomMinimumSize = new(124, 0);
         // 疊在職業說明的右下角，那裡本來就空著，不會把整頁撐高
+        // 比一般的小按鈕矮一點，才不會壓到下面那排設定
+        foreach (string state in (string[])["normal", "hover", "pressed"]) _rest.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 16, 7));
         _picker.AddCorner(_rest);
         _picker.Picked += p => { if (session.Client.State == NetState.Lobby) session.Client.Pick(p); };
         HBoxContainer middle = Ui.Row(_table = Ui.Plate(seats, "inset", 12), _picker);
@@ -393,6 +395,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             if (row < order.Length && order[row] is var i) _seats[row].Show(lobby.Seats[i], Array.IndexOf(lineup, i), i == lobby.HostSeat, i == lobby.LocalSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
         }
         _vacant.Visible = lobby.Seats.Length == 1;
+        _vacant.Text = !lobby.CanOpen ? "朋友加入後會出現在這裡"
+            : room.Open ? "線上的人都看得到這間房，\n有人加入會出現在這裡"
+            : "朋友加入後會出現在這裡。\n想多找幾個人，把「路人」改成可加入";
         // 不能改的設定只是文字，手把不該停在上面
         foreach (Button b in (Button[])[_map, _fill, _level, _length, _open, _twist, _series])
         {
