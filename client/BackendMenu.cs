@@ -750,9 +750,29 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         foreach (Control column in columns) column.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         if (columns.Count > 0) Add([.. columns]);
         Button back = Return(() => ShowHome());
-        Add(back);
+        Add(_backend.Profile.Stats.Matches > 0 ? [Small("各場地", ShowMaps), back] : [back]);
         (target ?? back).GrabFocus();
     }
+
+    private void ShowMaps() => Run("讀取中……", async () =>
+    {
+        // 打得最好的在前；場數少的比例起伏大，一樣好時場數多的在前
+        MapStats[] maps = [.. (await _backend!.MapStats(_closed.Token)).OrderByDescending(Share).ThenByDescending(m => m.Matches)];
+        Page("各場地戰績", maps.Length == 0 ? "還沒有列入戰績的對局" : "勝過對手是名次比你後面的人占多少，越高越拿手");
+        if (maps.Length > 0) Add([.. maps.Chunk(Math.Max(5, (maps.Length + 1) / 2)).Select(part =>
+        {
+            Control column = List([Line(false, Cell("場地", 110, Palette.InkSoft), Cell("場數", 76, Palette.InkSoft, true), Cell("奪運", 76, Palette.InkSoft, true), Cell("勝過對手", 130, Palette.InkSoft, true)),
+                .. part.Select(m => Line(false, Cell(MapName(m.Map), 110), Cell($"{m.Matches}", 76, Palette.Ink, true),
+                    Cell($"{m.Wins}", 76, m.Wins > 0 ? Palette.Cinnabar : Palette.Ink, true), Cell($"{Share(m):0%}", 130, Share(m) >= .6 ? Palette.Cinnabar : Palette.Ink, true)))]);
+            column.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+            return column;
+        })]);
+        Button back = Return(() => ShowHistory());
+        Add(back);
+        back.GrabFocus();
+
+        static double Share(MapStats m) => m.Rivals == 0 ? 0 : (double)m.Beaten / m.Rivals;
+    });
 
     /// <summary>最近打得如何，只看列入戰績的；不到三場看不出什麼，回傳 null。</summary>
     internal static string? Form(PastMatch[] history)

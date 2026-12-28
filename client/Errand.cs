@@ -18,8 +18,12 @@ public sealed record Errand(string Text, int Need, Func<Outing, int> Gain)
     public static Errand[] On(DateOnly day)
     {
         int n = day.DayNumber;
-        // 過節那天就去那張場地
-        if (Festival.On(day) is { } feast) return [.. Usual(n)[..2], Skill(feast.Map) with { Text = $"{feast.Name}：在{feast.Map.Name}使出絕活" }];
+        // 過節就去應景的那張場地；連著幾天都是同一張的（年節），只有頭一天換
+        if (Festival.On(day) is { } feast && Festival.On(day.AddDays(-1))?.Map != feast.Map)
+        {
+            Errand feat = Skill(Maps.All.First(m => m.Name == feast.Map));
+            return [.. Usual(n)[..2], feast.Name == feast.Map ? feat : feat with { Text = $"{feast.Name}：{feat.Text}" }];
+        }
         return Usual(n);
     }
 

@@ -22,8 +22,7 @@ public partial class Showcase : SubViewportContainer
 
     /// <summary>每次開遊戲只介紹一次今日場地，其餘時間輪流播內建的。</summary>
     private static bool _introduced;
-    /// <summary>過節那天第一場先播那個節日的場地。</summary>
-    private static bool _feasted;
+    private static bool _greeted;
 
     public override void _Ready()
     {
@@ -49,9 +48,10 @@ public partial class Showcase : SubViewportContainer
     private void Open()
     {
         _view?.QueueFree();
-        Festival? feast = _feasted ? null : Festival.On(DateOnly.FromDateTime(DateTime.Now));
-        _feasted = true;
-        if (feast != null) _map = Maps.All.IndexOf(feast.Map);
+        // 過節時先播應景的那張，今日場地排在它後面
+        Festival? feast = _greeted ? null : Festival.On(DateOnly.FromDateTime(DateTime.Now));
+        _greeted = true;
+        if (feast != null) _map = Enumerable.Range(0, Maps.All.Count).First(i => Maps.All[i].Name == feast.Map);
         ArenaDraft? today = feast == null && !_introduced && FreshArena.Today() is { IsCompletedSuccessfully: true, Result: { } draft } ? draft : null;
         _introduced |= today != null;
         ArenaMap map = today?.Build() ?? Maps.All[_map];
@@ -61,7 +61,7 @@ public partial class Showcase : SubViewportContainer
         _view = new() { Showcase = true };
         _port.AddChild(_view);
         _view.Setup(map, _match.Current!, _match.LocalId, null);
-        (_name.Text, _blurb.Text, _age, _accumulator) = (today != null ? $"今日場地「{map.Name}」" : feast != null ? $"{feast.Name}・{map.Name}" : map.Name, today != null ? "每天換一張，在「單機對戰」就能玩" : feast?.Greeting ?? MapCard.Blurb(_map), 0, 0);
+        (_name.Text, _blurb.Text, _age, _accumulator) = (today != null ? $"今日場地「{map.Name}」" : map.Name, today != null ? "每天換一張，在「單機對戰」就能玩" : MapCard.Blurb(_map), 0, 0);
     }
 
     public override void _Process(double delta)

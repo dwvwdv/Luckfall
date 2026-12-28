@@ -49,13 +49,21 @@ public partial class MainMenu(Settings settings) : Panel
         (errands.GrowHorizontal, errands.GrowVertical) = (GrowDirection.Begin, GrowDirection.Begin);
         AddChild(errands);
 
+        var me = new MyPlate(settings);
+        me.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomLeft, LayoutPresetMode.Minsize, 20);
+        me.OffsetLeft = me.OffsetRight = notch + Scroll + 40;
+        me.GrowVertical = GrowDirection.Begin;
+        AddChild(me);
+
         var left = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         left.AddThemeConstantOverride("separation", 14);
         left.SetAnchorsAndOffsetsPreset(LayoutPreset.LeftWide);
         (left.OffsetLeft, left.OffsetRight) = (notch + 12, notch + Scroll - 12);
         AddChild(left);
         left.AddChild(Ui.Picture(Ui.Image("title")));
-        left.AddChild(_slogan = Slogan("沒有死亡，只有誰的運氣更好"));
+        Festival? feast = Festival.On(DateOnly.FromDateTime(DateTime.Now));
+        left.AddChild(_slogan = Slogan(feast?.Greeting ?? "沒有死亡，只有誰的運氣更好"));
+        if (feast != null) _slogan.LabelSettings.FontColor = Palette.Cinnabar;
         const string goal = "時間到時，氣運最多的人贏";
         left.AddChild(_about = Slogan(goal));
         _about.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -83,6 +91,8 @@ public partial class MainMenu(Settings settings) : Panel
             : Ui.Text($"版本 {Updater.Version}", 24, Palette.InkSoft, Palette.Paper);
         version.Position = new(notch + (News.Latest == null ? 16 : 10), 8);
         AddChild(version);
+        me.Press.FocusEntered += () => _about.Text = "換顏色與跟班";
+        me.Press.MouseEntered += () => _about.Text = "換顏色與跟班";
         pages[_last].GrabFocus();
         LookAtClip();
         LookAgain();
