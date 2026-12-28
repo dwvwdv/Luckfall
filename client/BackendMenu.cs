@@ -671,7 +671,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         var columns = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         columns.AddThemeConstantOverride("separation", 16);
         foreach (BoardRow[] half in b.Records.Chunk(10)) columns.AddChild(List(half.Select(r => Line(r.Me,
-            Cell($"{r.Rank}", 32, r.Rank <= 3 ? Palette.Cinnabar : Palette.InkSoft, true), Cell(r.Name, 226), Cell($"{r.Score}", 76, Palette.Ink, true)))));
+            Cell($"{r.Rank}", 32, r.Rank <= 3 ? Palette.Cinnabar : Palette.InkSoft, true),
+            r.Profession is { } job ? Head(job) : new Control { CustomMinimumSize = new(34, 0) }, Cell(r.Name, 226), Cell($"{r.Score}", 76, Palette.Ink, true)))));
         if (b.Records.Length > 0) _box.AddChild(columns);
         // 兩句放同一行，滿 20 名時才不會超出畫面
         List<Control> notes = [];
