@@ -6,7 +6,7 @@ namespace Luckfall.Client;
 /// <summary>結算前重播這一局的最佳一炸：鏡頭拉近爆炸與炸人的那位，炸中的那一刻放慢。按任何鍵略過。</summary>
 public partial class Replay(ArenaMap map, Highlight best, Audio? audio, Action done) : Node2D
 {
-    private const float Speed = .9f, Slow = .3f;
+    private const float Speed = .9f, Slow = .3f, SkipDelay = .4f;
     /// <summary>炸中前後各慢動作幾格。</summary>
     private const int Lead = 4, Trail = 9;
     /// <summary>上下黑邊的高度，字寫在下面那條。</summary>
@@ -14,7 +14,7 @@ public partial class Replay(ArenaMap map, Highlight best, Audio? audio, Action d
     private int _hitFrom, _hitTo;
     private MatchView _view = null!;
     private int _next = 1;
-    private float _time;
+    private float _time, _elapsed;
     /// <summary>拍成動圖用：畫面小，鏡頭拉遠一些，也不留上下黑邊。</summary>
     public bool Small { private get; init; }
     /// <summary>見 <see cref="MatchView.Signed"/>。</summary>
@@ -40,7 +40,12 @@ public partial class Replay(ArenaMap map, Highlight best, Audio? audio, Action d
         _view.Setup(map, best.Clip[0].State, best.PlayerId, audio);
     }
 
-    public override void _Process(double delta) => Step((float)Math.Min(delta, .1));
+    public override void _Process(double delta)
+    {
+        float dt = (float)Math.Min(delta, .1);
+        _elapsed += dt;
+        Step(dt);
+    }
 
     /// <summary>往前播這麼多秒。</summary>
     public void Step(float delta)
@@ -62,6 +67,8 @@ public partial class Replay(ArenaMap map, Highlight best, Audio? audio, Action d
     {
         if (Over || PlayerInput.Typing || e.IsEcho() || !e.IsPressed() || e is not (InputEventKey or InputEventJoypadButton or InputEventMouseButton)) return;
         GetViewport().SetInputAsHandled();
+        // 剛結束時可能還在連按跳躍或爆竹，稍等一下才接受略過，但按鍵照樣吃掉以免漏到後面
+        if (_elapsed < SkipDelay) return;
         Finish();
     }
 
