@@ -792,9 +792,9 @@ public partial class Hud : CanvasLayer
                 SeriesInfo series = shown ? Series() : SeriesInfo.None;
                 _record!.LabelSettings.FontColor = series.Games > 0 && series.Rounds == series.Games ? Palette.Cinnabar : Palette.Jade;
                 // 名字長又很多人贏過時會把紙牌撐出畫面，放不下就少列幾個，最後只留戰績
-                for (int most = 4; most >= 0; most--)
+                for (int most = 4; most >= -1; most--)
                 {
-                    _record!.Text = string.Join("　", ((string[])[series.Games > 0 ? Ui.Standings(series, most) : Ui.Tally(wins, most), _recordText]).Where(t => t != ""));
+                    _record!.Text = string.Join("　", ((string[])[series.Games > 0 ? Ui.Standings(series, Watching || most < 0 ? "" : s.Players[_localId].Name, most) : Ui.Tally(wins, most), _recordText]).Where(t => t != ""));
                     if (_record.GetThemeDefaultFont().GetStringSize(_record.Text, fontSize: 24).X <= RecordWidth) break;
                 }
                 string[] Names(bool wants) => [.. again.Where(a => (Watching || a.Player.Id != _localId) && WantsAgain(a.Player.Id) == wants).Select(a => a.Player.Name)];
