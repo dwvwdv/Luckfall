@@ -89,10 +89,20 @@ public sealed partial class SwayView : Node2D
         SetProcess(moving);
     }
 
+    /// <summary>平台被拆開的地方，掛在那裡的東西跟著收起來，才不會懸空。</summary>
+    public void Gap(IReadOnlySet<(int X, int Y)> open)
+    {
+        _open = open;
+        QueueRedraw();
+    }
+
+    private IReadOnlySet<(int X, int Y)> _open = new HashSet<(int, int)>();
+
     public override void _Draw()
     {
         foreach (Item item in _items)
         {
+            if (_open.Count > 0 && _open.Contains((ArenaMap.ToTile(item.Top.X), ArenaMap.ToTile(item.Top.Y)))) continue;
             if (item.Lean == 0) { Art.DrawProp(this, item.Prop, item.Top, true); continue; }
             // 一條一條橫著錯開而不是旋轉，像素才不會糊掉；偏移相同的併成一條
             int from = 0;

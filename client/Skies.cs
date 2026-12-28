@@ -182,6 +182,15 @@ public partial class SettleView(ArenaMap map, Weather weather) : Node2D
         return true;
     }
 
+    /// <summary>木匠拆開的平台上沒有雪，也不會濺水。</summary>
+    public void Gap(IReadOnlySet<(int X, int Y)> open)
+    {
+        _open = open;
+        QueueRedraw();
+    }
+
+    private IReadOnlySet<(int X, int Y)> _open = new HashSet<(int, int)>();
+
     public override void _Process(double delta)
     {
         _time += (float)delta;
@@ -204,7 +213,7 @@ public partial class SettleView(ArenaMap map, Weather weather) : Node2D
             {
                 // 每格厚薄不同，偶爾露出底下
                 int pick = Mathf.PosMod(t.X * 7 + t.Y * 13, 5);
-                if (pick == 0 || _trodden.ContainsKey(t)) continue;
+                if (pick == 0 || _trodden.ContainsKey(t) || _open.Contains((t.X, t.Y))) continue;
                 DrawRect(new Rect2(t.X * S + pick % 3, t.Y * S - 1, S - pick % 3 * 2, 2), snow);
                 if (pick > 2) DrawRect(new Rect2(t.X * S + 4, t.Y * S - 2, 7, 1), snow);
             }
@@ -217,6 +226,7 @@ public partial class SettleView(ArenaMap map, Weather weather) : Node2D
             int turn = (int)clock;
             uint roll = GD.Hash(new Vector2I(i, turn)) is var h ? (uint)h : 0;
             Vector2I t = _tops[(int)(roll % (uint)_tops.Count)];
+            if (_open.Contains((t.X, t.Y))) continue;
             float age = clock - turn;
             Vector2 at = new(t.X * S + (roll >> 8) % S, t.Y * S);
             int spread = 1 + (int)(age * 3), rise = age < .5f ? 2 : 1;

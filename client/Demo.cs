@@ -19,6 +19,8 @@ public sealed record Demo(string Name, string Title, (float X, int Floor)[] Star
     public Trick Trick { get; init; }
     /// <summary>演到第幾 tick 再給一次特殊爆竹；0 為不給。</summary>
     public int Refill { get; init; }
+    /// <summary>演到這幾個 tick 時技能提早冷卻好，才來得及演別種用法。</summary>
+    public int[] Ready { get; init; } = [];
     /// <summary>場地的樣子借用哪一張。</summary>
     public ArenaMap Look { get; init; } = Maps.Courtyard;
     /// <summary>在空場地上畫的東西：從第幾欄、第幾列開始，多寬多高，哪一種圖塊。</summary>
@@ -66,12 +68,13 @@ public sealed record Demo(string Name, string Title, (float X, int Floor)[] Star
     private static IEnumerable<Buttons> Parts(Press p)
     {
         if (p.Keys == Toss) return [Toss];
-        return new[] { Buttons.Left, Buttons.Right, Buttons.Jump, Buttons.Bomb, Buttons.Skill }.Where(b => p.Keys.HasFlag(b));
+        return new[] { Buttons.Left, Buttons.Right, Buttons.Up, Buttons.Down, Buttons.Jump, Buttons.Bomb, Buttons.Skill }.Where(b => p.Keys.HasFlag(b));
     }
 
     public void Step(MatchSim sim, int tick)
     {
         if (Refill > 0 && tick == Refill) sim.Players[0].Trick = Trick;
+        if (Ready.Contains(tick)) sim.Players[0].Motion.SkillCooldown = 0;
         var keys = new Buttons[Starts.Length];
         var shadow = Buttons.None;
         foreach (Press p in Presses)
@@ -102,8 +105,17 @@ public sealed record Demo(string Name, string Title, (float X, int Floor)[] Star
         Profession.ShadowPuppeteer => Skill(p, [(8, Floor), (19, Floor)],
             [new(25, 2, 0, Buttons.Skill), new(32, 16, 0, Buttons.Left), new(32, 18, Shadow, Buttons.Right), new(50, 2, 1, Toss)],
             [(0, "按技能：花 2 氣運放出分身，對手看不出哪個是真的"), (66, "對手的爆竹炸到分身，它散掉，你沒事")], 170),
-        // 還沒排動作的職業，至少看得到技能放出來的樣子
-        _ => Skill(p, [(8, Floor), (16, Floor)], [new(30, 2, 0, Buttons.Skill)], [(0, p.Info().Summary.Replace("；", "，"))], 210),
+        Profession.NightWatchman => Skill(p, [(6, Floor), (15, Floor)],
+            [new(20, 36, 0, Buttons.Right), new(58, 2, 0, Buttons.Bomb), new(84, 2, 0, Buttons.Skill)],
+            [(0, "淡淡的影子是三秒前的自己"), (20, "衝到對手身邊放下爆竹"), (76, "按技能：一下就回到影子那裡，炸不到自己")], 170),
+        Profession.GuWitch => Skill(p, [(9, Floor), (19, Floor)],
+            [new(15, 2, 0, Buttons.Skill), new(24, 28, 0, Buttons.Left), new(50, 46, 1, Buttons.Left), new(88, 2, 0, Buttons.Right), new(92, 2, 0, Toss)],
+            [(0, "按技能：埋下毒菇，長好後對手走近才看得到"), (74, "踩到的人三秒走不快，這時最好炸")], 190),
+        Profession.Carpenter => Skill(p, [(9, Floor), (15, Floor)],
+            [new(15, 2, 0, Buttons.Skill), new(30, 20, 1, Buttons.Left), new(54, 2, 1, Buttons.Bomb), new(58, 24, 1, Buttons.Right),
+                new(150, 3, 0, Buttons.Up | Buttons.Skill), new(170, 20, 0, Buttons.Jump), new(212, 18, 0, Buttons.Left | Buttons.Jump), new(262, 3, 0, Buttons.Down | Buttons.Skill)],
+            [(0, "按技能：在身前立一面木牆"), (54, "牆擋得住人，也擋得住一次爆炸"), (138, "按住上再按技能：搭一座台子，跳上樓"), (238, "站在平台上按住下再按技能：把腳下拆開")], 320) with { Ready = [140, 240] },
+        _ => throw new ArgumentOutOfRangeException(nameof(p)),
     };
 
     /// <summary>看示範那一頁的分頁，順序即顯示順序。</summary>
