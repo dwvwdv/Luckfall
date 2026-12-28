@@ -37,6 +37,11 @@ docker compose up -d --no-build --wait
 for s in https backup; do
   if docker compose ps --status running --services | grep -qx "$s"; then docker compose restart "$s"; fi
 done
+# 每一版的映像都留著會慢慢占滿硬碟。留這一版與上一版，要退回更舊的會再拉一次；還有容器在用的刪不掉
+if [ "$old" != "$new" ]; then
+  docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr\.io/dwvwdv/luckfall-(nakama|game):[0-9.]+$' | grep -vE ":(${old:-$new}|$new)\$" |
+    while read -r image; do docker image rm "$image" > /dev/null 2>&1 && echo "清掉舊版 $image" || true; done
+fi
 # 遊戲伺服器啟動後要幾秒才會登記
 sleep 5
 ./check.sh
