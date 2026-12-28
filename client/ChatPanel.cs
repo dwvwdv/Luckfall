@@ -5,8 +5,9 @@ namespace Luckfall.Client;
 
 /// <summary>連線時的打字聊天：按 Enter 打字，再按一次送出，Esc 取消。大廳與對局共用同一份，換畫面時紀錄還在。打字時可以把某個人的話關掉，離開房間前都有效。</summary>
 /// <param name="blocked">現在有別的選單在用 Enter。</param>
-/// <param name="dock">貼齊哪一塊的底邊；沒有則放在對局左上角的狀態牌下面，不蓋住地面上的人。</param>
-public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect2?> dock) : CanvasLayer
+/// <param name="quiet">喊話鍵現在歸別人管，像是大廳裡正在練習。</param>
+/// <param name="dock">貼齊哪一塊的底邊，太高時改從頂邊往下長；沒有則放在對局左上角的狀態牌下面，不蓋住地面上的人。</param>
+public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<bool> quiet, Func<Rect2?> dock) : CanvasLayer
 {
     private const int KeptLines = 40, RecentLines = 5, OpenLines = 9;
     /// <summary>新訊息沒在打字時停留的秒數，最後一段淡出。</summary>
@@ -31,7 +32,7 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
     /// <summary>剛收到的話，供畫面在說話的人頭上冒出氣泡。</summary>
     public event Action<ChatLine>? Heard;
 
-    public ChatPanel() : this(new(), () => false, () => null) { }
+    public ChatPanel() : this(new(), () => false, () => false, () => null) { }
 
     public bool Typing => _entry.Visible;
 
@@ -90,6 +91,13 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
         return true;
     }
 
+    /// <summary>大廳與結算沒有人可以冒泡泡，喊話就當成聊天送出。</summary>
+    private void Shout(int line)
+    {
+        if (session.Client.State is not (NetState.Lobby or NetState.Playing)) return;
+        if (_limit.TryUse()) session.Client.Chat(Shouts.Lines[line]);
+    }
+
     private void Submit(string text)
     {
         text = Chat.Clean(text);
@@ -124,6 +132,17 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
             // 按了還能繼續打字
             b.FocusMode = Control.FocusModeEnum.None;
             _people.AddChild(b);
+        }
+        // 手機打字慢，大廳與結算又沒有「喊」的按鈕
+        if (Handheld.Is && dock() != null)
+        {
+            foreach (int line in PlayerInput.Phrases)
+            {
+                Button b = Ui.Small(Shouts.Lines[line], () => { Shout(line); Close(true); });
+                b.CustomMinimumSize = Vector2.Zero;
+                b.FocusMode = Control.FocusModeEnum.None;
+                _people.AddChild(b);
+            }
         }
         _people.Visible = _people.GetChildCount() > 0;
     }
@@ -164,6 +183,8 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
     {
         _time += (float)delta;
         _limit.Advance(delta);
+        Rect2? area = dock();
+        if (area != null && !blocked() && !quiet() && GetViewport().GuiGetFocusOwner() is not LineEdit && PlayerInput.Shouted() is { } said) Shout(said);
         foreach (ChatLine line in session.Client.TakeChat())
         {
             if (line.Seat == ChatLine.Server) { Notice(line.Text); continue; }
@@ -179,6 +200,7 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
             label.AddText(line.Text);
             label.Pop();
             Heard?.Invoke(line);
+            if (area != null && Shouts.Lines.ToList().IndexOf(line.Text) is >= 0 and var known) Audio.Instance?.Play(Audio.Sound.ShoutFortune + Shouts.Voice(known));
         }
         bool any = false;
         for (int i = 0; i < _lines.Count; i++)
@@ -191,10 +213,9 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<Rect
             any |= label.Visible;
         }
         _log.Visible = any;
-        Rect2? area = dock();
         Vector2 size = new(area?.Size.X ?? PanelWidth, _root.GetCombinedMinimumSize().Y);
         _root.Size = size;
-        _root.Position = area is { } a ? new(a.Position.X, a.End.Y - size.Y) : new(16 + Handheld.SafeSides(GetViewport()).Left, BelowStatus);
+        _root.Position = area is { } a ? new(a.Position.X, Mathf.Max(a.Position.Y, a.End.Y - size.Y)) : new(16 + Handheld.SafeSides(GetViewport()).Left, BelowStatus);
         // 疊在選單的字上面要不透明才看得清楚；對局中透一點，才看得到後面的人
         _ink.BgColor = new(Palette.Ink, area == null ? .78f : 1);
     }

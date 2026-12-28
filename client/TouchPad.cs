@@ -101,7 +101,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
 
     private Rect2 Pop(int i)
     {
-        float wide = Shouts.Lines.Count * (PopWide + PopGap) - PopGap;
+        float wide = Shouts.Slots * (PopWide + PopGap) - PopGap;
         return new((Size.X - wide) / 2 + i * (PopWide + PopGap), PopTop, PopWide, PopTall);
     }
 
@@ -126,7 +126,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
         if (_shouting)
         {
             _shouting = false;
-            int line = Enumerable.Range(0, Shouts.Lines.Count).FirstOrDefault(i => Pop(i).Grow(PopGap / 2).HasPoint(at), -1);
+            int line = Enumerable.Range(0, Shouts.Slots).FirstOrDefault(i => Pop(i).Grow(PopGap / 2).HasPoint(at), -1);
             if (line >= 0)
             {
                 // 按下與放開在同一格，下一格的 IsActionJustPressed 仍讀得到
@@ -224,12 +224,12 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
         }
         foreach (Pad p in _pads) Paint(p);
         if (!_shouting) return;
-        for (int i = 0; i < Shouts.Lines.Count; i++)
+        for (int i = 0; i < Shouts.Slots; i++)
         {
             Rect2 r = Pop(i);
             DrawRect(r, new Color(Palette.Ink, .85f));
             DrawRect(r.Grow(-3), Palette.Gold, false, 2);
-            Word(r.GetCenter(), Shouts.Lines[i], 24, Palette.Paper);
+            Word(r.GetCenter(), Shouts.Lines[PlayerInput.Phrases[i]], 24, Palette.Paper);
         }
     }
 

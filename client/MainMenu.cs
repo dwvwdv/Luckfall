@@ -164,7 +164,7 @@ public partial class OptionsMenu(Settings settings) : Panel
         box.AddChild(Ui.Centered("設定", 48, Palette.Cinnabar));
         HBoxContainer options = Ui.OptionsRow(this, settings);
         box.AddChild(options);
-        box.AddChild(Ui.Row(Ui.Button("完成", () => _close()), Ui.Small("授權", () => AddChild(new LicenseMenu()))));
+        box.AddChild(Ui.Row(Ui.Button("完成", () => _close()), Ui.Small("喊話", () => AddChild(new ShoutMenu(settings))), Ui.Small("授權", () => AddChild(new LicenseMenu()))));
         options.GetChild<Button>(0).GrabFocus();
     }
 

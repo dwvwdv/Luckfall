@@ -119,6 +119,32 @@ public class ShoutTests
     }
 
     [Fact]
+    public void Every_line_reaches_the_others_and_has_a_voice()
+    {
+        var room = new Room();
+        for (int line = 0; line < Shouts.Lines.Count; line++)
+        {
+            room.Players[0].Client.Say(line);
+            room.Run(Shouts.GapTicks + 1);
+            Assert.Contains(new(0, line), room.HeardBy(1));
+            Assert.InRange(Shouts.Voice(line), 0, 3);
+        }
+    }
+
+    [Fact]
+    public void Picked_lines_stay_four_different_ones()
+    {
+        Assert.Equal([0, 1, 2, 3], Shouts.Pick([]));
+        Assert.Equal([0, 1, 2, 3], Shouts.Pick([4, 4, 5, 6]));
+        Assert.Equal([0, 1, 2, 3], Shouts.Pick([4, 5, 6, Shouts.Lines.Count]));
+        Assert.Equal([9, 5, 6, 7], Shouts.Pick([9, 5, 6, 7]));
+        Assert.Equal([0, 8, 2, 3], Shouts.Put([0, 1, 2, 3], 1, 8));
+        // 已經在別的位置就對調
+        Assert.Equal([3, 1, 2, 0], Shouts.Put([0, 1, 2, 3], 0, 3));
+        Assert.Equal([0, 1, 2, 3], Shouts.Put([0, 1, 2, 3], 2, 2));
+    }
+
+    [Fact]
     public void Client_ignores_a_shout_from_a_player_that_does_not_exist()
     {
         var room = new Room();
