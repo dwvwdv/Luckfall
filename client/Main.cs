@@ -179,33 +179,45 @@ public partial class Main : Node
         FreshArena.Today();
         menu.StartRequested += StartSolo;
         menu.TrailRequested += ShowTrail;
-        menu.CouchRequested += ShowCouch;
+        menu.CouchRequested += () => { ResetDuel(); ShowCouch(); };
         menu.EditRequested += ShowEditor;
         menu.BackRequested += ShowMenu;
         SetMenu(menu);
     }
 
-    /// <summary>多人同機各贏幾局；回到準備頁就重算。</summary>
+    /// <summary>多人同機各贏幾局；從單機頁重新進入或有人加入退出時重算。</summary>
     private readonly int[] _duel = new int[CouchPilot.Most];
+    /// <summary>記下目前這輪勝場對應的 3P、4P 手把順序，座位換人時歸零。</summary>
+    private int[] _duelRoster = [];
     /// <summary>接下來的單機要幾個人一起玩。</summary>
     private bool _couch;
     /// <summary>2P 起每個人的按鍵；只有多人同機的對局裡才有。</summary>
     private InputLatch[] _guests = [];
     private int Crew => _guests.Length + 1;
 
+    private void ResetDuel()
+    {
+        Array.Clear(_duel);
+        _duelRoster = [];
+    }
+
     private void ShowCouch()
     {
         LeaveEverything();
-        Array.Clear(_duel);
+        FreshArena.Prepare();
+        FreshArena.Today();
         var menu = new CouchMenu(_settings);
         menu.StartRequested += StartCouch;
         menu.BackRequested += ShowSolo;
+        menu.RosterChanged += ResetDuel;
         SetMenu(menu);
     }
 
     private void StartCouch()
     {
         _couch = true;
+        int[] roster = CouchPilot.Roster();
+        if (!_duelRoster.SequenceEqual(roster)) { Array.Clear(_duel); _duelRoster = roster; }
         if (_settings.Couch == CouchMode.Trail) StartTrail(new(true), ShowCouch, StartCouch);
         else StartSolo();
     }
@@ -326,7 +338,7 @@ public partial class Main : Node
     private readonly MapOrder _order = new(new((ulong)Random.Shared.NextInt64()));
     private int _lastPicked = -1;
 
-    private int PickMap() => _lastPicked = _order.Next(_lastPicked, _settings.PlayerCount, _settings.Skipped);
+    private int PickMap() => _lastPicked = _order.Next(_lastPicked, _couch ? CouchMenu.Players(_settings) : _settings.PlayerCount, _settings.Skipped);
 
     private void StartSolo()
     {

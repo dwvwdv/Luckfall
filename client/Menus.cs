@@ -594,12 +594,14 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     /// <summary>大廳看縮圖選場地：滿額 25 張（輪替、全新、六張自訂、十七張內建）四列放得進 720p。</summary>
     public partial class ArenaPicker(ArenaPicker.Entry[] entries) : Panel
     {
-        public readonly record struct Entry(string Name, string Mark, ArenaMap? Map, string About, Color Color, bool Active, Action Pick);
+        public readonly record struct Entry(string Name, string Mark, ArenaMap? Map, string About, Color Color, bool Active, Action Pick, bool Skipped = false);
 
         private const int Columns = 7;
         private Action? _close;
         private bool _closed;
         private Label _about = null!;
+
+        public event Action? Closed;
 
         public ArenaPicker() : this([]) { }
 
@@ -630,7 +632,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
                 Entry entry = entries[i];
                 var card = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
                 card.AddThemeConstantOverride("separation", 4);
-                var thumb = new MapCard.Thumb(2, 26) { Mark = entry.Mark };
+                var thumb = new MapCard.Thumb(2, 26) { Mark = entry.Mark, Skipped = entry.Skipped };
                 thumb.Show(entry.Map);
                 card.AddChild(thumb);
                 Label label = Ui.Centered(entry.Name, 24, entry.Active ? Palette.Cinnabar : entry.Color);
@@ -668,6 +670,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             if (_closed) return;
             _closed = true;
             _close?.Invoke();
+            Closed?.Invoke();
         }
 
         public override void _UnhandledInput(InputEvent e)
