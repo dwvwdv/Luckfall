@@ -61,7 +61,9 @@ public partial class MainMenu(Settings settings) : Panel
         (left.OffsetLeft, left.OffsetRight) = (notch + 12, notch + Scroll - 12);
         AddChild(left);
         left.AddChild(Ui.Picture(Ui.Image("title")));
-        left.AddChild(_slogan = Slogan("沒有死亡，只有誰的運氣更好"));
+        Festival? feast = Festival.On(DateOnly.FromDateTime(DateTime.Now));
+        left.AddChild(_slogan = Slogan(feast?.Greeting ?? "沒有死亡，只有誰的運氣更好"));
+        if (feast != null) _slogan.LabelSettings.FontColor = Palette.Cinnabar;
         const string goal = "時間到時，氣運最多的人贏";
         left.AddChild(_about = Slogan(goal));
         _about.AutowrapMode = TextServer.AutowrapMode.WordSmart;
