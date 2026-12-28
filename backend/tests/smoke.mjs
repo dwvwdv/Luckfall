@@ -297,6 +297,12 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
     assert.equal((await a.rpc("plan", { time })).status, 200);
     assert.deepEqual(await plans(), [time, time]);
   }
+  const later = now + 3 * 86400, alone = await login("丙");
+  assert.equal((await a.rpc("plan", { time: later })).status, 200);
+  assert.equal((await b.rpc("plan", { time: later })).status, 200);
+  assert.deepEqual([(await list(b)).plan, (await list(b)).friends[0].plan], [later, later], "約同一個時間");
+  assert.equal((await b.rpc("plan", { time: 0 })).status, 200);
+  assert.equal((await alone.rpc("plan", { time: later })).status, 200, "沒有好友也能約");
   for (const time of [now - 3600, now + 8 * 86400, 1.5, "1", null]) assert.equal((await a.rpc("plan", { time })).status, 400, String(time));
   assert.equal((await a.rpc("plan", { time: 0 })).status, 200);
   assert.deepEqual(await plans(), [0, 0]);
