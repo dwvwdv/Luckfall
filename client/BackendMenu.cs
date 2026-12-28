@@ -46,6 +46,10 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     public event Action? BackRequested, DirectRequested;
     /// <summary>收到新的邀請。</summary>
     public event Action? Called;
+    /// <summary>要重看某一場，附上那一場的編號，看完回到同一頁。</summary>
+    public event Action<MatchTape, string>? RewatchRequested;
+    /// <summary>連上後直接打開這一場的結果。</summary>
+    public string? Reopen { private get; init; }
 
     public BackendMenu() : this(new(), new(), null) { }
 
@@ -59,6 +63,11 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         {
             account.MoveTo(f.Url);
             Connect(ShowFriends);
+            return;
+        }
+        if (Reopen is { } id)
+        {
+            Connect(() => { if (_backend!.Profile!.History.FirstOrDefault(m => m.MatchId == id) is { } m) ShowMatch(m); else ShowHistory(); });
             return;
         }
         if (invite is not { } i) { Connect(); return; }
@@ -798,7 +807,13 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             Cell($"{p.Luck}", 76, Palette.Ink, true), Cell($"{p.Hits}", 76, Palette.Ink, true), Cell($"{p.Taken}", 76, Palette.Ink, true),
             Cell(p.Me ? "你" : p.Bot ? "電腦" : p.Left ? "中途離開" : "", 110, p.Me ? Palette.Cinnabar : Palette.InkSoft, true)))])));
         Button back = Return(() => ShowHistory(m));
-        Add(back);
+        string tape = players.FirstOrDefault(p => p.Me) is { } me ? Journal.TapeOf(m.Map == MatchReport.OwnArena ? null : MapName(m.Map), me) : "";
+        Add(tape == "" ? [back] : [Small("重看", () => Run("讀取中……", async () =>
+        {
+            MatchTape? found = await TapeStore.Load(tape);
+            if (_closed.IsCancellationRequested) return;
+            if (found == null) Say("這一場的錄影打不開", true); else RewatchRequested?.Invoke(found, m.MatchId);
+        })), back]);
         back.GrabFocus();
     });
 
