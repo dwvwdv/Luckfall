@@ -9,7 +9,7 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
     private readonly List<(Profession Job, Label Name)> _names = [];
     private Label _summary = null!, _skill = null!;
     private TextureRect _icon = null!;
-    private Control? _corner;
+    private Control? _corner, _link;
 
     private readonly ButtonGroup _group = new();
 
@@ -38,6 +38,7 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
         words.AddThemeConstantOverride("separation", 0);
         HBoxContainer head = Ui.Row(_skill, Ui.Link("▶ 看示範", ShowDemo));
         head.Alignment = BoxContainer.AlignmentMode.Begin;
+        if (_link != null) head.AddChild(_link);
         words.AddChild(head);
         words.AddChild(_summary);
         _icon.SizeFlagsVertical = SizeFlags.ShrinkBegin;
@@ -51,6 +52,9 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
         }
         Describe();
     }
+
+    /// <summary>「看示範」的右邊再放一個連結。</summary>
+    public void AddLink(Control item) => _link = item;
 
     /// <summary>說明第二行的右邊空著，可以放一顆不寬的按鈕。</summary>
     public void AddCorner(Control item) => _corner = item;

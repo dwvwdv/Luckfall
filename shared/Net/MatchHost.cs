@@ -300,6 +300,12 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 seat.Profession = pick;
                 SendLobby();
                 break;
+            case MessageKind.Attire when seat != null && Sim == null:
+                (int, int, int) attire = Wire.ReadAttire(r);
+                if (attire == (seat.Title, seat.Pal, seat.Dye)) break;
+                (seat.Title, seat.Pal, seat.Dye) = attire;
+                SendLobby();
+                break;
             case MessageKind.Side when seat != null && Sim == null:
                 int side = Wire.ReadSide(r);
                 if (!_settings.Teamed || side == seat.Team) break;

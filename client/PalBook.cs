@@ -4,7 +4,7 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>跟班要怎麼得到、得到了哪些，以及挑選的頁面。條件都從已經在記的成績算，不另外存進度。</summary>
-public partial class PalBook(Settings settings) : Panel
+public partial class PalBook(Settings settings, Action? changed = null) : Panel
 {
     private const string Path = "user://pals.cfg", Section = "met";
     private const int Columns = 4;
@@ -77,6 +77,7 @@ public partial class PalBook(Settings settings) : Panel
             settings.Dye = settings.Dye == dye ? 0 : dye;
             settings.Save();
             Refresh();
+            changed?.Invoke();
         });
         _chips.Add(plate);
         return plate;
@@ -105,6 +106,7 @@ public partial class PalBook(Settings settings) : Panel
             settings.Pal = settings.Pal == pal ? 0 : pal;
             settings.Save();
             Refresh();
+            changed?.Invoke();
         });
         return card;
     }

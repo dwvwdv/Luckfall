@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Luckfall.Shared;
 
-public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Side, Arena, Watch, Vote, Rest, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
+public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Side, Arena, Watch, Vote, Rest, Attire, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
 
 public enum RejectReason : byte 
 {
@@ -103,7 +103,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 57;
+    public const byte Version = 58;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -277,6 +277,10 @@ public static class Wire
 
     /// <summary>在大廳選擇先觀戰或改回下場；按準備或「再來一局」也會改回下場。</summary>
     public static byte[] Rest(bool rest) => Write(MessageKind.Rest, w => w.Write(rest));
+
+    /// <summary>在大廳換裝扮：稱號、跟班與想要的顏色，編號同 <see cref="Hello"/>。</summary>
+    public static byte[] Attire(int title, int pal, int dye) => Write(MessageKind.Attire, w => { w.Write((byte)title); w.Write((byte)pal); w.Write((byte)dye); });
+    public static (int Title, int Pal, int Dye) ReadAttire(BinaryReader r) => (ReadTitle(r), ReadPal(r), ReadDye(r));
 
     /// <summary>結算時投票選下一張場地，內容是第幾個候選。</summary>
     public static byte[] Vote(int choice) => Write(MessageKind.Vote, w => w.Write((byte)choice));

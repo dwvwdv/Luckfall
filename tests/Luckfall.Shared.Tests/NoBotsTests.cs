@@ -438,6 +438,10 @@ public class NoBotsTests
         friend.Connected();
         Assert.Equal([0, bomber], host.Lobby!.Seats.Select(s => s.Title));
         Assert.Equal([(0, 0), (5, 3)], host.Lobby.Seats.Select(s => (s.Dye, s.Pal)));
+        // 進房之後還能換
+        friend.Dress(bomber, 7, 2);
+        Assert.Equal((bomber, 7, 2), (host.Lobby.Seats[1].Title, host.Lobby.Seats[1].Pal, host.Lobby.Seats[1].Dye));
+        friend.Dress(bomber, 3, 5);
         host.SetRoom(host.Lobby.Settings with { FillTo = 4 });
         host.SetReady(true);
         friend.SetReady(true);
