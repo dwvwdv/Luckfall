@@ -709,14 +709,17 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         if (his != null)
         {
             PlayerStats me = _backend!.Profile!.Stats, he = his.Stats;
-            Control versus = List([Line(false, Cell("", 130), Cell("你", 110, Palette.InkSoft, true), Cell("對方", 110, Palette.InkSoft, true)),
-                Compare("真人對局", me.Matches, he.Matches), Compare("奪運", me.Wins, he.Wins), Compare("最高氣運", me.BestLuck, he.BestLuck)]);
-            Control jobs = JobTable(his.Jobs);
-            versus.SizeFlagsVertical = jobs.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-            Add(versus, jobs);
+            // 職業那欄很高，同場紀錄疊在左邊才放得下；兩張表的「你／對方」對齊
+            var left = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkBegin };
+            left.AddThemeConstantOverride("separation", 12);
+            left.AddChild(List([Line(false, Cell("", 330), Cell("你", 110, Palette.InkSoft, true), Cell("對方", 110, Palette.InkSoft, true)),
+                Compare("真人對局", me.Matches, he.Matches), Compare("奪運", me.Wins, he.Wins), Compare("最高氣運", me.BestLuck, he.BestLuck)]));
             if (his.Recent is { Length: > 0 } recent)
-                _box.AddChild(Ui.Row(List([Line(false, Cell("最近幾次同場", 330, Palette.InkSoft), Cell("你", 110, Palette.InkSoft, true), Cell("對方", 110, Palette.InkSoft, true)),
-                    .. recent.Select(v => Line(false, Cell(When(v.Time), 200, Palette.InkSoft), Cell(MapName(v.Map), 120), Place(v.Mine, v.His), Place(v.His, v.Mine)))])));
+                left.AddChild(List([Line(false, Cell("最近幾次同場", 330, Palette.InkSoft), Cell("你", 110, Palette.InkSoft, true), Cell("對方", 110, Palette.InkSoft, true)),
+                    .. recent.Select(v => Line(false, Cell(When(v.Time), 200, Palette.InkSoft), Cell(MapName(v.Map), 120), Place(v.Mine, v.His), Place(v.His, v.Mine)))]));
+            Control jobs = JobTable(his.Jobs);
+            jobs.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+            Add(left, jobs);
         }
         else Add(Ui.Text("現在讀不到對方的戰績", 24, Palette.InkSoft));
         bool sure = false;
@@ -731,7 +734,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         static Label Place(int rank, int other) => Cell($"第 {rank} 名", 110, rank < other ? Palette.Cinnabar : Palette.Ink, true);
 
         static PanelContainer Compare(string what, int mine, int his) =>
-            Line(false, Cell(what, 130), Cell($"{mine}", 110, mine > his ? Palette.Cinnabar : Palette.Ink, true), Cell($"{his}", 110, his > mine ? Palette.Cinnabar : Palette.Ink, true));
+            Line(false, Cell(what, 330), Cell($"{mine}", 110, mine > his ? Palette.Cinnabar : Palette.Ink, true), Cell($"{his}", 110, his > mine ? Palette.Cinnabar : Palette.Ink, true));
     });
 
     /// <summary>戰績頁一頁幾場，和後端的一頁相同。</summary>
