@@ -33,6 +33,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     private readonly Dictionary<string, long> _plans = [];
     /// <summary>提醒過的自己約的時間。</summary>
     private long _due;
+    /// <summary>上次看到的自己約的時間；還沒看過是 null。</summary>
+    private long? _mine;
     /// <summary>按過「略過」的邀請，同一個人叫去同一間房就不再提醒，直到那個邀請失效。</summary>
     private readonly HashSet<(string Id, string Room)> _skipped = [];
     /// <summary>每位好友最後一次在線上是什麼時候；隔了一陣子才再出現的人才值得提示。</summary>
@@ -41,7 +43,7 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     /// <summary>多久看一次今日場地有沒有被好友超過。</summary>
     private const ulong CompareMsec = 3 * 60 * 1000;
     private ulong _nextCompare;
-    /// <summary>說到哪一週了。</summary>
+    /// <summary>說到哪一週了，以及說過哪些好友和我約在同一個時間。</summary>
     private const string WeekPath = "user://week.cfg";
     /// <summary>送出好友邀請、還在等對方答應的人。「線上配對」頁也用同一份，才不會兩邊各說一次。</summary>
     private static readonly HashSet<string> Asked = [];
@@ -157,6 +159,9 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             Friend[] hosts = [.. friends.Where(f => f.Room != "")];
             if (!_active || _joining) return;
             _polled = true;
+            // 自己剛改過時間的話，那時就看得到誰約在同一個時間，不必再說
+            if (_mine is { } before && before != list.Plan) Joining(friends, list.Plan);
+            _mine = list.Plan;
             _skipped.IntersectWith(hosts.Select(f => (f.Id, f.Room)));
             Friend? host = hosts.FirstOrDefault(f => !_skipped.Contains((f.Id, f.Room)));
             // 三分鐘內都沒有回應，多半是人剛好不在，回來時要知道誰找過
@@ -202,8 +207,11 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             if (KnownNames.Renamed(friends) is { } renamed) { (_notice, _shown) = (renamed, 0); return; }
             if (back.Length > 0) { (_notice, _shown) = (back.Length <= 3 ? $"{string.Join("、", back)} 在線上" : $"{string.Join("、", back[..3])} 等 {back.Length} 位好友在線上", 0); return; }
             if (_notice != "" && _shown < ShowSeconds) return;
-            // 同一個時間只說一次，改了時間才再說。約在好幾天後的到前一天才說，才不會每次開遊戲都說
-            if (friends.FirstOrDefault(f => f.Plan > 0 && f.Plan < DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 86400 && f.Place == "offline" && _plans.GetValueOrDefault(f.Id) != f.Plan) is { } coming)
+            if (Joining(friends, list.Plan) is { } joining) { (_notice, _shown) = (joining, 0); return; }
+            // 同一個時間只說一次，改了時間才再說。約在好幾天後的到前一天才說，才不會每次開遊戲都說。
+            // 人在線上卻約幾個小時後，說的是下一次
+            long unix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (friends.FirstOrDefault(f => f.Plan > (f.Place == "offline" ? 0 : unix + 2 * 3600) && f.Plan < unix + 86400 && _plans.GetValueOrDefault(f.Id) != f.Plan) is { } coming)
             {
                 _plans[coming.Id] = coming.Plan;
                 (_notice, _shown) = ($"{coming.Name} {BackendMenu.PlanText(coming.Plan)} 會來", 0);
@@ -224,6 +232,28 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         // 在背後做的事，失敗不打擾玩家，晚點再試
         catch (Exception e) when (e is BackendException or OperationCanceledException) { (_backend, _untilPoll, Waiting) = (null, RetrySeconds, 0); }
         finally { _polling = false; }
+    }
+
+    /// <summary>
+    /// 有好友也約了我約的時間，約的人才知道有人會來。還有好幾天也說，但說過的記在檔案裡，不會每次開遊戲都說。
+    /// </summary>
+    private string? Joining(Friend[] friends, long plan)
+    {
+        if (plan <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()) return null;
+        Friend[] same = [.. friends.Where(f => f.State == "friend" && f.Plan == plan)];
+        if (same.Length == 0) return null;
+        var file = new ConfigFile();
+        file.Load(WeekPath);
+        Friend[] fresh = [.. same.Where(f => file.GetValue("joining", f.Id, 0).AsInt64() != plan)];
+        if (fresh.Length == 0) return null;
+        foreach (Friend f in fresh)
+        {
+            _plans[f.Id] = plan;
+            file.SetValue("joining", f.Id, plan);
+        }
+        file.Store(WeekPath);
+        string who = fresh.Length <= 2 ? string.Join("、", fresh.Select(f => f.Name)) : $"{fresh[0].Name} 等 {fresh.Length} 位好友";
+        return $"{who} {BackendMenu.PlanText(plan)} 也會來";
     }
 
     /// <returns>false 表示沒有可用的線上帳號，不必再試。</returns>

@@ -484,14 +484,23 @@ public sealed class MatchSim
         }
         _bags.RemoveAll(b => b.Life <= 0);
 
+        if (Config.TrickRefillTicks > 0)
+            foreach (PlayerState p in _players)
+            {
+                p.EmptyHanded = p.Trick == Trick.None ? p.EmptyHanded + 1 : 0;
+                if (p.EmptyHanded >= Config.TrickRefillTicks) (p.Trick, p.EmptyHanded) = (RandomTrick(), 0);
+            }
+
         if (Config.BagTicksPerPlayer <= 0 || Map.LuckSpawns.Count == 0 || --_bagTimer > 0) return;
         _bagTimer = Config.BagTicksPerPlayer / _players.Count * _bagRng.Range(80, 120) / 100;
         Vec2 at = Map.LuckSpawns[_bagRng.Range(0, Map.LuckSpawns.Count - 1)];
-        var trick = (Trick)_bagRng.Range(1, Tricks.Names.Count - 1);
+        Trick trick = RandomTrick();
         if (_bags.Count >= Config.MaxBags) return;
         DropBag(trick, at, Vec2.Zero, 0);
         _events.Add(new(EventKind.BagSpawned, at));
     }
+
+    private Trick RandomTrick() => (Trick)_bagRng.Range(1, Tricks.Names.Count - 1);
 
     public List<RankEntry> Ranking() => Rankings.Build(_players.Select(p => (p.Id, p.Name, p.Luck)));
 
