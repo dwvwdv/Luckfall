@@ -7,12 +7,16 @@ namespace Luckfall.Client;
 /// <param name="Maps">新場地的名稱，會畫出縮圖。</param>
 public sealed record News(string Version, string[] Maps, (string Title, string[] Lines)[] Topics)
 {
+    /// <summary>新的職業，會站出來亮相，還能直接看示範。</summary>
+    public Profession[] Jobs { get; init; } = [];
+
     private static readonly News[] All =
     [
         new("1.0.13", [],
         [
             ("三個新職業", ["更夫：回到三秒前站的地方，炸到之前就溜了", "蠱師：種下對手看不到的毒菇，踩中會慢 3 秒", "木匠：立牆、搭台、拆平台，自己改地形"]),
-        ]),
+            ("還有", ["「看示範」裡按「自己試試」，每一招都能親手練", "線上戰績能一直往前翻，每一場都看得到"]),
+        ]) { Jobs = [Profession.NightWatchman, Profession.GuWitch, Profession.Carpenter] },
         new("1.0.12", [],
         [
             ("每天都有", ["主頁的「今日差事」每天三件，集章換小風車與月兔", "按主頁的角色牌換裝扮；他站久會休息，下水會游泳"]),
@@ -51,6 +55,10 @@ public sealed record News(string Version, string[] Maps, (string Title, string[]
 public partial class NewsMenu(News news) : Panel
 {
     private Action _close = null!;
+    private readonly List<AtlasTexture> _portraits = [];
+    private float _time;
+    /// <summary>新職業輪流做一次勝利動作，每人幾秒。</summary>
+    private const float Turn = 1.6f;
 
     public NewsMenu() : this(News.Latest!) { }
 
@@ -60,6 +68,12 @@ public partial class NewsMenu(News news) : Panel
         VBoxContainer box = Ui.Screen(this, .6f);
         box.AddThemeConstantOverride("separation", 10);
         box.AddChild(Ui.Centered($"{news.Version} 的新東西", 48, Palette.Cinnabar));
+        if (news.Jobs.Length > 0)
+        {
+            HBoxContainer cast = Ui.Row([.. news.Jobs.Select(Star)]);
+            cast.AddThemeConstantOverride("separation", 48);
+            box.AddChild(cast);
+        }
         HBoxContainer body = Ui.Row();
         body.AddThemeConstantOverride("separation", 32);
         // 超過兩張就縮小排成兩欄，不然按鈕會被擠出畫面
@@ -88,8 +102,27 @@ public partial class NewsMenu(News news) : Panel
         body.AddChild(topics);
         box.AddChild(body);
         Button done = Ui.Button("知道了", () => _close());
-        box.AddChild(Ui.Row(done));
+        box.AddChild(news.Jobs.Length > 0 ? Ui.Row(done, Ui.Button("看示範", () => AddChild(new DemoMenu(news.Jobs[0])))) : Ui.Row(done));
         done.GrabFocus();
+    }
+
+    private VBoxContainer Star(Profession job)
+    {
+        AtlasTexture portrait = Art.Portrait(job);
+        _portraits.Add(portrait);
+        var star = new VBoxContainer();
+        star.AddThemeConstantOverride("separation", 4);
+        star.AddChild(Ui.Plate(Ui.Picture(portrait, 3), "inset", 10));
+        star.AddChild(Ui.Centered(job.Info().Name, 24, Palette.Ink));
+        return star;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_portraits.Count == 0) return;
+        _time += (float)delta;
+        // 還沒輪到的人站著等
+        for (int i = 0; i < _portraits.Count; i++) Art.AnimatePortrait(_portraits[i], Mathf.PosMod(_time - i * Turn, _portraits.Count * Turn));
     }
 
     public override void _UnhandledInput(InputEvent e)
