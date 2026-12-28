@@ -710,9 +710,7 @@ public partial class MatchView : Node2D
 
     private bool Slipped(int owner, Vec2 from, Vec2 to)
     {
-        if (MathF.Abs(to.X - from.X) <= ArenaMap.Teleport || MathF.Abs(to.Y - from.Y) >= ArenaMap.TileSize) return false;
-        // 更夫在同一層倒更也是橫著瞬移；走密道的話，出來時旁邊一定是洞口
-        if (!Enumerable.Range(-2, 5).Any(dx => _map.PassageAt(ArenaMap.ToTile(to.X) + dx, ArenaMap.ToTile(to.Y - PlayerMotion.Height / 2)))) return false;
+        if (!_map.Passed(from, to)) return false;
         // 本尊和分身在快照裡換位子時，上一格那裡就站著他的另一個身體
         float stride = NetClient.MaxStride * Math.Max(1, _now.Tick - _prev.Tick);
         return _prev.Players[owner].Pos.DistanceTo(to) > stride && !_prev.Decoys.Any(d => d.OwnerId == owner && d.Pos.DistanceTo(to) <= stride);

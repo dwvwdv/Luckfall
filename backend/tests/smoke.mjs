@@ -187,7 +187,7 @@ test("看得到自己打過的那一場所有人的結果，別人的場次看�
   await report(m);
   const see = async u => await u.rpc("match_detail", { matchId: m.matchId });
   const { players } = (await see(a)).body;
-  assert.deepEqual(players[0], { name: "甲", profession: 0, luck: 9, rank: 1, hits: 4, taken: 2, bot: false, left: false, me: true });
+  assert.deepEqual(players[0], { name: "甲", profession: 0, luck: 9, rank: 1, hits: 4, taken: 2, bot: false, left: false, idle: false, me: true });
   assert.deepEqual(players.map(p => [p.name, p.bot, p.left, p.me]), [["甲", false, false, true], ["乙", false, true, false], ["電腦", true, false, false]]);
   assert.equal((await see(c)).status, 404);
   for (const matchId of [undefined, 5, "x", randomUUID()]) assert.equal((await a.rpc("match_detail", { matchId })).status, 404);
@@ -235,6 +235,7 @@ test("掛機的帳號不算真人，不能拿來刷戰績", async () => {
   assert.deepEqual(pb.jobs, [{ profession: 0, matches: 1, wins: 0 }]);
   assert.equal((await b.rpc("leaderboard", { board: "week_wins" })).body.own, null);
   assert.deepEqual((await b.rpc("map_stats")).body.maps, [{ map: m.map, matches: 1, wins: 0, beaten: 2, rivals: 2 }]);
+  assert.deepEqual((await b.rpc("match_detail", { matchId: m.matchId })).body.players.map(p => p.idle), [true, false, false], "戰績頁說得出為什麼不算");
 });
 
 test("各職業分開計算場數與奪運，不列入戰績的不算", async () => {

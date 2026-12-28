@@ -114,6 +114,8 @@ public partial class Hud : CanvasLayer
     public Trail? Trail { private get; init; }
     /// <summary>這一局的特別玩法，倒數時說明。</summary>
     public Twist Twist { private get; init; }
+    /// <summary>自己沒用過這一局的職業，倒數時說明技能。</summary>
+    public bool Untried { private get; init; }
     /// <summary>這一關是第幾關、前幾名才過，打完進度就往前走了，所以先記著。</summary>
     private int _stage, _need;
 
@@ -251,11 +253,22 @@ public partial class Hud : CanvasLayer
         var about = new VBoxContainer();
         about.AddThemeConstantOverride("separation", 0);
         about.AddChild(title);
-        if (drawn != null) about.AddChild(Ui.Centered(drawn.Summary.Replace("；", "\n"), 24, Palette.PaperShade));
-        if (Feat != "") about.AddChild(Ui.Centered($"絕活：{Feat}", 24, Palette.PaperShade));
+        // 第一次用的職業先說技能怎麼用，絕活以後再學
+        ProfessionInfo mine = first.Players[localId].Profession.Info();
+        if (drawn != null || Untried) about.AddChild(Ui.Centered((drawn == null ? $"第一次當{mine.Name}：" : "") + mine.Summary.Replace("；", "\n"), 24, Palette.PaperShade));
+        else if (Feat != "") about.AddChild(Ui.Centered($"絕活：{Feat}", 24, Palette.PaperShade));
         _intro = Ui.Plate(about, "plate_dark", 16);
         // 自己站在低處就放上面，站在高處就放下面，不擋住自己
         bool high = first.Players[localId].Pos.Y < map.PixelHeight * .7f;
+        if (drawn != null && first.Phase == MatchPhase.Countdown)
+        {
+            about.Alignment = BoxContainer.AlignmentMode.Center;
+            Node holder = about.GetParent();
+            holder.RemoveChild(about);
+            HBoxContainer lots = Ui.Row(new LotCup(), about);
+            lots.AddThemeConstantOverride("separation", 14);
+            holder.AddChild(lots);
+        }
         _intro.SetAnchorsAndOffsetsPreset(high ? Control.LayoutPreset.CenterBottom : Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, high ? 56 : 238);
         (_intro.GrowHorizontal, _intro.GrowVertical) = (Control.GrowDirection.Both, high ? Control.GrowDirection.Begin : Control.GrowDirection.End);
         _intro.Visible = first.Phase == MatchPhase.Countdown;
