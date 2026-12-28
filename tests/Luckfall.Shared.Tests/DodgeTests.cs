@@ -24,7 +24,7 @@ public class DodgeTests(ITestOutputHelper output)
             ArenaMap map = net.Host.Sim!.Map;
             var nav = new NavGraph(map);
             BotBrain[] brains = [.. clients.Select((c, i) => new BotBrain(c.LocalId, nav, (ulong)(game * 10 + i + 1), BotLevel.Normal, BotTrait.Of(BotTrait.Cast[i].Name)))];
-            DodgeWatch[] watches = [.. clients.Select(_ => new DodgeWatch(map, new()))];
+            DodgeWatch[] watches = [.. clients.Select(_ => new DodgeWatch(new()))];
             int[] last = [-99, -99, -99, -99];
             for (int tick = 0; net.Host.Sim is { } sim && sim.Phase != MatchPhase.Finished; tick++)
             {
@@ -33,7 +33,7 @@ public class DodgeTests(ITestOutputHelper output)
                     NetClient c = clients[i];
                     c.Step(brains[i].Think(sim));
                     if (c.Current is not { } now) continue;
-                    if (watches[i].Advance(now, c.Events, c.LocalId)) (dodges, last[i]) = (dodges + 1, tick);
+                    if (watches[i].Advance(now.Ground(map), now, c.Events, c.LocalId)) (dodges, last[i]) = (dodges + 1, tick);
                     if (!c.Events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == c.LocalId)) continue;
                     hits++;
                     // 緊接著被另一顆炸到是有可能的，那一格會有新的爆炸

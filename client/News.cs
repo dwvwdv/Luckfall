@@ -9,6 +9,10 @@ public sealed record News(string Version, string[] Maps, (string Title, string[]
 {
     private static readonly News[] All =
     [
+        new("1.0.13", [],
+        [
+            ("三個新職業", ["更夫：回到三秒前站的地方，炸到之前就溜了", "蠱師：種下對手看不到的毒菇，踩中會慢 3 秒", "木匠：立牆、搭台、拆平台，自己改地形"]),
+        ]),
         new("1.0.12", [],
         [
             ("每天都有", ["主頁的「今日差事」每天三件，集章換小風車與月兔", "按主頁的角色牌換裝扮；他站久會休息，下水會游泳"]),

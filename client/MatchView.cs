@@ -47,8 +47,9 @@ public partial class MatchView : Node2D
     private MatchSnapshot _prev = null!, _now = null!;
     private int _localId;
     private float _alpha, _time, _hurt;
-    /// <summary>自己的技能最近一次冷卻完成的時間。</summary>
-    private float _ready = float.NegativeInfinity;
+    /// <summary>各本地玩家技能最近一次冷卻完成的時間。</summary>
+    private readonly float[] _ready = [.. Enumerable.Repeat(float.NegativeInfinity, MatchSim.MaxPlayers)];
+    private readonly int[] _prevCooldown = new int[MatchSim.MaxPlayers];
     /// <summary>自己上次走過密道的時刻。</summary>
     private float _slipped = float.NegativeInfinity;
     /// <summary>皇冠飛到新榜首頭上要花的秒數。</summary>
@@ -112,8 +113,9 @@ public partial class MatchView : Node2D
         _map = map;
         _prev = _now = first;
         _localId = localId;
-        _dodges = new(map, Rules);
-        _guestDodges = [.. Enumerable.Range(1, Crew - 1).Select(_ => new DodgeWatch(map, Rules))];
+        _ground = map;
+        _dodges = new(Rules);
+        _guestDodges = [.. Enumerable.Range(1, Crew - 1).Select(_ => new DodgeWatch(Rules))];
         (_fx.NameCulprit, _fx.Wet, _fx.TitleOf) = (!Staged, InWater, TitleOf);
         _font = ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
         _backdrop = new(map) { ZIndex = -20 };
@@ -147,6 +149,7 @@ public partial class MatchView : Node2D
         AddChild(new GustView(map) { ZIndex = -8 });
         AddChild(_geysers = new GeyserView(map) { ZIndex = -8 });
         AddChild(_clouds = new CloudView(map) { ZIndex = -9 });
+        AddChild(_timber = new TimberView { ZIndex = -7 });
         // 整張泡在水裡時，水色幾乎都放在人後面：總濃度不變，人物、名字與氣運才不會跟著發藍而認不出來
         // 平台與擺飾也在水色前面，站得上去的地方才一眼看得出來
         AddChild(new WaterView(map, map.Sunken ? .45f : .34f) { ZIndex = map.Sunken ? -11 : -8 });
@@ -177,6 +180,9 @@ public partial class MatchView : Node2D
     public Func<bool> Teaching { private get; init; } = () => false;
     private GeyserView _geysers = null!;
     private CloudView _clouds = null!;
+    private TimberView _timber = null!;
+    /// <summary>這一刻的地形：原本的場地加上木匠的木作。</summary>
+    private ArenaMap _ground = null!;
     /// <summary>自己的角色比快照早幾個 tick，見 <see cref="NetClient.Lead"/>。</summary>
     public Func<double> Lead { private get; init; } = () => 0;
     private double _lead;
@@ -226,6 +232,13 @@ public partial class MatchView : Node2D
         _now = next;
         if (next.Phase == MatchPhase.Playing && !Staged) _hint.Advance(next.Players[_localId], next.Bags, next.Fallen);
         _screens.Advance(next.Fallen, events, next.Tick);
+        if (_timber.Advance(next.Works))
+        {
+            _arena.Gap(_timber.Open);
+            _settled?.Gap(_timber.Open);
+        }
+        if (!next.Works.Select(w => w.Site).SequenceEqual(_prev.Works.Select(w => w.Site))) _ground = next.Ground(_map);
+        KeepTrails(events);
         _hint.Visible = !Teaching();
         _hint.Lift = _time < _introduced && TitleOf(_localId) != "" ? NameSize : 0;
         foreach (BombView b in next.Bombs)
@@ -256,11 +269,11 @@ public partial class MatchView : Node2D
         if (!Staged) KeepGrudge(events);
         (_fx.Crew, _fx.Everywhere) = (Crew, Whole);
         _fx.Advance(_prev, next, events, _localId);
-        _dodged = !Staged && next.Phase == MatchPhase.Playing && _dodges.Advance(next, events, _localId);
+        _dodged = !Staged && next.Phase == MatchPhase.Playing && _dodges.Advance(_ground, next, events, _localId);
         if (_dodged) _fx.Dodge(V(next.Players[_localId].Pos), V(next.Players[_localId].Vel));
         for (int id = 1; id < Crew && next.Phase == MatchPhase.Playing; id++)
         {
-            if (!_guestDodges[id - 1].Advance(next, events, id)) continue;
+            if (!_guestDodges[id - 1].Advance(_ground, next, events, id)) continue;
             _fx.Dodge(V(next.Players[id].Pos), V(next.Players[id].Vel));
             if (!_dodged) _audio?.Play(Audio.Sound.Whoosh, default, 1.6f);
         }
@@ -298,7 +311,20 @@ public partial class MatchView : Node2D
         FindSplashes();
         foreach (Vector2 at in _screens.JustFell) _fx.Drum(at);
         if (!Staged && !Watching) Rumble(events);
-        if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0) _ready = _time;
+        if (Couch)
+        {
+            for (int id = 0; id < Crew; id++)
+            {
+                int cd = id == _localId ? next.SkillCooldown : Cooldown(id);
+                int was = id == _localId ? _prev.SkillCooldown : _prevCooldown[id];
+                if (was > 0 && cd == 0 && !Broke(next.Players[id])) _ready[id] = _time;
+                _prevCooldown[id] = cd;
+            }
+        }
+        else if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0 && !Broke(next.Players[_localId]))
+        {
+            _ready[_localId] = _time;
+        }
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId) && !Whole) _hurt = 1;
         Scored = _tookLead || events.Any(e => e.Kind == EventKind.PlayerHit && Mine(e.OtherId) && e.PlayerId != e.OtherId);
         if (_audio != null)
@@ -342,9 +368,30 @@ public partial class MatchView : Node2D
     /// <summary>分身在 <see cref="_squash"/> 裡的鍵；玩家用 0 以上的編號，所以取負數。</summary>
     private static int KeyOf(DecoyView d) => -d.Id;
 
-    /// <summary>他有分身在場，而且這一格的移動比跑得還遠：是本尊和分身在快照裡換了位子，不是真的移動。</summary>
+    /// <summary>這一格的移動比跑得還遠：他有分身在場，本尊和分身在快照裡換了位子；或他是更夫，剛用了倒更。都不能從原處滑過去。</summary>
     private bool Swapped(int owner, Vec2 from, Vec2 to) =>
-        from.DistanceTo(to) > NetClient.MaxStride * Math.Max(1, _now.Tick - _prev.Tick) && (_now.Decoys.Any(d => d.OwnerId == owner) || _prev.Decoys.Any(d => d.OwnerId == owner));
+        from.DistanceTo(to) > NetClient.MaxStride * Math.Max(1, _now.Tick - _prev.Tick) && (_now.Players[owner].Profession == Profession.NightWatchman || _now.Decoys.Any(d => d.OwnerId == owner) || _prev.Decoys.Any(d => d.OwnerId == owner));
+
+    /// <summary>更夫最近幾秒站過的地方，最舊的在前面。</summary>
+    private readonly Dictionary<int, List<PlayerView>> _trails = [];
+
+    /// <summary>記下更夫走過的路：自己看得到現在按下去會回到哪裡，用出來時大家看得到人沿著原路倒退回去。</summary>
+    private void KeepTrails(IReadOnlyList<GameEvent> events)
+    {
+        foreach (PlayerView p in _now.Players)
+        {
+            if (p.Profession != Profession.NightWatchman) continue;
+            if (!_trails.TryGetValue(p.Id, out List<PlayerView>? trail)) _trails[p.Id] = trail = [];
+            // 連線時事件和位置可能差幾格到，以位置真的跳開為準
+            if (trail.Count > 0 && !Slipped(p.Id) && Swapped(p.Id, trail[^1].Pos, p.Pos))
+            {
+                if (_now.Phase == MatchPhase.Playing) _fx.Rewind(trail, p);
+                trail.Clear();
+            }
+            for (int i = Math.Max(1, _now.Tick - _prev.Tick); i > 0; i--) trail.Add(p);
+            if (trail.Count > Professions.RewindTicks + 1) trail.RemoveRange(0, trail.Count - Professions.RewindTicks - 1);
+        }
+    }
 
     /// <summary>本尊和分身換了位子，或分身散了，跟班要留在原本那個身體旁邊；照編號認人的話，兩隻會交叉飛過去。</summary>
     private void KeepPals()
@@ -502,6 +549,8 @@ public partial class MatchView : Node2D
                 case EventKind.NaturalSpawned: audio.Play(Audio.Sound.Natural); break;
                 case EventKind.BagPicked: audio.Play(Audio.Sound.Bag, at); break;
                 case EventKind.Warded: audio.Play(Audio.Sound.Ward, at); break;
+                case EventKind.TrapSprung: audio.Play(Audio.Sound.Spore, at); break;
+                case EventKind.WorkBroken: audio.Play(Audio.Sound.Splinter, at); break;
                 case EventKind.DecoyGone: audio.Play(Audio.Sound.Whoosh, at, 1.3f); break;
                 case EventKind.SkillUsed: audio.Play(Audio.Sound.SkillTalisman + e.Amount, at); break;
             }
@@ -564,7 +613,15 @@ public partial class MatchView : Node2D
     private void Warn(Audio audio)
     {
         if (_now.Phase != MatchPhase.Playing) return;
-        if (_prev.SkillCooldown > 0 && _now.SkillCooldown == 0) audio.Play(Audio.Sound.Ready);
+        if (Couch)
+        {
+            for (int id = 0; id < Crew; id++)
+                if (_ready[id] == _time) audio.Play(Audio.Sound.Ready, V(_now.Players[id].Pos) - Ear);
+        }
+        else if (_ready[_localId] == _time)
+        {
+            audio.Play(Audio.Sound.Ready);
+        }
         _warned.RemoveWhere(id => _now.Bombs.All(b => b.Id != id));
         PlayerView me = _now.Players[_localId];
         // 自己踩著的雲開始發抖；別朵雲用看的就好，不然每四秒響一次
@@ -582,10 +639,13 @@ public partial class MatchView : Node2D
     /// <summary>這顆爆竹快爆了、不是沖天炮與隊友爆竹，而且沒被牆或立著的屏風擋住，確實炸得到目標。</summary>
     private bool Dangerous(BombView b, int targetId) =>
         b.Fuse <= WarnTicks && b.Trick != Trick.Rocket && !Friendly(b, targetId)
-        && MatchSim.BlastReaches(_map, b.Pos, _now.Players[targetId].Pos, Rules.Blast(b.Trick), _now.Fallen);
+        && MatchSim.BlastReaches(_ground, b.Pos, _now.Players[targetId].Pos, Rules.Blast(b.Trick), _now.Fallen);
 
-    /// <summary>這名本地玩家的技能是否已冷卻完成（1P 看快照，多人同機 2P 起看 LocalMatch.Cooldown）。</summary>
-    private bool SkillReady(int id) => id == _localId ? _now.SkillCooldown == 0 : Couch && id < Crew && Cooldown(id) == 0;
+    /// <summary>皮影師氣運低於門檻時放不出分身。</summary>
+    private static bool Broke(PlayerView p) => p.Profession == Profession.ShadowPuppeteer && p.Luck < Professions.DecoyCost;
+
+    /// <summary>這名本地玩家的技能是否已冷卻完成且氣運足夠（1P 看快照，多人同機 2P 起看 LocalMatch.Cooldown）。</summary>
+    private bool SkillReady(int id) => !Broke(_now.Players[id]) && (id == _localId ? _now.SkillCooldown == 0 : Couch && id < Crew && Cooldown(id) == 0);
 
     /// <summary>隊友的爆竹，炸不到自己；自己放的會。</summary>
     private bool Friendly(BombView b) => Friendly(b, _localId);
@@ -637,6 +697,8 @@ public partial class MatchView : Node2D
     private bool Slipped(int owner, Vec2 from, Vec2 to)
     {
         if (MathF.Abs(to.X - from.X) <= ArenaMap.Teleport || MathF.Abs(to.Y - from.Y) >= ArenaMap.TileSize) return false;
+        // 更夫在同一層倒更也是橫著瞬移；走密道的話，出來時旁邊一定是洞口
+        if (!Enumerable.Range(-2, 5).Any(dx => _map.PassageAt(ArenaMap.ToTile(to.X) + dx, ArenaMap.ToTile(to.Y - PlayerMotion.Height / 2)))) return false;
         // 本尊和分身在快照裡換位子時，上一格那裡就站著他的另一個身體
         float stride = NetClient.MaxStride * Math.Max(1, _now.Tick - _prev.Tick);
         return _prev.Players[owner].Pos.DistanceTo(to) > stride && !_prev.Decoys.Any(d => d.OwnerId == owner && d.Pos.DistanceTo(to) <= stride);
@@ -824,7 +886,7 @@ public partial class MatchView : Node2D
     private Vector2 DecoyPos(DecoyView d) => _decoyPrev.TryGetValue(d.Id, out DecoyView was) && !Swapped(d.OwnerId, was.Pos, d.Pos) ? Between(V(was.Pos), V(d.Pos)) : V(d.Pos);
 
     /// <summary>分身照本尊的樣子畫，只有位置與動作是它自己的。</summary>
-    private PlayerView Mimic(DecoyView d) => _now.Players[d.OwnerId] with { Pos = d.Pos, Vel = d.Vel, Facing = d.Facing, OnGround = d.OnGround, Stunned = false };
+    private PlayerView Mimic(DecoyView d) => _now.Players[d.OwnerId] with { Pos = d.Pos, Vel = d.Vel, Facing = d.Facing, OnGround = d.OnGround, Stunned = false, Slowed = d.Slowed };
 
     private Vector2 Between(Vector2 from, Vector2 to) => from.DistanceTo(to) > ArenaMap.Teleport ? to : from.Lerp(to, _alpha);
 
@@ -835,6 +897,11 @@ public partial class MatchView : Node2D
         // 爆炸與碎屑畫在氣運、爆竹、角色底下，混戰時才看得到人
         _fx.DrawBelow(this);
         bool tactical = !Staged && !Watching;
+        foreach (TrapView t in _now.Traps) Effects.DrawTrap(this, t, Palette.Players[t.OwnerId], _time);
+        // 倒更會回到哪裡，只有自己需要知道；看示範的人也看得到
+        foreach (var (id, trail) in _trails)
+            if (Mine(id) && !Watching && Watch == null && trail[0].Pos.DistanceTo(_now.Players[id].Pos) >= Professions.RewindLeast)
+                Effects.DrawEcho(this, trail[0], Palette.Players[id], SkillReady(id), _time);
         bool live = tactical && _now.Phase == MatchPhase.Playing;
         foreach (BombView b in _now.Bombs)
         {
@@ -881,7 +948,16 @@ public partial class MatchView : Node2D
         for (int id = 1; id < Crew; id++)
             if (Cooldown(id) is > 0 and var wait) foreach (Vector2 at in Bodies(id)) Effects.DrawCooldown(this, at, 1 - (float)wait / _now.Players[id].Profession.Info().CooldownTicks);
         _fx.DrawGrabs(this, Taker);
-        foreach (Vector2 at in Bodies(_localId)) Effects.DrawReady(this, at, _now.Players[_localId].Profession, _time - _ready);
+        if (Couch)
+        {
+            for (int id = 0; id < Crew; id++)
+                if (!Broke(_now.Players[id]))
+                    foreach (Vector2 at in Bodies(id)) Effects.DrawReady(this, at, _now.Players[id].Profession, _time - _ready[id]);
+        }
+        else if (!Broke(_now.Players[_localId]))
+        {
+            foreach (Vector2 at in Bodies(_localId)) Effects.DrawReady(this, at, _now.Players[_localId].Profession, _time - _ready[_localId]);
+        }
         Effects.DrawFound(this, PlayerPos(_localId), _time - _slipped);
         DrawNames();
         // 爆竹多半就在自己腳邊，畫在人物與名字上面才看得到
@@ -939,6 +1015,7 @@ public partial class MatchView : Node2D
         Art.DrawPlayer(this, p, Vector2.Zero, _time, struck ? new Color(4, 4, 4) : blink ? new Color(1.8f, 1.8f, 1.8f, .75f) : faint ? new Color(.75f, .85f, 1.1f, .5f) : Colors.White, pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color, feet.X, _time - stand.Since, InWater(feet - new Vector2(0, PlayerMotion.Height / 2)));
         DrawSetTransform(Vector2.Zero);
 
+        if (p.Slowed) Effects.DrawSlow(this, feet, _time);
         if (p.Warded) Effects.DrawWard(this, feet + new Vector2(0, -12), _time);
 
         // 僵直時頭上轉星星，讓人看得出現在炸不到也動不了

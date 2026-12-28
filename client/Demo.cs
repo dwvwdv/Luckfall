@@ -19,6 +19,8 @@ public sealed record Demo(string Name, string Title, (float X, int Floor)[] Star
     public Trick Trick { get; init; }
     /// <summary>演到第幾 tick 再給一次特殊爆竹；0 為不給。</summary>
     public int Refill { get; init; }
+    /// <summary>演到這幾個 tick 時技能提早冷卻好，才來得及演別種用法。</summary>
+    public int[] Ready { get; init; } = [];
     /// <summary>場地的樣子借用哪一張。</summary>
     public ArenaMap Look { get; init; } = Maps.Courtyard;
     /// <summary>在空場地上畫的東西：從第幾欄、第幾列開始，多寬多高，哪一種圖塊。</summary>
@@ -66,20 +68,62 @@ public sealed record Demo(string Name, string Title, (float X, int Floor)[] Star
     private static IEnumerable<Buttons> Parts(Press p)
     {
         if (p.Keys == Toss) return [Toss];
-        return new[] { Buttons.Left, Buttons.Right, Buttons.Jump, Buttons.Bomb, Buttons.Skill }.Where(b => p.Keys.HasFlag(b));
+        return new[] { Buttons.Left, Buttons.Right, Buttons.Down, Buttons.Jump, Buttons.Bomb, Buttons.Skill }.Where(b => p.Keys.HasFlag(b));
     }
 
-    public void Step(MatchSim sim, int tick)
+    /// <param name="manual">練習模式時玩家實際送出的按鍵；為 null 時照原劇本播放。</param>
+    /// <param name="puppeteer">練習模式中控制皮影師分身走位的電腦；省略時分身原地不動。</param>
+    public void Step(MatchSim sim, int tick, Buttons? manual = null, Puppeteer? puppeteer = null)
     {
-        if (Refill > 0 && tick == Refill) sim.Players[0].Trick = Trick;
-        var keys = new Buttons[Starts.Length];
-        var shadow = Buttons.None;
+        if (manual is not { } player)
+        {
+            if (Refill > 0 && tick == Refill) sim.Players[0].Trick = Trick;
+            if (Ready.Contains(tick)) sim.Players[0].Motion.SkillCooldown = 0;
+            var keys = new Buttons[Starts.Length];
+            var shadow = Buttons.None;
+            foreach (Press p in Presses)
+                if (tick < p.From || tick >= p.From + p.Ticks) continue;
+                else if (p.Who == Shadow) shadow |= p.Keys;
+                else keys[p.Who] |= p.Keys;
+            foreach (DecoyState d in sim.Decoys) d.Input = shadow;
+            sim.Step(keys);
+            return;
+        }
+        int at = Length > 0 ? tick % Length : 0;
+        // 對手劇本照原位設計：每一輪開始只把對手歸位並清掉暈眩，不動玩家自己
+        if (tick > 0 && at == 0) ResetFoes(sim);
+        if (Trick != Trick.None && sim.Players[0].Trick == Trick.None && sim.Players[0].ActiveBombs == 0)
+            sim.Players[0].Trick = Trick;
+        KeepDecoyLuck(sim.Players[0]);
+        var live = new Buttons[Starts.Length];
+        live[0] = player;
         foreach (Press p in Presses)
-            if (tick < p.From || tick >= p.From + p.Ticks) continue;
-            else if (p.Who == Shadow) shadow |= p.Keys;
-            else keys[p.Who] |= p.Keys;
-        foreach (DecoyState d in sim.Decoys) d.Input = shadow;
-        sim.Step(keys);
+            if (p.Who > 0 && at >= p.From && at < p.From + p.Ticks) live[p.Who] |= p.Keys;
+        if (puppeteer != null) puppeteer.Drive(sim);
+        else foreach (DecoyState d in sim.Decoys) d.Input = Buttons.None;
+        sim.Step(live);
+        KeepDecoyLuck(sim.Players[0]);
+    }
+
+    private void ResetFoes(MatchSim sim)
+    {
+        for (int i = 1; i < Starts.Length; i++)
+        {
+            PlayerState foe = sim.Players[i];
+            ref MotionState m = ref foe.Motion;
+            Vec2 home = new(Starts[i].X * ArenaMap.TileSize, Starts[i].Floor * ArenaMap.TileSize);
+            // 木匠可能剛好把牆立在對手的位置上，歸位會卡進牆裡，這一輪就留在原地
+            if (PlayerMotion.Fits(home, sim.Ground)) (m.Pos, m.Vel, m.OnGround) = (home, Vec2.Zero, true);
+            m.Facing = -1;
+            (m.Stun, m.Roll, m.Coyote, m.JumpBuffer, m.DropThrough, m.SkillCooldown, m.SkillBuffer, m.Slow, m.Prev) = (0, 0, 0, 0, 0, 0, 0, 0, Buttons.None);
+            (foe.Protect, foe.Ward, foe.BombCooldown, foe.BombBuffer, foe.BombInput) = (0, 0, 0, 0, Buttons.None);
+            if (foe.Luck < 50) foe.Luck = sim.Config.StartingLuck;
+        }
+    }
+
+    private static void KeepDecoyLuck(PlayerState me)
+    {
+        if (me.Profession == Profession.ShadowPuppeteer && me.Luck < Professions.DecoyCost) me.Luck = Professions.DecoyCost;
     }
 
     private static Demo Skill(Profession p, (float, int)[] starts, Press[] presses, (int, string)[] words, int length) =>
@@ -102,8 +146,17 @@ public sealed record Demo(string Name, string Title, (float X, int Floor)[] Star
         Profession.ShadowPuppeteer => Skill(p, [(8, Floor), (19, Floor)],
             [new(25, 2, 0, Buttons.Skill), new(32, 16, 0, Buttons.Left), new(32, 18, Shadow, Buttons.Right), new(50, 2, 1, Toss)],
             [(0, "按技能：花 2 氣運放出分身，對手看不出哪個是真的"), (66, "對手的爆竹炸到分身，它散掉，你沒事")], 170),
-        // 還沒排動作的職業，至少看得到技能放出來的樣子
-        _ => Skill(p, [(8, Floor), (16, Floor)], [new(30, 2, 0, Buttons.Skill)], [(0, p.Info().Summary.Replace("；", "，"))], 210),
+        Profession.NightWatchman => Skill(p, [(6, Floor), (15, Floor)],
+            [new(20, 36, 0, Buttons.Right), new(58, 2, 0, Buttons.Bomb), new(84, 2, 0, Buttons.Skill)],
+            [(0, "淡淡的影子是三秒前的自己"), (20, "衝到對手身邊放下爆竹"), (76, "按技能：一下就回到影子那裡，炸不到自己")], 170),
+        Profession.GuWitch => Skill(p, [(9, Floor), (19, Floor)],
+            [new(15, 2, 0, Buttons.Skill), new(24, 28, 0, Buttons.Left), new(50, 46, 1, Buttons.Left), new(88, 2, 0, Buttons.Right), new(92, 2, 0, Toss)],
+            [(0, "按技能：埋下毒菇，長好後對手走近才看得到"), (74, "踩到的人三秒走不快，這時最好炸")], 190),
+        Profession.Carpenter => Skill(p, [(9, Floor), (15, Floor)],
+            [new(15, 2, 0, Buttons.Skill), new(30, 20, 1, Buttons.Left), new(54, 2, 1, Buttons.Bomb), new(58, 24, 1, Buttons.Right),
+                new(144, 14, 0, Buttons.Jump), new(154, 2, 0, Buttons.Skill), new(200, 18, 0, Buttons.Left | Buttons.Jump), new(262, 3, 0, Buttons.Down | Buttons.Skill)],
+            [(0, "按技能：在身前立一面木牆"), (54, "牆擋得住人，也擋得住一次爆炸"), (138, "跳到半空再按技能：腳下搭出一座台子"), (238, "站在平台上按住下再按技能：把腳下拆開")], 320) with { Ready = [140, 240] },
+        _ => throw new ArgumentOutOfRangeException(nameof(p)),
     };
 
     /// <summary>看示範那一頁的分頁，順序即顯示順序。</summary>

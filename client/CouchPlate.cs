@@ -53,10 +53,13 @@ public partial class CouchPlate(int id, Profession job, bool small) : PanelConta
         _landed = p.HitsLanded;
         _luck.Text = $"{p.Luck}";
         _place.Text = $"第 {s.Ranking().First(r => r.PlayerId == id).Rank} 名";
+        bool broke = p.Profession == Profession.ShadowPuppeteer && p.Luck < Professions.DecoyCost;
+        bool ready = left == 0 && !broke;
         string name = small ? "" : $"{p.Profession.Info().Skill} ";
-        _skill.Text = left == 0 ? $"{name}可用" : $"{name}{(left - 1) / MatchConfig.TickRate + 1} 秒";
-        _skill.LabelSettings.FontColor = left == 0 ? Palette.Jade : Palette.InkSoft;
-        _icon.Modulate = left == 0 ? Colors.White : new(.5f, .48f, .5f);
+        // 三、四人的小狀態牌技能欄只有 54px，改用兩個字避免撐寬
+        _skill.Text = broke ? (small ? "缺運" : "氣運不足") : left == 0 ? $"{name}可用" : $"{name}{(left - 1) / MatchConfig.TickRate + 1} 秒";
+        _skill.LabelSettings.FontColor = ready ? Palette.Jade : Palette.InkSoft;
+        _icon.Modulate = ready ? Colors.White : new(.5f, .48f, .5f);
         ((AtlasTexture)_trick.Texture).Region = Art.Icon(p.Trick).Region;
         _trick.Modulate = p.Trick == Trick.None ? Colors.Transparent : Colors.White;
     }

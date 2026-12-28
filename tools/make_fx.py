@@ -331,7 +331,66 @@ def pals():
     )])
 
 
-for make in (tricks, flourish, pals, blast, reach_ring, zone, taiji, ward, puff, pulse, small):
+def spore():
+    """蠱師的毒菇，16x14，底邊貼地：剛冒出來的小菇、長好的大菇。紫配螢光綠，不能像氣運或福袋。"""
+    c = {"k": INK, "v": (0x8F, 0x4F, 0xC0), "V": (0xB8, 0x80, 0xDC), "d": (0x5F, 0x2F, 0x86), "l": (0xA8, 0xE0, 0x60), "p": PAPER, "s": SHADE}
+    strip("spore", [art(rows, c) for rows in (
+        ["................"] * 7 + [".......kk.......", "......kVvk......", ".....kVlvvk.....", ".....kvvvlk.....", "......kpsk......", "......kpsk......", "......kkkk......"],
+        ["................", ".....kkkkkk.....", "...kkVVvvvvkk...", "..kVVllvvvvvvk..", ".kVVvllvvvllvvk.", ".kVvvvvvvvllvvk.", "kVvvvvllvvvvvvvk", "kvllvvllvvvvllvk",
+         "kvllvvvvvvvvllvk", "kddddddddddddddk", ".kkkkkppsskkkkk.", ".....kppssk.....", ".....kppssk.....", ".....kkkkkk....."],
+    )])
+
+
+def timber():
+    """木匠的木作，每格 16x16：牆的頂、中、底，台子的左端、中段、右端，拆開後兩側參差的斷口。"""
+    wood, light, dark, nail = (0xC0, 0x80, 0x48), (0xE0, 0xA8, 0x68), (0x7A, 0x4A, 0x28), (0x4A, 0x46, 0x50)
+    s = Sheet(16, 16, 8)
+    x, y = (s.x + 7.5).astype(int), (s.y + 7.5).astype(int)
+    for f in range(3):
+        # 三片直板，板縫深、左緣亮；頂端削尖，高低錯開
+        plank, across = x // 5, x % 5
+        top = np.select([plank == 0, plank == 1, plank == 2], [3, 0, 2], 99) + np.abs(across - 2) if f == 0 else 0
+        solid = (x < 15) & (y >= top)
+        s.put(f, solid, wood)
+        s.put(f, solid & (across == 1), light)
+        s.put(f, solid & (across == 4), dark)
+        s.put(f, solid & ((x == 0) | (y == top) & (f == 0)), INK)
+        s.put(f, x == 15, INK, 255 if f else 0)
+        s.put(f, (x == 15) & (y >= 5), INK)
+        if f != 1:
+            bar = (y >= 8) & (y <= 11)
+            s.put(f, bar, light)
+            s.put(f, (y == 7) | (y == 12), INK)
+            s.put(f, bar & (y == 11), dark)
+            s.put(f, bar & (across == 2) & (y == 9), nail)
+            s.put(f, bar & ((x == 0) | (x == 15)), INK)
+        if f == 2:
+            s.put(f, y == 15, INK)
+    for f in (3, 4, 5):
+        board = y <= 5
+        s.put(f, board, wood)
+        s.put(f, y == 1, light)
+        s.put(f, y == 4, dark)
+        s.put(f, (y == 0) | (y == 5), INK)
+        s.put(f, board & (x == (5 if f == 4 else 10)), dark)
+        # 兩端往下撐一根斜木，看得出是臨時搭的
+        side = x if f == 3 else 15 - x
+        if f != 4:
+            brace = (y > 5) & (y < 14) & (np.abs(side - (14 - y)) <= 2)
+            s.put(f, brace, INK)
+            s.put(f, (y > 5) & (y < 13) & (np.abs(side - (14 - y)) <= 1), wood)
+            s.put(f, board & (side == 0), INK)
+            s.put(f, (y == 3) & (side == 2), nail)
+    for f in (6, 7):
+        side = x if f == 6 else 15 - x
+        reach = np.array([4, 5, 3, 6, 4, 2] + [0] * 10)[y]
+        s.put(f, side < reach, wood)
+        s.put(f, (side < reach) & (y == 1), light)
+        s.put(f, (y <= 5) & (side == reach) | (side < reach) & ((y == 0) | (y == 5)), INK)
+    s.save("timber")
+
+
+for make in (spore, timber, tricks, flourish, pals, blast, reach_ring, zone, taiji, ward, puff, pulse, small):
     make()
 # 大爆竹的半徑見 Tricks.BigPercent
 reach_ring("reach_big", 80)
