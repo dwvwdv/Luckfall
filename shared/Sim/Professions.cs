@@ -48,7 +48,7 @@ public static class Professions
     public static int StunPercentCommoner(int foes) => foes <= 1 ? 50 : foes == 2 ? 60 : 80;
     public const int ExtraBombsCommoner = 1;
     /// <summary>撿取距離是別人的幾成：凡人眼明手快，蠱師養的蟲會幫忙叼過來。</summary>
-    public static int PickupPercent(Profession p) => p switch { Profession.Commoner => 140, Profession.GuWitch => 130, _ => 100 };
+    public static int PickupPercent(Profession p) => p switch { Profession.Commoner => 140, Profession.GuWitch => 150, _ => 100 };
     /// <summary>
     /// 催符後的短引信，留給對手一瞬間的反應時間。對手越少，每一顆都是衝著同一個人來，所以給久一點：
     /// 一人 0.4 秒、兩人 0.3 秒、三人以上 0.2 秒。
