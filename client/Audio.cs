@@ -103,7 +103,7 @@ public partial class Audio(Settings settings) : Node
     public void Battle(Art.Theme arena, Weather weather)
     {
         string around = Skies.Ambience(arena, weather);
-        (_fighting, _tune) = (true, arena.Tune);
+        (_fighting, _tune) = (true, Skies.Tune(arena, weather));
         _air.Stream = Track(around);
         _air.Play();
         Dusk = 0;
