@@ -33,13 +33,18 @@ public static class Palette
     }
     public static Color Team(int team) => Sides[team][0];
 
-    /// <summary>進大廳與開局時依隊伍重新分配顏色。</summary>
-    public static void Assign(IReadOnlyList<int> teams)
+    /// <summary>可以自己選的顏色。</summary>
+    public static IReadOnlyList<Color> Dyes => Solo;
+
+    /// <summary>進大廳與開局時重新分配顏色：分隊看隊伍，個人戰先給有指定的人，撞色時排前面的先拿。</summary>
+    /// <param name="wishes">每個人想要第幾色，0 是都可以；沒列到的人也算都可以。</param>
+    public static void Assign(IReadOnlyList<int> teams, IReadOnlyList<int>? wishes = null)
     {
+        int[] dyes = Dyeing.Share(wishes ?? [], Solo.Length);
         for (int i = 0; i < Now.Length; i++)
         {
             int team = i < teams.Count ? teams[i] : Teams.None;
-            Now[i] = team == Teams.None ? Solo[i] : Sides[team][teams.Take(i).Count(t => t == team) % Sides[team].Length];
+            Now[i] = team == Teams.None ? Solo[dyes[i]] : Sides[team][teams.Take(i).Count(t => t == team) % Sides[team].Length];
         }
     }
 }

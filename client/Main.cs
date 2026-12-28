@@ -428,7 +428,7 @@ public partial class Main : Node
         (_feat, _learned) = (feat == "" ? null : new(_match!.Map, _match.LocalId), false);
         SetMenu(null);
         if (_session != null) Alert();
-        Palette.Assign([.. first.Players.Select(p => p.Team)]);
+        Palette.Assign([.. first.Players.Select(p => p.Team)], [.. first.Players.Select(p => DyeOf(p.Id))]);
         bool alone = _session == null && !_couch && _trail == null && !_dev.Demo;
         Skies.Today = _dev.Weather ?? (alone ? _settings.Sky : null) ?? Skies.Pick(_match!.Map, _session == null ? GD.Randi() : Skies.Roll(_match.Map, first.Tick, DateTimeOffset.UtcNow));
         _view = new()
@@ -439,6 +439,7 @@ public partial class Main : Node
             Cooldown = Cooldown,
             Teaching = () => _hud?.Teaching == true || _session?.Client.Watching == true,
             TitleOf = TitleOf,
+            PalOf = PalOf,
             Playing = !_dev.Demo && _session?.Client.Watching != true,
             Watching = _session?.Client.Watching == true,
         };
@@ -447,6 +448,7 @@ public partial class Main : Node
         _audio?.Battle(Art.ThemeOf(_match.Map), Skies.On(_match.Map));
         _hud = new()
         {
+            PalOf = PalOf,
             Feat = feat,
             Crew = Crew,
             Cooldown = Cooldown,
@@ -467,7 +469,7 @@ public partial class Main : Node
             NextMaps = () => _session?.Client.NextMaps ?? [],
             Highlight = _highlight = new(),
             Replay = PlayBest,
-            Retake = best => new(_match!.Map, best, null, () => { }) { Small = true, TitleOf = TitleOf, Signed = _session == null && Crew == 1 && !_dev.Demo ? (_match.LocalId, _settings.PlayerName) : null },
+            Retake = best => new(_match!.Map, best, null, () => { }) { Small = true, TitleOf = TitleOf, PalOf = PalOf, Signed = _session == null && Crew == 1 && !_dev.Demo ? (_match.LocalId, _settings.PlayerName) : null },
             Rivals = Crew > 1 ? null : () => _view?.Rivals ?? default,
             Dodges = () => _view?.Dodges ?? 0,
             Fooled = () => _view?.Fooled ?? 0,
@@ -613,6 +615,10 @@ public partial class Main : Node
     /// <summary>這個人戴著的稱號；單機時只有自己戴。</summary>
     private string TitleOf(int id) => _session?.Client.TitleOf(id) ?? (id == _match!.LocalId ? _settings.Title : "");
 
+    private int DyeOf(int id) => _session?.Client.DyeOf(id) ?? (Crew == 1 && !_dev.Demo && id == _match!.LocalId ? _settings.Dye : 0);
+
+    private int PalOf(int id) => _session?.Client.PalOf(id) ?? (id == _match!.LocalId ? _settings.Pal : 0);
+
     private void PlayBest(Highlight best, Action done)
     {
         _view!.Visible = false;
@@ -623,7 +629,7 @@ public partial class Main : Node
             _view!.Visible = true;
             _view.Focus();
             done();
-        }) { TitleOf = TitleOf });
+        }) { TitleOf = TitleOf, PalOf = PalOf });
     }
 
     private void CloseMatchView()
@@ -723,7 +729,7 @@ public partial class Main : Node
             if (_session?.Client is { RoundTripMs: { } ms } client) _hud.ShowConnection(ms, client.SnapshotLoss);
             _hud.AdvanceCoach(input, now);
             _hud.ShowCovered(_session?.Client.Covered == true && now.Phase == MatchPhase.Playing);
-            if (now.Phase == MatchPhase.Finished) { _finished = true; KeepCareer(now); KeepSolo(_hud, now); KeepDuel(_hud, now); _hud.ShowResult(now); TellRecord(_hud); }
+            if (now.Phase == MatchPhase.Finished) { _finished = true; KeepCareer(now); KeepSolo(_hud, now); KeepDuel(_hud, now); if (!_dev.Demo && Crew == 1 && _session?.Client.Watching != true) _hud.Joined = PalBook.Fresh(); _hud.ShowResult(now); TellRecord(_hud); }
             if (_dev.OnTick(this, now.Tick, _finished)) break;
         }
         _view?.Render(_finished ? 1 : (float)(_accumulator / MatchConfig.Dt), (float)delta);

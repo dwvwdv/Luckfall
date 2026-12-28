@@ -4,7 +4,7 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>
-/// 觸控時疊在對局上的操作鈕：左下圓盤走動，右下跳、放、拋、技，上方是選單、喊話與聊天。
+/// 觸控時疊在對局上的操作鈕：左下圓盤走動，右下跳、放、拋、技（慣用左手時對調），上方是選單、喊話與聊天。
 /// 按下時觸發的是和鍵盤同一組動作，其他地方不必知道玩家用什麼操作。
 /// </summary>
 /// <param name="watching">觀戰時只有換人看與遠近。</param>
@@ -20,6 +20,8 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
     /// <summary>圓鈕是原本的幾倍大。</summary>
     public static float Scaled => Sizes[_size].Size;
     private static float Spread => Sizes[_size].Spread;
+    /// <summary>慣用左手：圓盤換到右下，跳與放爆竹等換到左下。</summary>
+    public static bool Lefty { get; set; }
     public static void NextSize() => _size = (_size + 1) % Sizes.Length;
 
     /// <summary>圓盤與推桿的半徑，以及推超過多少才算數。</summary>
@@ -28,7 +30,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
     private const float Dead = 16, DropDead = 40;
     /// <summary>手指常按偏，圓鈕外圍這個倍數內也算。</summary>
     private const float Slack = 1.35f;
-    /// <summary>左半邊這個高度以下，手指放哪裡圓盤就出現在哪裡。</summary>
+    /// <summary>左半邊這個高度以下，手指放哪裡圓盤就出現在哪裡；慣用左手時是右半邊。</summary>
     private const float StickTop = 340, StickSide = .45f;
     private const float PopTop = 108, PopWide = 150, PopTall = 56, PopGap = 10;
     private const string Left = "lf_left", Right = "lf_right", Down = "lf_down", Jump = "lf_jump";
@@ -62,7 +64,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
     private bool _shouting, _typing;
     private Trick _trick;
     private float _cooling;
-    /// <summary>左半與右半各自的濃淡。</summary>
+    /// <summary>圓盤那邊與圓鈕那邊各自的濃淡。</summary>
     private readonly float[] _fade = [1, 1];
     private Rect2 _me;
     private IReadOnlyList<Rect2> _others = [];
@@ -73,7 +75,10 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
     public TouchPad() : this(Profession.Commoner, false, false) { }
 
     private bool Active => IsVisibleInTree() && !PlayerInput.Typing;
-    private Vector2 Home => new(172 * Spread, Size.Y - 160 * Spread);
+    private Vector2 Home => new(Mirror(172 * Spread), Size.Y - 160 * Spread);
+    /// <summary>慣用左手時左右對調；觀戰只有換人看與遠近，箭頭的方向不能反。</summary>
+    private bool Flipped => Lefty && !watching;
+    private float Mirror(float x) => Flipped ? Size.X - x : x;
 
     public override void _Ready()
     {
@@ -90,7 +95,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
     public void MakeRoom(Rect2 me, IReadOnlyList<Rect2> others) => (_me, _others) = (me, others);
 
     /// <summary>上方的選單、喊話與聊天不跟著變大小，那裡沒有多的位置。</summary>
-    private Vector2 At(Pad p) => p.Action == "" ? new(Size.X * p.Corner + p.Offset.X, p.Offset.Y) : new(Size.X * p.Corner + p.Offset.X * Spread, Size.Y + p.Offset.Y * Spread);
+    private Vector2 At(Pad p) => p.Action == "" ? new(Size.X * p.Corner + p.Offset.X, p.Offset.Y) : new(Mirror(Size.X * p.Corner + p.Offset.X * Spread), Size.Y + p.Offset.Y * Spread);
     private static float Wide(Pad p) => p.Action == "" ? p.Radius : p.Radius * Scaled;
 
     private Pad? Hit(Vector2 at)
@@ -143,7 +148,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
             case Mark.Shout: _shouting = true; return;
         }
         if (pad != null) _fingers[finger] = pad;
-        else if (!watching && _stick == null && at.X < Size.X * StickSide && at.Y > StickTop)
+        else if (!watching && _stick == null && Mirror(at.X) < Size.X * StickSide && at.Y > StickTop)
         {
             _stick = finger;
             // 在原本的圓盤裡就不移動它，按左緣可以馬上往左走

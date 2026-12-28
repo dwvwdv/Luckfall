@@ -78,7 +78,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         public int KeepUntil;
         public Profession Profession;
         /// <summary>戴著的稱號，見 <see cref="Titles.Worn"/>。</summary>
-        public int Title;
+        public int Title, Pal, Dye;
         public bool Ready;
         /// <summary>先觀戰：開局不等他也不算人數，直到他改回來。</summary>
         public bool Rest;
@@ -472,7 +472,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             if (seat == null)
             {
                 seat = new() { Name = UniqueName(hello.Name), GivenName = hello.Name, Token = NewToken(), UserId = user, Order = _joined++ };
-                (seat.Profession, seat.Title, seat.Team) = (hello.Profession, hello.Title, Teams.Smaller(_seats.Select(s => s.Team)));
+                (seat.Profession, seat.Title, seat.Pal, seat.Dye, seat.Team) = (hello.Profession, hello.Title, hello.Pal, hello.Dye, Teams.Smaller(_seats.Select(s => s.Team)));
             }
             int at = _seats.FindIndex(s => s.Order > seat.Order);
             _seats.Insert(at < 0 ? _seats.Count : at, seat);
@@ -486,7 +486,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 PlayerState taken = Sim.Players[seat.PlayerId];
                 (taken.Name, taken.Profession) = (seat.Name, seat.Profession);
                 if (taken.Team != Teams.None) seat.Team = taken.Team;
-                _cards[seat.PlayerId] = new(seat.Name, seat.Profession, taken.Team, Title: seat.Title);
+                // 顏色在開局時就分好了，中途下場的人接手原本的顏色，大家看到的才會一樣
+                _cards[seat.PlayerId] = new(seat.Name, seat.Profession, taken.Team, Title: seat.Title, Pal: seat.Pal, Dye: _cards[seat.PlayerId].Dye);
             }
         }
         _pending.Remove(connection);
@@ -613,7 +614,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _lobbyStale = _lobbyBudget < LobbyRefillTicks;
         if (_lobbyStale) return;
         _lobbyBudget -= LobbyRefillTicks;
-        var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready, _settings.Teamed ? s.Team : Teams.None, s.Wins, s.Title, s.Rest))],
+        var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready, _settings.Teamed ? s.Team : Teams.None, s.Wins, s.Title, s.Rest, s.Dye, s.Pal))],
             Counting ? Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 1, 255) : 0, _map, config.RoomCode,
             _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked, config.LengthLocked, CanEvict, config.CanOpen, _arena?.Code ?? "", Series);
         for (int i = 0; i < _seats.Count; i++)
@@ -642,7 +643,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (_rounds >= _settings.Series) RestartSeries();
         int total = HeadCount();
         Seat[] players = [.. Players];
-        List<PlayerCard> cards = [.. players.Select(s => new PlayerCard(s.Name, s.Profession, _settings.Teamed ? s.Team : Teams.None, Title: s.Title))];
+        List<PlayerCard> cards = [.. players.Select(s => new PlayerCard(s.Name, s.Profession, _settings.Teamed ? s.Team : Teams.None, Title: s.Title, Pal: s.Pal, Dye: s.Dye))];
         // 電腦輪流補上目前最少人用的職業
         foreach (string bot in BotTrait.Cast.Select(b => b.Name).Where(b => !_seats.Exists(s => s.Name == b)).Take(total - cards.Count))
         {

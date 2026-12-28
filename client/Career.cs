@@ -24,6 +24,16 @@ public static class Career
         return won && file.GetValue(Won, $"{me.Profession}", 0).AsInt32() + Elsewhere.Sum("career", Won, $"{me.Profession}") == Titles.MasteryWins ? Titles.Mastery[(int)me.Profession] : "";
     }
 
+    /// <summary>總成績裡的一項，別台裝置的也算。</summary>
+    public static int Count(string key) => Open().GetValue(Total, key, 0).AsInt32() + Elsewhere.Sum("career", Total, key);
+
+    /// <summary>練成了幾種職業。</summary>
+    public static int Mastered()
+    {
+        ConfigFile file = Open();
+        return Enum.GetValues<Profession>().Count(p => file.GetValue(Won, $"{p}", 0).AsInt32() + Elsewhere.Sum("career", Won, $"{p}") >= Titles.MasteryWins);
+    }
+
     /// <summary>總成績一行，下面是每種職業各打過幾局；一局都沒打過就回傳 null。</summary>
     /// <param name="title">依職業與奪運次數，做出專屬稱號那一行。</param>
     public static Control? Card(Func<Profession, int, Control> title)
