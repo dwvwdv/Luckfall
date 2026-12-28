@@ -11,8 +11,10 @@ public partial class MainMenu(Settings settings) : Panel
     private const int ButtonWidth = 368;
     private Label _slogan = null!, _about = null!;
     private Button? _update;
+    private Button _match = null!;
+    private int _waiting = -1;
     /// <summary>上次從這裡進了哪一頁，返回時選取框停在原處。</summary>
-    private static string _last = "";
+    private static int _last;
 
     public event Action? SoloRequested, OnlineRequested, MatchmakingRequested;
 
@@ -46,12 +48,12 @@ public partial class MainMenu(Settings settings) : Panel
         _about.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         Button solo = Entry(Ui.Dress(Ui.Button("單機對戰", () => Go(SoloRequested)), Ui.Look.Main), new Trail() is { Passed: > 0 } trail ? $"闖關走到第 {trail.Passed + 1} 關，還有 {trail.Incense} 炷香" : Handheld.Is ? "選好職業與場地，和電腦打一場" : "和電腦打，或最多四人用同一台玩");
         left.AddChild(solo);
-        Button match = Entry(Ui.Button("線上配對", () => Go(MatchmakingRequested)), "自動找對手，或用房號約朋友");
+        Button match = _match = Entry(Ui.Button("線上配對", () => Go(MatchmakingRequested)), "自動找對手，或用房號約朋友");
         Button online = Entry(Ui.Button("連線對戰", () => Go(OnlineRequested)), "自己開房，或加入朋友的房間");
         left.AddChild(match);
         left.AddChild(online);
         Button[] pages = [solo, match, online];
-        foreach (Button page in pages) page.Pressed += () => _last = page.Text;
+        foreach (Button page in pages) page.Pressed += () => _last = System.Array.IndexOf(pages, page);
         HBoxContainer more = Ui.Row(
             Entry(Ui.Small("設定", () => AddChild(new OptionsMenu(settings))), Handheld.Is ? "音量與震動" : "音量、全螢幕與自訂按鍵"),
             Entry(Ui.Small("玩法", () => AddChild(new RulesMenu())), "規則，還有職業與機關的示範"),
@@ -68,11 +70,19 @@ public partial class MainMenu(Settings settings) : Panel
             : Ui.Text($"版本 {Updater.Version}", 24, Palette.InkSoft, Palette.Paper);
         version.Position = new(notch + (News.Latest == null ? 16 : 10), 8);
         AddChild(version);
-        (pages.FirstOrDefault(b => b.Text == _last) ?? solo).GrabFocus();
+        pages[_last].GrabFocus();
         if (settings.Seen == Updater.Version) return;
         if (News.Latest is { } latest && latest.Since(settings.Seen)) AddChild(new NewsMenu(latest));
         settings.Seen = Updater.Version;
         settings.Save();
+    }
+
+    /// <summary>有人在等的時候直接寫在按鈕上，不必進去看才知道現在打得成。</summary>
+    public override void _Process(double delta)
+    {
+        if (_waiting == FriendWatch.Waiting) return;
+        _waiting = FriendWatch.Waiting;
+        _match.Text = _waiting > 0 ? $"線上配對（{_waiting} 人在等）" : "線上配對";
     }
 
     /// <summary>選到或指到時才在標題下說明，不必多占一行。</summary>
