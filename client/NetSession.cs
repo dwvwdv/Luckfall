@@ -62,6 +62,11 @@ public partial class NetSession(string host, int port, Settings settings, string
     private LobbyInfo? _lobby;
     /// <summary>還沒開打就離開太久，位子被讓掉了；是當時的房間，可以照樣再進去一次。</summary>
     public LobbyInfo? Dropped { get; private set; }
+    private LobbyInfo? _lastLobby;
+    /// <summary>區網房主離開了，留下來的人可以接著玩；不適用時是 null。</summary>
+    public Succession? Heirs { get; private set; }
+    /// <summary>接手別人的房間時照著套用的設定。</summary>
+    public LobbyInfo? Inherited { get; init; }
     /// <summary>已經進房，但對局正在打，要等下一局。</summary>
     public bool Waiting => _connected && _client.Token != 0 && _client.State is not (NetState.Lobby or NetState.Playing or NetState.Rejected);
     private bool _triedAgain;
@@ -142,11 +147,12 @@ public partial class NetSession(string host, int port, Settings settings, string
                     catch (Exception e) when (e is IOException or InvalidDataException) { GD.PushWarning($"丟棄無法解讀的封包：{e.Message}"); }
                 }
                 if (_client.State is NetState.Playing or NetState.Lobby) (_retries, _trying) = (0, 0);
-                if (_client.State == NetState.Lobby) _lobby = _client.Lobby; else if (_client.State == NetState.Playing) _lobby = null;
+                if (_client.State == NetState.Lobby) _lobby = _lastLobby = _client.Lobby; else if (_client.State == NetState.Playing) _lobby = null;
                 Remember();
                 NextFresh();
                 if (_client.State == NetState.Rejected)
                 {
+                    if (_client.Rejection == RejectReason.Closed && cert == "") Heirs = Succession.Of(_lastLobby);
                     if (_client.Rejection == RejectReason.BadToken && _client.Token != 0) Dropped = _lobby;
                     Failure = _client.Rejection switch
                     {
@@ -203,6 +209,7 @@ public partial class NetSession(string host, int port, Settings settings, string
             return;
         }
         _retries++;
+        if (canResume && _trying >= KeepTrying && cert == "") Heirs = Succession.Of(_lastLobby);
         if (!canResume || _trying >= KeepTrying) { Failure = canResume ? (cert != "" ? "和伺服器失去連線，重連沒有成功。請檢查網路，稍後再試" : "和房主失去連線，重連沒有成功。房主可能已經關掉遊戲") : (cert != "" ? $"連不上 {host}（UDP {port}）。大家都這樣是伺服器防火牆沒開，只有你就換個網路試試" : $"連不上這間房。請確認位址正確、房主已開房，且防火牆允許 UDP {port}"); return; }
         Open(_client.Token);
     }

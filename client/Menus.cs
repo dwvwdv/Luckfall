@@ -4,13 +4,13 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>連線對戰：同一個網路的房間會自動列出，也可以手動輸入位址。</summary>
-public partial class OnlineMenu(Settings settings, string? notice) : Panel
+public partial class OnlineMenu(Settings settings, string? notice, Succession? heirs = null) : Panel
 {
     private readonly LanBrowser _browser = new();
     private readonly (Button Button, LanBeacon Beacon, string Address)[] _slots = new (Button, LanBeacon, string)[LanRoomList.MaxRooms];
     private Label _search = null!;
 
-    public event Action? HostRequested, JoinRequested, BackRequested;
+    public event Action? HostRequested, TakeOverRequested, JoinRequested, BackRequested;
     public event Action<string, int>? LanRoomPicked;
 
     public OnlineMenu() : this(new(), null) { }
@@ -19,10 +19,12 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
     {
         AddChild(_browser);
         VBoxContainer box = Ui.Screen(this);
+        Button? take = null;
         // 多一行通知時剛好放得進 720
         box.AddThemeConstantOverride("separation", 10);
         box.AddChild(Ui.Centered("連線對戰", 48, Palette.Cinnabar));
-        if (notice != null) box.AddChild(Ui.Centered(notice, 24, Palette.Cinnabar));
+        if (heirs != null) box.AddChild(Ui.Row(Ui.Text($"{notice}。由你接手，或等別人接手就會自動跟過去", 24, Palette.Cinnabar), take = Ui.Small("接手開房", () => Go(TakeOverRequested))));
+        else if (notice != null) box.AddChild(Ui.Centered(notice, 24, Palette.Cinnabar));
 
         LineEdit name = Ui.Field(settings.PlayerName, Wire.MaxNameLength, t => settings.PlayerName = Wire.CleanName(t));
         Button host = Ui.Dress(Ui.Button("開房間", () => Go(HostRequested)), Ui.Look.Main);
@@ -39,8 +41,8 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
 
         VBoxContainer join = Half("加入朋友", 620);
         join.AddChild(_search = Ui.Text("", 24, Palette.InkSoft));
-        // 留好四間房的高度，找到房間時版面不會跳動
-        var list = new VBoxContainer { CustomMinimumSize = new(0, 4 * 56 + 3 * 4) };
+        // 留好四間房的高度，找到房間時版面不會跳動；上面多了接手那一排時少留一間，才放得進一頁
+        var list = new VBoxContainer { CustomMinimumSize = new(0, heirs != null ? 3 * 56 + 2 * 4 : 4 * 56 + 3 * 4) };
         list.AddThemeConstantOverride("separation", 4);
         join.AddChild(Ui.Plate(list, "inset", 10));
         for (int i = 0; i < _slots.Length; i++)
@@ -65,7 +67,7 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
         body.AddThemeConstantOverride("separation", 28);
         box.AddChild(body);
         box.AddChild(Ui.Row(Ui.Small("返回", () => Go(BackRequested))));
-        host.GrabFocus();
+        (take ?? host).GrabFocus();
     }
 
     /// <summary>左右兩半各自的直排，最上面是小標。</summary>
@@ -82,6 +84,11 @@ public partial class OnlineMenu(Settings settings, string? notice) : Panel
     public override void _Process(double delta)
     {
         var rooms = _browser.Rooms.ToArray();
+        if (heirs?.Find(rooms) is { } next)
+        {
+            LanRoomPicked?.Invoke(next.Address, next.Beacon.Port);
+            return;
+        }
         _search.Text = !_browser.Listening ? "無法搜尋同一個網路的房間，請手動輸入位址"
             : rooms.Length > 0 ? "同一個網路的房間"
             : _browser.Foreign is not { } foreign ? "正在尋找同一個網路的房間……"
@@ -332,6 +339,12 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     {
         if (session.Settled) return;
         session.Settled = true;
+        if (session.Inherited is { } old && lobby.IsHost)
+        {
+            session.Client.SetRoom(old.Settings with { Open = false });
+            if (old.Arena != "") session.Client.SetArena(old.Arena);
+            return;
+        }
         if (settings.RoomRules is not { } r || !lobby.IsHost || lobby.Seats.Length > 1 || lobby.FillLocked || lobby.LengthLocked) return;
         session.Client.SetRoom(lobby.Settings with { BotLevel = r.BotLevel, MatchSeconds = r.MatchSeconds, FillTo = r.FillTo, Teamed = r.Teamed, Bots = r.Bots, Series = r.Series });
     }

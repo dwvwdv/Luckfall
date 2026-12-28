@@ -41,6 +41,8 @@ public partial class Hud : CanvasLayer
     public string Feat { private get; set; } = "";
     /// <summary>連線對局不能暫停或重開，選單只留必要選項。</summary>
     public bool Online { get; init; }
+    /// <summary>這間房開在這台電腦上，我一走就關了。</summary>
+    public bool Hosting { get; init; }
     /// <summary>這場會送到後端，結算時留一行給 <see cref="ShowRecord"/>。</summary>
     public bool Recorded { private get; init; }
     /// <summary>剛在這一局得到的職業稱號與闖關稱號，結算時恭喜；沒有就是空字串。</summary>
@@ -1138,6 +1140,7 @@ public partial class Hud : CanvasLayer
         if (Feat != "") box.AddChild(Online ? Ui.Centered($"絕活：{Feat}", 24, Palette.InkSoft)
             : Ui.Row(Ui.Text($"絕活：{Feat}", 24, Palette.InkSoft), Ui.Link("▶ 看怎麼使", () => _overlay!.AddChild(new FeatMenu(_map)))));
         if (Trail != null) box.AddChild(Ui.Centered("放棄的話，這一關的香就燒掉了", 24, Palette.InkSoft));
+        if (Hosting) box.AddChild(Ui.Centered("你是房主，離開後這間房就會關掉", 24, Palette.InkSoft));
         if (Trail != null) AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("放棄這一關", () => SetupRequested?.Invoke()));
         else if (Online) AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("離開房間", () => MenuRequested?.Invoke()));
         else AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("重新開始", () => RestartRequested?.Invoke()),
