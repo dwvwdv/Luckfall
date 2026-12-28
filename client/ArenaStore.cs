@@ -31,6 +31,9 @@ public static class ArenaStore
 
     public static void Delete(int slot) => DirAccess.RemoveAbsolute(Path(slot));
 
+    /// <summary>這台裝置上所有場地的代碼。</summary>
+    public static string[] Codes() => [.. Enumerable.Range(0, Slots).Select(i => Load(i)?.ToCode()).OfType<string>()];
+
     /// <summary>已經有一模一樣的場地。</summary>
     public static bool Has(ArenaMap map)
     {

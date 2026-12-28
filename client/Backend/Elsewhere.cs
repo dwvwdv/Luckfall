@@ -1,15 +1,17 @@
 using Godot;
+using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
 /// <summary>
 /// 同一個帳號在別台裝置上的成績：稱號、生涯、單機最高氣運與闖關。每台裝置只上傳自己的數字，讀的時候才合起來：
 /// 次數相加、紀錄取最高，所以不會重複算，也不會互相蓋掉。正在闖的那一輪與今日場地留在各自的裝置上。
+/// 自己畫的場地也各存一份，在編輯器的「換底稿」拿得到別台的。
 /// 只有可能在兩台裝置上登入的帳號才同步：綁了信箱，或用代碼登入過另一台。
 /// </summary>
 public static class Elsewhere
 {
-    private const string Path = "user://elsewhere.cfg", Me = "me", Daily = "今日";
+    private const string Path = "user://elsewhere.cfg", Me = "me", Drawn = "arenas", Daily = "今日";
     private const ulong RetryMsec = 60_000, RefreshMsec = 10 * 60_000;
     private static readonly (string File, string[] Sections)[] Kept =
         [("career", ["total", "played", "won"]), ("solo", ["total", "best", "beaten", "feat"]), ("titles", ["earned"]), ("trail", ["total"])];
@@ -18,6 +20,13 @@ public static class Elsewhere
     private static string _sent = "";
     private static ulong _next;
     private static bool _busy;
+
+    /// <summary>別台裝置上自己畫的場地，這台已經有的不算。</summary>
+    public static ArenaDraft[] Arenas()
+    {
+        string[] here = ArenaStore.Codes();
+        return [.. Store.GetValue(Me, Drawn, System.Array.Empty<string>()).AsStringArray().Except(here).Select(ArenaDraft.FromCode).OfType<ArenaDraft>()];
+    }
 
     /// <summary>別台裝置加起來的次數。</summary>
     public static int Sum(string file, string section, string key) => Each(file, section, key).Sum();
@@ -41,7 +50,8 @@ public static class Elsewhere
         bool same = _sent.StartsWith(who + "\n");
         if (same && Time.GetTicksMsec() < _next) return;
         Dictionary<string, int> mine = Mine();
-        string now = $"{who}\n{string.Join('\n', mine.Select(p => $"{p.Key}={p.Value}"))}";
+        string[] arenas = ArenaStore.Codes();
+        string now = $"{who}\n{string.Join('\n', mine.Select(p => $"{p.Key}={p.Value}").Concat(arenas))}";
         if (now == _sent && Time.GetTicksMsec() < _next + RefreshMsec - RetryMsec) return;
         _busy = true;
         (_sent, _next) = (now, Time.GetTicksMsec() + RetryMsec);
@@ -52,6 +62,10 @@ public static class Elsewhere
             foreach (string old in Store.GetSections().Where(s => s != Me)) Store.EraseSection(old);
             foreach (var (device, values) in others)
                 foreach (var (name, value) in values) Store.SetValue(device, name, value);
+            if (!same) Store.SetValue(Me, Drawn, System.Array.Empty<string>());
+            Store.Store(Path);
+            // 後端還沒更新時只有這一步會失敗，成績已經存好
+            Store.SetValue(Me, Drawn, await backend.Arenas(Device(), arenas, cancel));
             Store.Store(Path);
         }
         // 在背後做的事，伺服器還沒更新或連不上都不打擾玩家，晚點再試

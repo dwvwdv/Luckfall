@@ -31,6 +31,8 @@ const RANKED_MIN = 2;
 const LOGIN_CODE_LENGTH = 8, LOGIN_CODE_SECONDS = 300;
 /** 一台裝置的成績最多幾項，以及一個帳號最多記幾台裝置。 */
 const PROGRESS_VALUES = 600, PROGRESS_DEVICES = 10;
+/** 一台裝置最多存幾張自己畫的場地，以及場地代碼的樣子；內容由遊戲讀的時候檢查。 */
+const ARENAS = 6, ARENA_CODE = /^LF1-[\w-]{1,4092}$/;
 /** 票證只用來進場，之後靠遊戲伺服器的重連憑證。 */
 const TICKET_SECONDS = 90;
 
@@ -102,6 +104,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerRpc("friend_records", rpcFriendRecords);
   initializer.registerRpc("daily", rpcDaily);
   initializer.registerRpc("progress", rpcProgress);
+  initializer.registerRpc("arenas", rpcArenas);
   initializer.registerRpc("friend_add", rpcFriendAdd);
   initializer.registerRpc("friend_accept", rpcFriendAccept);
   initializer.registerRpc("friend_remove", rpcFriendRemove);
@@ -634,6 +637,20 @@ function rpcProgress(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrun
   kept.forEach(function (o) { others[o.key] = o.value; });
   // 裝置太多時不再收新的，還是看得到別台的
   if (names.length > 0 && kept.length < PROGRESS_DEVICES) nk.storageWrite([{ collection: "progress", key: p.device, userId: id, value: values, permissionRead: 0, permissionWrite: 0 }]);
+  return JSON.stringify({ others: others });
+}
+
+/** 存下這台裝置自己畫的場地，回傳別台裝置的，不重複。每台各存一份，所以在一台刪掉不會動到另一台。 */
+function rpcArenas(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx), p = parse(payload), codes = p.codes;
+  limit(nk, "arenas:" + id, 10, 60);
+  if (typeof p.device !== "string" || !UUID.test(p.device) || !Array.isArray(codes) || codes.length > ARENAS || codes.some(function (c: any) { return typeof c !== "string" || !ARENA_CODE.test(c); }))
+    throw fail(nkruntime.Codes.INVALID_ARGUMENT, "場地格式不合");
+  const all = nk.storageList(id, "arenas", 100).objects || [], others: string[] = [];
+  const kept = all.filter(function (o) { return o.key !== p.device; });
+  kept.forEach(function (o) { (o.value.codes as string[]).forEach(function (c) { if (others.indexOf(c) < 0 && codes.indexOf(c) < 0) others.push(c); }); });
+  if (codes.length === 0) { if (kept.length < all.length) nk.storageDelete([{ collection: "arenas", key: p.device, userId: id }]); }
+  else if (kept.length < PROGRESS_DEVICES) nk.storageWrite([{ collection: "arenas", key: p.device, userId: id, value: { codes: codes }, permissionRead: 0, permissionWrite: 0 }]);
   return JSON.stringify({ others: others });
 }
 

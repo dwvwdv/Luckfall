@@ -229,6 +229,11 @@ public sealed class BackendClient
     public Task<Dictionary<string, Dictionary<string, int>>> Progress(string device, IReadOnlyDictionary<string, int> values, CancellationToken cancel = default) =>
         Guard(async () => (await Call<Devices>("progress", new { device, values }, cancel)).Others);
 
+    /// <summary>存下這台裝置自己畫的場地，回傳別台裝置的代碼。</summary>
+    public Task<string[]> Arenas(string device, IReadOnlyList<string> codes, CancellationToken cancel = default) =>
+        Guard(async () => (await Call<OtherArenas>("arenas", new { device, codes }, cancel)).Others);
+
+    private sealed record OtherArenas(string[] Others);
     private sealed record Devices(Dictionary<string, Dictionary<string, int>> Others);
 
     /// <summary>好友名單與自己的代碼。定時呼叫，好友才看得到你在線上。</summary>
