@@ -649,7 +649,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         // 後端還沒更新時沒有這項，仍要能移除好友
         try { his = await _backend!.FriendProfile(f.Id, _closed.Token); }
         catch (BackendException) { }
-        Page(f.Name, past == null ? "還沒有同場過" : $"同場 {past.Matches} 次，你有 {past.Ahead} 次名次在前面");
+        string was = KnownNames.Former(f.Id) is { } old ? $"原本叫 {old}。" : "";
+        Page(f.Name, was + (past == null ? "還沒有同場過" : $"同場 {past.Matches} 次，你有 {past.Ahead} 次名次在前面"));
         if (his != null)
         {
             PlayerStats me = _backend!.Profile!.Stats, he = his.Stats;
@@ -847,6 +848,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             if (_watch != page || _busy || _closed.IsCancellationRequested) return;
             // 先說這件事，名單裡有邀請時再換成邀請
             if (_search == null && FriendWatch.Accepted(list.Friends) is { } accepted) Say(accepted);
+            else if (_search == null && KnownNames.Renamed(list.Friends) is { } renamed) Say(renamed);
             page(list);
         }
         catch (BackendException) { Lost(page); }
