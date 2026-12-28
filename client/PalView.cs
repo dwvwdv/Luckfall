@@ -8,11 +8,19 @@ public sealed class PalView
 {
     private const int Size = 12, Frames = 2;
     /// <summary>離主人這麼遠就直接出現在旁邊，例如走密道。</summary>
-    private const float Lost = 110;
+    private const float Lost = 110, Loop = .7f;
     /// <summary>自己會發光的，背後襯一圈淡光。</summary>
     private static readonly HashSet<string> Glowing = ["小燈籠", "螢火蟲"];
     private static readonly Texture2D Sheet = GD.Load<Texture2D>("res://assets/fx/pals.png");
     private readonly Dictionary<int, (Vector2 At, bool Left, float Time)> _pals = [];
+    private readonly Dictionary<int, float> _cheers = [];
+
+    /// <summary>主人炸中了人，高興得翻一圈。分身身邊的也一起翻，才不會洩底。</summary>
+    public void Cheer(int owner, float time)
+    {
+        // 一次炸到好幾個人只翻一圈
+        if (time - _cheers.GetValueOrDefault(owner, -Loop) >= Loop) _cheers[owner] = time;
+    }
 
     private static Rect2 Region(int pal, int frame) => new(((pal - 1) * Frames + frame) * Size, 0, Size, Size);
 
@@ -49,6 +57,12 @@ public sealed class PalView
         // 追趕時看著要去的方向，追上了就和主人看同一邊
         left = Mathf.Abs(home.X - at.X) > 6 ? home.X < at.X : owner.Facing < 0;
         _pals[key] = (at, left, time);
+        // 往外側繞一圈回來，才不會躲進主人的名字後面；不影響追趕的位置
+        if (!owner.Stunned && time - _cheers.GetValueOrDefault(owner.Id, -Loop) is >= 0 and < Loop and var turn)
+        {
+            float angle = Mathf.SmoothStep(0, 1, turn / Loop) * Mathf.Tau;
+            at += new Vector2((1 - Mathf.Cos(angle)) * (left ? 7 : -7), -Mathf.Sin(angle) * 7);
+        }
         if (Glowing.Contains(Pals.Names[pal])) c.DrawCircle(at.Round(), 11, new Color(1, .85f, .4f, .16f * alpha));
         var box = new Rect2((at - Vector2.One * Size / 2).Round(), Vector2.One * Size);
         if (left) box.Size = new(-Size, Size);

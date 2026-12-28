@@ -36,6 +36,11 @@ public partial class MainMenu(Settings settings) : Panel
         paper.OffsetRight = notch + Scroll;
         AddChild(paper);
 
+        PanelContainer errands = Errands.Card();
+        errands.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight, LayoutPresetMode.Minsize, 20);
+        (errands.GrowHorizontal, errands.GrowVertical) = (GrowDirection.Begin, GrowDirection.Begin);
+        AddChild(errands);
+
         var left = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         left.AddThemeConstantOverride("separation", 14);
         left.SetAnchorsAndOffsetsPreset(LayoutPreset.LeftWide);

@@ -228,7 +228,12 @@ public partial class MatchView : Node2D
             if (!_bombPrev.ContainsKey(b.Id)) _poses[b.OwnerId] = (Art.Pose.Throw, _time);
         foreach (GameEvent e in events)
             if (e.Kind == EventKind.SkillUsed && (Profession)e.Amount != Profession.Commoner) _poses[e.PlayerId] = (Art.Pose.Cast, _time);
-        foreach (GameEvent e in events) if (e.Kind == EventKind.PlayerHit) _struck[e.PlayerId] = _time;
+        foreach (GameEvent e in events)
+        {
+            if (e.Kind != EventKind.PlayerHit) continue;
+            _struck[e.PlayerId] = _time;
+            if (e.OtherId >= 0 && e.OtherId != e.PlayerId) _pals.Cheer(e.OtherId, _time);
+        }
         foreach (GameEvent e in events)
         {
             if (e.Kind != EventKind.Exploded) continue;

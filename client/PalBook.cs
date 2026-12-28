@@ -7,7 +7,9 @@ namespace Luckfall.Client;
 public partial class PalBook(Settings settings, Action? changed = null) : Panel
 {
     private const string Path = "user://pals.cfg", Section = "met";
-    private const int Columns = 4;
+    private const int Columns = 5;
+
+    public const int FirstStamps = 3, MoreStamps = 10;
 
     /// <summary>順序同 <see cref="Pals.Names"/> 去掉第一個。</summary>
     private static readonly (string How, int Need, Func<int> Now)[] Ways =
@@ -20,6 +22,8 @@ public partial class PalBook(Settings settings, Action? changed = null) : Panel
         ("被炸 100 次", 100, () => Career.Count("taken")),
         ("會 5 張場地的絕活", 5, () => SoloRecords.Feats().Count),
         ("收集 10 個稱號", 10, TitleBook.Count),
+        ("差事蓋 3 個章", FirstStamps, () => Career.Count(Errands.Stamps)),
+        ("差事蓋 10 個章", MoreStamps, () => Career.Count(Errands.Stamps)),
     ];
 
     private readonly List<(int Pal, Label Mark)> _marks = [];
@@ -33,6 +37,10 @@ public partial class PalBook(Settings settings, Action? changed = null) : Panel
     public PalBook() : this(new()) { }
 
     private static bool Has(int pal) => Ways[pal - 1] is var way && way.Now() >= way.Need;
+
+    /// <summary>再集幾個章會有誰跟來，都跟來了就是 null。</summary>
+    public static string? NextByStamps(int stamps) =>
+        stamps < FirstStamps ? $"再 {FirstStamps - stamps} 個章，「小風車」就跟著你" : stamps < MoreStamps ? $"再 {MoreStamps - stamps} 個章，「月兔」就跟著你" : null;
 
     /// <summary>上次問過之後才得到的，問完就記下來。</summary>
     public static string[] Fresh()
@@ -53,7 +61,7 @@ public partial class PalBook(Settings settings, Action? changed = null) : Panel
         box.AddChild(Ui.Centered("裝扮", 48, Palette.Cinnabar));
         box.AddChild(Ui.Centered("連線時朋友也看得到；選了同一個顏色，先進房的先拿", 24, Palette.InkSoft));
         var grid = new GridContainer { Columns = Columns, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
-        grid.AddThemeConstantOverride("h_separation", 16);
+        grid.AddThemeConstantOverride("h_separation", 10);
         grid.AddThemeConstantOverride("v_separation", 12);
         for (int i = 1; i <= Ways.Length; i++) grid.AddChild(Card(i));
         box.AddChild(grid);
@@ -98,7 +106,7 @@ public partial class PalBook(Settings settings, Action? changed = null) : Panel
         Label mark = Ui.Centered(has ? "" : $"{Math.Min(now(), need)} / {need}", 24, has ? Palette.Jade : Palette.InkSoft);
         words.AddChild(mark);
         PanelContainer card = Ui.Plate(words, "inset", 14);
-        card.CustomMinimumSize = new(250, 0);
+        card.CustomMinimumSize = new(224, 0);
         if (!has) return card;
         _marks.Add((pal, mark));
         Ui.Cover(card, () =>

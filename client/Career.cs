@@ -24,6 +24,14 @@ public static class Career
         return won && file.GetValue(Won, $"{me.Profession}", 0).AsInt32() + Elsewhere.Sum("career", Won, $"{me.Profession}") == Titles.MasteryWins ? Titles.Mastery[(int)me.Profession] : "";
     }
 
+    /// <summary>總成績裡的一項加一。</summary>
+    public static void Bump(string key)
+    {
+        ConfigFile file = Open();
+        file.SetValue(Total, key, file.GetValue(Total, key, 0).AsInt32() + 1);
+        file.Store(Path);
+    }
+
     /// <summary>總成績裡的一項，別台裝置的也算。</summary>
     public static int Count(string key) => Open().GetValue(Total, key, 0).AsInt32() + Elsewhere.Sum("career", Total, key);
 
