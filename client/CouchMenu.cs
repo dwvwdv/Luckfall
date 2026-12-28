@@ -207,6 +207,6 @@ public partial class CouchMenu(Settings settings) : Panel
             _state.LabelSettings.FontColor = Ready ? Palette.Jade : Palette.InkSoft;
         }
 
-        public override void _Process(double delta) => Art.AnimatePortrait(_frames, _since += (float)delta);
+        public override void _Process(double delta) => Art.AnimatePortrait(_frames, _since += (float)delta, job: Job);
     }
 }
