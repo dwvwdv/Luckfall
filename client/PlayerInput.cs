@@ -148,8 +148,8 @@ public static class PlayerInput
 
     /// <summary>觀戰時能按的鍵。</summary>
     public static string WatchText() => UsingTouch ? "左下箭頭 換人看　右下 遠近" : UsingPad
-        ? $"左類比 換人看　{NameOf(Buttons.Jump)} 遠近　Start 選單"
-        : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 換人看　{NameOf(Buttons.Jump)} 遠近　Enter 聊天　Esc 選單";
+        ? $"左類比 換人看　{NameOf(Buttons.Jump)} 遠近　右類比 喊話　Start 選單"
+        : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 換人看　{NameOf(Buttons.Jump)} 遠近　{ShoutKeyNames()} 喊話　Enter 聊天　Esc 選單";
 
     public static void Register(Settings settings)
     {
