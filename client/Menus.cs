@@ -181,7 +181,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         middle.AddThemeConstantOverride("separation", 28);
         box.AddChild(middle);
         _map = Setting("場地", null);
-        _map.Pressed += NextArena;
+        _map.Pressed += OpenArenaPicker;
         _level = Setting("電腦", s =>
         {
             RoomSettings next = s.NextBots();
@@ -246,29 +246,68 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     /// <summary>伺服器同一間房兩秒內只收一次自己做的場地，多等一點才不會被忽略。</summary>
     private const double ArenaWait = 2.3;
     /// <summary>自己做的場地裡可以開打的那幾張。</summary>
-    private readonly string[] _own = [.. Enumerable.Range(0, ArenaStore.Slots).Select(ArenaStore.Load).OfType<ArenaDraft>().Where(d => ArenaCheck.Run(d).Count == 0).Select(d => d.ToCode())];
+    private readonly (string Code, ArenaMap Map)[] _own = [.. Enumerable.Range(0, ArenaStore.Slots).Select(ArenaStore.Load).OfType<ArenaDraft>().Where(d => ArenaCheck.Run(d).Count == 0).Select(d => (d.ToCode(), d.Build()))];
     private double _sinceArena = ArenaWait;
-    private string _asked = "";
+    private string _asked = "", _pendingArena = "";
     /// <summary>房裡正在用的自訂場地，代碼變了才重做。</summary>
     private (string Code, ArenaMap? Map) _arena = ("", null);
 
     /// <summary>想換成新排的場地，還沒排好。</summary>
     private bool _wantFresh;
+    private ArenaPicker? _arenaPicker;
 
-    /// <summary>依序是輪替、全新場地、自己做的場地、每張內建場地，再回到輪替。</summary>
-    private void NextArena()
+    /// <summary>開起縮圖選場地視窗，一次挑好再送給伺服器，避免中途反覆取消大家的準備。</summary>
+    private void OpenArenaPicker()
     {
-        if (Lobby is not { } l || _wantFresh || _sinceArena < ArenaWait) return;
-        int? map = l.Settings.MapIndex;
-        // 下一張要用第幾張自己做的；-1 是全新場地
-        int next = l.Arena == "" ? -1 : l.Arena == session.FreshArena ? 0 : Array.IndexOf(_own, l.Arena) is >= 0 and var i ? i + 1 : _own.Length;
-        if (l.CanEvict && (l.Arena != "" || map == null) && next < _own.Length)
-        {
-            if (next < 0) _wantFresh = true;
-            else Ask(_own[next]);
-        }
-        // 換到內建場地，伺服器就會取消自訂的那張
-        else session.Client.SetRoom(l.Settings with { MapIndex = map is not { } m ? 0 : m + 1 < Maps.All.Count ? m + 1 : null });
+        if (Lobby is not { IsHost: true, MapLocked: false } l || IsInstanceValid(_arenaPicker)) return;
+        bool fresh = l.Arena != "" && l.Arena == session.FreshArena;
+        ArenaPicker.Entry[] entries =
+        [
+            new("輪替", "?", null, "每局自動輪替場地，結算時可投票選下一張", Palette.Ink,
+                l.Arena == "" && l.Settings.MapIndex == null && !_wantFresh && _pendingArena == "", () => ChooseBuiltIn(null)),
+            .. l.CanEvict ? (ArenaPicker.Entry[])[
+                new("全新", "新", null, "每局現排一張全新的場地，朋友不必先下載", Palette.Ink, fresh || _wantFresh, ChooseFresh),
+                .. _own.Select(o => new ArenaPicker.Entry(o.Map.Name, "", o.Map, MapCard.Gimmicks(o.Map), Palette.Jade,
+                    _pendingArena == o.Code || (_pendingArena == "" && !_wantFresh && l.Arena == o.Code), () => ChooseCustom(o.Code))),
+            ] : [],
+            .. Enumerable.Range(0, Maps.All.Count).Select(i => new ArenaPicker.Entry(Maps.All[i].Name, "", Maps.All[i], MapCard.Blurb(i), Palette.Ink,
+                l.Arena == "" && l.Settings.MapIndex == i && !_wantFresh && _pendingArena == "", () => ChooseBuiltIn(i))),
+        ];
+        AddChild(_arenaPicker = new(entries));
+    }
+
+    private void ChooseBuiltIn(int? target)
+    {
+        if (Lobby is not { IsHost: true, MapLocked: false } l) return;
+        bool hadPending = _wantFresh || _pendingArena != "" || (_asked != "" && _sinceArena < ArenaWait);
+        (_wantFresh, _pendingArena, _asked) = (false, "", "");
+        if (target != l.Settings.MapIndex)
+            session.Client.SetRoom(l.Settings with { MapIndex = target });
+        // 目標和原本的 MapIndex 相同時，SetRoom 會被伺服器略過；改送空代碼清掉自訂場地
+        else if (l.CanEvict && (l.Arena != "" || hadPending))
+            session.Client.SetArena("");
+    }
+
+    private void ChooseFresh()
+    {
+        if (Lobby is not { IsHost: true, MapLocked: false, CanEvict: true }) return;
+        (_wantFresh, _pendingArena) = (true, "");
+    }
+
+    private void ChooseCustom(string code)
+    {
+        if (Lobby is not { IsHost: true, MapLocked: false, CanEvict: true } l) return;
+        bool preparing = _wantFresh || _pendingArena != "" || (_sinceArena < ArenaWait && _asked != l.Arena);
+        if (!preparing && l.Arena == code) return;
+        _wantFresh = false;
+        if (_sinceArena >= ArenaWait) { _pendingArena = ""; Ask(code); }
+        else _pendingArena = code;
+    }
+
+    private void CloseArenaPicker()
+    {
+        if (IsInstanceValid(_arenaPicker)) _arenaPicker!.Close();
+        _arenaPicker = null;
     }
 
     private void Ask(string code)
@@ -337,11 +376,19 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _ready.Disabled = _practice.Disabled = lobby == null;
         if (lobby == null)
         {
+            CloseArenaPicker();
+            (_wantFresh, _pendingArena, _asked) = (false, "", "");
             _status.Text = session.Reconnecting ? session.RetryingInFull
                 : session.Waiting ? "已經進房，大家正在看結算，馬上就能一起玩" : "連線中……";
             _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = _open.Disabled = _twist.Disabled = _series.Disabled = _rest.Disabled = true;
             return;
         }
+        if (!lobby.IsHost || lobby.MapLocked)
+        {
+            CloseArenaPicker();
+            (_wantFresh, _pendingArena, _asked) = (false, "", "");
+        }
+        else if (!lobby.CanEvict) (_wantFresh, _pendingArena, _asked) = (false, "", "");
         // 改設定會取消所有人的準備，所以以伺服器的狀態為準
         bool ready = lobby.Seats[lobby.LocalSeat].Ready;
         LobbySeat[] playing = [.. lobby.Seats.Where(s => !s.Rest)];
@@ -355,14 +402,23 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         RoomSettings room = lobby.Settings;
         _sinceArena += delta;
         bool fresh = lobby.Arena != "" && lobby.Arena == session.FreshArena;
-        if (_wantFresh && FreshArena.TryTake() is { } draft)
+        if (_sinceArena >= ArenaWait)
         {
-            _wantFresh = false;
-            Ask(session.FreshArena = draft.ToCode());
+            if (_wantFresh && FreshArena.TryTake() is { } draft)
+            {
+                _wantFresh = false;
+                Ask(session.FreshArena = draft.ToCode());
+            }
+            else if (_pendingArena != "")
+            {
+                string next = _pendingArena;
+                _pendingArena = "";
+                Ask(next);
+            }
         }
         if (_arena.Code != lobby.Arena) _arena = (lobby.Arena, ArenaDraft.FromCode(lobby.Arena)?.Build());
         // 場地送到時會取消所有人的準備，這時按了也是白按
-        bool preparing = _wantFresh || _sinceArena < ArenaWait && _asked != lobby.Arena;
+        bool preparing = _wantFresh || _pendingArena != "" || _sinceArena < ArenaWait && _asked != lobby.Arena;
         _ready.Disabled = preparing;
         _ready.Text = preparing ? "場地準備中" : ready ? "取消準備" : "準備";
         _map.Text = preparing ? "場地：準備中"
@@ -424,8 +480,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             if (b.Disabled && b.HasFocus()) _ready.GrabFocus();
             b.FocusMode = b.Disabled ? FocusModeEnum.None : FocusModeEnum.All;
         }
-        // 焦點所在的請離按鈕跟著座位消失時，手把不能沒有落點
-        if (focus is { } f && IsAncestorOf(f) && !f.IsVisibleInTree()) _ready.GrabFocus();
+        // 焦點所在的請離按鈕跟著座位消失，或選場地視窗自動關閉時，手把不能沒有落點
+        if (focus is { } f && IsAncestorOf(f) && !f.IsVisibleInTree()
+            || FocusBehaviorRecursive != FocusBehaviorRecursiveEnum.Disabled && GetViewport().GuiGetFocusOwner() == null)
+            _ready.GrabFocus();
     }
 
     /// <summary>座位的一列：頭像、名字、準備狀態，房主另有請離按鈕。</summary>
@@ -504,6 +562,93 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             PalView.Swap(_pal, s.Pal);
             float used = GetChildren().OfType<Control>().Where(c => c.Visible).Sum(c => c.GetCombinedMinimumSize().X + Gap) - Gap;
             if (used + _title.GetThemeDefaultFont().GetStringSize(title, fontSize: 24).X <= Size.X) _title.Text = title;
+        }
+    }
+
+    /// <summary>大廳看縮圖選場地：滿額 25 張（輪替、全新、六張自訂、十七張內建）四列放得進 720p。</summary>
+    public partial class ArenaPicker(ArenaPicker.Entry[] entries) : Panel
+    {
+        public readonly record struct Entry(string Name, string Mark, ArenaMap? Map, string About, Color Color, bool Active, Action Pick);
+
+        private const int Columns = 7;
+        private Action? _close;
+        private bool _closed;
+        private Label _about = null!;
+
+        public ArenaPicker() : this([]) { }
+
+        public override void _Ready()
+        {
+            ZIndex = 20;
+            _close = Ui.Cover(this);
+            VBoxContainer box = Ui.Screen(this, .6f);
+            box.AddThemeConstantOverride("separation", 8);
+            box.AddChild(Ui.Centered("選擇場地", 32, Palette.Cinnabar));
+
+            var grid = new GridContainer { Columns = Columns };
+            grid.AddThemeConstantOverride("h_separation", 10);
+            grid.AddThemeConstantOverride("v_separation", 6);
+            box.AddChild(grid);
+
+            _about = Ui.Text("", 24, Palette.InkSoft);
+            (_about.SizeFlagsHorizontal, _about.TextOverrunBehavior) = (SizeFlags.ExpandFill, TextServer.OverrunBehavior.TrimEllipsis);
+            Button back = Ui.Small("返回", Close);
+            back.CustomMinimumSize = new(132, 0);
+            HBoxContainer foot = Ui.Row(back, _about);
+            (foot.Alignment, foot.SizeFlagsHorizontal) = (BoxContainer.AlignmentMode.Begin, SizeFlags.ExpandFill);
+            box.AddChild(foot);
+
+            Button[] buttons = new Button[entries.Length];
+            for (int i = 0; i < entries.Length; i++)
+            {
+                Entry entry = entries[i];
+                var card = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+                card.AddThemeConstantOverride("separation", 4);
+                var thumb = new MapCard.Thumb(2, 26) { Mark = entry.Mark };
+                thumb.Show(entry.Map);
+                card.AddChild(thumb);
+                Label label = Ui.Centered(entry.Name, 24, entry.Active ? Palette.Cinnabar : entry.Color);
+                (label.CustomMinimumSize, label.TextOverrunBehavior) = (new(124, 0), TextServer.OverrunBehavior.TrimEllipsis);
+                card.AddChild(label);
+                PanelContainer plate = Ui.Plate(card, "inset", 8);
+                if (entry.Active) plate.SelfModulate = new(1.04f, 1.0f, .86f);
+                Button cover = Ui.Cover(plate, () => { Close(); entry.Pick(); });
+                void Describe() => _about.Text = $"{entry.Name}：{entry.About}";
+                cover.FocusEntered += Describe;
+                cover.MouseEntered += () => { if (!PlayerInput.UsingTouch) Describe(); };
+                grid.AddChild(plate);
+                buttons[i] = cover;
+            }
+
+            if (buttons.Length == 0) { back.GrabFocus(); return; }
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                Button b = buttons[i];
+                b.FocusNeighborLeft = b.GetPathTo(buttons[(i - 1 + buttons.Length) % buttons.Length]);
+                b.FocusNeighborRight = b.GetPathTo(buttons[(i + 1) % buttons.Length]);
+                b.FocusNeighborTop = b.GetPathTo(i >= Columns ? buttons[i - Columns] : back);
+                b.FocusNeighborBottom = b.GetPathTo(i + Columns < buttons.Length ? buttons[i + Columns] : back);
+            }
+            back.FocusNeighborTop = back.GetPathTo(buttons[(buttons.Length - 1) / Columns * Columns]);
+            back.FocusNeighborBottom = back.GetPathTo(buttons[0]);
+            int initial = Array.FindIndex(entries, e => e.Active);
+            if (initial < 0) initial = 0;
+            _about.Text = $"{entries[initial].Name}：{entries[initial].About}";
+            buttons[initial].GrabFocus();
+        }
+
+        public void Close()
+        {
+            if (_closed) return;
+            _closed = true;
+            _close?.Invoke();
+        }
+
+        public override void _UnhandledInput(InputEvent e)
+        {
+            if (!PlayerInput.IsBack(e)) return;
+            GetViewport().SetInputAsHandled();
+            Close();
         }
     }
 }
