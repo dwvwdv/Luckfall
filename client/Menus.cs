@@ -452,6 +452,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _level.Text = room.Bots ? $"電腦：{BotTuning.All[(int)room.BotLevel].Name}" : "電腦：不加入";
         _length.Text = Ui.LengthText(room.MatchSeconds);
         _twist.Text = $"玩法：{Twists.All[(int)room.Twist].Name}";
+        _picker.Drawn = room.Twist == Twist.Lots;
         // 配對房的規則是固定的，不必提
         _twist.Visible = _series.Visible = !lobby.FillLocked;
         _twist.Disabled = _series.Disabled = !lobby.IsHost;

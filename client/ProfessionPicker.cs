@@ -7,6 +7,7 @@ namespace Luckfall.Client;
 public partial class ProfessionPicker(Settings settings) : VBoxContainer
 {
     private readonly List<(Profession Job, Label Name)> _names = [];
+    private readonly GridContainer _cards = new() { Columns = 4, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
     private Label _summary = null!, _skill = null!;
     private TextureRect _icon = null!;
     private Control? _corner;
@@ -19,6 +20,19 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
     /// <summary>選定目前職業後過了幾秒；一開始直接待機。</summary>
     private float _chosen = 1;
 
+    private bool _drawn;
+    /// <summary>玩法是「抽籤上陣」，這裡選的不算：牌子變淡，說明也跟著改。</summary>
+    public bool Drawn
+    {
+        set
+        {
+            if (_drawn == value) return;
+            _drawn = value;
+            _cards.Modulate = new(1, 1, 1, value ? .45f : 1);
+            Describe();
+        }
+    }
+
     public event Action<Profession>? Picked;
     /// <summary>換了跟班或顏色。</summary>
     public event Action? Dressed;
@@ -29,11 +43,10 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
     public override void _Ready()
     {
         AddThemeConstantOverride("separation", 10);
-        var cards = new GridContainer { Columns = 4, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
-        cards.AddThemeConstantOverride("h_separation", 8);
-        cards.AddThemeConstantOverride("v_separation", 8);
-        foreach (Profession p in Enum.GetValues<Profession>()) cards.AddChild(Card(p));
-        AddChild(cards);
+        _cards.AddThemeConstantOverride("h_separation", 8);
+        _cards.AddThemeConstantOverride("v_separation", 8);
+        foreach (Profession p in Enum.GetValues<Profession>()) _cards.AddChild(Card(p));
+        AddChild(_cards);
         _icon = Ui.SkillIcon(settings.Profession);
         _skill = Ui.Text("", 24, Palette.Cinnabar);
         _summary = Ui.Text("", 24, Palette.InkSoft);
@@ -126,6 +139,11 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
         ProfessionInfo info = settings.Profession.Info();
         foreach (var (job, name) in _names) name.LabelSettings.FontColor = job == settings.Profession ? Palette.Paper : Palette.Ink;
         _icon.Texture = Ui.SkillTexture(settings.Profession);
+        if (_drawn)
+        {
+            (_icon.Texture, _skill.Text, _summary.Text) = (LotCup.Icon, "抽籤上陣", "這局的職業開打時才抽；\n先選好的，換回別種玩法再用");
+            return;
+        }
         _skill.Text = $"{info.Skill}　冷卻 {info.CooldownTicks / MatchConfig.TickRate} 秒";
         // 照句子斷行，才不會最後剩一兩個字自成一行
         _summary.Text = info.Summary.Replace("；", "；\n");
