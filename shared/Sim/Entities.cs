@@ -20,6 +20,8 @@ public sealed class PlayerState
     public int ActiveBombs;
     /// <summary>福袋給的、下一次出手要用的特殊爆竹。</summary>
     public Trick Trick;
+    /// <summary>兩手空空多久了，見 <see cref="MatchConfig.TrickRefillTicks"/>。</summary>
+    public int EmptyHanded;
     /// <summary>
     /// 對手的快照裡，這個位子放的是誰的身體：平常是自己，放出分身後可能是分身，而自己在分身的位子上。
     /// 改過的客戶端拆開封包也只看得到一群身體，分不出哪個是真的。自己出手、被炸或撿到東西時就會換回來。
