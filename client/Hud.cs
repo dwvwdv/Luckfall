@@ -1030,7 +1030,7 @@ public partial class Hud : CanvasLayer
         }
     }
 
-    /// <summary>頒獎台上的角色，放大三倍：第一名一直做勝利動作，第二名偶爾做一次，第三名等得有點無聊。</summary>
+    /// <summary>頒獎台上的角色，放大三倍：第一名一直做勝利動作，第二名朝他作揖，第三名等得有點無聊。</summary>
     private partial class Winner(PlayerView player, int pal, int rank) : Control
     {
         private const int Scaling = 3;
@@ -1057,7 +1057,7 @@ public partial class Hud : CanvasLayer
             PalView.Stand(this, pal, new(16, 34), _time);
             // 時辰到的時候可能還在半空或暈著，上台就站好；左右兩邊的人都看向中間
             PlayerView standing = player with { Facing = rank switch { 2 => 1, 3 => -1, _ => player.Facing }, OnGround = true, Vel = default, Stunned = false, Rolling = false };
-            Art.DrawPlayer(this, standing, new(16, 34), _time, Colors.White, rank switch { 1 => Art.Pose.Victory, 2 => Art.Pose.Cheer, _ => Art.Pose.Auto }, _time % 4, still: rank > 2 ? _time + 2 : 0);
+            Art.DrawPlayer(this, standing, new(16, 34), _time, Colors.White, rank switch { 1 => Art.Pose.Victory, 2 => Art.Pose.Salute, _ => Art.Pose.Auto }, _time % 4, still: rank > 2 ? _time + 2 : 0);
         }
     }
 

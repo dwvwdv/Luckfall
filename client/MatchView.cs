@@ -253,6 +253,8 @@ public partial class MatchView : Node2D
             if (!_bombPrev.ContainsKey(b.Id)) _poses[b.OwnerId] = (Art.Pose.Throw, _time);
         foreach (GameEvent e in events)
             if (e.Kind == EventKind.SkillUsed && (Profession)e.Amount != Profession.Commoner) _poses[e.PlayerId] = (Art.Pose.Cast, _time);
+        if (next.Phase == MatchPhase.Finished && _prev.Phase != MatchPhase.Finished && next.Players.Length > 1 && !Staged)
+            foreach (PlayerView p in next.Players) _poses[p.Id] = (Won(p) ? Art.Pose.Victory : Art.Pose.Salute, _time);
         foreach (GameEvent e in events)
         {
             if (e.Kind != EventKind.PlayerHit) continue;
@@ -527,9 +529,17 @@ public partial class MatchView : Node2D
     public void Say(IReadOnlyList<Shout> shouts)
     {
         _bubbles.Say(shouts, _time);
-        // 高興的幾句才歡呼，其餘不做動作：揮手的樣子會被當成放爆竹或施法
+        // 高興的歡呼，道賀、道謝與賠不是就作揖，其餘不做動作：揮手的樣子會被當成放爆竹或施法
         foreach (Shout s in shouts)
-            if (s.Line is Shouts.GoodFortune or Shouts.Thanks or Shouts.Together or Shouts.Nice or Shouts.Haha or Shouts.Again && _time - _poses.GetValueOrDefault(s.PlayerId, (Art.Pose.Auto, -1)).Since > .6f) _poses[s.PlayerId] = (Art.Pose.Cheer, _time);
+        {
+            Art.Pose pose = s.Line switch
+            {
+                Shouts.GoodFortune or Shouts.Thanks or Shouts.Sorry => Art.Pose.Salute,
+                Shouts.Together or Shouts.Nice or Shouts.Haha or Shouts.Again => Art.Pose.Cheer,
+                _ => Art.Pose.Auto,
+            };
+            if (pose != Art.Pose.Auto && _time - _poses.GetValueOrDefault(s.PlayerId, (Art.Pose.Auto, -1)).Since > .6f) _poses[s.PlayerId] = (pose, _time);
+        }
         foreach (Shout s in shouts) _audio?.Shout(s.Line, V(_now.Players[s.PlayerId].Pos) - Ear);
     }
 
@@ -1010,8 +1020,21 @@ public partial class MatchView : Node2D
         return Mathf.Abs(move.X) > Mathf.Abs(move.Y) ? new(Mathf.Sign(move.X), 0) : new(0, Mathf.Sign(move.Y));
     }
 
+    /// <summary>時辰到時的贏家：第一名（含並列），分隊時是贏的那一隊。平手時兩隊都不算。</summary>
+    private bool Won(PlayerView p) =>
+        _now.Teamed ? _now.TeamLuck(p.Team) > _now.TeamLuck(Teams.Other(p.Team)) : p.Luck == _now.Players.Max(o => o.Luck);
+
+    /// <summary>時辰到時，沒贏的人轉向最近的贏家作揖。</summary>
+    private PlayerView Bowing(PlayerView p)
+    {
+        if (_now.Phase != MatchPhase.Finished || Staged || Won(p)) return p;
+        float[] winners = [.. _now.Players.Where(Won).Select(o => V(o.Pos).X - V(p.Pos).X).OrderBy(Mathf.Abs)];
+        return winners.Length == 0 || winners[0] == 0 ? p : p with { Facing = (sbyte)Mathf.Sign(winners[0]) };
+    }
+
     private void DrawPlayer(PlayerView p)
     {
+        p = Bowing(p);
         Vector2 feet = PlayerPos(p.Id);
         DrawBody(p, feet, p.Id, false);
         if (p.Id == _localId && _now.SkillCooldown > 0) foreach (Vector2 at in Bodies(p.Id)) Effects.DrawCooldown(this, at, 1 - (float)_now.SkillCooldown / p.Profession.Info().CooldownTicks);
