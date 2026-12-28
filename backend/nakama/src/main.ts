@@ -92,6 +92,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
 
   initializer.registerRpc("profile", rpcProfile);
   initializer.registerRpc("match_detail", rpcMatchDetail);
+  initializer.registerRpc("map_stats", rpcMapStats);
   initializer.registerRpc("rename", rpcRename);
   initializer.registerRpc("change_password", rpcChangePassword);
   initializer.registerRpc("delete_account", rpcDeleteAccount);
@@ -854,6 +855,20 @@ function rpcFriendSkip(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkr
 /** 讀回來的鍵沒有固定順序，照職業編號排。 */
 function jobList(s: Stats): { profession: number; matches: number; wins: number }[] {
   return Object.keys(s.jobs || {}).sort().map(function (k) { const j = s.jobs![k]; return { profession: Number(k), matches: j.matches, wins: j.wins }; });
+}
+
+/** 自己在各張場地的場數、奪運次數與勝過的對手人數，只算列入戰績的。沒有另外累計，從保留的對局算，以前打的也算得到。 */
+function rpcMapStats(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx);
+  // 要掃過所有對局
+  limit(nk, "maps:" + id, 20, 60);
+  const rows = nk.sqlQuery(
+    `SELECT (s.value->>'map')::int AS map, count(*) AS matches, count(*) FILTER (WHERE (m->>'rank')::int = 1) AS wins,
+       sum(jsonb_array_length(s.value->'players') - (m->>'rank')::int) AS beaten, sum(jsonb_array_length(s.value->'players') - 1) AS rivals
+     FROM storage s, jsonb_array_elements(s.value->'players') m
+     WHERE s.collection = 'matches' AND s.value @> jsonb_build_object('ranked', true, 'players', jsonb_build_array(jsonb_build_object('userId', $1::text)))
+       AND m->>'userId' = $1 GROUP BY 1`, [id]);
+  return JSON.stringify({ maps: rows.map(function (r) { return { map: Number(r.map), matches: Number(r.matches), wins: Number(r.wins), beaten: Number(r.beaten), rivals: Number(r.rivals) }; }) });
 }
 
 /** 好友的戰績，與最近幾次和我同場的名次，新的在前。只給互為好友的人看。 */

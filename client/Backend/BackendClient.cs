@@ -13,6 +13,11 @@ public sealed record PastMatch(string MatchId, long Time, int Map, int Rank, int
 public sealed record PastPlayer(string Name, int Profession, int Luck, int Rank, int Hits, int Taken, bool Bot, bool Left, bool Me);
 /// <summary>某個職業列入戰績的場數與奪運次數。</summary>
 public sealed record JobStats(int Profession, int Matches, int Wins);
+
+/// <summary>一張場地的戰績。</summary>
+/// <param name="Beaten">名次在我後面的人數，各場相加。</param>
+/// <param name="Rivals">對手人數，各場相加。</param>
+public sealed record MapStats(int Map, int Matches, int Wins, int Beaten, int Rivals);
 /// <param name="Jobs">只有打過的職業；後端還沒更新時沒有這一欄。</param>
 /// <param name="Outdated">線上的遊戲伺服器都是別的版本，進不了場。</param>
 /// <param name="Server">架設的人取的名字與公告；後端還沒更新時沒有。</param>
@@ -269,6 +274,10 @@ public sealed class BackendClient
     /// <param name="key">場地與設定；一樣的才放在一起比。</param>
     public Task<DailyScore[]> Daily(string day, string key, int luck, CancellationToken cancel = default) =>
         Guard(async () => (await Call<Dictionary<string, DailyScore[]>>("daily", new { day, key, luck }, cancel))["scores"]);
+
+    /// <summary>自己在各張場地的戰績；沒打過的場地不在裡面。</summary>
+    public Task<MapStats[]> MapStats(CancellationToken cancel = default) =>
+        Guard(async () => (await Call<Dictionary<string, MapStats[]>>("map_stats", new { }, cancel))["maps"]);
 
     /// <summary>和好友一起打過的戰績；沒有同場過的好友不在裡面。</summary>
     public Task<FriendRecord[]> FriendRecords(CancellationToken cancel = default) =>
