@@ -93,7 +93,7 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
     }
 
     /// <summary>選中的那張牌會動，其他人站著等。</summary>
-    public override void _Process(double delta) => Art.AnimatePortrait(_portraits[settings.Profession], _chosen += (float)delta);
+    public override void _Process(double delta) => Art.AnimatePortrait(_portraits[settings.Profession], _chosen += (float)delta, job: settings.Profession);
 
     /// <summary>疊在上面的頁面要掛在整頁上，才蓋得住。</summary>
     private Control Top()

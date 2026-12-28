@@ -30,6 +30,8 @@ public partial class MatchView : Node2D
     /// <summary>每個人上次被炸到的時間。</summary>
     private readonly Dictionary<int, float> _struck = [];
     private readonly Dictionary<int, (float At, float Amount)> _squash = [];
+    /// <summary>每個人（鍵同 <see cref="KeyOf"/>）站在哪裡、從什麼時候開始沒動。</summary>
+    private readonly Dictionary<int, (Vector2 Feet, float Since)> _still = [];
     /// <summary>自己跑多遠踏一步（像素）。</summary>
     private const float StepLength = 34;
     private float _stride;
@@ -903,10 +905,11 @@ public partial class MatchView : Node2D
         (Art.Pose pose, float since) = _poses.GetValueOrDefault(p.Id);
         // 出手的一定是本尊，那一刻誰都看得出來
         if (key < 0 && pose == Art.Pose.Throw) pose = Art.Pose.Auto;
+        if (!_still.TryGetValue(key, out var stand) || stand.Feet != feet || p.Stunned || pose != Art.Pose.Auto && _time - since < .1f) _still[key] = stand = (feet, _time);
         // 剛被炸到的那一下左右抖動
         Vector2 body = struck ? feet + new Vector2((int)(_time * 60) % 2 == 0 ? 2 : -2, 0) : feet;
         DrawSetTransform(body.Round(), 0, Stretch(key));
-        Art.DrawPlayer(this, p, Vector2.Zero, _time, struck ? new Color(4, 4, 4) : blink ? new Color(1.8f, 1.8f, 1.8f, .75f) : faint ? new Color(.75f, .85f, 1.1f, .5f) : Colors.White, pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color, feet.X);
+        Art.DrawPlayer(this, p, Vector2.Zero, _time, struck ? new Color(4, 4, 4) : blink ? new Color(1.8f, 1.8f, 1.8f, .75f) : faint ? new Color(.75f, .85f, 1.1f, .5f) : Colors.White, pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color, feet.X, _time - stand.Since);
         DrawSetTransform(Vector2.Zero);
 
         if (p.Warded) Effects.DrawWard(this, feet + new Vector2(0, -12), _time);
