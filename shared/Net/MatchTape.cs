@@ -102,6 +102,32 @@ public sealed class MatchTape
         catch (Exception e) when (e is IOException or InvalidDataException or FormatException) { return null; }
     }
 
+    /// <summary>某個玩家在這一局裡炸中別人的每一格（不含炸到自己）。</summary>
+    public int[] BlastsOf(int playerId) => [.. Enumerable.Range(0, Frames.Count)
+        .Where(i => Frames[i].Events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == playerId && e.PlayerId != playerId))];
+
+    /// <summary>單格前後步進後的格數，超出頭尾時停在邊界。</summary>
+    public static int Step(int at, int count, int delta) => count <= 0 ? 0 : Math.Clamp(at + delta, 0, count - 1);
+
+    /// <summary>從目前這一格往後找下一次炸中前的起跳格；後面沒有時繞回第一次，完全沒炸中則回傳 -1。</summary>
+    public static int NextBlast(IReadOnlyList<int> blasts, int at, int lead)
+    {
+        if (blasts.Count == 0) return -1;
+        int from = at + lead + 1;
+        foreach (int hit in blasts)
+            if (hit >= from) return Math.Max(0, hit - lead);
+        return Math.Max(0, blasts[0] - lead);
+    }
+
+    /// <summary>從目前這一格往前找上一次炸中前的起跳格；前面沒有時繞回最後一次，完全沒炸中則回傳 -1。</summary>
+    public static int PrevBlast(IReadOnlyList<int> blasts, int at, int lead)
+    {
+        if (blasts.Count == 0) return -1;
+        for (int i = blasts.Count - 1; i >= 0; i--)
+            if (blasts[i] < at) return Math.Max(0, blasts[i] - lead);
+        return Math.Max(0, blasts[^1] - lead);
+    }
+
     private static (MessageKind Kind, BinaryReader Body) Next(BinaryReader r)
     {
         int size = r.Read7BitEncodedInt();

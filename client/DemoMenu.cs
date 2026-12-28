@@ -55,7 +55,7 @@ public partial class DemoMenu(Profession first) : Panel
         _reset = Ui.Button("重設", ResetTry);
         _reset.CustomMinimumSize = new(136, 0);
         _reset.Visible = false;
-        Button done = Ui.Button("完成", () => { StopTry(false); _close(); });
+        Button done = Ui.Button("完成", () => { StopTry(false, false); _close(); });
         done.CustomMinimumSize = new(156, 0);
         HBoxContainer bar = Ui.Row([.. top, _try, _reset, done]);
         // _reset 只在練習中顯示（那時選單不拿焦點），平時左右焦點直接連在「自己試試」與「完成」之間
@@ -87,7 +87,7 @@ public partial class DemoMenu(Profession first) : Panel
 
     private void Play(Demo demo)
     {
-        if (_trying) StopTry(false);
+        if (_trying) StopTry(false, false);
         _current = demo;
         _title.Text = demo.Title;
         _stage.Open(demo);
@@ -123,12 +123,12 @@ public partial class DemoMenu(Profession first) : Panel
         _stage.Try(_current);
     }
 
-    private void StopTry(bool restoreFocus = true)
+    private void StopTry(bool restoreFocus = true, bool restart = true)
     {
         if (!_trying) return;
         _trying = false;
         _pad?.ReleaseAll();
-        _pad?.QueueFree();
+        if (IsInstanceValid(_pad)) _pad!.QueueFree();
         _pad = null;
         _try.Text = "自己試試";
         Ui.Dress(_try, Ui.Look.Main);
@@ -137,7 +137,7 @@ public partial class DemoMenu(Profession first) : Panel
         SetListDisabled(false);
         _box.FocusBehaviorRecursive = FocusBehaviorRecursiveEnum.Enabled;
         _stage.FocusMode = FocusModeEnum.None;
-        _stage.StopTry();
+        _stage.StopTry(restart);
         if (restoreFocus && IsInstanceValid(_try) && _try.IsInsideTree()) _try.GrabFocus();
     }
 
@@ -147,7 +147,7 @@ public partial class DemoMenu(Profession first) : Panel
             foreach (Button b in list.GetChildren().OfType<Button>()) b.Disabled = disabled;
     }
 
-    public override void _ExitTree() => StopTry(false);
+    public override void _ExitTree() => StopTry(false, false);
 
     public override void _Process(double delta)
     {
@@ -257,14 +257,14 @@ public partial class DemoStage : SubViewportContainer
         Begin(demo, true);
     }
 
-    public void StopTry()
+    public void StopTry(bool restart = true)
     {
         _trying = false;
         _keys.Forget();
         _keys.Clear();
         _held = Buttons.None;
         _flash.Clear();
-        if (_demo != null) Begin(_demo, false);
+        if (restart && _demo != null) Begin(_demo, false);
     }
 
     private void Begin(Demo demo, bool trying)
