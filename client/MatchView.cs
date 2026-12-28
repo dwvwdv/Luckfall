@@ -421,25 +421,31 @@ public partial class MatchView : Node2D
         return new(1 + amount, 1 - amount);
     }
 
-    /// <summary>自己被炸、炸到人、踩鼓與近處爆炸時震動手把。</summary>
+    /// <summary>自己遇到事時震動手把或手機。同一刻有好幾件時只震最要緊的那一件。</summary>
     private void Rumble(IReadOnlyList<GameEvent> events)
     {
         if (Couch)
         {
             // 各震各的手把
             for (int id = 0; id < Crew; id++)
-            {
-                int pad = CouchPilot.PadOf(id);
-                if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == id)) PlayerInput.Rumble(pad, .9f, .3f);
-                else if (events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == id)) PlayerInput.Rumble(pad, .5f, .15f);
-                else if (Bounced(id)) PlayerInput.Rumble(pad, .4f, .12f);
-            }
+                if (Felt(id, events) is { } each) PlayerInput.Rumble(CouchPilot.PadOf(id), each.Strength, each.Seconds);
             return;
         }
-        if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId)) PlayerInput.Rumble(.9f, .3f);
-        else if (events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == _localId)) PlayerInput.Rumble(.5f, .15f);
-        else if (Bounced(_localId) || Launched(_localId) || _dodged) PlayerInput.Rumble(.4f, .12f);
+        if (Felt(_localId, events) is { } felt) PlayerInput.Rumble(felt.Strength, felt.Seconds);
+        else if (Launched(_localId) || _dodged) PlayerInput.Rumble(.4f, .12f);
         else if (events.Any(e => e.Kind == EventKind.Exploded && V(e.Pos).DistanceTo(V(_now.Players[_localId].Pos)) < 120)) PlayerInput.Rumble(.3f, .1f);
+    }
+
+    private (float Strength, float Seconds)? Felt(int id, IReadOnlyList<GameEvent> events)
+    {
+        bool Got(EventKind kind) => events.Any(e => e.Kind == kind && e.PlayerId == id);
+        bool Did(EventKind kind) => events.Any(e => e.Kind == kind && e.OtherId == id);
+        return Got(EventKind.PlayerHit) ? (.9f, .3f)
+            // 踩到毒菇時不一定正看著自己的腳下
+            : Got(EventKind.TrapSprung) ? (.6f, .25f)
+            : Got(EventKind.Warded) || Did(EventKind.PlayerHit) ? (.5f, .15f)
+            : Did(EventKind.TrapSprung) || Bounced(id) ? (.4f, .12f)
+            : null;
     }
 
     /// <summary>中途離開對局時，戰鼓不能跟回主選單。</summary>
