@@ -186,7 +186,8 @@ public partial class ArenaView(ArenaMap map) : Node2D
         for (int y = 1; y < map.Height; y++)
             for (int x = 0, wide = 0; x <= map.Width; x++)
             {
-                if (map.At(x, y) == Tile.Solid && map.WindAt(x, y - 1)) { wide++; continue; }
+                // 會滾的地面上不擺，否則香爐像浮著
+                if (map.At(x, y) == Tile.Solid && map.WindAt(x, y - 1) && map.BeltAt(x, y) == 0) { wide++; continue; }
                 if (wide > 0) _standing.Add((Art.Prop.Censer, new((x - wide / 2f) * S, y * S)));
                 wide = 0;
             }

@@ -120,13 +120,16 @@ public static class ArenaMaker
         // 冰和水配看起來合理的外觀，其他機關哪裡都說得通
         if (sunken) d.Look = Maps.All.IndexOf(Maps.DragonPalace);
         else if (picked.Contains(7)) d.Look = Maps.All.IndexOf(rng.Next(2) == 0 ? Maps.Grotto : Maps.Ferry);
-        else if (picked.Contains(2)) d.Look = Maps.All.IndexOf(Maps.FrozenRiver);
+        else if (picked.Contains(2)) d.Look = Maps.All.IndexOf(Icy[d.Look % Icy.Length]);
         else if (picked.Contains(9) && rng.Next(2) == 0) d.Look = Maps.All.IndexOf(Maps.HotSpring);
         else if (picked.Contains(10) && rng.Next(2) == 0) d.Look = Maps.All.IndexOf(Maps.CloudSea);
         // 沒有水的場地不能長得像海底
         else if (Maps.All[d.Look] == Maps.DragonPalace) d.Look = Maps.All.IndexOf(Maps.Courtyard);
         return d;
     }
+
+    /// <summary>地面結冰也說得通的外觀；只用寒江的話，現排的場地五張就有一張長一樣。用原本抽到的外觀來挑，不多抽亂數，同一個種子的地形才不會變。</summary>
+    private static readonly ArenaMap[] Icy = [Maps.FrozenRiver, Maps.NewYearEve, Maps.Cliff];
 
     /// <summary>把連續幾列的空格換成水或風。</summary>
     private static void Fill(ArenaDraft d, int top, char tile, int rows = 3)
