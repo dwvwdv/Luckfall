@@ -557,6 +557,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
                 _ when f.Room != "" => ($"邀請你到房號 {f.Room}", Palette.Cinnabar),
                 ("asking", _) => ("想加你好友", Palette.Cinnabar),
                 ("asked", _) => ("等對方答應", Palette.InkSoft),
+                ("friend", "offline") when f.Plan > 0 && f.Plan == now.Plan => ($"約好 {PlanText(f.Plan)}", Palette.Jade),
                 _ => Whereabouts(f),
             };
             List<Control> cells = [Cell(f.Name, 226), Cell(text, 250, color)];
@@ -564,6 +565,14 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             else if (f.State == "asking") cells.Add(Act("答應", "yes", () => Do("處理中……", async () => { await _backend.AcceptFriend(f.Id, _closed.Token); return $"和 {f.Name} 成為好友"; })));
             else if (f.Open) cells.Add(Act("加入", "yes", () => Run("進房中……", async () => Enter(_backend, await _backend.JoinFriend(f.Id, _closed.Token)))));
             else if (InvitePanel.CanInvite(f)) cells.Add(Act("邀請進房", "yes", () => Invite(f)));
+            // 他約好了時間，按一下就約同一個時間，不必自己去選
+            else if (f.Place == "offline" && f.Plan > DateTimeOffset.UtcNow.ToUnixTimeSeconds() && f.Plan != now.Plan)
+                cells.Add(Act("我也來", "yes", () => Run("處理中……", async () =>
+                {
+                    await _backend.Plan(DateTimeOffset.FromUnixTimeSeconds(f.Plan), _closed.Token);
+                    await LoadFriends();
+                    Say($"和 {f.Name} 約好 {PlanText(f.Plan)}，時間到了遊戲開著就會提醒");
+                })));
             FriendRecord? past = records.FirstOrDefault(r => r.Id == f.Id);
             cells.Add(f.State == "friend" ? Act("戰績", "no", () => ShowFriend(f, past))
                 : Act(f.State == "asking" ? "拒絕" : "收回", "no", () => Do("處理中……", async () => { await _backend.RemoveFriend(f.Id, _closed.Token); return ""; })));

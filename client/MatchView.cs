@@ -30,6 +30,8 @@ public partial class MatchView : Node2D
     /// <summary>每個人上次被炸到的時間。</summary>
     private readonly Dictionary<int, float> _struck = [];
     private readonly Dictionary<int, (float At, float Amount)> _squash = [];
+    /// <summary>每個人（鍵同 <see cref="KeyOf"/>）站在哪裡、從什麼時候開始沒動。</summary>
+    private readonly Dictionary<int, (Vector2 Feet, float Since)> _still = [];
     /// <summary>自己跑多遠踏一步（像素）。</summary>
     private const float StepLength = 34;
     private float _stride;
@@ -568,20 +570,27 @@ public partial class MatchView : Node2D
             audio.Play(Audio.Sound.Fray);
         foreach (BombView b in _now.Bombs)
         {
-            // 沖天炮不是站著等爆的；被屏風或牆擋住的、隊友的都炸不到自己
-            if (b.Fuse > WarnTicks || b.Trick == Trick.Rocket || _warned.Contains(b.Id)) continue;
-            if (Friendly(b)) continue;
-            if (!MatchSim.BlastReaches(_map, b.Pos, me.Pos, Rules.Blast(b.Trick), _now.Fallen)) continue;
+            if (_warned.Contains(b.Id) || !Dangerous(b, _localId)) continue;
             _warned.Add(b.Id);
             audio.Play(Audio.Sound.Fuse, V(b.Pos) - V(me.Pos));
         }
     }
 
+    /// <summary>這顆爆竹快爆了、不是沖天炮與隊友爆竹，而且沒被牆或立著的屏風擋住，確實炸得到目標。</summary>
+    private bool Dangerous(BombView b, int targetId) =>
+        b.Fuse <= WarnTicks && b.Trick != Trick.Rocket && !Friendly(b, targetId)
+        && MatchSim.BlastReaches(_map, b.Pos, _now.Players[targetId].Pos, Rules.Blast(b.Trick), _now.Fallen);
+
+    /// <summary>這名本地玩家的技能是否已冷卻完成（1P 看快照，多人同機 2P 起看 LocalMatch.Cooldown）。</summary>
+    private bool SkillReady(int id) => id == _localId ? _now.SkillCooldown == 0 : Couch && id < Crew && Cooldown(id) == 0;
+
     /// <summary>隊友的爆竹，炸不到自己；自己放的會。</summary>
-    private bool Friendly(BombView b)
+    private bool Friendly(BombView b) => Friendly(b, _localId);
+
+    private bool Friendly(BombView b, int targetId)
     {
-        int mine = _now.Players[_localId].Team;
-        return b.OwnerId != _localId && mine != Teams.None && _now.Players[b.OwnerId].Team == mine;
+        int mine = _now.Players[targetId].Team;
+        return b.OwnerId != targetId && mine != Teams.None && _now.Players[b.OwnerId].Team == mine;
     }
 
     /// <summary>正被上升氣流托著。氣流的速度固定，一般跳躍不會剛好落在這個值。</summary>
@@ -822,7 +831,13 @@ public partial class MatchView : Node2D
         if (_now.PendingNatural is { } soon) Effects.DrawOmen(this, V(soon), _time);
         // 爆炸與碎屑畫在氣運、爆竹、角色底下，混戰時才看得到人
         _fx.DrawBelow(this);
-        foreach (BombView b in _now.Bombs) Effects.DrawReach(this, BombPos(b), b, _time, _murky, Friendly(b));
+        bool tactical = !Staged && !Watching;
+        bool live = tactical && _now.Phase == MatchPhase.Playing;
+        foreach (BombView b in _now.Bombs)
+        {
+            bool danger = live && (Couch ? Enumerable.Range(0, Crew).Any(id => Dangerous(b, id)) : Dangerous(b, _localId));
+            Effects.DrawReach(this, BombPos(b), b, _time, _murky, Friendly(b), danger);
+        }
         foreach (OrbView o in _now.Orbs)
         {
             if (o.Life < 90 && o.Life % 8 < 3) continue;
@@ -838,7 +853,15 @@ public partial class MatchView : Node2D
             // 輕輕上下浮動，和靜止的氣運分得開
             Art.DrawTrick(this, Trick.None, at + new Vector2(0, -3 + Mathf.Sin(_time * 5 + b.Id) * 1.5f), null, Palette.Paper);
         }
-        foreach (BombView b in _now.Bombs) Effects.DrawBomb(this, BombPos(b), b, Heading(b), _time);
+        foreach (BombView b in _now.Bombs)
+        {
+            Vector2 pos = BombPos(b);
+            bool mine = tactical && Mine(b.OwnerId);
+            bool detonateReady = live && mine && _now.Players[b.OwnerId].Profession == Profession.TalismanAdept && SkillReady(b.OwnerId);
+            bool danger = live && (Couch ? Enumerable.Range(0, Crew).Any(id => Dangerous(b, id)) : Dangerous(b, _localId));
+            Effects.DrawBomb(this, pos, b, Heading(b), _time, mine, detonateReady, _murky);
+            if (danger) Effects.DrawDanger(this, pos, _font, _time, detonateReady);
+        }
         if (_leader >= 0) Effects.DrawAura(this, PlayerPos(_leader), _time);
         // 畫在所有人後面，再擠也不會擋住角色；分身也有，才看不出真假
         foreach (PlayerView p in _now.Players) if (PalOf(p.Id) is > 0 and var pal) _pals.Draw(this, p.Id, pal, p, PlayerPos(p.Id), _time, 1);
@@ -903,10 +926,11 @@ public partial class MatchView : Node2D
         (Art.Pose pose, float since) = _poses.GetValueOrDefault(p.Id);
         // 出手的一定是本尊，那一刻誰都看得出來
         if (key < 0 && pose == Art.Pose.Throw) pose = Art.Pose.Auto;
+        if (!_still.TryGetValue(key, out var stand) || stand.Feet != feet || p.Stunned || pose != Art.Pose.Auto && _time - since < .1f) _still[key] = stand = (feet, _time);
         // 剛被炸到的那一下左右抖動
         Vector2 body = struck ? feet + new Vector2((int)(_time * 60) % 2 == 0 ? 2 : -2, 0) : feet;
         DrawSetTransform(body.Round(), 0, Stretch(key));
-        Art.DrawPlayer(this, p, Vector2.Zero, _time, struck ? new Color(4, 4, 4) : blink ? new Color(1.8f, 1.8f, 1.8f, .75f) : faint ? new Color(.75f, .85f, 1.1f, .5f) : Colors.White, pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color, feet.X);
+        Art.DrawPlayer(this, p, Vector2.Zero, _time, struck ? new Color(4, 4, 4) : blink ? new Color(1.8f, 1.8f, 1.8f, .75f) : faint ? new Color(.75f, .85f, 1.1f, .5f) : Colors.White, pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color, feet.X, _time - stand.Since);
         DrawSetTransform(Vector2.Zero);
 
         if (p.Warded) Effects.DrawWard(this, feet + new Vector2(0, -12), _time);

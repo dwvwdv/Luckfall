@@ -11,7 +11,7 @@ public partial class MainMenu(Settings settings) : Panel
     private const int ButtonWidth = 368;
     private Label _slogan = null!, _about = null!;
     private Button? _update, _invite;
-    /// <summary>剪貼簿裡朋友的邀請或好友代碼，整段原文。</summary>
+    /// <summary>剪貼簿裡朋友的邀請、好友代碼或場地，整段原文。</summary>
     private string _clip = "", _clipAbout = "";
     private Button _match = null!;
     private int _waiting = -1;
@@ -21,6 +21,8 @@ public partial class MainMenu(Settings settings) : Panel
     public event Action? SoloRequested, OnlineRequested, MatchmakingRequested;
     /// <summary>要去朋友的房間：房號與伺服器網址。</summary>
     public event Action<string, string>? InviteAccepted;
+    /// <summary>要用朋友畫的場地打一場單機。</summary>
+    public event Action<ArenaMap>? ArenaAccepted;
     /// <summary>要加朋友為好友：代碼與伺服器網址。</summary>
     public event Action<string, string>? FriendAccepted;
 
@@ -104,23 +106,34 @@ public partial class MainMenu(Settings settings) : Panel
         if (Handheld.Is) GetTree().CreateTimer(.8).Timeout += LookAtClip;
     }
 
-    /// <summary>複製了朋友的邀請再打開遊戲，按一下就到他的房間，不必知道要貼在哪裡。</summary>
+    /// <summary>複製了朋友傳來的東西再打開遊戲，按一下就到他的房間、加他好友或玩他畫的場地，不必知道要貼在哪裡。</summary>
     private void LookAtClip()
     {
-        if (!IsInsideTree() || InviteClip.Look(friends: true) is not { } text || text == _clip) return;
-        (string Code, string Server)? friend = FriendCode.Parse(text);
-        if ((friend ?? RoomInvite.Parse(text)) is not var (code, server) || AccountFile.Clean(server) is not { } url) return;
-        _clip = text;
+        if (!IsInsideTree() || InviteClip.Look(any: true) is not { } text || text == _clip) return;
+        if (Understand(text) is not var (words, about, accept)) return;
+        (_clip, _clipAbout) = (text, about);
         _invite?.QueueFree();
-        _clipAbout = friend != null ? "剪貼簿裡有朋友的代碼" : "剪貼簿裡有朋友的邀請";
-        _invite = Offer(friend != null ? $"加好友 {code}" : $"加入房號 {code}", $"{_clipAbout}，在 {AccountFile.Show(url)}", () =>
+        _invite = Offer(words, about, () =>
         {
             settings.Save();
             InviteClip.Finish(_clip);
-            (friend != null ? FriendAccepted : InviteAccepted)?.Invoke(code, url);
+            accept();
         });
         Ui.Dress(_invite, Ui.Look.Main);
         Arrange();
+    }
+
+    /// <summary>按鈕上的字、標題下的說明，以及按下去要做的事。</summary>
+    private (string Words, string About, Action Accept)? Understand(string text)
+    {
+        if (FriendCode.Parse(text) is var (code, home) && AccountFile.Clean(home) is { } there)
+            return ($"加好友 {code}", "剪貼簿裡有朋友的代碼", () => FriendAccepted?.Invoke(code, there));
+        if (RoomInvite.Parse(text) is var (room, server) && AccountFile.Clean(server) is { } url)
+            return ($"加入房號 {room}", "剪貼簿裡有朋友的邀請", () => InviteAccepted?.Invoke(room, url));
+        // 還沒畫完的場地不能玩；要改的人會去編輯器貼上
+        if (ArenaGift.Parse(text) is { } draft && ArenaCheck.Run(draft).Count == 0)
+            return ($"玩場地「{draft.Name}」", "剪貼簿裡有朋友畫的場地", () => ArenaAccepted?.Invoke(draft.Build()));
+        return null;
     }
 
     /// <summary>有人在等的時候直接寫在按鈕上，不必進去看才知道現在打得成。</summary>

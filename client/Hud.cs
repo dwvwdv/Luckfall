@@ -41,6 +41,8 @@ public partial class Hud : CanvasLayer
     public string Feat { private get; set; } = "";
     /// <summary>連線對局不能暫停或重開，選單只留必要選項。</summary>
     public bool Online { get; init; }
+    /// <summary>這間房開在這台電腦上，我一走就關了。</summary>
+    public bool Hosting { get; init; }
     /// <summary>這場會送到後端，結算時留一行給 <see cref="ShowRecord"/>。</summary>
     public bool Recorded { private get; init; }
     /// <summary>剛在這一局得到的職業稱號與闖關稱號，結算時恭喜；沒有就是空字串。</summary>
@@ -930,7 +932,7 @@ public partial class Hud : CanvasLayer
         var step = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
         step.AddThemeConstantOverride("separation", 0);
         if (rank == 1) step.AddChild(Ui.Picture(Ui.Image("crown"), 2));
-        step.AddChild(new Winner(p, PalOf(p.Id)));
+        step.AddChild(new Winner(p, PalOf(p.Id), rank));
         Label number = Ui.Centered($"{rank}", 48, rank == 1 ? new("f0c860") : Palette.Paper);
         number.VerticalAlignment = VerticalAlignment.Center;
         PanelContainer block = Ui.Plate(number, rank == 1 ? "main" : "button", 8);
@@ -988,13 +990,13 @@ public partial class Hud : CanvasLayer
         }
     }
 
-    /// <summary>頒獎台上反覆做勝利動作的角色，放大三倍。</summary>
-    private partial class Winner(PlayerView player, int pal) : Control
+    /// <summary>頒獎台上的角色，放大三倍：第一名一直做勝利動作，第二名偶爾做一次，第三名等得有點無聊。</summary>
+    private partial class Winner(PlayerView player, int pal, int rank) : Control
     {
         private const int Scaling = 3;
         private float _time;
 
-        public Winner() : this(default, 0) { }
+        public Winner() : this(default, 0, 1) { }
 
         public override void _Ready()
         {
@@ -1013,7 +1015,9 @@ public partial class Hud : CanvasLayer
         {
             DrawSetTransform(Vector2.Zero, 0, Vector2.One * Scaling);
             PalView.Stand(this, pal, new(16, 34), _time);
-            Art.DrawPlayer(this, player, new(16, 34), _time, Colors.White, Art.Pose.Victory);
+            // 時辰到的時候可能還在半空或暈著，上台就站好；左右兩邊的人都看向中間
+            PlayerView standing = player with { Facing = rank switch { 2 => 1, 3 => -1, _ => player.Facing }, OnGround = true, Vel = default, Stunned = false, Rolling = false };
+            Art.DrawPlayer(this, standing, new(16, 34), _time, Colors.White, rank switch { 1 => Art.Pose.Victory, 2 => Art.Pose.Cheer, _ => Art.Pose.Auto }, _time % 4, still: rank > 2 ? _time + 2 : 0);
         }
     }
 
@@ -1156,6 +1160,7 @@ public partial class Hud : CanvasLayer
         if (Feat != "") box.AddChild(Online ? Ui.Centered($"絕活：{Feat}", 24, Palette.InkSoft)
             : Ui.Row(Ui.Text($"絕活：{Feat}", 24, Palette.InkSoft), Ui.Link("▶ 看怎麼使", () => _overlay!.AddChild(new FeatMenu(_map)))));
         if (Trail != null) box.AddChild(Ui.Centered("放棄的話，這一關的香就燒掉了", 24, Palette.InkSoft));
+        if (Hosting) box.AddChild(Ui.Centered("你是房主，離開後這間房就會關掉", 24, Palette.InkSoft));
         if (Trail != null) AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("放棄這一關", () => SetupRequested?.Invoke()));
         else if (Online) AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("離開房間", () => MenuRequested?.Invoke()));
         else AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("重新開始", () => RestartRequested?.Invoke()),

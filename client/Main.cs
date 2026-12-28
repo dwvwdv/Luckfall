@@ -149,6 +149,7 @@ public partial class Main : Node
         menu.OnlineRequested += () => ShowOnline(null);
         menu.MatchmakingRequested += () => ShowMatchmaking(null);
         menu.InviteAccepted += (room, url) => ShowMatchmaking(null, false, (room, url));
+        menu.ArenaAccepted += map => { StartSolo(map); (_setup, _again, _drafting) = (ShowSolo, () => StartSolo(map), false); };
         menu.FriendAccepted += (code, url) => ShowMatchmaking(null, false, friend: (code, url));
         SetMenu(menu);
         _updater?.AtMenu(menu);
@@ -232,11 +233,15 @@ public partial class Main : Node
         (_setup, _again, _drafting) = (setup, again, false);
     }
 
-    private void ShowOnline(string? notice)
+    private void ShowOnline(string? notice) => ShowOnline(notice, null);
+
+    /// <param name="heirs">剛離開的房間還有別人在，可以接手。</param>
+    private void ShowOnline(string? notice, Succession? heirs)
     {
         LeaveEverything();
-        var menu = new OnlineMenu(_settings, notice);
-        menu.HostRequested += HostRoom;
+        var menu = new OnlineMenu(_settings, notice, heirs);
+        menu.HostRequested += () => HostRoom();
+        menu.TakeOverRequested += () => HostRoom(heirs?.Room);
         menu.JoinRequested += () =>
         {
             if (_settings.Address == "") ShowOnline("先填朋友給你的位址");
@@ -369,7 +374,8 @@ public partial class Main : Node
             _rules.Level, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, _rules.Twist.Apply(Length(_rules.Seconds)), couch ? _settings.Couch == CouchMode.Allies : trail == null && (_dev.Teams ?? _settings.Teamed), couch ? _settings.Guests[..(CouchPilot.Crew - 1)] : null);
     }
 
-    private void HostRoom()
+    /// <param name="inherited">接手的房間，照原本的設定開。</param>
+    private void HostRoom(LobbyInfo? inherited = null)
     {
         LeaveEverything();
         var server = new ServerNode();
@@ -381,7 +387,7 @@ public partial class Main : Node
         // 虛擬區網（Tailscale）的位址也列出來，用它的朋友看不到自動公告
         string ips = string.Join("、", LanAddress.ForFriends().Take(3));
         string lan = $"同一個網路的朋友會在「連線對戰」看到這間房，也可以輸入位址：{(ips == "" ? "（找不到區網位址）" : ips)}";
-        Connect("127.0.0.1");
+        Connect("127.0.0.1", inherited: inherited);
         _hint = () => mapper?.Status ?? lan;
     }
 
@@ -392,9 +398,9 @@ public partial class Main : Node
         Connect(address, room, port);
     }
 
-    private void Connect(string address, string room = "", int? port = null, string? ticket = null, string cert = "", ulong seat = 0, Func<string, Control>? invite = null, string home = "")
+    private void Connect(string address, string room = "", int? port = null, string? ticket = null, string cert = "", ulong seat = 0, Func<string, Control>? invite = null, string home = "", LobbyInfo? inherited = null)
     {
-        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert) { Seat = seat, RememberSeat = cert != "" && _dev.Online == null, Home = home };
+        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert) { Seat = seat, RememberSeat = cert != "" && _dev.Online == null, Home = home, Inherited = inherited };
         AddChild(_session);
         _match = _session;
         // 開著選單或疊在大廳上的頁面時，Enter 仍是按下按鈕
@@ -466,6 +472,7 @@ public partial class Main : Node
             Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map,
             Watching = _session?.Client.Watching == true,
             Online = _session != null,
+            Hosting = _server != null,
             Recorded = _backend != null,
             Settings = _settings,
             Instant = _dev.Demo,
@@ -752,7 +759,7 @@ public partial class Main : Node
         if (_session!.Failure is { } reason)
         {
             if ((_dev.Connect ?? _dev.Online) != null && _dev.QuitOnFinish) { GD.PrintErr($"連線失敗：{reason}"); GetTree().Quit(1); }
-            if (_backend != null && _session.Dropped is { CanEvict: true } room) ComeBack(room); else _leaveRoom(reason);
+            if (_backend != null && _session.Dropped is { CanEvict: true } room) ComeBack(room); else if (_session.Heirs is { } heirs) ShowOnline(reason, heirs); else _leaveRoom(reason);
             return false;
         }
         if (_session.Reconnecting) _hud?.Notice(_session.Retrying);

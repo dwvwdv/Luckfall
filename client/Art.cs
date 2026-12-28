@@ -31,6 +31,15 @@ public static class Art
     private const string Robe = "554648 594b4d 5e5052 4f4044 7c6d6d";
     private const int RobeY = 24;
     private static readonly Dictionary<(Profession, Color), Texture2D> Dyed = [];
+
+    /// <summary>站著不動多久開始休息，之後每隔多久再做一次。</summary>
+    private const float RestAfter = 5, RestEvery = 8;
+    /// <summary>休息動作的影格順序，與 <see cref="Skins"/> 相同：伸懶腰、拋接小棍、打瞌睡、拿斗笠搧風、逗弄皮影偶。</summary>
+    private static readonly int[][] Rests =
+    [
+        [0, 1, 2, 3, 4, 5, 6, 4, 5, 6, 7], [0, 1, 2, 3, 4, 5, 6, 7], [0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4, 5, 6, 7],
+        [1, 2, 3, 4, 5, 6, 3, 4, 5, 6, 7], [0, 1, 2, 3, 4, 5, 6, 7, 4, 5, 6, 7],
+    ];
     public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum"), Awning = Load("tiles/awning"), Screen = Load("tiles/screen"), Vat = Load("tiles/vat"), BambooSpring = Load("tiles/bamboo_spring");
     /// <summary>曬著的染布，三色各一格，每格和 <see cref="Screen"/> 一樣大。</summary>
     public static readonly Texture2D DyedCloth = Load("tiles/dyed_cloth");
@@ -215,7 +224,8 @@ public static class Art
     /// <param name="rim">描邊顏色，不給就不描。</param>
     /// <param name="poseTime">指定的動作已經播了幾秒；翻滾中則是已經滾了幾秒。</param>
     /// <param name="walked">腳步用的水平位置；畫布已經移到角色身上時要另外給。</param>
-    public static void DrawPlayer(CanvasItem c, PlayerView p, Vector2 feet, float time, Color tint, Pose pose = Pose.Auto, float poseTime = 0, Color? rim = null, float? walked = null)
+    /// <param name="still">站著沒動幾秒了，站久了會休息一下。</param>
+    public static void DrawPlayer(CanvasItem c, PlayerView p, Vector2 feet, float time, Color tint, Pose pose = Pose.Auto, float poseTime = 0, Color? rim = null, float? walked = null, float still = 0)
     {
         // 每人錯開相位，站在一起時才不會整齊劃一地呼吸
         float t = time + p.Id * .37f;
@@ -236,7 +246,7 @@ public static class Art
             { OnGround: false } => (2, p.Vel.Y < -120 ? 3 : p.Vel.Y < 120 ? 4 : 5),
             _ when running => (1, stride),
             _ when pose == Pose.Cheer && poseTime * 9 < 7 => (6, (int)(poseTime * 9)),
-            _ => (0, (int)(t * 4) % 4),
+            _ => Resting(p.Profession, still) ?? (0, (int)(t * 4) % 4),
         };
         // 寬度給負值即水平翻轉
         var at = new Rect2(Mathf.Round(feet.X) - Cell / 2, Mathf.Round(feet.Y) - FootY, p.Facing < 0 ? -Cell : Cell, Cell);
@@ -257,12 +267,19 @@ public static class Art
         }
     }
 
+    /// <summary>站了 <paramref name="still"/> 秒時該畫休息的哪一格，還沒到時間就是 null。</summary>
+    private static (int Row, int Frame)? Resting(Profession job, float still)
+    {
+        int step = still < RestAfter ? -1 : (int)((still - RestAfter) % RestEvery * 6);
+        return step >= 0 && step < Rests[(int)job].Length ? (7, Rests[(int)job][step]) : null;
+    }
+
     /// <summary>不在對局裡的角色：剛換裝扮時做一次勝利動作，再回到待機。</summary>
     /// <param name="dye">沒指定就是職業原本的衣服。</param>
     public static void DrawFigure(CanvasItem c, Profession job, Color? dye, Vector2 feet, float since)
     {
         int step = (int)(since * 9);
-        (int row, int frame) = step < 7 ? (6, step) : (0, (int)(since * 4) % 4);
+        (int row, int frame) = step < 7 ? (6, step) : Resting(job, since) ?? (0, (int)(since * 4) % 4);
         c.DrawTextureRectRegion(dye is { } color ? Sheet(job, color) : Skins[(int)job], new(feet - new Vector2(Cell / 2, FootY), Cell, Cell), new(frame * Cell, row * Cell, Cell, Cell));
     }
 
@@ -276,10 +293,11 @@ public static class Art
     public static AtlasTexture Head(Profession p) => new() { Atlas = Skins[(int)p], Region = new(15, 9, 18, 16) };
 
     /// <summary>讓半身像動起來：<paramref name="cheer"/> 是選定後過了幾秒，先做一次勝利動作，再回到待機呼吸；<paramref name="dazed"/> 則是被炸暈。</summary>
-    public static void AnimatePortrait(AtlasTexture portrait, float cheer, bool dazed = false)
+    /// <param name="job">給了職業，久了就會做那個職業的休息動作。</param>
+    public static void AnimatePortrait(AtlasTexture portrait, float cheer, bool dazed = false, Profession? job = null)
     {
         int step = (int)(cheer * 9);
-        (int row, int frame) = dazed ? (3, 2 + (int)(cheer * 8) % 3) : step < 7 ? (6, step) : (0, (int)(cheer * 4) % 4);
+        (int row, int frame) = dazed ? (3, 2 + (int)(cheer * 8) % 3) : step < 7 ? (6, step) : (job is { } own ? Resting(own, cheer) : null) ?? (0, (int)(cheer * 4) % 4);
         portrait.Region = new(8 + frame * Cell, 4 + row * Cell, 32, 36);
     }
 

@@ -51,6 +51,12 @@ public partial class Audio(Settings settings) : Node
     private int _next, _combo;
     private float _lastCoin = -1;
 
+    /// <summary>左右各分幾段聲像（加上正中央 Master 共 7 段）；最大只偏到 0.75，耳機才不會單耳無聲。</summary>
+    private const int PanSteps = 3;
+    private const float MaxPan = .75f, PanRange = 360f;
+    private static readonly StringName[] PanBuses =
+        [.. Enumerable.Range(-PanSteps, PanSteps * 2 + 1).Select(i => (StringName)(i == 0 ? "Master" : i < 0 ? $"PanL{-i}" : $"PanR{i}"))];
+
     public Audio() : this(new()) { }
 
     public static Audio? Instance { get; private set; }
@@ -59,8 +65,9 @@ public partial class Audio(Settings settings) : Node
     {
         Instance = this;
         GetViewport().GuiFocusChanged += Moved;
-        // 多個爆炸同時響也不會破音
-        AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = -1 });
+        // 多個爆炸同時響也不會破音；所有聲像子匯流排皆送回 Master 經過同一個限幅器
+        if (AudioServer.GetBusEffectCount(0) == 0) AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = -1 });
+        SetupPanBuses();
         for (int i = 0; i < Voices; i++) AddChild(_voices[i] = new());
         string[] tracks = ["music", "night", "stream", "rush"];
         for (int i = 0; i < tracks.Length; i++) _score.SetSyncStream(i, Track(tracks[i]));
@@ -72,6 +79,26 @@ public partial class Audio(Settings settings) : Node
         Blend();
         _home.Play();
     }
+
+    /// <summary>建立左右聲像子匯流排（同時支援單聲道與雙聲道音檔）並全部匯回 Master。</summary>
+    private static void SetupPanBuses()
+    {
+        for (int i = -PanSteps; i <= PanSteps; i++)
+        {
+            if (i == 0) continue;
+            StringName name = PanBuses[i + PanSteps];
+            if (AudioServer.GetBusIndex(name) >= 0) continue;
+            int bus = AudioServer.BusCount;
+            AudioServer.AddBus(bus);
+            AudioServer.SetBusName(bus, name);
+            AudioServer.SetBusSend(bus, "Master");
+            AudioServer.AddBusEffect(bus, new AudioEffectPanner { Pan = (float)i / PanSteps * MaxPan });
+        }
+    }
+
+    /// <summary>依聲源水平偏移決定聲像分段；offsetX 為 0（介面音效、自己的動作）必回正中央 Master。</summary>
+    public static int PanSlot(float offsetX) =>
+        PanSteps + (int)MathF.Round(Math.Clamp(offsetX / PanRange, -1f, 1f) * PanSteps);
 
     private static AudioStreamOggVorbis Track(string name)
     {
@@ -158,7 +185,7 @@ public partial class Audio(Settings settings) : Node
         for (int i = 0; i < volumes.Length; i++) _score.SetSyncStreamVolume(i, Mathf.Max(Silent, Mathf.LinearToDb(volumes[i])));
     }
 
-    /// <param name="offset">聲源相對於自己角色的位置；越遠越小聲。</param>
+    /// <param name="offset">聲源相對於自己角色的位置；越遠越小聲，左右偏移則分到對應的聲像匯流排。</param>
     public void Play(Sound sound, Vector2 offset = default, float pitch = 1)
     {
         float volume = settings.SoundVolume * Mathf.Pow(Mathf.Max(0, 1 - offset.Length() / Range), 1.5f);
@@ -167,6 +194,7 @@ public partial class Audio(Settings settings) : Node
         int free = Enumerable.Range(0, Voices).Select(i => (_next + i) % Voices).FirstOrDefault(i => !_voices[i].Playing, _next);
         AudioStreamPlayer voice = _voices[free];
         _next = (free + 1) % Voices;
+        voice.Bus = PanBuses[PanSlot(offset.X)];
         voice.Stream = _streams[(int)sound];
         voice.VolumeLinear = volume;
         voice.PitchScale = pitch * (float)GD.RandRange(.96, 1.04);

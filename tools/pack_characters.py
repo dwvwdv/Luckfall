@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image, ImageEnhance
 
 CELL, COLUMNS, FOOT_ROW = 48, 9, 37  # FOOT_ROW 要等於 Art.FootY - 1
-ROWS = ["idle", "run", "jump", "hurt", "throw", "cast", "victory"]
+ROWS = ["idle", "run", "jump", "hurt", "throw", "cast", "victory", "rest"]
 SKINS = ["talisman_adept", "formation_master", "fortune_teller", "commoner", "shadow_puppeteer"]
 ATLAS = Path(__file__).resolve().parent.parent / "assets/characters"
 
@@ -23,6 +23,17 @@ def grade(strip):
     rgb = ImageEnhance.Brightness(ImageEnhance.Color(strip.convert("RGB")).enhance(1.45)).enhance(1.12)
     rgb.putalpha(alpha)
     return rgb
+
+
+def settle(art, atlas):
+    """顏色換成圖集裡最接近的。後來補畫的動作才不會深淺不同，衣服也才換得了色。"""
+    known = np.unique(atlas[atlas[..., 3] > 0][:, :3], axis=0).astype(int)
+    solid = art[..., 3] > 0
+    if len(known) == 0:
+        return
+    seen, at = np.unique(art[solid][:, :3], axis=0, return_inverse=True)
+    nearest = [known[(((known - c) * (3, 4, 2)) ** 2).sum(axis=1).argmin()] for c in seen.astype(int)]
+    art[solid, :3] = np.array(nearest, np.uint8)[at.reshape(-1)]
 
 
 def drop_specks(cell, smallest=5):
@@ -66,6 +77,8 @@ def main(source):
             strip = source / skin / f"{name}.png"
             if strip.exists():
                 art = np.array(grade(Image.open(strip).convert("RGBA")))
+                if name == "rest":
+                    settle(art, atlas[: i * CELL])
                 row[:] = 0
                 row[:, : art.shape[1]] = art
             for x in range(0, row.shape[1], CELL):
