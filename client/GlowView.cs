@@ -27,12 +27,15 @@ public sealed partial class GlowView : Node2D
     public GlowView(IEnumerable<(Art.Prop Prop, Vector2 Center)> decor)
     {
         Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
-        Vector2[] lit = [.. decor.Where(d => Lit.Contains(d.Prop)).Select(d => d.Center)];
+        Vector2[] lit = Lamps(decor);
         // 燈不會動，自己一層只畫一次
         _lamps.UseParentMaterial = true;
         _lamps.Draw += () => { foreach (Vector2 at in lit) _lamps.DrawTexture(Small, (at - Small.GetSize() / 2).Round(), Lamp); };
         AddChild(_lamps);
     }
+
+    /// <summary>會發光的擺飾各在哪裡。</summary>
+    public static Vector2[] Lamps(IEnumerable<(Art.Prop Prop, Vector2 Center)> decor) => [.. decor.Where(d => Lit.Contains(d.Prop)).Select(d => d.Center)];
 
     public override void _Ready() => SetProcess(false);
 
