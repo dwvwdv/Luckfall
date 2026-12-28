@@ -18,6 +18,12 @@ public static class Handheld
         return (Mathf.Max(0, safe.Position.X * scale), Mathf.Max(0, (width - safe.End.X) * scale));
     }
 
+    /// <summary>省電時每秒畫 30 格，手機比較不燙。規則本來就是每秒 30 次，不影響勝負。</summary>
+    public static void SavePower(bool on)
+    {
+        if (Is) Engine.MaxFps = on ? 30 : 0;
+    }
+
     // 安卓 16 起，按一次返回鍵會通知兩次：按鍵一次、系統的返回一次。用滑的只有後者
     private static readonly System.Lazy<bool> BackTwice = new(() => Engine.HasSingleton("JavaClassWrapper")
         && Engine.GetSingleton("JavaClassWrapper").Call("wrap", "android.os.Build$VERSION").AsGodotObject()?.Get("SDK_INT").AsInt32() >= 36);
