@@ -284,7 +284,6 @@ public partial class Hud : CanvasLayer
         _touch = new(job, Watching, Online);
         _touch.MenuRequested += () => ResumeRequested?.Invoke();
         _touch.ChatRequested += () => ChatRequested?.Invoke();
-        _touch.Visible = !Rewatching;
         _root.AddChild(_touch);
         _help = Ui.Text(Help(), 24, Palette.PaperShade);
         PanelContainer strip = _strip = Ui.Plate(_help);
@@ -480,7 +479,7 @@ public partial class Hud : CanvasLayer
     public override void _Process(double delta)
     {
         _refreshAgain?.Invoke();
-        _touch.Visible = PlayerInput.UsingTouch && _overlay == null && !_over;
+        _touch.Visible = PlayerInput.UsingTouch && !Rewatching && _overlay == null && !_over;
         Art.AnimatePortrait(_portrait, _cheer += (float)delta, _dazed);
         if (_tick > 0)
         {

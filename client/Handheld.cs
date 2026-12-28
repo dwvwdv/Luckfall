@@ -59,7 +59,8 @@ public static class Handheld
         if (link == "") return null;
         // 從「最近使用的程式」重新打開時，系統會把上次的連結再給一次
         bool old = (intent.Call("getFlags").AsInt32() & fromHistory) != 0;
-        intent.Call("setData", default);
+        // 只寫 default 會變成沒有參數，清不掉
+        intent.Call("setData", default(Variant));
         return old ? null : link;
     }
 

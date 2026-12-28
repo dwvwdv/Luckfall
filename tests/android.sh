@@ -163,11 +163,16 @@ follow() { adb shell am start -W -a android.intent.action.VIEW -c android.intent
 follow friend/H9RDCE; sleep 25
 shot 22-link-friend
 adb shell input keyevent HOME; sleep 3
+pid=$(adb shell pidof $app)
 follow join/CD4E; sleep 8
 shot 23-link-again
+[ "$(adb shell pidof $app)" = "$pid" ] || { echo "點連結讓遊戲重開了"; return 1; }
 adb shell input tap $(at 236 314); sleep 20
 shot 24-link-joined
 adb shell cat /data/data/$app/files/settings.cfg | grep 'room="CD4E"' || { echo "沒有去連結的房間"; log | tail -40; return 1; }
+# 處理過的連結回到主頁就不該再提
+adb shell input keyevent BACK; sleep 8
+shot 25-link-done
 clean
 }
 

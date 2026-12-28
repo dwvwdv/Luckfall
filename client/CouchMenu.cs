@@ -17,11 +17,15 @@ public partial class CouchMenu(Settings settings) : Panel
 
     private CouchPilot[] _pilots = [];
     private Side[] _sides = [];
+    private readonly ArenaMap?[] _own = [.. Enumerable.Range(0, ArenaStore.Slots).Select(slot => ArenaStore.Load(slot) is { } d && ArenaCheck.Run(d).Count == 0 ? d.Build() : null)];
     private readonly HBoxContainer _body = Ui.Row();
     private readonly Label _title = Ui.Centered("", 36, Palette.Cinnabar), _mode = Ui.Text("", 24, Palette.Cinnabar), _rules = Ui.Centered("", 24, Palette.InkSoft), _wiring = Ui.Centered("", 24, Palette.Jade);
+    private Button _mapButton = null!, _lengthButton = null!, _botButton = null!;
+    private ArenaDraft? _today;
+    private LobbyMenu.ArenaPicker? _picker;
     private float _wait;
 
-    public event Action? StartRequested, BackRequested;
+    public event Action? StartRequested, BackRequested, RosterChanged;
 
     public CouchMenu() : this(new()) { }
 
@@ -36,6 +40,9 @@ public partial class CouchMenu(Settings settings) : Panel
 
     public override void _Ready()
     {
+        // 空的或還沒通過檢查的自訂場地不能開打，退回隨機
+        if (ArenaStore.Slot(settings.Map) is { } slot && _own[slot] == null || settings.Map >= Maps.All.Count) settings.Map = -1;
+        if (FreshArena.Today() is { IsCompletedSuccessfully: true, Result: { } draft }) _today = draft;
         Palette.Assign([.. Enumerable.Repeat(Teams.None, CouchPilot.Most)]);
         VBoxContainer box = Ui.Screen(this);
         box.AddThemeConstantOverride("separation", 10);
@@ -44,19 +51,29 @@ public partial class CouchMenu(Settings settings) : Panel
         HBoxContainer mode = Ui.Row(_mode, _rules);
         box.AddChild(mode);
         box.AddChild(_wiring);
-        Button back = Ui.Small("返回（Esc）", Leave);
-        // 方向鍵與空白鍵是選職業用的，不能同時按到按鈕
-        back.FocusMode = FocusModeEnum.None;
-        box.AddChild(Ui.Row(back));
+        _mapButton = NoFocus("", OpenPicker);
+        _lengthButton = NoFocus("", NextLength);
+        _botButton = NoFocus("", NextBot);
+        Button back = NoFocus("返回（Esc）", Leave);
+        box.AddChild(Ui.Row(_mapButton, _lengthButton, _botButton, back));
         CouchPilot.DropMissing();
-        Seat();
+        Seat(false);
+    }
+
+    /// <summary>方向鍵與空白鍵是選職業用的，這一頁的按鈕都不拿焦點。</summary>
+    private static Button NoFocus(string text, Action pressed)
+    {
+        Button b = Ui.Small(text, pressed);
+        b.FocusMode = FocusModeEnum.None;
+        return b;
     }
 
     private Profession Job(int seat) => seat == 0 ? settings.Profession : settings.Guests[seat - 1];
 
     /// <summary>依人數重排；有人進出時大家重新準備。</summary>
-    private void Seat()
+    private void Seat(bool changed)
     {
+        if (changed) RosterChanged?.Invoke();
         int crew = CouchPilot.Crew;
         foreach (Side old in _sides) old.QueueFree();
         _pilots = [.. Enumerable.Range(0, crew).Select(i => new CouchPilot(i))];
@@ -69,7 +86,14 @@ public partial class CouchMenu(Settings settings) : Panel
 
     public override void _Process(double delta)
     {
-        if (CouchPilot.DropMissing()) Seat();
+        if (_today == null && FreshArena.Today() is { IsCompletedSuccessfully: true, Result: { } draft })
+        {
+            _today = draft;
+            if (settings.Map == ArenaStore.Daily) Describe();
+        }
+        // 選場地視窗開著時停掉選職業與準備，也不倒數開局
+        if (_picker != null) { _wait = 0; return; }
+        if (CouchPilot.DropMissing()) Seat(true);
         for (int i = 0; i < _sides.Length; i++)
         {
             Buttons tapped = _pilots[i].Tapped();
@@ -88,10 +112,16 @@ public partial class CouchMenu(Settings settings) : Panel
                 if (i == 0) settings.Profession = side.Job; else settings.Guests[i - 1] = side.Job;
                 Audio.Instance?.Play(Audio.Sound.Move);
             }
-            if (!tapped.HasFlag(Buttons.Down)) continue;
-            settings.Couch = (CouchMode)(((int)settings.Couch + 1) % Enum.GetValues<CouchMode>().Length);
-            Audio.Instance?.Play(Audio.Sound.Move);
-            Describe();
+            if (tapped.HasFlag(Buttons.Down))
+            {
+                settings.Couch = (CouchMode)(((int)settings.Couch + 1) % Enum.GetValues<CouchMode>().Length);
+                Audio.Instance?.Play(Audio.Sound.Move);
+                Describe();
+            }
+            if (settings.Couch == CouchMode.Trail) continue;
+            if (tapped.HasFlag(Buttons.Up)) { Audio.Instance?.Play(Audio.Sound.Move); OpenPicker(); return; }
+            if (tapped.HasFlag(Buttons.Bomb)) NextLength();
+            if (tapped.HasFlag(Buttons.Skill) && settings.Couch != CouchMode.Duel) NextBot();
         }
         _wiring.Text = Wiring();
         _wait = _sides.All(s => s.Ready) ? _wait + (float)delta : 0;
@@ -100,6 +130,68 @@ public partial class CouchMenu(Settings settings) : Panel
         if (settings.Couch != CouchMode.Trail && settings.Map is ArenaStore.Fresh or ArenaStore.Daily) _wiring.Text = "正在排場地，馬上就好……";
         settings.Save();
         StartRequested?.Invoke();
+    }
+
+    private string MapName()
+    {
+        if (settings.Map == ArenaStore.Daily) return _today is { } d ? $"今日「{d.Name}」" : "今日場地";
+        if (settings.Map == ArenaStore.Fresh) return "全新場地";
+        if (ArenaStore.Slot(settings.Map) is { } slot && _own[slot] is { } own) return own.Name != "" ? own.Name : ArenaEditor.NameOf(slot);
+        return settings.Map >= 0 && settings.Map < Maps.All.Count ? Maps.All[settings.Map].Name : "隨機";
+    }
+
+    private void PickMap(int map)
+    {
+        settings.Map = map;
+        Audio.Instance?.Play(Audio.Sound.Move);
+        Describe();
+    }
+
+    private void OpenPicker()
+    {
+        if (_picker != null || settings.Couch == CouchMode.Trail) return;
+        _wait = 0;
+        int skipped = Maps.All.Count(m => settings.Skipped.Contains(m.Name));
+        string randomAbout = skipped > 0
+            ? skipped < Maps.All.Count ? $"每一局隨機挑一張場地，跳過 {skipped} 張" : "每一局隨機挑一張場地；全都不抽，只好照挑"
+            : "每一局隨機挑一張場地";
+        LobbyMenu.ArenaPicker.Entry[] entries =
+        [
+            new("隨機", "?", null, randomAbout, Palette.Ink, settings.Map == -1, () => PickMap(-1)),
+            new("今日場地", "今", _today?.Build(), _today is { } d ? $"今日場地「{d.Name}」，每天一張，大家拿到的都一樣" : "每天一張，大家拿到的都一樣", Palette.Ink, settings.Map == ArenaStore.Daily, () => PickMap(ArenaStore.Daily)),
+            new("全新場地", "新", null, "每一局都現排一張沒人玩過的場地", Palette.Ink, settings.Map == ArenaStore.Fresh, () => PickMap(ArenaStore.Fresh)),
+            .. Enumerable.Range(0, ArenaStore.Slots).Where(slot => _own[slot] != null).Select(slot =>
+            {
+                ArenaMap own = _own[slot]!;
+                int mapId = ArenaStore.MapOf(slot);
+                return new LobbyMenu.ArenaPicker.Entry(own.Name != "" ? own.Name : ArenaEditor.NameOf(slot), "", own, MapCard.Gimmicks(own), Palette.Jade, settings.Map == mapId, () => PickMap(mapId));
+            }),
+            .. Enumerable.Range(0, Maps.All.Count).Select(i => new LobbyMenu.ArenaPicker.Entry(Maps.All[i].Name, "", Maps.All[i], MapCard.Blurb(i), Palette.Ink, settings.Map == i, () => PickMap(i), settings.Skipped.Contains(Maps.All[i].Name))),
+        ];
+        _picker = new(entries);
+        _picker.Closed += () =>
+        {
+            _picker = null;
+            // 剛關掉視窗時手把 A / B 或鍵盤可能還按著，不能算成選職業或準備
+            foreach (CouchPilot p in _pilots) p.Forget();
+        };
+        AddChild(_picker);
+    }
+
+    private void NextLength()
+    {
+        if (_picker != null || settings.Couch == CouchMode.Trail) return;
+        settings.MatchSeconds = RoomSettings.NextLength(settings.MatchSeconds);
+        Audio.Instance?.Play(Audio.Sound.Move);
+        Describe();
+    }
+
+    private void NextBot()
+    {
+        if (_picker != null || settings.Couch is CouchMode.Duel or CouchMode.Trail) return;
+        settings.BotLevel = (BotLevel)(((int)settings.BotLevel + 1) % BotTuning.All.Count);
+        Audio.Instance?.Play(Audio.Sound.Move);
+        Describe();
     }
 
     private static string Wiring()
@@ -113,27 +205,33 @@ public partial class CouchMenu(Settings settings) : Panel
 
     private void Describe()
     {
-        if (settings.Couch == CouchMode.Trail)
+        bool trail = settings.Couch == CouchMode.Trail;
+        _mapButton.Visible = _lengthButton.Visible = !trail;
+        _botButton.Visible = !trail && settings.Couch != CouchMode.Duel;
+        _mapButton.Text = $"場地：{MapName()}";
+        _lengthButton.Text = Ui.LengthText(settings.MatchSeconds);
+        _botButton.Text = $"電腦：{BotTuning.All[(int)settings.BotLevel].Name}";
+        if (trail)
         {
-            var trail = new Trail(true);
-            _mode.Text = $"一起闖關　第 {trail.Passed + 1} 關「{trail.Map.Name}」";
-            _rules.Text = $"{BotTuning.All[(int)trail.Now.Level].Name}電腦，一人進{Trail.Goal(trail.Now.Need)}就過關　剩 {trail.Incense} 炷香";
+            var run = new Trail(true);
+            _mode.Text = $"一起闖關　第 {run.Passed + 1} 關「{run.Map.Name}」";
+            _rules.Text = $"{BotTuning.All[(int)run.Now.Level].Name}電腦，一人進{Trail.Goal(run.Now.Need)}就過關　剩 {run.Incense} 炷香";
             return;
         }
         int players = Players(settings);
         _mode.Text = settings.Couch switch { CouchMode.Duel => players == 2 ? "兩人單挑" : $"只有{CouchPilot.People(players)}，沒有電腦", CouchMode.Melee => $"{players} 人混戰", _ => $"同隊打電腦（{players / 2} 對 {players / 2}）" };
-        string bots = settings.Couch == CouchMode.Duel ? "" : $"　電腦：{BotTuning.All[(int)settings.BotLevel].Name}";
-        _rules.Text = $"{Ui.LengthText(settings.MatchSeconds)}{bots}　場地、時間等在上一頁改";
+        _rules.Text = settings.Couch == CouchMode.Duel ? "按「拋」換場地　「放」換時間" : "按「拋」換場地　「放」換時間　「技能」換電腦";
     }
 
     public override void _UnhandledInput(InputEvent e)
     {
+        if (_picker != null) return;
         if (e is InputEventJoypadButton { ButtonIndex: JoyButton.Start } start)
         {
             GetViewport().SetInputAsHandled();
             if (!start.Pressed || !CouchPilot.Toggle(start.Device)) return;
             Audio.Instance?.Play(Audio.Sound.Ready);
-            Seat();
+            Seat(true);
             return;
         }
         // 手把的 B 在這裡是技能鍵，不能當成返回

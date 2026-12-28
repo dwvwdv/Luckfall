@@ -48,6 +48,8 @@ public sealed class CouchPilot(int seat) : IPilot
     private static readonly List<int> Joined = [];
     /// <summary>現在幾個人。</summary>
     public static int Crew => 2 + Joined.Count;
+    /// <summary>目前以 3P、4P 加入的手把順序，用來判斷座位有沒有換人。</summary>
+    public static int[] Roster() => [.. Joined];
     public static string People(int count) => $"{"一兩三四"[count - 1]}人";
 
     /// <summary>這支手把加入，已經加入的就退出。回傳人數有沒有變。</summary>
@@ -102,6 +104,13 @@ public sealed class CouchPilot(int seat) : IPilot
         if (_frame == Engine.GetProcessFrames()) return;
         _frame = Engine.GetProcessFrames();
         (_was, _now) = (_now, Read(seat));
+    }
+
+    /// <summary>把目前按著的鍵當作原本就按著，放開再按才算新按。</summary>
+    public void Forget()
+    {
+        _frame = Engine.GetProcessFrames();
+        _was = _now = Read(seat);
     }
 
     private Buttons Collect(Func<int, bool> active)

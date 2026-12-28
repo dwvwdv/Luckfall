@@ -66,4 +66,83 @@ public class DemoTests
         Assert.NotEqual(0, Run(Find("屏風")).Fallen);
         Assert.True(Run(Find("洞口")).Players[0].Motion.Pos.X > 12 * ArenaMap.TileSize);
     }
+
+    [Fact]
+    public void Practice_resets_foes_each_cycle_without_moving_the_player()
+    {
+        Demo demo = Find("算命師");
+        MatchSim sim = demo.Begin();
+        // 先讓玩家往左移動一段，並把對手打偏且弄暈
+        for (int t = 0; t < 20; t++) demo.Step(sim, t, Buttons.Left);
+        Vec2 playerPos = sim.Players[0].Motion.Pos;
+        sim.Players[1].Motion.Pos = new(2 * ArenaMap.TileSize, 6 * ArenaMap.TileSize);
+        sim.Players[1].Motion.Stun = 25;
+        sim.Players[1].Luck = 10;
+
+        // 走到下一個循環開始（tick == demo.Length），只重設對手，不動玩家
+        for (int t = 20; t < demo.Length; t++) demo.Step(sim, t, Buttons.None);
+        Vec2 beforeReset = sim.Players[0].Motion.Pos;
+        Assert.True(beforeReset.X < playerPos.X + 1f);
+        demo.Step(sim, demo.Length, Buttons.None);
+
+        Vec2 expectedFoe = new(demo.Starts[1].X * ArenaMap.TileSize, demo.Starts[1].Floor * ArenaMap.TileSize);
+        Assert.Equal(expectedFoe.X, sim.Players[1].Motion.Pos.X, 1);
+        Assert.Equal(expectedFoe.Y, sim.Players[1].Motion.Pos.Y, 1);
+        Assert.Equal(0, sim.Players[1].Motion.Stun);
+        Assert.Equal(sim.Config.StartingLuck, sim.Players[1].Luck);
+        Assert.Equal(beforeReset.X, sim.Players[0].Motion.Pos.X, 1);
+
+        // 重設後的第二輪對手仍照劇本走到前面放爆竹
+        bool foeBombed = false;
+        for (int t = demo.Length + 1; t < demo.Length + 40; t++)
+        {
+            demo.Step(sim, t, Buttons.None);
+            foeBombed |= sim.Bombs.Any(b => b.OwnerId == 1);
+        }
+        Assert.True(foeBombed);
+    }
+
+    [Theory]
+    [InlineData("大爆竹", Trick.Big), InlineData("沖天炮", Trick.Rocket), InlineData("連珠炮", Trick.Scatter)]
+    public void Practice_refills_trick_bombs_after_they_explode(string name, Trick trick)
+    {
+        Demo demo = Find(name);
+        MatchSim sim = demo.Begin();
+        Assert.Equal(trick, sim.Players[0].Trick);
+        // 放出特殊爆竹後手上變空
+        demo.Step(sim, 0, Buttons.Bomb);
+        Assert.Equal(Trick.None, sim.Players[0].Trick);
+        // 等爆竹爆完，練習模式會自動補回同一種特殊爆竹
+        for (int t = 1; t <= sim.Config.BombFuseTicks + 10; t++) demo.Step(sim, t, Buttons.None);
+        Assert.Equal(trick, sim.Players[0].Trick);
+    }
+
+    [Fact]
+    public void Practice_keeps_shadow_puppeteer_able_to_cast_and_drives_decoys()
+    {
+        Demo demo = Find("皮影師");
+        MatchSim sim = demo.Begin();
+        var puppeteer = new Puppeteer(new NavGraph(sim.Map), 3);
+        sim.Players[0].Luck = 0;
+
+        demo.Step(sim, 0, Buttons.Skill, puppeteer);
+        Assert.True(sim.Players[0].Luck >= Professions.DecoyCost);
+        Assert.NotEmpty(sim.Decoys);
+
+        Vec2 start = sim.Decoys[0].Body.Motion.Pos;
+        for (int t = 1; t <= 20; t++) demo.Step(sim, t, Buttons.None, puppeteer);
+        Assert.True(sim.Players[0].Luck >= Professions.DecoyCost);
+        Assert.NotEmpty(sim.Decoys);
+        Assert.NotEqual(start, sim.Decoys[0].Body.Motion.Pos);
+    }
+
+    [Theory, MemberData(nameof(Names))]
+    public void Practice_mode_steps_cleanly_for_every_demo(string name)
+    {
+        Demo demo = Find(name);
+        MatchSim sim = demo.Begin();
+        var puppeteer = new Puppeteer(new NavGraph(sim.Map), 3);
+        for (int t = 0; t <= demo.Length + 10; t++) demo.Step(sim, t, t == 5 ? Buttons.Skill : Buttons.None, puppeteer);
+        Assert.Equal(MatchPhase.Playing, sim.Phase);
+    }
 }
