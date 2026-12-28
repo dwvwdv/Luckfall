@@ -318,7 +318,7 @@ public partial class Main : Node
     private readonly MapOrder _order = new(new((ulong)Random.Shared.NextInt64()));
     private int _lastPicked = -1;
 
-    private int PickMap() => _lastPicked = _order.Next(_lastPicked, _settings.PlayerCount);
+    private int PickMap() => _lastPicked = _order.Next(_lastPicked, _settings.PlayerCount, _settings.Skipped);
 
     private void StartSolo()
     {

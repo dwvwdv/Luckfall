@@ -34,6 +34,8 @@ public sealed class Settings
     public Twist Twist { get; set; }
     /// <summary>單機對局指定的天候；空的是每局隨機。</summary>
     public Weather? Sky { get; set; }
+    /// <summary>單機選「隨機」時不想抽到的場地，記名稱。</summary>
+    public HashSet<string> Skipped { get; private set; } = [];
     /// <summary>自己開的房要不要用電腦補位，記住上次在大廳的選擇。單機一定有電腦。</summary>
     public bool RoomBots { get; set; } = true;
     /// <summary>自己當房主時上次選的電腦、時間、人數與系列賽，下次開房沿用；還沒選過是空的。場地、玩法與開不開放路人每次重新決定。</summary>
@@ -112,6 +114,7 @@ public sealed class Settings
         s.BotLevel = (BotLevel)Math.Clamp(file.GetValue("solo", "level", (int)s.BotLevel).AsInt32(), 0, BotTuning.All.Count - 1);
         s.Twist = (Twist)Math.Clamp(file.GetValue("solo", "twist", 0).AsInt32(), 0, Twists.All.Count - 1);
         s.Sky = file.GetValue("solo", "sky", -1).AsInt32() is >= 0 and var sky && sky <= (int)Weather.Night ? (Weather)sky : null;
+        s.Skipped = [.. file.GetValue("solo", "skipped", "").AsString().Split(',', StringSplitOptions.RemoveEmptyEntries)];
         int seconds = file.GetValue("solo", "seconds", s.MatchSeconds).AsInt32();
         if (RoomSettings.Lengths.Contains(seconds)) s.MatchSeconds = seconds;
         s.Title = file.GetValue("player", "title", "").AsString();
@@ -169,6 +172,7 @@ public sealed class Settings
         file.SetValue("solo", "seconds", MatchSeconds);
         file.SetValue("solo", "twist", (int)Twist);
         file.SetValue("solo", "sky", Sky is { } sky ? (int)sky : -1);
+        file.SetValue("solo", "skipped", string.Join(',', Skipped));
         file.SetValue("solo", "easing", _easing);
         file.SetValue("audio", "sound", SoundVolume);
         file.SetValue("audio", "music", MusicVolume);

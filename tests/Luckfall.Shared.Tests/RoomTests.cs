@@ -488,6 +488,25 @@ public class RoomTests
         Assert.Equal(fit.Length, firsts.Count); // 每一張都有機會當第一張
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(8)]
+    public void Skipped_arenas_are_not_drawn_unless_nothing_else_is_left(int people)
+    {
+        string[] fit = [.. Maps.All.Where(m => Maps.Suits(m, people)).Select(m => m.Name)];
+        HashSet<string> Drawn(IReadOnlySet<string> skip)
+        {
+            var order = new MapOrder(new(7));
+            var seen = new HashSet<string>();
+            for (int i = 0, at = -1; i < 40; i++) seen.Add(Maps.All[at = order.Next(at, people, skip)].Name);
+            return seen;
+        }
+        Assert.Equal(fit[2..].Order(), Drawn(new HashSet<string>(fit[..2])).Order());
+        Assert.Equal([fit[0]], Drawn(new HashSet<string>(fit[1..])));
+        // 適合這個人數的都不想抽，就照常輪，不會卡住也不會抽到不適合的
+        Assert.Equal(fit.Order(), Drawn(new HashSet<string>(fit)).Order());
+    }
+
     [Fact]
     public void Rooms_do_not_all_open_on_the_same_arena()
     {
