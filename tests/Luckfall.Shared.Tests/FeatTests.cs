@@ -1,0 +1,68 @@
+using Luckfall.Shared;
+
+namespace Luckfall.Tests;
+
+public class FeatTests
+{
+    [Fact]
+    public void Every_built_in_arena_has_its_own_feat_that_fits_one_line()
+    {
+        string[] all = [.. Maps.All.Select(Feat.How)];
+        Assert.All(all, how => Assert.InRange(how.Length, 1, 22));
+        Assert.Equal(all.Length, all.Distinct().Count());
+    }
+
+    [Fact]
+    public void Arenas_players_drew_have_none()
+    {
+        var copy = new ArenaMap("廟埕", Maps.Courtyard.Rows);
+        Assert.Equal("", Feat.How(copy));
+        Assert.False(new Feat(copy, 0).Step(At(copy, 0, default, default), [Hit(1, 0)]));
+    }
+
+    [Theory]
+    [InlineData(60, true)]
+    [InlineData(120, false)]
+    public void Grotto_counts_a_hit_soon_after_the_passage(int wait, bool counts)
+    {
+        ArenaMap map = Maps.Grotto;
+        var feat = new Feat(map, 0);
+        Vec2 left = new(20, 200), right = new(map.PixelWidth - 20, 200), foe = new(400, 200);
+        Assert.False(feat.Step(At(map, 0, left, foe), [Hit(1, 0)]));
+        for (int t = 1; t < wait; t++) Assert.False(feat.Step(At(map, t, right, foe), []));
+        Assert.Equal(counts, feat.Step(At(map, wait, right, foe), [Hit(1, 0)]));
+    }
+
+    [Fact]
+    public void Hitting_yourself_or_being_hit_does_not_count()
+    {
+        ArenaMap map = Maps.Cliff;
+        var feat = new Feat(map, 0);
+        MatchSnapshot high = At(map, 0, new(100, 100), new(100, 400));
+        Assert.False(feat.Step(high, [Hit(0, 0), Hit(0, 1)]));
+        Assert.True(feat.Step(high, [Hit(1, 0)]));
+    }
+
+    [Fact]
+    public void Leitai_needs_three_hits_within_five_seconds()
+    {
+        var feat = new Feat(Maps.Leitai, 0);
+        bool On(int tick) => feat.Step(At(Maps.Leitai, tick, new(100, 100), new(200, 100)), [Hit(1, 0)]);
+        Assert.False(On(0));
+        Assert.False(On(100));
+        Assert.False(On(160));
+        Assert.True(On(200));
+    }
+
+    private static GameEvent Hit(int foe, int by) => new(EventKind.PlayerHit, default, foe, by);
+
+    private static MatchSnapshot At(ArenaMap map, int tick, Vec2 me, Vec2 foe)
+    {
+        MatchSnapshot s = MatchSnapshot.Capture(new(map, ["我", "他"], 1), 0);
+        return new()
+        {
+            Tick = tick, Phase = MatchPhase.Playing, CountdownLeft = 0, TicksLeft = 100, PendingNatural = null, Orbs = [], Zones = [], Bags = [], Decoys = [], Bombs = [], Fallen = 0, SkillCooldown = 0,
+            Players = [s.Players[0] with { Pos = me, OnGround = true }, s.Players[1] with { Pos = foe, OnGround = true }],
+        };
+    }
+}
