@@ -113,11 +113,14 @@ public sealed class BackendClient
         _client = new(uri.Scheme, uri.Host, uri.Port, ServerKey) { Timeout = 8, GlobalRetryConfiguration = new(300, 1) };
     }
 
+    /// <summary>剛才的登入建立了新帳號。</summary>
+    public bool Created { get; private set; }
+
     /// <summary>用裝置編號登入，第一次會建立帳號並取好名字。</summary>
     public Task SignIn(string deviceId, string firstName, CancellationToken cancel = default) => Guard(async () =>
     {
         _session = await _client.AuthenticateDeviceAsync(deviceId, canceller: cancel);
-        _device = deviceId;
+        (_device, Created) = (deviceId, _session.Created);
         await Load(cancel);
         if (Profile!.Name == "") await Rename(firstName, cancel);
     });
@@ -204,6 +207,15 @@ public sealed class BackendClient
     /// <summary>自己的另一台裝置登入用的代碼，5 分鐘內有效，只能用一次。</summary>
     public Task<string> DeviceCode(CancellationToken cancel = default) =>
         Guard(async () => (await Call<Dictionary<string, string>>("device_code", new { }, cancel))["code"]);
+
+    /// <summary>其他裝置都登出，只留這一台。</summary>
+    public Task SignOutOthers(CancellationToken cancel = default) => Guard(async () =>
+    {
+        await Call<Dictionary<string, string>>("device_logout", new { device = _device }, cancel);
+        // 登入憑證全部作廢了，這一台換一張新的
+        _session = await _client.AuthenticateDeviceAsync(_device!, create: false, canceller: cancel);
+        await Load(cancel);
+    });
 
     /// <summary>用別台裝置上的代碼改用那個帳號，並把新的裝置編號綁上去。</summary>
     public Task SwitchToDevice(string code, string newDeviceId, CancellationToken cancel = default) => Guard(async () =>
