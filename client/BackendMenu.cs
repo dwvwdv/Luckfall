@@ -698,9 +698,11 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     }));
 
     /// <summary>和一位好友比戰績；移除好友也在這裡，免得在名單上手滑。</summary>
-    private void ShowFriend(Friend f, FriendRecord? past) => Run("讀取中……", async () =>
+    /// <param name="focus">從哪一場的詳情回來，焦點就回到那一列。</param>
+    private void ShowFriend(Friend f, FriendRecord? past, string? focus = null) => Run("讀取中……", async () =>
     {
         FriendProfile? his = null;
+        Button? target = null;
         // 後端還沒更新時沒有這項，仍要能移除好友
         try { his = await _backend!.FriendProfile(f.Id, _closed.Token); }
         catch (BackendException) { }
@@ -716,7 +718,15 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
                 Compare("真人對局", me.Matches, he.Matches), Compare("奪運", me.Wins, he.Wins), Compare("最高氣運", me.BestLuck, he.BestLuck)]));
             if (his.Recent is { Length: > 0 } recent)
                 left.AddChild(List([Line(false, Cell("最近幾次同場", 330, Palette.InkSoft), Cell("你", 110, Palette.InkSoft, true), Cell("對方", 110, Palette.InkSoft, true)),
-                    .. recent.Select(v => Line(false, Cell(When(v.Time), 200, Palette.InkSoft), Cell(MapName(v.Map), 120), Place(v.Mine, v.His), Place(v.His, v.Mine)))]));
+                    .. recent.Select(v =>
+                    {
+                        PanelContainer line = Line(false, Cell(When(v.Time), 200, Palette.InkSoft), Cell(MapName(v.Map), 120), Place(v.Mine, v.His), Place(v.His, v.Mine));
+                        if (v.MatchId is not { } id) return line;
+                        // 只有列入戰績的才會出現在這裡
+                        Button open = Ui.Cover(line, () => ShowMatch(new(id, v.Time, v.Map, v.Mine, v.Players, 0, 0, true), () => ShowFriend(f, past, id)));
+                        if (id == focus) target = open;
+                        return line;
+                    })]));
             Control jobs = JobTable(his.Jobs);
             jobs.SizeFlagsVertical = SizeFlags.ShrinkBegin;
             Add(left, jobs);
@@ -729,7 +739,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             if (!sure) { sure = true; Say($"要移除 {f.Name} 的話再按一次", true); return; }
             Run("處理中……", async () => { await _backend!.RemoveFriend(f.Id, _closed.Token); await LoadFriends(); });
         }), back);
-        back.GrabFocus();
+        (target ?? back).GrabFocus();
 
         static Label Place(int rank, int other) => Cell($"第 {rank} 名", 110, rank < other ? Palette.Cinnabar : Palette.Ink, true);
 

@@ -68,4 +68,77 @@ public class MatchTapeTests
             MatchTape.Load(noisy);
         }
     }
+
+    [Fact]
+    public void Single_frame_step_clamps_to_tape_bounds()
+    {
+        Assert.Equal(0, MatchTape.Step(0, 0, 1));
+        Assert.Equal(0, MatchTape.Step(0, 0, -1));
+        Assert.Equal(0, MatchTape.Step(0, 1, 1));
+        Assert.Equal(0, MatchTape.Step(0, 1, -1));
+        Assert.Equal(1, MatchTape.Step(0, 10, 1));
+        Assert.Equal(0, MatchTape.Step(0, 10, -1));
+        Assert.Equal(9, MatchTape.Step(9, 10, 1));
+        Assert.Equal(8, MatchTape.Step(9, 10, -1));
+        Assert.Equal(4, MatchTape.Step(5, 10, -1));
+        Assert.Equal(6, MatchTape.Step(5, 10, 1));
+    }
+
+    [Fact]
+    public void Next_and_prev_blast_step_cleanly_through_all_hits_without_getting_stuck()
+    {
+        const int lead = 2 * MatchConfig.TickRate; // 60
+        int[] blasts = [100, 300, 500];
+
+        Assert.Equal(-1, MatchTape.NextBlast([], 0, lead));
+        Assert.Equal(-1, MatchTape.PrevBlast([], 100, lead));
+
+        // 連按下一炸：依序跳到 40 → 240 → 440 → 繞回 40
+        int at = MatchTape.NextBlast(blasts, 0, lead);
+        Assert.Equal(40, at);
+        at = MatchTape.NextBlast(blasts, at, lead);
+        Assert.Equal(240, at);
+        at = MatchTape.NextBlast(blasts, at, lead);
+        Assert.Equal(440, at);
+        at = MatchTape.NextBlast(blasts, at, lead);
+        Assert.Equal(40, at);
+
+        // 連按上一炸：從最後一炸後面開始，440 → 240 → 40 → 繞回 440
+        at = MatchTape.PrevBlast(blasts, 600, lead);
+        Assert.Equal(440, at);
+        at = MatchTape.PrevBlast(blasts, at, lead);
+        Assert.Equal(240, at);
+        at = MatchTape.PrevBlast(blasts, at, lead);
+        Assert.Equal(40, at);
+        at = MatchTape.PrevBlast(blasts, at, lead);
+        Assert.Equal(440, at);
+
+        // 跳到最後一炸（440）後正在播放，還沒演到炸中（500）時再按上一炸，仍要往前一炸而不是卡在同一炸
+        Assert.Equal(240, MatchTape.PrevBlast(blasts, 440 + 15, lead));
+        Assert.Equal(240, MatchTape.PrevBlast(blasts, 499, lead));
+        // 已經看過 500 那一炸後再按上一炸，會先回到 440 重看那一炸
+        Assert.Equal(440, MatchTape.PrevBlast(blasts, 520, lead));
+
+        // 炸中時間早於 Lead 時起跳格不小於 0，連按也不卡在開頭
+        int[] early = [30, 200];
+        Assert.Equal(140, MatchTape.NextBlast(early, 0, lead));
+        Assert.Equal(0, MatchTape.NextBlast(early, 140, lead));
+        Assert.Equal(140, MatchTape.PrevBlast(early, 250, lead));
+        Assert.Equal(0, MatchTape.PrevBlast(early, 140, lead));
+        Assert.Equal(140, MatchTape.PrevBlast(early, 0, lead));
+    }
+
+    [Fact]
+    public void BlastsOf_excludes_self_hits_and_matches_recorded_events()
+    {
+        var (file, _, _) = Record(20);
+        MatchTape tape = MatchTape.Load(file)!;
+        for (int p = 0; p < tape.Info.Cards.Length; p++)
+        {
+            int[] blasts = tape.BlastsOf(p);
+            int[] expected = [.. Enumerable.Range(0, tape.Frames.Count)
+                .Where(i => tape.Frames[i].Events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == p && e.PlayerId != p))];
+            Assert.Equal(expected, blasts);
+        }
+    }
 }

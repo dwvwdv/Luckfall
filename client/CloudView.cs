@@ -10,7 +10,7 @@ public partial class CloudView(ArenaMap map) : Node2D
     /// <summary>散開後最後幾個 tick 慢慢聚攏。</summary>
     private const float GatherTicks = 24, Solid = Cloud.Period - Cloud.GoneTicks;
     private static readonly Color Top = new("f7f6ff"), Body = new("c9cbe8"), Belly = new("959bc9"), Edge = new("454a78");
-    private readonly List<(int Left, int Right, int Row)> _clouds = [.. Runs(map)];
+    private List<(int Left, int Right, int Row)> _clouds = [.. Runs(map, new HashSet<(int, int)>())];
     private double _tick;
     private float _time;
     private bool _driven;
@@ -20,15 +20,23 @@ public partial class CloudView(ArenaMap map) : Node2D
     /// <summary>對局的時間；沒有人給的時候（編輯器裡）自己走。</summary>
     public double Tick { set => (_tick, _driven) = (value, true); }
 
-    /// <summary>左右相連的雲台算一朵。</summary>
-    private static IEnumerable<(int, int, int)> Runs(ArenaMap map)
+    /// <summary>木匠拆開的那幾格沒有雲，剩下的各自成一朵，看得出中間會踩空。</summary>
+    public void Gap(IReadOnlySet<(int X, int Y)> open)
     {
+        _clouds = [.. Runs(map, open)];
+        QueueRedraw();
+    }
+
+    /// <summary>左右相連的雲台算一朵。</summary>
+    private static IEnumerable<(int, int, int)> Runs(ArenaMap map, IReadOnlySet<(int X, int Y)> open)
+    {
+        bool Here(int x, int y) => map.CloudAt(x, y) && !open.Contains((x, y));
         for (int y = 0; y < map.Height; y++)
             for (int x = 0; x < map.Width; x++)
             {
-                if (!map.CloudAt(x, y) || map.CloudAt(x - 1, y)) continue;
+                if (!Here(x, y) || Here(x - 1, y)) continue;
                 int right = x;
-                while (map.CloudAt(right + 1, y)) right++;
+                while (Here(right + 1, y)) right++;
                 yield return (x, right, y);
             }
     }

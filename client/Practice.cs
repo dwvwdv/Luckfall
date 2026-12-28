@@ -5,7 +5,7 @@ namespace Luckfall.Client;
 
 /// <summary>在大廳等朋友時和電腦打著玩，蓋在大廳上面。用的是房間下一局的場地與玩法，成績都不記；真的開局時跟著大廳一起收掉。</summary>
 /// <param name="news">大廳現在的狀況，一直寫在畫面底下。</param>
-public partial class Practice(ArenaMap map, Twist twist, Settings settings, Func<string> news) : Control
+public partial class Practice(ArenaMap map, Twist chosen, Settings settings, Func<string> news) : Control
 {
     private const int Players = 4;
     private readonly SubViewport _port = new() { HandleInputLocally = false, GuiDisableInput = true };
@@ -15,6 +15,9 @@ public partial class Practice(ArenaMap map, Twist twist, Settings settings, Func
     private MatchView _view = null!;
     private Hud _hud = null!;
     private double _accumulator;
+
+    /// <summary>「每局不同」還不知道下一局抽到哪種，先用一般的練。</summary>
+    private readonly Twist twist = chosen == Twist.Rotate ? Twist.None : chosen;
 
     public Practice() : this(Maps.Courtyard, Twist.None, new(), () => "") { }
 

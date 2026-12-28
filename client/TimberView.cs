@@ -4,8 +4,10 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>木匠立的牆、搭的台、拆開的平台。蓋好時由下往上冒出來，快到期時閃爍，讓人知道地形要變回去了。</summary>
-public partial class TimberView : Node2D
+public partial class TimberView(ArenaMap map) : Node2D
 {
+    public TimberView() : this(Maps.Courtyard) { }
+
     private const int S = ArenaMap.TileSize, WarnTicks = 45;
     private const float RaiseSeconds = .16f;
     /// <summary>圖格的順序，見 tools/make_fx.py 的 timber。</summary>
@@ -59,8 +61,10 @@ public partial class TimberView : Node2D
                         Blit(at + new Vector2(0, Mathf.Round((1 - raised) * 6)), !Joined(-1, 0) ? StageLeft : !Joined(1, 0) ? StageRight : StageMiddle, new(tint, tint.A * raised));
                         break;
                     default:
-                        if (!Joined(-1, 0)) Blit(at, StubLeft, Colors.White);
-                        if (!Joined(1, 0)) Blit(at, StubRight, Colors.White);
+                        // 雲台沒有木頭的斷口
+                        bool cloud = map.CloudAt(x, y);
+                        if (!cloud && !Joined(-1, 0)) Blit(at, StubLeft, Colors.White);
+                        if (!cloud && !Joined(1, 0)) Blit(at, StubRight, Colors.White);
                         // 虛線標出原本的平台，快接回去時變亮
                         for (int i = 2; i < S; i += 6) DrawRect(new Rect2(at + new Vector2(i, 1), new(3, 1)), new Color(Palette.Paper, w.TicksLeft < WarnTicks && w.TicksLeft % 10 < 6 ? .95f : .4f));
                         break;

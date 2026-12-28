@@ -382,12 +382,13 @@ public partial class Main : Node
     private Trail? _trail;
     /// <summary>這一局單機的設定。</summary>
     private (int Seconds, BotLevel Level, Twist Twist) _rules;
+    private readonly TwistOrder _twists = new(new((ulong)Random.Shared.NextInt64()));
 
     private void StartSolo(ArenaMap map, Trail? trail = null, Twist twist = Twist.None)
     {
         LeaveEverything();
         (_daily, _trail) = (null, trail);
-        _rules = (_dev.MatchSeconds ?? (trail != null ? Trail.Seconds : _settings.MatchSeconds), _dev.Bots ?? trail?.Now.Level ?? _settings.BotLevel, trail?.Now.Twist ?? twist);
+        _rules = (_dev.MatchSeconds ?? (trail != null ? Trail.Seconds : _settings.MatchSeconds), _dev.Bots ?? trail?.Now.Level ?? _settings.BotLevel, trail?.Now.Twist ?? _twists.Next(twist));
         bool couch = trail?.Pair ?? _couch;
         if (couch) (_keys, _guests) = (new(new CouchPilot(0)), [.. Enumerable.Range(1, CouchPilot.Crew - 1).Select(i => new InputLatch(new CouchPilot(i)))]);
         _match = new LocalMatch(map, couch ? CouchMenu.Players(_settings) : trail != null ? Trail.Players : _settings.PlayerCount, _dev.Profession ?? _settings.Profession,
