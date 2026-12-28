@@ -616,6 +616,30 @@ def more_shouts():
     save("shout_again", mix(.85, (0, 1, phrase(.85, .4, (0, 5), (.12, 7), (.24, 5), (.36, 7), (.5, 10))), (.5, .5, drum)), .45)
 
 
+def trades():
+    """更夫倒更、蠱師埋蠱、木匠動土，以及踩中毒菇、木牆被炸壞。用自己的亂數。"""
+    own = np.random.default_rng(88)
+    env = lambda n, k: np.exp(-seconds(n) * k)
+    noise = lambda n: own.uniform(-1, 1, int(n * RATE))
+    # 倒著放的鑼越來越響，收在一聲梆子上
+    swell = (bell(.55, 294, GONG, 5) * env(.55, 2))[::-1]
+    clap = mix(.14, (0, 1, sweep(.14, 1250, 1040, 50) * env(.14, 40)), (0, .4, lowpass(noise(.04), 5000) * env(.04, 90)))
+    save("skill_rewind", mix(.75, (0, .7, swell), (.02, .35, sweep(.5, 260, 900, -2.2) * np.linspace(0, .6, int(.5 * RATE)) ** 2), (.55, 1, clap)), .5)
+    # 兩下撥土，再冒三個泡
+    dig = lambda n: (lowpass(noise(n), 1500) - lowpass(noise(n), 250)) * np.sin(np.linspace(0, np.pi, int(n * RATE))) ** 1.5
+    bubble = lambda f: sweep(.09, f, f * 1.9, 18) * np.sin(np.linspace(0, np.pi, int(.09 * RATE)))
+    save("skill_bury", mix(.62, (0, 1, dig(.13)), (.15, .8, dig(.12)), (.3, .45, bubble(320)), (.39, .4, bubble(430)), (.49, .35, bubble(560))), .45)
+    # 木槌兩下，第二下較重
+    knock = lambda f, n=.2: mix(n, (0, 1, sweep(n, f * 1.5, f, 45) * env(n, 26)), (0, .5, sweep(n, f * 2.7, f * 2.5, 45) * env(n, 45)), (0, .5, lowpass(noise(.03), 3500) * env(.03, 110)))
+    save("skill_build", mix(.42, (0, .75, knock(330)), (.17, 1, knock(262, .24))), .55)
+    # 噗地一聲，孢子散開
+    puff = noise(.45)
+    save("spore", mix(.5, (0, 1, sweep(.12, 210, 80, 30) * env(.12, 22)), (.015, .7, (lowpass(puff, 3800) - lowpass(puff, 600)) * env(.45, 9))), .5)
+    # 木板斷裂：一聲悶響與散落的碎片
+    chips = [(.03 + i * .055 + own.uniform(0, .03), .55 * .82 ** i, knock(own.uniform(420, 900), .1)) for i in range(7)]
+    save("splinter", mix(.6, (0, 1, knock(150, .25)), (0, .7, lowpass(noise(.09), 6000) * env(.09, 45)), *chips), .6)
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     effects()
@@ -638,6 +662,7 @@ if __name__ == "__main__":
     arena()
     spring()
     shadow()
+    trades()
     cloud()
     stamp()
     more_shouts()

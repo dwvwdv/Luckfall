@@ -62,7 +62,8 @@ public partial class TitleBook(Settings settings) : Panel
         table.AddThemeConstantOverride("h_separation", 28);
         table.AddThemeConstantOverride("v_separation", 0);
         int have = 0;
-        if (Career.Card(Master) is { } career) box.AddChild(career);
+        // 先做成績那頁，練成的專屬稱號才算得進總數
+        Control? career = Career.Card(Master);
         foreach ((string name, string how) in All)
         {
             int times = file.GetValue(Section, name, 0).AsInt32() + Elsewhere.Sum("titles", Section, name);
@@ -74,7 +75,13 @@ public partial class TitleBook(Settings settings) : Panel
             table.AddChild(way);
             table.AddChild(count);
         }
-        box.AddChild(table);
+        if (career == null) box.AddChild(table);
+        else
+        {
+            var (heads, pages) = Ui.Tabs(("稱號", table), ("各職業成績", career));
+            box.AddChild(heads);
+            box.AddChild(pages);
+        }
         Refresh();
         int all = All.Length + Titles.Mastery.Count;
         Button done = Ui.Button("完成", () => _close());

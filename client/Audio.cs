@@ -9,13 +9,13 @@ public enum Tune { Day, Night, Stream }
 /// <summary>音效與背景音樂。音檔由 tools/make_audio.py 合成。</summary>
 public partial class Audio(Settings settings) : Node
 {
-    // SkillTalisman 起的五項順序必須與 Profession 相同，ShoutFortune 起的四項與 ShoutCatchMe 起的各項必須與 Shouts.Lines 相同
-    public enum Sound { Jump, Place, Explode, Hit, Coin, Natural, SkillTalisman, SkillFormation, SkillFortune, SkillRoll, SkillShadow, Ward, Tick, Start, Finish, Click, Drum, Bag, Rocket, Splash, Whoosh, Passage, Topple, ShoutFortune, ShoutGiveBack, ShoutClose, ShoutThanks, Step, Land, Victory, Settled, Ready, Fuse, Move, Score, Chime, Firework, Simmer, Geyser, ExplodeSharp, ExplodeCrackle, ExplodeWet, ExplodeFar, Fray, StepWet, StepSnow, Stamp,
+    // SkillTalisman 起的八項順序必須與 Profession 相同，ShoutFortune 起的四項與 ShoutCatchMe 起的各項必須與 Shouts.Lines 相同
+    public enum Sound { Jump, Place, Explode, Hit, Coin, Natural, SkillTalisman, SkillFormation, SkillFortune, SkillRoll, SkillShadow, SkillRewind, SkillBury, SkillBuild, Ward, Tick, Start, Finish, Click, Drum, Bag, Rocket, Splash, Whoosh, Passage, Topple, ShoutFortune, ShoutGiveBack, ShoutClose, ShoutThanks, Step, Land, Victory, Settled, Ready, Fuse, Move, Score, Chime, Firework, Simmer, Geyser, ExplodeSharp, ExplodeCrackle, ExplodeWet, ExplodeFar, Fray, StepWet, StepSnow, Stamp, Spore, Splinter,
         ShoutCatchMe, ShoutDontRun, ShoutTogether, ShoutRetreat, ShoutPretty, ShoutSorry, ShoutWait, ShoutHelp, ShoutHaha, ShoutNoWay, ShoutSpareMe, ShoutAgain }
 
     private static readonly string[] Files =
-        ["jump", "place", "explode", "hit", "coin", "natural", "skill_talisman", "skill_formation", "skill_fortune", "skill_roll", "skill_shadow", "ward", "tick", "start", "finish", "click", "drum", "bag", "rocket", "splash", "whoosh", "passage", "topple",
-         "shout_fortune", "shout_giveback", "shout_close", "shout_thanks", "step", "land", "victory", "settled", "ready", "fuse", "move", "score", "chime", "firework", "simmer", "geyser", "explode_sharp", "explode_crackle", "explode_wet", "explode_far", "fray", "step_wet", "step_snow", "stamp",
+        ["jump", "place", "explode", "hit", "coin", "natural", "skill_talisman", "skill_formation", "skill_fortune", "skill_roll", "skill_shadow", "skill_rewind", "skill_bury", "skill_build", "ward", "tick", "start", "finish", "click", "drum", "bag", "rocket", "splash", "whoosh", "passage", "topple",
+         "shout_fortune", "shout_giveback", "shout_close", "shout_thanks", "step", "land", "victory", "settled", "ready", "fuse", "move", "score", "chime", "firework", "simmer", "geyser", "explode_sharp", "explode_crackle", "explode_wet", "explode_far", "fray", "step_wet", "step_snow", "stamp", "spore", "splinter",
          "shout_catchme", "shout_dontrun", "shout_together", "shout_retreat", "shout_pretty", "shout_sorry", "shout_wait", "shout_help", "shout_haha", "shout_noway", "shout_spareme", "shout_again"];
     private const int Voices = 16;
     /// <summary>超過這個距離（像素）就聽不見。</summary>
