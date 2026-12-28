@@ -3,10 +3,10 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>單機的成績，綁了信箱的帳號會加上別台裝置的：打過幾局、贏過幾局，各場地的最高氣運，以及贏過多強的電腦。</summary>
+/// <summary>單機的成績，綁了信箱的帳號會加上別台裝置的：打過幾局、贏過幾局，各場地的最高氣運，贏過多強的電腦，以及學會哪些絕活。</summary>
 public static class SoloRecords
 {
-    private const string Path = "user://solo.cfg", Total = "total", Best = "best", Beaten = "beaten", Rival = "rival";
+    private const string Path = "user://solo.cfg", Total = "total", Best = "best", Beaten = "beaten", Learned = "feat", Rival = "rival";
 
     private static string Key(string place, int seconds, BotLevel level) => $"{place}_{seconds}_{(int)level}";
 
@@ -19,6 +19,23 @@ public static class SoloRecords
         var file = new ConfigFile();
         file.Load(Path);
         return Maps.All.Select(m => (m.Name, Level: BeatenIn(file, m.Name))).Where(m => m.Level >= 0).ToDictionary(m => m.Name, m => (BotLevel)Math.Min(m.Level, BotTuning.All.Count - 1));
+    }
+
+    /// <summary>使出過絕活（<see cref="Feat"/>）的場地。</summary>
+    public static HashSet<string> Feats()
+    {
+        var file = new ConfigFile();
+        file.Load(Path);
+        return [.. Maps.All.Select(m => m.Name).Where(m => file.GetValue(Learned, m, 0).AsInt32() + Elsewhere.Sum("solo", Learned, m) > 0)];
+    }
+
+    /// <summary>記下使出了這張場地的絕活。一使出就存，中途離開也算。</summary>
+    public static void KeepFeat(string place)
+    {
+        var file = new ConfigFile();
+        file.Load(Path);
+        file.SetValue(Learned, place, 1);
+        file.Store(Path);
     }
 
     /// <summary>在這張場地贏過多強的電腦，沒贏過是 -1。</summary>
@@ -83,7 +100,8 @@ public static class SoloRecords
     /// <param name="place">記在哪張場地底下。</param>
     /// <param name="name">寫給玩家看的場地名。</param>
     /// <param name="seconds">對局長度。時間愈長、電腦愈弱，氣運愈高，所以分開比。</param>
-    public static string Add(string place, string name, int seconds, BotLevel level, int luck, bool won)
+    /// <param name="feat">這一局第一次使出這張場地的絕活。</param>
+    public static string Add(string place, string name, int seconds, BotLevel level, int luck, bool won, bool feat)
     {
         var file = new ConfigFile();
         // 讀不到就當作第一次打
@@ -103,7 +121,7 @@ public static class SoloRecords
         }
         file.Store(Path);
         (matches, wins) = (All(file, "matches"), All(file, "wins"));
-        string record = first ? $"　第一次在{name}奪運！" : best == 0 ? "" : luck > best ? $"　{name}氣運新高！原本是 {best}" : $"　你在{name}最高拿過 {best}";
+        string record = first ? $"　第一次在{name}奪運！" : feat ? $"　學會{name}的絕活！" : best == 0 ? "" : luck > best ? $"　{name}氣運新高！原本是 {best}" : $"　你在{name}最高拿過 {best}";
         return $"單機 {matches} 局　奪運 {wins} 次{record}";
     }
 }

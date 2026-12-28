@@ -44,6 +44,8 @@ const CODE = /^[2-9A-HJ-NP-Z]{6}$/;
 const PRESENCE_SECONDS = 20;
 /** 進房後由遊戲伺服器的登記續期，離開房間或閃退後這麼久就不再是對局中。 */
 const PLAYING_SECONDS = 40;
+/** 開放的房間最多列幾間，畫面一頁剛好放得下。 */
+const OPEN_ROOMS = 5;
 /** 上次上線的時間最多這麼久寫一次資料庫；只用來顯示幾分鐘前、幾天前。 */
 const SEEN_SECONDS = 300;
 /** 約好的時間最遠可以是多久以後，以及過了多久就不再顯示。 */
@@ -71,6 +73,8 @@ interface FriendRow { id: string; name: string; state: string; place: string; ro
 /** 房裡發出的邀請會記下是哪一台，因為配對的房間不是用房號決定在哪台。 */
 /** skipped：對方按了「略過」，讓邀請的人知道不用等。 */
 interface Invite { room: string; server: string; skipped?: boolean; waiting?: boolean }
+/** 房主開放路人加入、現在還進得去的房間；name 是裡面的其中一人，waiting 是還在大廳等人，left 是這一局還剩幾秒。 */
+interface OpenRoom { server: string; room: string; name: string; players: number; waiting: boolean; left: number }
 interface Report { matchId: string; map: number; seconds: number; casual: boolean; players: ReportedPlayer[] }
 
 function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, initializer: nkruntime.Initializer) {
@@ -321,8 +325,9 @@ function rpcServerHeartbeat(ctx: nkruntime.Context, logger: nkruntime.Logger, nk
   });
   const now = Math.floor(Date.now() / 1000);
   const key = { collection: "servers", key: s.id, userId: SYSTEM_USER };
-  if (s.maxRooms === 0) { nk.storageDelete([key]); return "{}"; }
+  if (s.maxRooms === 0) { nk.storageDelete([key]); nk.localcacheDelete("open:" + s.id); return "{}"; }
   announceRoom(ctx, logger, nk, s.players || []);
+  keepOpenRooms(nk, s.id, s.players || []);
   const value: GameServer = { id: s.id, host: s.host, port: s.port, rooms: s.rooms, maxRooms: s.maxRooms, cert: s.cert, version: s.version || 0, open: s.open || 0, time: now };
   const isNew = nk.storageRead([key]).length === 0;
   nk.storageWrite([{ collection: key.collection, key: key.key, userId: key.userId, value: value, permissionRead: 0, permissionWrite: 0 }]);
@@ -407,6 +412,35 @@ function announceRoom(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkru
   });
 }
 
+function keepOpenRooms(nk: nkruntime.Nakama, server: string, players: { id: string; room: string; waiting?: boolean; open?: boolean; ends?: number }[]): void {
+  const rooms: { [room: string]: { id: string; players: number; waiting: boolean; ends: number } } = {};
+  players.forEach(function (p) {
+    const room = cleanRoom(p.room);
+    if (p.open !== true || room === "") return;
+    if (rooms[room]) rooms[room].players++;
+    else rooms[room] = { id: p.id, players: 1, waiting: p.waiting === true, ends: p.ends || 0 };
+  });
+  const codes = Object.keys(rooms);
+  if (codes.length === 0) { nk.localcacheDelete("open:" + server); return; }
+  // 還在等人的排前面
+  codes.sort(function (a, b) { return Number(rooms[b].waiting) - Number(rooms[a].waiting) || rooms[b].players - rooms[a].players; });
+  const kept = codes.slice(0, OPEN_ROOMS), names = displayNames(nk, kept.map(function (c) { return rooms[c].id; }));
+  nk.localcachePut("open:" + server, JSON.stringify(kept.map(function (c) {
+    return { server: server, room: c, name: names[rooms[c].id] || DEFAULT_NAME, players: rooms[c].players, waiting: rooms[c].waiting, ends: rooms[c].ends };
+  })), PLAYING_SECONDS);
+}
+
+/** 這些伺服器上開放的房間，還在等人的在前面。 */
+function openRooms(nk: nkruntime.Nakama, servers: GameServer[]): OpenRoom[] {
+  const now = Math.floor(Date.now() / 1000);
+  let all: any[] = [];
+  servers.forEach(function (s) { all = all.concat(JSON.parse(nk.localcacheGet("open:" + s.id, "[]"))); });
+  all.sort(function (a, b) { return Number(b.waiting) - Number(a.waiting) || b.players - a.players; });
+  return all.slice(0, OPEN_ROOMS).map(function (r) {
+    return { server: r.server, room: r.room, name: r.name, players: r.players, waiting: r.waiting, left: Math.max(0, r.ends - now) };
+  });
+}
+
 /** 湊到人之後，每人各拿到同一個房號與自己的票證。 */
 function onMatched(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, matches: nkruntime.MatchmakerResult[]): void {
   const version = Number(String(matches[0].properties["version"]).substr(1));
@@ -433,7 +467,7 @@ function displayNames(nk: nkruntime.Nakama, ids: string[]): { [id: string]: stri
   return names;
 }
 
-/** 不等配對直接進場：沒有房號進公開房，有房號就和朋友同房，空位由電腦補上；from 是要去哪位好友那裡，先看他的邀請，再看他現在的房間。 */
+/** 不等配對直接進場：沒有房號進公開房，有房號就和朋友同房，空位由電腦補上；server 是從開放的房間清單選的；from 是要去哪位好友那裡，先看他的邀請，再看他現在的房間。 */
 function rpcPlay(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
   const name = displayNames(nk, [id])[id];
@@ -451,6 +485,12 @@ function rpcPlay(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime
     server = servers.filter(function (s) { return s.id === invite.server; })[0] || null;
     // 換到別台的同名房間只會自己一個人等；那台已經重開過才照房號找
     if (onOther(live, servers, invite)) throw fail(nkruntime.Codes.UNIMPLEMENTED, "朋友的遊戲版本和你不同");
+  }
+  if (typeof p.server === "string") {
+    // 只認清單上的，不能拿來指定任意一台
+    const open = openRooms(nk, servers).filter(function (r) { return r.server === p.server && r.room === room; })[0];
+    server = open ? servers.filter(function (s) { return s.id === open.server; })[0] : null;
+    if (server === null) throw fail(nkruntime.Codes.NOT_FOUND, "這間房已經滿了，或不再開放");
   }
   server = server || serverForRoom(nk, servers, room);
   if (server === null) throw fail(nkruntime.Codes.UNAVAILABLE, "目前沒有可用的遊戲伺服器");
@@ -612,7 +652,7 @@ function rpcFriends(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   rows.forEach(function (r) { r.seen = seen[r.id] || 0; r.plan = plans[r.id] || 0; });
   return JSON.stringify({ code: code, friends: rows, plan: plans[id] || 0, online: countOnline(nk, [id], PRESENCE_SECONDS), playing: busy ? busy.open : 0,
     rooms: live.length === 0 ? "none" : servers.length > 0 && !servers.some(hasRoom) ? "full" : "",
-    searching: othersSearching(nk, id, clientVersion(p.version), p.searching === true) });
+    searching: othersSearching(nk, id, clientVersion(p.version), p.searching === true), open: openRooms(nk, servers) });
 }
 
 /** 最近幾場同場的真人，新的在前，不含自己與已經刪除的帳號。指定 only 就只看那一場。 */

@@ -172,6 +172,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _rest = Ui.Small("", () => { if (Lobby is { } l) session.Client.Rest(!l.Seats[l.LocalSeat].Rest); });
         _rest.CustomMinimumSize = new(124, 0);
         // 疊在職業說明的右下角，那裡本來就空著，不會把整頁撐高
+        // 比一般的小按鈕矮一點，才不會壓到下面那排設定
+        foreach (string state in (string[])["normal", "hover", "pressed"]) _rest.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 16, 7));
         _picker.AddCorner(_rest);
         _picker.Picked += p => { if (session.Client.State == NetState.Lobby) session.Client.Pick(p); };
         HBoxContainer middle = Ui.Row(_table = Ui.Plate(seats, "inset", 12), _picker);
@@ -393,6 +395,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             if (row < order.Length && order[row] is var i) _seats[row].Show(lobby.Seats[i], Array.IndexOf(lineup, i), i == lobby.HostSeat, i == lobby.LocalSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
         }
         _vacant.Visible = lobby.Seats.Length == 1;
+        _vacant.Text = !lobby.CanOpen ? "朋友加入後會出現在這裡"
+            : room.Open ? "線上的人都看得到這間房，\n有人加入會出現在這裡"
+            : "朋友加入後會出現在這裡。\n想多找幾個人，把「路人」改成可加入";
         // 不能改的設定只是文字，手把不該停在上面
         foreach (Button b in (Button[])[_map, _fill, _level, _length, _open, _twist, _series])
         {
@@ -408,6 +413,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     {
         private readonly AtlasTexture _head = Art.Head(Profession.Commoner);
         private readonly Label _name = Ui.Text("", 24, Palette.Ink), _title = Ui.Text("", 24, Palette.Gold.Darkened(.4f)), _state = Ui.Text("", 24, Palette.Ink);
+        private readonly TextureRect _badge = Flourish.Picture("");
         private const int Gap = 6;
         private Button _evict = null!;
         /// <summary>按過一次，再按才真的請離，免得手滑。</summary>
@@ -443,7 +449,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             Arm(false);
             AddThemeConstantOverride("separation", Gap);
             _title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            foreach (Control c in (Control[])[Ui.Picture(_head, 2), _name, _title, _state, _evict]) AddChild(c);
+            _badge.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            foreach (Control c in (Control[])[Ui.Picture(_head, 2), _name, _badge, _title, _state, _evict]) AddChild(c);
         }
 
         public override void _Draw()
@@ -470,8 +477,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             _state.LabelSettings.FontColor = s.Ready ? Palette.Jade : Palette.InkSoft;
             // 名字長、又有「請離」時放不下就不寫，整列不能變寬
             _title.Text = "";
-            float used = GetChildren().OfType<Control>().Where(c => c.Visible).Sum(c => c.GetCombinedMinimumSize().X + Gap) - Gap;
             string title = Titles.Worn[s.Title];
+            _badge.Visible = Flourish.Of(title) != null;
+            if (Flourish.Of(title) is { } frame) ((AtlasTexture)_badge.Texture).Region = Flourish.Region(frame);
+            float used = GetChildren().OfType<Control>().Where(c => c.Visible).Sum(c => c.GetCombinedMinimumSize().X + Gap) - Gap;
             if (used + _title.GetThemeDefaultFont().GetStringSize(title, fontSize: 24).X <= Size.X) _title.Text = title;
         }
     }

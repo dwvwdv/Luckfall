@@ -659,7 +659,7 @@ public partial class MatchView : Node2D
         if (_audio != null) _audio.Dusk = dusk;
         Vector2 view = GetViewportRect().Size / Zoom, corner = _camera.GetScreenCenterPosition() - view / 2;
         // 左上的狀態、中間的時鐘、右上的氣運榜，尺寸與 Hud 相同
-        _hint.Clear(PlayerPos(_localId), delta);
+        _hint.Clear(Crew > 1 ? Enumerable.Range(0, Crew).Select(PlayerPos) : [PlayerPos(_localId)], delta);
         _hint.Avoid([new(corner, 180, 70), new(corner + new Vector2(view.X / 2 - 30, 0), 60, 52),
             new(corner + new Vector2(view.X - BoardMargin, 0), BoardMargin, BoardHeight)]);
         QueueRedraw();
@@ -899,7 +899,10 @@ public partial class MatchView : Node2D
             bool foe = p.Id == _grudge && (_grudgeUntil - _time > 2 || _time % .3f < .2f);
             // 「仇」字印排在名字左邊，一起占位
             int stamp = foe ? 16 : 0;
-            var box = new Rect2(Mathf.Max(2, Mathf.Round(feet.X - size.X / 2) - stamp), Mathf.Round(feet.Y - 33) - font - crown, size.X + stamp, font + crown);
+            // 戴著的稱號整局掛在名字前面；分身也要掛，否則看得出是假的
+            int? badge = Staged ? null : Flourish.Of(TitleOf(p.Id));
+            int pin = badge == null ? 0 : Flourish.Size + 2;
+            var box = new Rect2(Mathf.Max(2, Mathf.Round(feet.X - (size.X + pin) / 2) - stamp), Mathf.Round(feet.Y - 33) - font - crown, size.X + stamp + pin, font + crown);
             for (int i = 0; i < _names.Count; i++)
             {
                 if (!box.Intersects(_names[i])) continue;
@@ -908,17 +911,19 @@ public partial class MatchView : Node2D
             }
             _names.Add(box);
             if (!decoy) _bubbles.Avoid(p.Id, box);
-            Vector2 at = new(box.Position.X + stamp + inset, box.End.Y - 1);
+            Vector2 at = new(box.Position.X + stamp + pin + inset, box.End.Y - 1);
             if (title != "")
             {
-                Vector2 over = new(box.Position.X + stamp + Mathf.Round((size.X - wide) / 2), at.Y - above);
+                Vector2 over = new(box.Position.X + stamp + Mathf.Round((size.X + pin - wide) / 2), at.Y - above);
                 DrawStringOutline(_font, over, title, HorizontalAlignment.Left, -1, font, 4, Palette.Ink);
                 DrawString(_font, over, title, HorizontalAlignment.Left, -1, font, Palette.Gold);
             }
             DrawStringOutline(_font, at, name, HorizontalAlignment.Left, -1, font, 4, Palette.Paper);
             DrawString(_font, at, name, HorizontalAlignment.Left, -1, font, ink);
+            if (badge is { } frame) Flourish.Draw(this, frame, new(at.X - 1 - pin / 2f, at.Y - 4), 1);
             if (foe)
             {
+                at.X -= pin;
                 DrawRect(new Rect2(at.X - 16, at.Y - 11, 14, 14), Palette.Ink);
                 DrawRect(new Rect2(at.X - 15, at.Y - 10, 12, 12), Palette.Cinnabar);
                 DrawString(_font, new(at.X - 15, at.Y), "仇", HorizontalAlignment.Left, -1, font, Palette.Paper);

@@ -23,6 +23,7 @@ public partial class SoloMenu(Settings settings) : Panel
     /// <summary>剛從新手的設定換回一般的，說一聲；動過任何選項就不再提。</summary>
     private bool _grown;
     private readonly Dictionary<string, BotLevel> _wins = SoloRecords.Wins();
+    private readonly HashSet<string> _feats = SoloRecords.Feats();
     private readonly MapCard.Thumb[] _cells = new MapCard.Thumb[ArenaStore.Slots];
 
     public event Action? StartRequested, TrailRequested, CouchRequested, BackRequested;
@@ -133,7 +134,7 @@ public partial class SoloMenu(Settings settings) : Panel
 
     private Button MapButton(int index, ButtonGroup group)
     {
-        var thumb = new MapCard.Thumb(2, 26) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", ArenaStore.Daily => "今", < -1 => "+", _ => "?" }, Seal = Seal(index) };
+        var thumb = new MapCard.Thumb(2, 26) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", ArenaStore.Daily => "今", < -1 => "+", _ => "?" }, Seal = Seal(index), Skilled = index >= 0 && _feats.Contains(Maps.All[index].Name) };
         thumb.Show(index >= 0 ? Maps.All[index] : ArenaStore.Slot(index) is { } slot ? _own[slot]?.Build() : null);
         if (ArenaStore.Slot(index) is { } own) _cells[own] = thumb;
         if (index == ArenaStore.Daily) _todayCell = thumb;
@@ -212,7 +213,8 @@ public partial class SoloMenu(Settings settings) : Panel
             return;
         }
         _place.Text = map < 0 ? "隨機" : Maps.All[map].Name;
-        _blurb.Text = map < 0 ? "每一局隨機挑一張場地" : MapCard.Blurb(map);
+        _blurb.Text = map < 0 ? $"每一局隨機挑一張場地\n絕活學會 {_feats.Count}／{Maps.All.Count} 招"
+            : $"{MapCard.Blurb(map)}\n絕活{(_feats.Contains(Maps.All[map].Name) ? "（會了）" : "")}：{Feat.How(Maps.All[map])}";
     }
 
     private void Recall()
