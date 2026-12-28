@@ -36,7 +36,8 @@ shot() { calm; adb exec-out screencap -p > "$shots/$1.png"; }
 
 adb install -r "$apk"
 # 只有系統管理者能直接開內部的畫面，Godot 也只收那裡來的參數
-adb root
+# 剛開機時偶爾連不上，等一下再試
+adb root || { sleep 10; adb root; }
 adb wait-for-device
 sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 adb shell settings put secure immersive_mode_confirmations confirmed
