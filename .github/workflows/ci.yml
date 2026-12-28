@@ -226,6 +226,9 @@ jobs:
       # 有些開發環境只讀得到紀錄、下載不了附件，所以縮小後也寫進紀錄；存成檔名.jpg.b64 再用 base64 -d 還原
       - if: always()
         name: 把截圖寫進紀錄
+        # 測試結果前面已經定了，截圖也另外上傳；這步只是方便看，安裝卡住時不要拖垮整個工作
+        timeout-minutes: 3
+        continue-on-error: true
         run: |
           sudo apt-get install -y imagemagick > /dev/null
           for f in shots/*.png; do
