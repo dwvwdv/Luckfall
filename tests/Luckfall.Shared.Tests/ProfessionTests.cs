@@ -195,6 +195,25 @@ public class ProfessionTests(ITestOutputHelper output)
         Assert.True(sim.Players[0].Motion.Stun < sim.Config.StunTicks);
     }
 
+    /// <summary>對手越少，凡人的僵直越短；隊友不算對手，別的職業不受影響。</summary>
+    [Theory]
+    [InlineData(2, false, 50)] [InlineData(3, false, 60)] [InlineData(4, false, 80)] [InlineData(8, false, 80)] [InlineData(4, true, 60)]
+    public void Commoner_recovers_sooner_with_fewer_foes(int players, bool teams, int percent)
+    {
+        foreach (Profession job in new[] { Profession.Commoner, Profession.FormationMaster })
+        {
+            var sim = new MatchSim(Maps.Courtyard, [.. Enumerable.Range(0, players).Select(i => $"{i}")], 1, new() { CountdownTicks = 1 },
+                [.. Enumerable.Repeat(job, players)], teams ? [.. Enumerable.Range(0, players).Select(i => i % 2 == 0 ? Teams.Red : Teams.Blue)] : null);
+            sim.Step([]);
+            for (int t = 0; !sim.Players[0].Stunned; t++)
+            {
+                Assert.True(t < 200);
+                sim.Step([t == 0 ? Buttons.Bomb : Buttons.None]);
+            }
+            Assert.Equal(job == Profession.Commoner ? sim.Config.StunTicks * percent / 100 : sim.Config.StunTicks, sim.Players[0].Motion.Stun);
+        }
+    }
+
     [Theory]
     [InlineData(Profession.Commoner, true)] [InlineData(Profession.TalismanAdept, false)]
     public void Commoner_picks_up_from_further_away(Profession profession, bool reaches)
