@@ -71,7 +71,9 @@ public sealed record FriendProfile(PlayerStats Stats, JobStats[] Jobs, Versus[]?
 /// <summary>一起打完的局數，不列入戰績的也算；其中同隊幾局、贏幾局。</summary>
 public sealed record Together(int Matches, int Allied, int Won);
 /// <summary>和一位好友同場的場數，以及我名次在前的場數。</summary>
-public sealed record FriendRecord(string Id, int Matches, int Ahead);
+/// <param name="Matches">列入戰績的同場；只玩過分隊或特別玩法時是 0。</param>
+/// <param name="Played">連同不列入戰績的；舊版後端沒有。</param>
+public sealed record FriendRecord(string Id, int Matches, int Ahead, int Played = 0);
 
 /// <param name="Online">現在總共幾人在線上，含自己；後端還沒更新時是 0。</param>
 /// <param name="Playing">現在直接進場會遇到幾個真人；0 表示只有電腦。</param>
