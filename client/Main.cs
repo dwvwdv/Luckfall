@@ -678,6 +678,7 @@ public partial class Main : Node
                 (_feat, _learned) = (null, true);
                 SoloRecords.KeepFeat(_match.Map.Name);
                 _hud!.Praise("絕活！", Palette.Jade);
+                _audio?.Play(Audio.Sound.Firework);
             }
             if (_view.Scored) _hud!.Cheer();
             _hud!.Refresh(now);
