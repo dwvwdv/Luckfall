@@ -54,6 +54,10 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     public static int Waiting { get; private set; }
     /// <summary>已經說過有人在等。</summary>
     private bool _crowd;
+    /// <summary>紙牌上的邀請是幾點收到的。</summary>
+    private DateTime _asked;
+    /// <summary>人不在電腦前時錯過了邀請，這句話留到有人碰滑鼠或按鍵才開始倒數。</summary>
+    private bool _held;
     /// <summary>有新的邀請或好友申請。</summary>
     public event Action? Called;
 
@@ -92,11 +96,11 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         {
             _active = active;
             // 剛離開「線上配對」時帳號可能換過，重新讀
-            (_host, _notice, _untilPoll) = (null, "", 0);
+            (_host, _notice, _untilPoll, _held) = (null, "", 0, false);
             // 剛從房間或「線上配對」頁回來，那時就在等的好友已經看過了
             _back = active && _polled;
         }
-        _shown += delta;
+        if (_held) _shown = 0; else _shown += delta;
         _card.Visible = _active && (_notice != "" ? _shown < ShowSeconds : _host switch
         {
             null => false,
@@ -153,7 +157,15 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             _polled = true;
             _skipped.IntersectWith(hosts.Select(f => (f.Id, f.Room)));
             Friend? host = hosts.FirstOrDefault(f => !_skipped.Contains((f.Id, f.Room)));
-            if (host == null && !playing())
+            // 三分鐘內都沒有回應，多半是人剛好不在，回來時要知道誰找過
+            if (host == null && !playing() && _host is { Room: not "" } missed)
+            {
+                (_notice, _shown, _held) = ($"{missed.Name} {_asked:HH:mm} 邀請過你", 0, true);
+                // 對方還在大廳等的話，接著再問一次要不要加入
+                _told.Remove(missed.Id);
+            }
+            // 人回來之前先不說別的
+            if (host == null && !playing() && !_held)
             {
                 // 在大廳等人的好友，離開房間前只說一次，連打好幾局不會每局都來問
                 if (_back) _told.UnionWith(friends.Where(f => f.Waiting).Select(f => f.Id));
@@ -162,7 +174,7 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
                 host = friends.OrderBy(f => f.State != "asking").FirstOrDefault(f => (f.State == "asking" || f.Waiting && f.Open) && (f.Id == _host?.Id && _shown < ShowSeconds || !_told.Contains(f.Id)));
                 if (host != null) _told.Add(host.Id);
             }
-            if (host != null && (host.Id, host.Room) != (_host?.Id, _host?.Room)) { (_shown, _notice) = (0, ""); Called?.Invoke(); }
+            if (host != null && (host.Id, host.Room) != (_host?.Id, _host?.Room)) { (_shown, _notice, _held, _asked) = (0, "", false, DateTime.Now); Called?.Invoke(); }
             _host = host;
             // 打單機時先不記，回到選單才提示
             if (playing()) return;
@@ -170,7 +182,7 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             Friend[] online = [.. friends.Where(f => f.State == "friend" && f.Place != "offline")];
             string[] back = [.. online.Where(f => !_seen.TryGetValue(f.Id, out ulong last) || now - last > AwayMsec).Select(f => f.Name)];
             // 有邀請或申請要處理時，那個比較重要
-            if (host != null) return;
+            if (host != null || _held) return;
             foreach (Friend f in online) _seen[f.Id] = now;
             // 剛答應的人多半也剛上線，只說這件事就好
             if (Accepted(friends) is { } accepted) { (_notice, _shown) = (accepted, 0); return; }
@@ -323,6 +335,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         try { await _backend!.SkipInvite(from, _closed.Token); }
         catch (Exception e) when (e is BackendException or OperationCanceledException) { }
     }
+
+    public override void _Input(InputEvent e) => _held = false;
 
     public override void _UnhandledInput(InputEvent e)
     {
