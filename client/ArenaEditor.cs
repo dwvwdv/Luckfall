@@ -329,9 +329,6 @@ public partial class ArenaEditor(int slot) : Panel
             NextProblem();
             GetViewport().SetInputAsHandled();
         }
-        // 滑鼠停在畫布上按空白鍵準備拖曳平移，不要誤觸停在按鈕上的 ui_accept
-        else if (e is InputEventKey { Pressed: true, Keycode: Key.Space } && Input.MouseMode == Input.MouseModeEnum.Visible && _stage.GetGlobalRect().HasPoint(_stage.GetGlobalMousePosition()))
-            GetViewport().SetInputAsHandled();
     }
 
     public override void _UnhandledInput(InputEvent e)
@@ -618,9 +615,7 @@ public partial class ArenaEditor(int slot) : Panel
                 return true;
             }
             bool erase = e is InputEventKey { Keycode: Key.Delete or Key.Backspace } or InputEventJoypadButton { ButtonIndex: JoyButton.X };
-            // 空白鍵留給滑鼠拖曳平移，不在鍵盤繪圖模式當成落筆鍵
-            bool accept = e.IsAction("ui_accept") && e is not InputEventKey { Keycode: Key.Space };
-            if (!erase && !accept) return false;
+            if (!erase && !e.IsAction("ui_accept")) return false;
             if (e.IsEcho()) return true;
             if (e.IsPressed())
             {
@@ -687,11 +682,7 @@ public partial class ArenaEditor(int slot) : Panel
             else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Middle } mid)
             {
                 _at = Cell(mid.Position);
-                if (mid.Pressed)
-                {
-                    if (mid.DoubleClick) { _panning = PanMode.None; ResetZoom(); }
-                    else (_panning, _panStart, _panLast, _panned) = (PanMode.Middle, mid.Position, mid.Position, false);
-                }
+                if (mid.Pressed) (_panning, _panStart, _panLast, _panned) = (PanMode.Middle, mid.Position, mid.Position, false);
                 else if (_panning == PanMode.Middle)
                 {
                     bool sample = !_panned;
@@ -706,8 +697,9 @@ public partial class ArenaEditor(int slot) : Panel
                 {
                     if (!click.Pressed) _panning = PanMode.None;
                 }
-                else if (click.ButtonIndex == MouseButton.Left && click.Pressed && _from == null && Input.IsKeyPressed(Key.Space))
+                else if (click.ButtonIndex == MouseButton.Left && click.Pressed && (_from == null || _keyed) && Input.IsKeyPressed(Key.Space))
                 {
+                    (_from, _keyed, _erasing) = (null, false, false);
                     (_panning, _panStart, _panLast, _panned) = (PanMode.SpaceLeft, click.Position, click.Position, true);
                     GetViewport().GuiReleaseFocus();
                 }

@@ -455,4 +455,27 @@ public class ArenaCheckTests(ITestOutputHelper output)
         Assert.Equal(expectedProblems.Select(p => p.Text), sharedProblems.Select(p => p.Text));
         Assert.Equal(ArenaCheck.Unreached(map), ArenaCheck.Unreached(map, nav));
     }
+
+    [Fact]
+    public void Built_in_maps_pass_draft_check_and_arena_maker_is_unchanged()
+    {
+        for (int i = 0; i < Maps.All.Count; i++)
+            Assert.Empty(ArenaCheck.Run(ArenaDraft.From(i, Maps.All[i].Name)));
+
+        // 與改動前的 master 同種子輸出完全一致，確保「今日場地」不會在當天換樣
+        (ulong Seed, string Expected)[] baseline =
+        [
+            (1, "LF1-e7ZjDZehCZcyTsClXI4L0F_KB0nEB6-uALiULQyUw9nE2OWDYQ-IhVcXBCCsAdlDVBj6oIr5EBEa6FbArCYqeDGDESYVgEsX3AKS04YPNqkALJGFFIZY0yFOAAA"),
+            (7, "LF1-e7ZjDZcFlzIewKWshxsMtKQPFskAPDptgQDEsoUyQB6kjoMUFfFJItuLoIjRqYjsTR88dgag-1MR4j1lNO8SayeKfT54XBuA6U-YvTCLSbETUzIAt2QdboA3UQMA"),
+            (42, "LF1-e7ZjDZehKZcyTsClrIcLUCzlQ6IukHpbMNBTVITrR9cFloLpggCYZUApGB-oS1kZly6gFNhsiGW2inDXQnUFYNUFVQ1VC5LCHoYBqHbpofjMFk0qQA-fXbYwKR9cYYhhF1QlqgEEdKHapUe0XYhYRpMKwB9fWNMhTgAA"),
+        ];
+        foreach (var (seed, expected) in baseline)
+        {
+            ArenaDraft single = ArenaMaker.Make("測", seed, 1);
+            ArenaDraft parallel = ArenaMaker.Make("測", seed);
+            Assert.Equal(expected, single.ToCode());
+            Assert.Equal(expected, parallel.ToCode());
+            Assert.Empty(ArenaCheck.Run(parallel));
+        }
+    }
 }
