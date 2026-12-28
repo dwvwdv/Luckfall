@@ -30,6 +30,14 @@ public static class Errands
         return $"今日差事全部完成，蓋第 {Career.Count(Stamps)} 個章";
     }
 
+    /// <summary>今天的差事還差哪個職業沒用，做完了就是 null。</summary>
+    public static Profession? Wanted()
+    {
+        DateOnly day = DateOnly.FromDateTime(DateTime.Now);
+        int[] done = Load(day);
+        return Errand.On(day).Where((e, i) => done[i] < e.Need).Select(e => e.Job).FirstOrDefault(j => j != null);
+    }
+
     private static int[] Load(DateOnly day)
     {
         var file = new ConfigFile();

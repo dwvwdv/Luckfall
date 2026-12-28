@@ -9,12 +9,15 @@ public sealed record Errand(string Text, int Need, Func<Outing, int> Gain)
 {
     public const int PerDay = 3;
 
+    /// <summary>指定要用的職業，沒指定就是 null。</summary>
+    public Profession? Job { get; init; }
+
     /// <summary>同一天每次問都是同樣三件：一件累積數量，一件換職業，一件看名次或局數。</summary>
     public static Errand[] On(DateOnly day)
     {
         int n = day.DayNumber;
         var job = (Profession)(n % Professions.All.Count);
-        return [Amounts[n % Amounts.Length], new($"用{job.Info().Name}打完一局", 1, o => o.Me.Profession == job ? 1 : 0), Results[n / 2 % Results.Length]];
+        return [Amounts[n % Amounts.Length], new($"用{job.Info().Name}打完一局", 1, o => o.Me.Profession == job ? 1 : 0) { Job = job }, Results[n / 2 % Results.Length]];
     }
 
     private static readonly Errand[] Amounts =
