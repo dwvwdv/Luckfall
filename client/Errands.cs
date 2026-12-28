@@ -4,7 +4,7 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>今日差事的進度與集到的章。進度過了今天就重來；章記在 <see cref="Career"/>，換裝置也算得到。</summary>
-public static class Errands
+public static partial class Errands
 {
     private const string Path = "user://errands.cfg", Today = "today";
     /// <summary>章在生涯成績裡的名字。</summary>
@@ -61,7 +61,12 @@ public static class Errands
             Color ink = ok ? new("8fd0a0") : Palette.Paper;
             words.AddChild(Line(list[i].Text, ok ? "完成" : $"{done[i]} / {list[i].Need}", ink, ink));
         }
-        if (PalBook.NextByStamps(stamps) is { } next) words.AddChild(Ui.Text(next, 24, Palette.PaperShade));
+        // 都換到了就只寫總數，不再擺空格
+        if (PalBook.NextByStamps(stamps) is { } next)
+        {
+            words.AddChild(new StampRow(stamps));
+            words.AddChild(Ui.Text(next, 24, Palette.PaperShade));
+        }
         PanelContainer plate = Ui.Plate(words, "button", 14);
         plate.MouseFilter = Control.MouseFilterEnum.Ignore;
         return plate;
@@ -76,5 +81,30 @@ public static class Errands
         line.AddChild(name);
         line.AddChild(Ui.Text(right, 24, b));
         return line;
+    }
+
+    /// <summary>集章格：蓋過的是紅印，換得到跟班的那兩格框成金色。</summary>
+    private partial class StampRow(int stamps) : Control
+    {
+        private const int Box = 22, Gap = 6;
+
+        public StampRow() : this(0) { }
+
+        public override void _Ready() => (MouseFilter, CustomMinimumSize) = (MouseFilterEnum.Ignore, new(PalBook.MoreStamps * (Box + Gap), Box + 12));
+
+        public override void _Draw()
+        {
+            for (int i = 0; i < PalBook.MoreStamps; i++)
+            {
+                var box = new Rect2(i * (Box + Gap), 6, Box, Box);
+                bool prize = i + 1 is PalBook.FirstStamps or PalBook.MoreStamps;
+                DrawRect(box, prize ? Palette.Gold : Palette.InkSoft);
+                DrawRect(box.Grow(-2), i < stamps ? Palette.Cinnabar : Palette.Ink);
+                if (i >= stamps) continue;
+                // 印面刻一枚方孔錢，像素對齊兩倍大
+                DrawRect(box.Grow(-6), Palette.Paper);
+                DrawRect(box.Grow(-9), Palette.Cinnabar);
+            }
+        }
     }
 }

@@ -9,7 +9,7 @@ public partial class PalBook(Settings settings, Action? changed = null) : Panel
     private const string Path = "user://pals.cfg", Section = "met";
     private const int Columns = 5;
 
-    private const int FirstStamps = 3, MoreStamps = 10;
+    public const int FirstStamps = 3, MoreStamps = 10;
 
     /// <summary>順序同 <see cref="Pals.Names"/> 去掉第一個。</summary>
     private static readonly (string How, int Need, Func<int> Now)[] Ways =
