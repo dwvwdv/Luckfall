@@ -133,6 +133,7 @@ public partial class MatchView : Node2D
         }
         _murky = Skies.Dark(map) || map.Sunken;
         if (Skies.Dark(map)) AddChild(_glow = new GlowView(_arena.Decor) { ZIndex = -9 });
+        if (MothView.Lives(map)) AddChild(_moths = new(GlowView.Lamps(_arena.Decor)) { ZIndex = -8 });
         AddChild(_scraps = new ScrapView(map) { ZIndex = -8 });
         AddChild(_screens = new ScreenView(map) { ZIndex = -7 });
         _screens.Begin(first.Fallen);
@@ -197,6 +198,7 @@ public partial class MatchView : Node2D
     /// <summary>煙火在很遠的地方，聲音小。</summary>
     private static readonly Vector2 FarAway = new(300, 0);
     private ScrapView _scraps = null!;
+    private MothView? _moths;
     private GlowView? _glow;
 
     /// <summary>重播結束後把鏡頭拿回來。</summary>
@@ -229,6 +231,7 @@ public partial class MatchView : Node2D
             bool big = (Trick)e.Amount == Trick.Big;
             _arena.Shake(V(e.Pos), big ? 1.5f : 1);
             _critters?.Shake(V(e.Pos), big ? 1.5f : 1);
+            _moths?.Shake(V(e.Pos), big ? 1.5f : 1);
             _scraps.Scatter(V(e.Pos), big);
             // 關掉畫面震動的人多半也不想看到閃光
             if (ShakeOn) _glow?.Burst(V(e.Pos), big ? 1.5f : 1);
