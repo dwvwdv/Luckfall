@@ -175,6 +175,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         // 比一般的小按鈕矮一點，才不會壓到下面那排設定
         foreach (string state in (string[])["normal", "hover", "pressed"]) _rest.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 16, 7));
         _picker.AddCorner(_rest);
+        _picker.AddLink(Ui.Link("▶ 換裝扮", () => AddChild(new PalBook(settings, () => session.Dress(settings)))));
         _picker.Picked += p => { if (session.Client.State == NetState.Lobby) session.Client.Pick(p); };
         HBoxContainer middle = Ui.Row(_table = Ui.Plate(seats, "inset", 12), _picker);
         middle.AddThemeConstantOverride("separation", 28);

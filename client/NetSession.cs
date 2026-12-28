@@ -38,6 +38,14 @@ public partial class NetSession(string host, int port, Settings settings, string
     /// <summary>記座位時一起記下登入的是哪台線上伺服器。</summary>
     public string Home { private get; init; } = "";
 
+    private static int TitleId(Settings settings) => Math.Max(0, Titles.Worn.ToList().IndexOf(settings.Title));
+
+    /// <summary>在大廳換了裝扮，告訴同房的人。</summary>
+    public void Dress(Settings settings)
+    {
+        if (Client.State == NetState.Lobby) Client.Dress(TitleId(settings), settings.Pal, settings.Dye);
+    }
+
     public NetClient Client => _client;
     /// <summary>房主最近替房間排的新場地。房裡用的還是這張時，每打完一局就再送一張新的，給下一局用。</summary>
     public string FreshArena { get; set; } = "";
@@ -76,7 +84,7 @@ public partial class NetSession(string host, int port, Settings settings, string
         _timer = 0;
         _silence = new();
         _peer = new();
-        _client = new(nameOverride ?? settings.PlayerName, token, settings.Profession, room, ticket, Math.Max(0, Titles.Worn.ToList().IndexOf(settings.Title)), settings.Pal, settings.Dye) { Send = Send, Clock = () => Time.GetTicksUsec() / 1000.0 };
+        _client = new(nameOverride ?? settings.PlayerName, token, settings.Profession, room, ticket, TitleId(settings), settings.Pal, settings.Dye) { Send = Send, Clock = () => Time.GetTicksUsec() / 1000.0 };
         if (_peer.CreateClient(Resolve(host), port) != Error.Ok) { Failure = "找不到這個位址，請檢查有沒有打錯"; return; }
         if (cert == "") return;
         var trusted = new X509Certificate();
