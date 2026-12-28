@@ -97,6 +97,7 @@ function InitModule(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   initializer.registerRpc("delete_account", rpcDeleteAccount);
   initializer.registerRpc("device_code", rpcDeviceCode);
   initializer.registerRpc("device_login", rpcDeviceLogin);
+  initializer.registerRpc("device_logout", rpcDeviceLogout);
   initializer.registerRpc("play", rpcPlay);
   initializer.registerRpc("leaderboard", rpcLeaderboard);
   initializer.registerRpc("friends", rpcFriends);
@@ -943,6 +944,19 @@ function rpcDeviceLogin(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
   if (owner === "" || owner === id) throw fail(nkruntime.Codes.NOT_FOUND, "代碼不對，或已經過期");
   nk.localcacheDelete("login:" + code);
   nk.linkDevice(owner, p.device);
+  return "{}";
+}
+
+/** 只留下 device 這一台，其他裝置都登出：解除綁定，讓已經發出的登入憑證失效，還沒用掉的登入代碼也作廢。這一台會自動重新登入。 */
+function rpcDeviceLogout(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
+  const id = requireUser(ctx), keep = parse(payload).device;
+  const devices = (nk.accountGetId(id).devices || []).map(function (d) { return d.id; });
+  // 留下的那台要真的綁在這個帳號上，否則會把自己也登出
+  if (typeof keep !== "string" || devices.indexOf(keep) < 0) throw fail(nkruntime.Codes.INVALID_ARGUMENT, "編號格式不合");
+  const code = nk.localcacheGet("login_code:" + id, "");
+  if (code !== "") nk.localcacheDelete("login:" + code);
+  devices.forEach(function (d) { if (d !== keep) nk.unlinkDevice(id, d); });
+  nk.sessionLogout(id);
   return "{}";
 }
 

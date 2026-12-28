@@ -762,7 +762,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Add(Ui.Text("密碼", 24, Palette.Ink), secret);
         Button link = email == ""
             ? Small("綁定到目前帳號", () => Run("綁定中……", async () => { await _backend.LinkEmail(address, password, _closed.Token); ShowAccount(); }))
-            : Small("把密碼改成上面這個", () => Run("更改中……", async () => { await _backend.ChangePassword(password, _closed.Token); Say("密碼已更改"); }));
+            : Small("把密碼改成上面這個", () => Run("更改中……", async () => { await _backend.ChangePassword(password, _closed.Token); Say(_backend.Profile.Devices > 1 ? "密碼已更改。其他裝置還登入著，不要的話按「登出其他裝置」" : "密碼已更改"); }));
         bool warned = false;
         Button login = null!;
         login = Small("用信箱登入別的帳號", () =>
@@ -779,7 +779,15 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             // 刪完離開這一頁；留著會馬上又建立新帳號
             Run("刪除中……", async () => { await _backend.DeleteAccount(_closed.Token); Back(); });
         }), back = Return(() => ShowHome());
-        Add(Small("用代碼登入", ShowDeviceCode), delete, back);
+        bool certain = false;
+        Button others = Small("登出其他裝置", () =>
+        {
+            if (_busy) return;
+            if (!certain) { certain = true; Say($"另外 {_backend.Profile.Devices - 1} 台裝置會登出，這台不受影響。確定的話再按一次", true); return; }
+            Run("登出中……", async () => { await _backend.SignOutOthers(_closed.Token); ShowAccount(); Say("其他裝置都登出了"); });
+        });
+        others.Visible = _backend.Profile.Devices > 1;
+        Add(Small("用代碼登入", ShowDeviceCode), others, delete, back);
         TypeFirst(mail, back).GrabFocus();
     }
 
@@ -890,6 +898,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         {
             _backend = new(account.Url);
             await _backend.SignIn(account.DeviceId, settings.PlayerName, _closed.Token);
+            // 在這台登入過卻變成新帳號，不說的話會以為戰績不見了
+            if (_backend.Created && account.DeviceAt(account.Url) == account.DeviceId) notice = "原本的帳號已經從這台登出或刪除，現在是新帳號。綁過信箱的話，到「帳號」登入就能找回";
             _offline = null;
             _news = account.Confirm(_backend.Server);
             ShowHome(notice);
