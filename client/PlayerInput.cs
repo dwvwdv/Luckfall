@@ -78,7 +78,7 @@ public static class PlayerInput
     /// <summary>螢幕上那顆按鈕寫的字。</summary>
     public static string TouchName(Buttons button) => button switch
     {
-        Buttons.Left => "圓盤←", Buttons.Right => "圓盤→", Buttons.Up => "圓盤↑", Buttons.Down => "圓盤↓",
+        Buttons.Left => "圓盤←", Buttons.Right => "圓盤→", Buttons.Down => "圓盤↓",
         Buttons.Jump => "跳", Buttons.Bomb => "放", Throw => "拋", _ => "技",
     };
 

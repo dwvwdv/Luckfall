@@ -16,7 +16,7 @@ public static class Professions
         new("皮影師", "分影", $"花 {DecoyCost} 點氣運放出分身，會自己跑、替你撿氣運；{DecoyTicks / MatchConfig.TickRate} 秒後或被炸到就散，對手看不出真假", 10 * MatchConfig.TickRate),
         new("更夫", "倒更", $"回到 {RewindTicks / MatchConfig.TickRate} 秒前站的地方；身後的殘影就是會回去的位置", 14 * MatchConfig.TickRate),
         new("蠱師", "埋蠱", $"種下毒菇，對手走近才看得到，踩中會慢 {TrapSlowTicks / MatchConfig.TickRate} 秒；最多 {MaxTraps} 朵，撿氣運也較遠", 7 * MatchConfig.TickRate),
-        new("木匠", "動土", $"立一面牆擋路也擋爆炸，{WorkTicks / MatchConfig.TickRate} 秒後復原；按住上改成搭台、按住下拆開平台", 8 * MatchConfig.TickRate),
+        new("木匠", "動土", $"立一面牆擋路也擋爆炸，{WorkTicks / MatchConfig.TickRate} 秒後復原；跳在半空時改成搭台，站著按住下則拆開平台", 8 * MatchConfig.TickRate),
     ];
 
     public static ProfessionInfo Info(this Profession p) => All[(int)p];

@@ -403,7 +403,8 @@ public sealed class Effects
                 if (job == Profession.Carpenter) for (int i = 0; i < 8; i++) Scatter(BitKind.Paper, at, 110, .7f, i % 3 == 0 ? Shaving : Timber);
                 // 只標自己的招式名，八個人同時出招才不會滿畫面是字
                 if (own)
-                    Say(job.Info().Skill, at + new Vector2(0, -36), job == Profession.TalismanAdept ? Palette.Cinnabar : Palette.Jade);
+                    // 更夫這一刻已經不在原處了，字跟著人
+                    Say(job.Info().Skill, (job == Profession.NightWatchman ? V(now.Players[e.PlayerId].Pos) - new Vector2(0, 12) : at) + new Vector2(0, -36), job == Profession.TalismanAdept ? Palette.Cinnabar : Palette.Jade);
                 break;
             case EventKind.DecoyGone when near:
                 Vanish(at, 12);

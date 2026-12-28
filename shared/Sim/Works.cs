@@ -20,8 +20,6 @@ public readonly record struct WorkSite(WorkKind Kind, int X, int Y, byte Cells)
 {
     public const int WallRows = 3, Span = 5;
 
-    /// <summary>站在地上搭台時，台面比腳底高幾格；跳得上去，再跳又上得了一層樓。</summary>
-    private const int StageRows = 3;
     /// <summary>牆立在身前多遠。再近就會卡到自己。</summary>
     private const float Reach = 22f;
 
@@ -35,20 +33,19 @@ public readonly record struct WorkSite(WorkKind Kind, int X, int Y, byte Cells)
     }
 
     /// <summary>
-    /// 照按鍵決定要做什麼：按住上是搭台，按住下是拆平台，都沒按是在身前立牆。
-    /// 台子在地上時搭在頭頂，跳在半空時搭在腳下接住自己。
+    /// 看人在哪裡決定要做什麼：站著是在身前立牆，按住下是拆腳下的平台，跳在半空是搭一座台子接住自己。
+    /// 不用「上」：鍵盤與手把都沒有單獨的上鍵。
     /// </summary>
     /// <param name="ground">此刻的地形。</param>
     /// <returns>這裡什麼都改不了時是 null。</returns>
     public static WorkSite? Plan(in MotionState by, Buttons input, ArenaMap ground)
     {
         int feet = ArenaMap.ToTile(by.Pos.Y - 1), x = ArenaMap.ToTile(by.Pos.X);
-        WorkSite site = input.HasFlag(Buttons.Up)
-                ? new(WorkKind.Stage, x - Span / 2, by.OnGround ? feet + 1 - StageRows : (int)MathF.Ceiling(by.Pos.Y / ArenaMap.TileSize), 0)
+        WorkSite site = !by.OnGround
+                ? new(WorkKind.Stage, x - Span / 2, (int)MathF.Ceiling(by.Pos.Y / ArenaMap.TileSize), 0)
             : input.HasFlag(Buttons.Down)
                 ? new(WorkKind.Gap, x - Span / 2, feet + 1, 0)
             : new(WorkKind.Wall, ArenaMap.ToTile(by.Pos.X + by.Facing * Reach), feet + 1 - WallRows, 0);
-        if (site.Kind == WorkKind.Gap && !by.OnGround) return null;
         int cells = 0;
         for (int i = 0; i < site.Count; i++)
         {

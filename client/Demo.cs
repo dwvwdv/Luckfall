@@ -68,7 +68,7 @@ public sealed record Demo(string Name, string Title, (float X, int Floor)[] Star
     private static IEnumerable<Buttons> Parts(Press p)
     {
         if (p.Keys == Toss) return [Toss];
-        return new[] { Buttons.Left, Buttons.Right, Buttons.Up, Buttons.Down, Buttons.Jump, Buttons.Bomb, Buttons.Skill }.Where(b => p.Keys.HasFlag(b));
+        return new[] { Buttons.Left, Buttons.Right, Buttons.Down, Buttons.Jump, Buttons.Bomb, Buttons.Skill }.Where(b => p.Keys.HasFlag(b));
     }
 
     public void Step(MatchSim sim, int tick)
@@ -113,8 +113,8 @@ public sealed record Demo(string Name, string Title, (float X, int Floor)[] Star
             [(0, "按技能：埋下毒菇，長好後對手走近才看得到"), (74, "踩到的人三秒走不快，這時最好炸")], 190),
         Profession.Carpenter => Skill(p, [(9, Floor), (15, Floor)],
             [new(15, 2, 0, Buttons.Skill), new(30, 20, 1, Buttons.Left), new(54, 2, 1, Buttons.Bomb), new(58, 24, 1, Buttons.Right),
-                new(150, 3, 0, Buttons.Up | Buttons.Skill), new(170, 20, 0, Buttons.Jump), new(212, 18, 0, Buttons.Left | Buttons.Jump), new(262, 3, 0, Buttons.Down | Buttons.Skill)],
-            [(0, "按技能：在身前立一面木牆"), (54, "牆擋得住人，也擋得住一次爆炸"), (138, "按住上再按技能：搭一座台子，跳上樓"), (238, "站在平台上按住下再按技能：把腳下拆開")], 320) with { Ready = [140, 240] },
+                new(144, 14, 0, Buttons.Jump), new(154, 2, 0, Buttons.Skill), new(200, 18, 0, Buttons.Left | Buttons.Jump), new(262, 3, 0, Buttons.Down | Buttons.Skill)],
+            [(0, "按技能：在身前立一面木牆"), (54, "牆擋得住人，也擋得住一次爆炸"), (138, "跳到半空再按技能：腳下搭出一座台子"), (238, "站在平台上按住下再按技能：把腳下拆開")], 320) with { Ready = [140, 240] },
         _ => throw new ArgumentOutOfRangeException(nameof(p)),
     };
 
