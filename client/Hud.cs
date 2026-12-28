@@ -5,7 +5,7 @@ namespace Luckfall.Client;
 
 public partial class Hud : CanvasLayer
 {
-    private Label _timer = null!, _center = null!, _own = null!, _place = null!, _gap = null!, _skill = null!, _help = null!, _connection = null!;
+    private Label _timer = null!, _mode = null!, _center = null!, _own = null!, _place = null!, _gap = null!, _skill = null!, _help = null!, _connection = null!;
     private ProgressBar _cooldown = null!;
     /// <summary>左上角自己的半身像，會跟著場上的自己喊痛或歡呼。</summary>
     private AtlasTexture _portrait = null!;
@@ -150,7 +150,14 @@ public partial class Hud : CanvasLayer
         _timer = Ui.Text("5:00", 48, Palette.Ink, Palette.Paper);
         // 寬度固定，倒數到個位數時牌子才不會縮放
         (_timer.HorizontalAlignment, _timer.CustomMinimumSize) = (HorizontalAlignment.Center, new(92, 0));
-        PanelContainer clock = Ui.Plate(_timer);
+        // 特別玩法的名字整局掛在時鐘底下，中途加入或只在旁邊看的人才知道
+        _mode = Ui.Centered(Twists.All[(int)Twist].Name, 24, Palette.Cinnabar);
+        _mode.Visible = Twist != Twist.None;
+        var face = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        face.AddThemeConstantOverride("separation", -4);
+        face.AddChild(_timer);
+        face.AddChild(_mode);
+        PanelContainer clock = Ui.Plate(face);
         clock.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, 12);
         clock.GrowHorizontal = Control.GrowDirection.Both;
         _root.AddChild(clock);
@@ -395,6 +402,8 @@ public partial class Hud : CanvasLayer
         if (s.Phase == MatchPhase.Playing && seconds == RushSeconds && _timer.Text == "0:31") Praise("最後三十秒！");
         _timer.Text = clock;
         _timer.LabelSettings.FontSize = closing ? 72 : 48;
+        // 最後倒數的字變大，讓出位置
+        _mode.Visible = Twist != Twist.None && !closing;
         _timer.LabelSettings.FontColor = seconds <= 60 ? Palette.Cinnabar : Palette.Ink;
 
         List<RankEntry> ranking = s.Ranking();
