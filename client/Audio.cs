@@ -1,4 +1,5 @@
 using Godot;
+using Luckfall.Shared;
 
 namespace Luckfall.Client;
 

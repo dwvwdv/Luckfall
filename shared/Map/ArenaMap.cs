@@ -49,6 +49,9 @@ public sealed class ArenaMap
     /// <summary>沿用哪張場地的圖塊、遠景與擺飾；內建的場地就是自己。</summary>
     public ArenaMap Look { get; }
 
+    /// <summary>作者指定的天候；空的是每局不同。</summary>
+    public Weather? Sky { get; init; }
+
     /// <param name="look">玩家自己做的場地沒有專屬的圖，借用這一張的外觀。</param>
     public ArenaMap(string name, IReadOnlyList<string> rows, ArenaMap? look = null)
     {
