@@ -10,6 +10,7 @@ public partial class SoloMenu(Settings settings) : Panel
     private readonly Label _place = Ui.Text("", 24, Palette.Cinnabar), _blurb = Ui.Text("", 24, Palette.InkSoft);
 
     /// <summary>以前打出的成績，跟著選的場地、時間與電腦變。</summary>
+    private ProfessionPicker _picker = null!;
     private readonly Label _record = Ui.Text("", 24, Palette.Jade);
     /// <summary>今日場地上好友拿過的最高氣運，選到那格才顯示。</summary>
     private readonly Label _rivals = Ui.Text("", 24, Palette.InkSoft);
@@ -46,8 +47,7 @@ public partial class SoloMenu(Settings settings) : Panel
         var left = new VBoxContainer();
         left.AddThemeConstantOverride("separation", 6);
         left.AddChild(Ui.Text("職業", 24, Palette.Cinnabar));
-        var picker = new ProfessionPicker(settings);
-        left.AddChild(picker);
+        left.AddChild(_picker = new ProfessionPicker(settings));
         Button twist = Cycle(() => $"玩法：{Twists.All[(int)settings.Twist].Name}", () => settings.Twist = (Twist)(((int)settings.Twist + 1) % Twists.All.Count));
         twist.CustomMinimumSize = new(232, 0);
         _sky = Cycle(SkyText, () => settings.Sky = NextSky());
@@ -264,6 +264,7 @@ public partial class SoloMenu(Settings settings) : Panel
 
     private void Recall()
     {
+        _picker.Drawn = settings.Twist == Twist.Lots && _shown != ArenaStore.Daily;
         _record.Text = SoloRecords.Tell(_shown == ArenaStore.Daily ? SoloRecords.Today : _shown < 0 ? null : Maps.All[_shown].Name, settings.MatchSeconds, settings.BotLevel);
         if (settings.Twist != Twist.None)
             _record.Text = _shown == ArenaStore.Daily ? "今日場地一律用一般玩法，才好比較" : $"{Twists.All[(int)settings.Twist].How}；不留紀錄";

@@ -12,6 +12,8 @@ public sealed partial class LotCup : Control
     private const int Rise = 17, Width = 3;
     private static readonly Texture2D Cup = GD.Load<Texture2D>("res://assets/fx/lots.png");
     private float _time;
+    /// <summary>籤筒的圖，左右補到和技能圖一樣寬。</summary>
+    public static AtlasTexture Icon => new() { Atlas = Cup, Region = new(Vector2.Zero, Cup.GetSize()), Margin = new((48 - Cup.GetWidth()) / 2, 0, 48 - Cup.GetWidth(), 0) };
 
     public LotCup()
     {
