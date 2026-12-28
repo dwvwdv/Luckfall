@@ -830,16 +830,19 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     /// <param name="leave">返回時去哪裡，沒有就回到戰績的第一頁。</param>
     private void ShowMatch(PastMatch m, Action? leave = null) => Run("讀取中……", async () =>
     {
-        PastPlayer[] players = await _backend!.MatchDetail(m.MatchId, _closed.Token);
+        (PastPlayer[] players, string[]? why) = await _backend!.MatchDetail(m.MatchId, _closed.Token);
         // 後端不把電腦代打的成績算給玩家，不說的話會以為奪運漏記了
         string covered = players.FirstOrDefault(p => p.Me) is { } mine && (mine.Left || mine.Idle) ? $"。你{(mine.Left ? "中途離開" : "大半時間沒有操作")}，不算奪運與最高氣運" : "";
-        Page($"{MapName(m.Map)}　第 {m.Rank} 名", $"{When(m.Time)}　{(m.Ranked ? "列入戰績" + covered : "不列入戰績")}");
+        bool teamed = players.Any(p => p.Team != Teams.None);
+        int lead = teamed ? Score(Teams.Red) - Score(Teams.Blue) : 0;
+        string result = !teamed ? $"第 {m.Rank} 名" : lead == 0 ? "平分秋色" : $"{Teams.Names[lead > 0 ? Teams.Red : Teams.Blue]}獲勝";
+        Page($"{MapName(m.Map)}　{result}", $"{When(m.Time)}　{(m.Ranked ? "列入戰績" + covered : why is { Length: > 0 } ? $"不列入戰績：{string.Join("、", why)}" : "不列入戰績")}");
         PanelContainer header = Line(false, Cell("", 32), Cell("", 32), Cell("玩家", 226, Palette.InkSoft), Cell("氣運", 76, Palette.InkSoft, true),
             Cell("炸中", 76, Palette.InkSoft, true), Cell("被炸", 76, Palette.InkSoft, true), Cell("", 110));
         _box.AddChild(Ui.Row(List([header, .. players.Select(p => Line(p.Me,
             Cell($"{p.Rank}", 32, p.Rank <= 3 ? Palette.Cinnabar : Palette.InkSoft, true),
             Head(p.Profession),
-            Cell(p.Name == "" ? "已刪除的玩家" : p.Name, 226, p.Name == "" ? Palette.InkSoft : Palette.Ink),
+            Cell(p.Name == "" ? "已刪除的玩家" : p.Name, 226, p.Name == "" ? Palette.InkSoft : teamed ? Palette.Team(p.Team) : Palette.Ink),
             Cell($"{p.Luck}", 76, Palette.Ink, true), Cell($"{p.Hits}", 76, Palette.Ink, true), Cell($"{p.Taken}", 76, Palette.Ink, true),
             Cell(p.Me ? "你" : p.Bot ? "電腦" : p.Left ? "中途離開" : p.Idle ? "掛機" : "", 110, p.Me ? Palette.Cinnabar : Palette.InkSoft, true)))])));
         Button back = Return(leave ?? (() => ShowHistory(m)));
@@ -851,6 +854,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             if (found == null) Say("這一場的錄影打不開", true); else RewatchRequested?.Invoke(found, m.MatchId);
         })), back]);
         back.GrabFocus();
+
+        int Score(int team) => Teams.Luck(players.Select(p => (p.Team, p.Luck)), team);
     });
 
     private static string When(long time) => DateTimeOffset.FromUnixTimeSeconds(time).LocalDateTime.ToString("MM/dd HH:mm");
