@@ -1,0 +1,81 @@
+using System.Globalization;
+using Godot;
+using Luckfall.Shared;
+
+namespace Luckfall.Client;
+
+/// <summary>最近打過的對局，單機與連線都記，只留在這台裝置。疊在稱號簿上。</summary>
+public partial class Journal : Panel
+{
+    private const string Path = "user://journal.cfg", Section = "games", Rows = "rows";
+    /// <summary>一頁剛好放得下，不必捲動。</summary>
+    private const int Kept = 12;
+    private const string TimeFormat = "yyyy-MM-dd HH:mm";
+
+    private Action _close = null!;
+
+    /// <param name="outcome">這一局寫成什麼結果，像是「第 2 名」。</param>
+    private static string[] Row(string place, bool online, string outcome, PlayerView me, string title) =>
+        [DateTime.Now.ToString(TimeFormat, CultureInfo.InvariantCulture), online ? "連線" : "單機", place, me.Profession.Info().Name, outcome, $"{me.Luck}", $"{me.HitsLanded}", $"{me.HitsTaken}", title];
+
+    /// <summary>打完一局記一筆，太舊的丟掉。</summary>
+    public static void Add(string place, bool online, MatchSnapshot s, PlayerView me)
+    {
+        int rank = s.Ranking().First(r => r.PlayerId == me.Id).Rank, lead = s.Teamed ? s.TeamLuck(me.Team) - s.TeamLuck(Teams.Other(me.Team)) : 0;
+        string outcome = !s.Teamed ? rank == 1 ? "奪運" : $"第 {rank} 名" : lead > 0 ? "隊伍贏" : lead < 0 ? "隊伍輸" : "平手";
+        var file = new ConfigFile();
+        file.SetValue(Section, Rows, new Godot.Collections.Array<string[]>(Load().Prepend(Row(place, online, outcome, me, Titles.Award(s.Players)[me.Id])).Take(Kept)));
+        file.Store(Path);
+    }
+
+    private static string[][] Load()
+    {
+        var file = new ConfigFile();
+        if (file.Load(Path) != Error.Ok || file.GetValue(Section, Rows, new Godot.Collections.Array()) is not { VariantType: Variant.Type.Array } rows) return [];
+        // 檔案被改壞的那幾筆跳過，其他的照樣看得到
+        return [.. rows.AsGodotArray().Where(r => r.VariantType == Variant.Type.PackedStringArray).Select(r => r.AsStringArray()).Where(r => r.Length == Heads.Length)];
+    }
+
+    private static readonly string[] Heads = ["時間", "", "場地", "職業", "結果", "氣運", "炸中", "被炸", "稱號"];
+
+    public override void _Ready()
+    {
+        _close = Ui.Cover(this);
+        VBoxContainer box = Ui.Screen(this);
+        box.AddChild(Ui.Centered("最近對局", 48, Palette.Cinnabar));
+        string[][] rows = Load();
+        if (rows.Length == 0) box.AddChild(Ui.Centered("還沒有紀錄，打完一局就會寫在這裡", 24, Palette.InkSoft));
+        else
+        {
+            var table = new GridContainer { Columns = Heads.Length, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+            table.AddThemeConstantOverride("h_separation", 26);
+            table.AddThemeConstantOverride("v_separation", 6);
+            foreach (string head in Heads) table.AddChild(Ui.Text(head, 24, Palette.InkSoft));
+            foreach (string[] row in rows)
+            {
+                bool won = row[4] is "奪運" or "隊伍贏";
+                for (int i = 0; i < row.Length; i++)
+                {
+                    Label cell = Ui.Text(i == 0 ? When(row[0]) : row[i], 24, i == 4 && won ? Palette.Cinnabar : i is 0 or 1 ? Palette.InkSoft : i == 8 ? Palette.Jade : Palette.Ink);
+                    if (i is >= 5 and <= 7) cell.HorizontalAlignment = HorizontalAlignment.Right;
+                    table.AddChild(cell);
+                }
+            }
+            box.AddChild(table);
+        }
+        Button done = Ui.Button("完成", () => _close());
+        box.AddChild(Ui.Row(done));
+        done.GrabFocus();
+    }
+
+    /// <summary>今天的只寫時間，以前的寫日期。</summary>
+    private static string When(string text) =>
+        !DateTime.TryParseExact(text, TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime at) ? text : at.Date == DateTime.Today ? $"今天 {at:HH:mm}" : $"{at.Month}/{at.Day} {at:HH:mm}";
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (!PlayerInput.IsBack(e)) return;
+        GetViewport().SetInputAsHandled();
+        _close();
+    }
+}
