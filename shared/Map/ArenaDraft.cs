@@ -17,6 +17,8 @@ public sealed class ArenaDraft
     public int Height { get; }
     /// <summary>外觀沿用哪一張內建場地。</summary>
     public int Look { get; set; }
+    /// <summary>指定的天候；空的是每局不同。</summary>
+    public Weather? Sky { get; set; }
     public string Name { get => _name; set => _name = CleanName(value); }
 
     private ArenaDraft(string name, int look, IReadOnlyList<string> rows)
@@ -31,7 +33,7 @@ public sealed class ArenaDraft
     public static ArenaDraft From(int map, string name) => new(name, map, Maps.All[map].Rows);
 
     /// <summary>把正在玩的場地原樣留下來。</summary>
-    public static ArenaDraft From(ArenaMap map) => new(map.Name, Math.Max(0, Maps.All.IndexOf(map.Look)), map.Rows);
+    public static ArenaDraft From(ArenaMap map) => new(map.Name, Math.Max(0, Maps.All.IndexOf(map.Look)), map.Rows) { Sky = map.Sky };
 
     /// <summary>只有地面、出生點與氣運點的空場地，可以直接開打。</summary>
     public static ArenaDraft Blank(string name, int look = 0)
@@ -51,7 +53,7 @@ public sealed class ArenaDraft
         width = Math.Clamp(width / 2 * 2, MinWidth, MaxWidth);
         height = Math.Clamp(height, MinHeight, MaxHeight);
         // 地面可能不只一格厚，地面這幾列往中間延伸，不留破洞
-        var draft = new ArenaDraft(Name, Look, [.. Enumerable.Range(0, height).Select(_ => new string('.', width))]);
+        var draft = new ArenaDraft(Name, Look, [.. Enumerable.Range(0, height).Select(_ => new string('.', width))]) { Sky = Sky };
         for (int y = 0; y < height; y++)
             for (int x = 0; x < width / 2; x++)
             {
@@ -185,17 +187,20 @@ public sealed class ArenaDraft
         List<string> rows = [.. Rows];
         while (true)
         {
-            try { return new(Name == "" ? "自訂場地" : Name, rows, Maps.All[Look]); }
+            try { return new(Name == "" ? "自訂場地" : Name, rows, Maps.All[Look]) { Sky = Sky }; }
             catch (ArgumentException) { rows = [.. rows.Select(r => r.Replace('|', '.'))]; }
         }
     }
+
+    /// <summary>外觀那一行的百位以上是天候加一，沒指定時和舊版的代碼一模一樣。</summary>
+    private const int SkyStep = 100;
 
     /// <summary>存檔與分享用的一行代碼，只有英數字、減號與底線，貼進聊天軟體不會變形。</summary>
     public string ToCode()
     {
         using var packed = new MemoryStream();
         using (var zip = new DeflateStream(packed, CompressionLevel.SmallestSize))
-            zip.Write(Encoding.UTF8.GetBytes(string.Join('\n', [Name, $"{Look}", .. Rows.Select(r => r[..(Width / 2)])])));
+            zip.Write(Encoding.UTF8.GetBytes(string.Join('\n', [Name, $"{Look + (Sky is { } sky ? ((int)sky + 1) * SkyStep : 0)}", .. Rows.Select(r => r[..(Width / 2)])])));
         return Header + Convert.ToBase64String(packed.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
 
@@ -213,11 +218,16 @@ public sealed class ArenaDraft
             int length = zip.ReadAtLeast(plain, limit, throwOnEndOfStream: false);
             string[] lines = Encoding.UTF8.GetString(plain, 0, length).Split('\n');
             string[] half = lines[2..];
-            if (length == limit || !int.TryParse(lines[1], out int look) || look < 0) return null;
+            if (length == limit || !int.TryParse(lines[1], out int dress) || dress < 0) return null;
+            (int sky, int look) = Math.DivRem(dress, SkyStep);
             if (half.Length is < MinHeight or > MaxHeight || half[0].Length * 2 is < MinWidth or > MaxWidth) return null;
             if (half.Any(r => r.Length != half[0].Length || r.Any(c => !Tiles.Contains(c)))) return null;
             // 沒有的外觀來自比較新的版本，換成第一張就好
-            var draft = new ArenaDraft(lines[0], look < Maps.All.Count ? look : 0, ArenaMap.Mirrored("", half.Select(r => r.Replace('|', '.')).ToArray()).Rows);
+            var draft = new ArenaDraft(lines[0], look < Maps.All.Count ? look : 0, ArenaMap.Mirrored("", half.Select(r => r.Replace('|', '.')).ToArray()).Rows)
+            {
+                // 沒有的天候同樣來自比較新的版本，當作沒指定
+                Sky = sky > 0 && sky <= Enum.GetValues<Weather>().Length ? (Weather)(sky - 1) : null,
+            };
             for (int y = 0; y < draft.Height; y++)
                 for (int x = 0; x < draft.Width / 2; x++) draft.Put(x, y, half[y][x]);
             return draft;

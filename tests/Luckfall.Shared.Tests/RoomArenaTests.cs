@@ -6,7 +6,14 @@ namespace Luckfall.Tests;
 public class RoomArenaTests
 {
     private static readonly HostConfig Short = new() { Match = new() { CountdownTicks = 5, MatchTicks = 40 }, ResultTicks = 10, Start = LobbyStart.HostReady };
-    private static readonly string Mine = ArenaDraft.Blank("我家").ToCode(), Yours = ArenaDraft.From(3, "你家").ToCode();
+    private static readonly string Mine = Snowy("我家").ToCode(), Yours = ArenaDraft.From(3, "你家").ToCode();
+
+    private static ArenaDraft Snowy(string name)
+    {
+        ArenaDraft draft = ArenaDraft.Blank(name);
+        draft.Sky = Weather.Snow;
+        return draft;
+    }
 
     private readonly Dictionary<int, NetClient> _clients = [];
     private readonly List<MatchReport> _reports = [];
@@ -59,6 +66,8 @@ public class RoomArenaTests
         Tick(5);
         Assert.All([.. all, late], c => Assert.Equal((NetState.Playing, "我家"), (c.State, c.Map.Name)));
         Assert.Equal(ArenaDraft.FromCode(Mine)!.Rows, late.Map.Rows);
+        // 畫的時候指定的天候，每個人看到的都一樣
+        Assert.Equal(Weather.Snow, late.Map.Sky);
         Assert.Equal("我家", _host.Sim!.Map.Name);
 
         while (_reports.Count == 0) Tick();

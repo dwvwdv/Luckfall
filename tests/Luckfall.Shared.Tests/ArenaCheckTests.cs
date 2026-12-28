@@ -35,6 +35,29 @@ public class ArenaCheckTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    public void Codes_keep_the_chosen_weather()
+    {
+        ArenaDraft draft = ArenaDraft.From(8, "雪夜");
+        string plain = draft.ToCode();
+        Assert.Null(ArenaDraft.FromCode(plain)!.Sky);
+        foreach (Weather sky in Enum.GetValues<Weather>())
+        {
+            draft.Sky = sky;
+            ArenaDraft back = ArenaDraft.FromCode(draft.ToCode())!;
+            Assert.Equal((8, sky), (back.Look, back.Sky));
+            // 改大小、做成場地、再留下來，都不會弄丟
+            Assert.Equal(sky, back.Resize(44, 24).Sky);
+            Assert.Equal(sky, ArenaDraft.From(back.Build()).Sky);
+        }
+        // 拿掉之後和原本的代碼一模一樣，舊版也讀得懂
+        draft.Sky = null;
+        Assert.Equal(plain, draft.ToCode());
+        // 比較新的版本才有的天候當作沒指定，場地照樣讀得進來
+        draft.Sky = (Weather)200;
+        Assert.Equal((8, null), (ArenaDraft.FromCode(draft.ToCode())!.Look, ArenaDraft.FromCode(draft.ToCode())!.Sky));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("LF1-")]
