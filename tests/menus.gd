@@ -1,0 +1,145 @@
+extends SceneTree
+## 把每個選單頁打開一次，字、按鈕或牌子超出畫面就失敗；頁面出錯由呼叫的人在輸出裡找 ERROR。
+## 用法：godot --headless -s tests/menus.gd [-- --handheld]，要用全新的資料夾（XDG_DATA_HOME）。
+
+const DESKTOP := Vector2i(1280, 720)
+const PHONE := Vector2i(1600, 720)
+
+var _failed := false
+var _page := ""
+
+
+func _initialize() -> void:
+	_run()
+
+
+func _run() -> void:
+	var phone := "--handheld" in OS.get_cmdline_user_args()
+	# 沒有畫面時引擎會在第一格把視窗縮成 64x64，等它縮完再設
+	await _wait(.1)
+	root.size = PHONE if phone else DESKTOP
+	_seed_career()
+	change_scene_to_file("res://client/Main.tscn")
+	await _wait(1.5)
+	# 第一次打開時可能疊著「新東西」
+	if _find("知道了"): await _open("知道了", "主頁")
+	_check("主頁")
+
+	await _open("玩法", "玩法說明")
+	for tab: String in ["規則與機關", "職業"]: await _open(tab, "玩法說明・" + tab)
+	await _open("看示範", "看示範")
+	for tab: String in ["職業", "福袋", "機關"]: await _open(tab, "看示範・" + tab)
+	await _open("自己試試", "自己試試")
+	await _back(3)
+
+	await _open("稱號簿", "稱號簿")
+	for tab: String in ["稱號", "各職業成績"]: await _open(tab, "稱號簿・" + tab)
+	await _open("最近對局", "最近對局")
+	await _back(1)
+	await _open("裝扮", "裝扮")
+	await _back(2)
+
+	await _open("設定", "設定")
+	for entry: String in ["喊話", "授權"] if phone else ["自訂按鍵", "喊話", "授權"]:
+		await _open(entry, "設定・" + entry)
+		await _back(1)
+	await _back(1)
+
+	# 每種玩法都要離開再進來一次：頁面打開時就已經選著它，和當場換過去走的是不同的路
+	for i: int in 7:
+		await _open("單機對戰", "單機對戰，第 %d 種玩法" % i)
+		await _open("玩法：", "單機對戰，換成第 %d 種玩法" % ((i + 1) % 7))
+		await _back(1)
+	await _open("單機對戰", "單機對戰")
+	for entry: String in ["闖關", "看絕活"] if phone else ["闖關", "看絕活", "多人同機"]:
+		await _open(entry, entry)
+		await _back(1)
+	await _back(1)
+
+	await _open("連線對戰", "連線對戰")
+	await _open("開房間", "大廳")
+	for i: int in 7: await _open("玩法：", "大廳，換成第 %d 種玩法" % ((i + 1) % 7))
+	await _open("離開", "連線對戰")
+	await _back(1)
+	await _open("線上配對", "線上配對")
+
+	print("MENUS_FAILED" if _failed else "MENUS_OK")
+	quit(1 if _failed else 0)
+
+
+## 打過幾局才有「各職業成績」；數字寫大一點，看欄位放不放得下。
+func _seed_career() -> void:
+	const PATH := "user://career.cfg"
+	if FileAccess.file_exists(PATH): return
+	var file := ConfigFile.new()
+	for key: String in ["matches", "wins", "hits", "taken", "picked"]: file.set_value("total", key, 12345)
+	for job: String in ["TalismanAdept", "FormationMaster", "FortuneTeller", "Commoner", "ShadowPuppeteer", "NightWatchman", "GuWitch", "Carpenter"]:
+		file.set_value("played", job, 1234)
+		file.set_value("won", job, 1234)
+	file.save(PATH)
+
+
+func _wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
+
+
+func _open(text: String, page: String) -> void:
+	var button := _find(text)
+	if button == null:
+		_fail("「%s」找不到「%s」這顆按鈕" % [_page, text])
+		return
+	if button.toggle_mode: button.button_pressed = true
+	else: button.pressed.emit()
+	await _wait(.5)
+	_check(page)
+
+
+func _back(times: int) -> void:
+	for i: int in times:
+		for down: bool in [true, false]:
+			var key := InputEventKey.new()
+			key.keycode = KEY_ESCAPE
+			key.physical_keycode = KEY_ESCAPE
+			key.pressed = down
+			Input.parse_input_event(key)
+			await _wait(.05)
+		await _wait(.4)
+
+
+## 疊在最上面的那一頁優先，所以從後面找起。
+func _find(text: String) -> Button:
+	var found: Array[Button] = []
+	_buttons(root, found)
+	found.reverse()
+	for button: Button in found:
+		if button.text == text: return button
+	for button: Button in found:
+		if button.text.begins_with(text): return button
+	return null
+
+
+func _buttons(node: Node, found: Array[Button]) -> void:
+	if node is Button and node.is_visible_in_tree() and not node.disabled and not node.is_queued_for_deletion(): found.append(node)
+	for child: Node in node.get_children(): _buttons(child, found)
+
+
+func _check(page: String) -> void:
+	_page = page
+	if root.get_visible_rect().size.y != DESKTOP.y: _fail("視窗大小不對：%s" % root.get_visible_rect().size)
+	_measure(root, root.get_visible_rect().grow(1))
+
+
+func _measure(node: Node, screen: Rect2) -> void:
+	# 捲動區裡的本來就會在外面；場地裡的東西不是介面
+	if node is ScrollContainer or node is Node2D or node is SubViewport: return
+	if node is Control:
+		if not node.visible: return
+		if (node is Label and node.text != "" or node is Button or node is PanelContainer) and not screen.encloses(node.get_global_rect()):
+			_fail("「%s」有東西超出畫面：%s %s %s" % [_page, node.get_class(), node.get("text") if node.get("text") else "", node.get_global_rect()])
+			return
+	for child: Node in node.get_children(): _measure(child, screen)
+
+
+func _fail(why: String) -> void:
+	_failed = true
+	print("MENU: ", why)

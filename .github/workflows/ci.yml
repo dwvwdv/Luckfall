@@ -46,6 +46,13 @@ jobs:
           godot --headless -- --demo --seed=5 --speed=200 --quit-on-finish 2>&1 | tee run.log
           grep -q "MATCH_FINISHED" run.log
           ! grep -E "ERROR|Exception" run.log
+      - name: 每個選單頁都放得進畫面
+        run: |
+          for kind in "" --handheld; do
+            XDG_DATA_HOME="$RUNNER_TEMP/menus$kind" timeout 150 godot --headless -s tests/menus.gd -- $kind 2>&1 | tee menus.log
+            grep -q MENUS_OK menus.log
+            ! grep Exception menus.log
+          done
       - name: 專用伺服器加四個客戶端
         run: |
           godot --headless -- --server --port=7800 --match-seconds=15 --quit-on-finish > server.log 2>&1 &

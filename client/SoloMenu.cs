@@ -42,6 +42,8 @@ public partial class SoloMenu(Settings settings) : Panel
         // 上次開了新的一格卻沒畫完
         if (ArenaStore.Slot(settings.Map) is { } empty && _own[empty] == null) settings.Map = -1;
         VBoxContainer box = Ui.Screen(this);
+        // 這一頁最高，間距縮小才不會超出畫面
+        box.AddThemeConstantOverride("separation", 8);
         box.AddChild(Ui.Centered("單機對戰", 48, Palette.Cinnabar));
 
         var left = new VBoxContainer();
@@ -62,7 +64,7 @@ public partial class SoloMenu(Settings settings) : Panel
         left.AddChild(_rivals);
 
         var right = new VBoxContainer();
-        right.AddThemeConstantOverride("separation", 12);
+        right.AddThemeConstantOverride("separation", 6);
         // 選到的名字和標題同一行，省下的高度多放一列場地
         HBoxContainer heading = Ui.Row(Ui.Text("場地", 24, Palette.Cinnabar), _place);
         (heading.Alignment, _place.LabelSettings.FontColor) = (BoxContainer.AlignmentMode.Begin, Palette.Ink);
