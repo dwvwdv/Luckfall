@@ -423,13 +423,15 @@ public partial class Main : Node
     private Feat? _feat;
     /// <summary>這一局第一次學會。</summary>
     private bool _learned;
+    /// <summary>這一局使出過了，今日差事要看；學會過的也算。</summary>
+    private bool _skilled;
 
     private void OpenMatchView(MatchSnapshot first)
     {
         CloseMatchView();
-        // 和單機成績一樣，特別玩法、自己做的場地與多人同機不算；連線也算
-        string feat = _session?.Client.Watching == true || _dev.Demo || Crew > 1 || (_session?.Client.Twist ?? _rules.Twist) != Twist.None || !_settings.TutorialDone || SoloRecords.Feats().Contains(_match!.Map.Name) ? "" : Feat.How(_match.Map);
-        (_feat, _learned) = (feat == "" ? null : new(_match!.Map, _match.LocalId), false);
+        // 和單機成績一樣，特別玩法、自己做的場地與多人同機不算；連線也算。學會過的只有今日差事要用時才再看
+        string feat = _session?.Client.Watching == true || _dev.Demo || Crew > 1 || (_session?.Client.Twist ?? _rules.Twist) != Twist.None || !_settings.TutorialDone || SoloRecords.Feats().Contains(_match!.Map.Name) && Errands.WantedPlace() != _match.Map ? "" : Feat.How(_match!.Map);
+        (_feat, _learned, _skilled) = (feat == "" ? null : new(_match!.Map, _match.LocalId), false, false);
         SetMenu(null);
         if (_session != null) Alert();
         Palette.Assign([.. first.Players.Select(p => p.Team)], [.. first.Players.Select(p => DyeOf(p.Id))]);
@@ -518,7 +520,7 @@ public partial class Main : Node
         _hud!.Mastered = Career.Add(me, Won(s, me));
         Journal.Add(_match.Map.Name, _session != null, s, me);
         int rank = s.Ranking().First(r => r.PlayerId == me.Id).Rank;
-        _hud.Errand = Errands.Add(new(me, s.Teamed ? Won(s, me) ? 1 : s.Players.Length : rank, Won(s, me), _view?.Dodges ?? 0, _daily != null, _trail != null && rank <= _trail.Now.Need));
+        _hud.Errand = Errands.Add(new(me, s.Teamed ? Won(s, me) ? 1 : s.Players.Length : rank, Won(s, me), _view?.Dodges ?? 0, _daily != null, _trail != null && rank <= _trail.Now.Need, _skilled ? _match.Map : null));
         if (SoloRecords.Feats().Count == Maps.All.Count && !TitleBook.Has(Titles.Versatile) && TitleBook.Keep(Titles.Versatile)) _hud.Mastered = _hud.Mastered == "" ? Titles.Versatile : $"{_hud.Mastered}、{Titles.Versatile}";
     }
 
@@ -727,7 +729,7 @@ public partial class Main : Node
             if (_view.Praise is { } praise) _hud!.Praise(praise, _view.PraiseColor);
             if (_feat?.Step(now, _match.Events) == true && _session?.Client.Covered != true)
             {
-                (_feat, _learned, _hud!.Feat) = (null, true, "");
+                (_feat, _learned, _skilled, _hud!.Feat) = (null, !SoloRecords.Feats().Contains(_match.Map.Name), true, "");
                 SoloRecords.KeepFeat(_match.Map.Name);
                 _hud!.Praise("絕活！", Palette.Jade);
                 _audio?.Play(Audio.Sound.Firework);

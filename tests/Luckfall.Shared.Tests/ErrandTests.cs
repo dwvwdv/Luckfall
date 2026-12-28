@@ -21,8 +21,22 @@ public class ErrandTests
             seen.UnionWith(list.Select(e => e.Text));
         }
         Assert.All(Professions.All, p => Assert.Contains(seen, t => t.Contains(p.Name)));
-        // 5 種數量、每種職業、6 種打法都輪得到
-        Assert.Equal(5 + Professions.All.Count + 6, seen.Count);
+        // 5 種數量、每種職業、6 種打法，以及每張場地的絕活都輪得到
+        Assert.Equal(5 + Professions.All.Count + 6 + Maps.All.Count, seen.Count);
+    }
+
+    [Fact]
+    public void A_feat_only_counts_in_the_arena_of_the_day()
+    {
+        Errand[] feats = [.. Enumerable.Range(0, 180).Select(i => Errand.On(Start.AddDays(i))[2]).Where(e => e.Place != null)];
+        Assert.Equal(Maps.All.Count, feats.Select(e => e.Place).Distinct().Count());
+        foreach (Errand e in feats)
+        {
+            Assert.NotEqual("", Feat.How(e.Place!));
+            Assert.Equal(1, e.Gain(new(default, 4, false, Skilled: e.Place)));
+            Assert.Equal(0, e.Gain(new(default, 1, true, Skilled: Maps.All.First(m => m != e.Place))));
+            Assert.Equal(0, e.Gain(new(default, 1, true)));
+        }
     }
 
     /// <summary>照著差事去打，一天之內做得完：普通電腦打三局的成績就夠。</summary>

@@ -31,11 +31,16 @@ public static partial class Errands
     }
 
     /// <summary>今天的差事還差哪個職業沒用，做完了就是 null。</summary>
-    public static Profession? Wanted()
+    public static Profession? Wanted() => Undone().Select(e => e.Job).FirstOrDefault(j => j != null);
+
+    /// <summary>今天要去哪張場地使出絕活，不必或使過了就是 null。</summary>
+    public static ArenaMap? WantedPlace() => Undone().Select(e => e.Place).FirstOrDefault(p => p != null);
+
+    private static IEnumerable<Errand> Undone()
     {
         DateOnly day = DateOnly.FromDateTime(DateTime.Now);
         int[] done = Load(day);
-        return Errand.On(day).Where((e, i) => done[i] < e.Need).Select(e => e.Job).FirstOrDefault(j => j != null);
+        return Errand.On(day).Where((e, i) => done[i] < e.Need);
     }
 
     private static int[] Load(DateOnly day)

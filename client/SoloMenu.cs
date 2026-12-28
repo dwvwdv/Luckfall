@@ -24,6 +24,8 @@ public partial class SoloMenu(Settings settings) : Panel
     private bool _grown;
     private readonly Dictionary<string, BotLevel> _wins = SoloRecords.Wins();
     private readonly HashSet<string> _feats = SoloRecords.Feats();
+    /// <summary>今日差事要去使出絕活的場地。</summary>
+    private readonly ArenaMap? _wanted = Errands.WantedPlace();
     private readonly MapCard.Thumb[] _cells = new MapCard.Thumb[ArenaStore.Slots];
 
     public event Action? StartRequested, TrailRequested, CouchRequested, BackRequested;
@@ -157,7 +159,7 @@ public partial class SoloMenu(Settings settings) : Panel
 
     private Button MapButton(int index, ButtonGroup group)
     {
-        var thumb = new MapCard.Thumb(2, 26) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", ArenaStore.Daily => "今", < -1 => "+", _ => "?" }, Seal = Seal(index), Skilled = index >= 0 && _feats.Contains(Maps.All[index].Name) };
+        var thumb = new MapCard.Thumb(2, 26) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", ArenaStore.Daily => "今", < -1 => "+", _ => "?" }, Seal = Seal(index), Skilled = index >= 0 && _feats.Contains(Maps.All[index].Name), Wanted = index >= 0 && Maps.All[index] == _wanted };
         thumb.Show(index >= 0 ? Maps.All[index] : ArenaStore.Slot(index) is { } slot ? _own[slot]?.Build() : null);
         if (ArenaStore.Slot(index) is { } own) _cells[own] = thumb;
         if (index == ArenaStore.Daily) _todayCell = thumb;
@@ -240,7 +242,7 @@ public partial class SoloMenu(Settings settings) : Panel
         }
         _place.Text = map < 0 ? "隨機" : Maps.All[map].Name;
         _blurb.Text = map < 0 ? $"每一局隨機挑一張場地\n絕活學會 {_feats.Count}／{Maps.All.Count} 招"
-            : $"{MapCard.Blurb(map)}\n絕活{(_feats.Contains(Maps.All[map].Name) ? "（會了）" : "")}：{Feat.How(Maps.All[map])}";
+            : $"{MapCard.Blurb(map)}\n{(Maps.All[map] == _wanted ? "差事" : "絕活")}：{Feat.How(Maps.All[map])}";
     }
 
     private void Recall()
