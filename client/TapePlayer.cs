@@ -11,8 +11,14 @@ public partial class TapePlayer(MatchTape tape) : Panel
     private const int Lead = 2 * MatchConfig.TickRate;
     private static readonly (string Name, double Rate)[] Speeds = [("1 倍", 1), ("2 倍", 2), ("4 倍", 4), ("半速", .5)];
 
+    /// <summary>手指拉的要高一點才按得準；刻度仍畫在中間這麼高的範圍。</summary>
+    private static readonly int BarHeight = Handheld.Is ? 48 : MarksHeight;
+    private const int MarksHeight = 24;
+    /// <summary>進度條兩端讓開瀏海。</summary>
+    private readonly Control _left = new(), _right = new();
+
     private readonly SubViewport _port = new() { HandleInputLocally = false, GuiDisableInput = true };
-    private readonly HSlider _bar = new() { MinValue = 0, FocusMode = FocusModeEnum.None, CustomMinimumSize = new(0, 24), SizeFlagsHorizontal = SizeFlags.ExpandFill };
+    private readonly HSlider _bar = new() { MinValue = 0, FocusMode = FocusModeEnum.None, CustomMinimumSize = new(0, BarHeight), SizeFlagsHorizontal = SizeFlags.ExpandFill };
     /// <summary>進度條上的刻度：正在看的人什麼時候炸中別人、什麼時候被炸。</summary>
     private readonly Control _marks = new() { MouseFilter = MouseFilterEnum.Ignore };
     private Label _clock = null!;
@@ -45,7 +51,9 @@ public partial class TapePlayer(MatchTape tape) : Panel
         box.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         box.AddThemeConstantOverride("separation", 0);
         AddChild(box);
-        var frame = new SubViewportContainer { Stretch = true, MouseFilter = MouseFilterEnum.Ignore, SizeFlagsVertical = SizeFlags.ExpandFill };
+        var frame = new SubViewportContainer { Stretch = true, SizeFlagsVertical = SizeFlags.ExpandFill };
+        // 點畫面就暫停或繼續
+        frame.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) Toggle(); };
         frame.AddChild(_port);
         box.AddChild(frame);
 
@@ -55,10 +63,13 @@ public partial class TapePlayer(MatchTape tape) : Panel
         _bar.ValueChanged += v => { if (!_following) _seek = (int)v; };
         _clock = Ui.Text("", 24, Palette.Ink);
         _clock.CustomMinimumSize = new(64, 0);
+        // 進度條離底下的按鈕很近，按在上面不能被當成按偏
+        _bar.AddToGroup(TapHelp.Keep);
         _marks.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        (_marks.OffsetTop, _marks.OffsetBottom) = ((BarHeight - MarksHeight) / 2, (MarksHeight - BarHeight) / 2);
         _marks.Draw += DrawMarks;
         _bar.AddChild(_marks);
-        HBoxContainer line = Ui.Row(_clock, _bar, Ui.Text("上：炸中", 24, Palette.Cinnabar), Ui.Text("下：被炸", 24, Palette.InkSoft));
+        HBoxContainer line = Ui.Row(_left, _clock, _bar, Ui.Text("上：炸中", 24, Palette.Cinnabar), Ui.Text("下：被炸", 24, Palette.InkSoft), _right);
         foot.AddChild(line);
         _play = Key("", Toggle, 104);
         _speed = Key("", () => _pace = (_pace + 1) % Speeds.Length, 104);
@@ -206,6 +217,8 @@ public partial class TapePlayer(MatchTape tape) : Panel
             _hud.Refresh(Cooled(_at));
         }
         if (_reel && !_paused && !AtEnd) SkipDull();
+        var (left, right) = Handheld.SafeSides(GetViewport());
+        (_left.CustomMinimumSize, _right.CustomMinimumSize) = (new(left, 0), new(right, 0));
         bool still = _paused || AtEnd;
         _view.Render(AtEnd ? 1 : (float)(_accumulator / MatchConfig.Dt), still ? 0 : (float)delta);
         _hud.MakeRoom(_view.LocalOnScreen, _view.OnScreen());
