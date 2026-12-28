@@ -248,6 +248,11 @@ public partial class Main : Node
             if (_settings.Address == "") ShowOnline("先填朋友給你的位址");
             else Join(_settings.Address, _settings.Room);
         };
+        menu.ResumeRequested += r =>
+        {
+            LeaveEverything();
+            Connect(r.Host, "", r.Port, seat: r.Token);
+        };
         menu.LanRoomPicked += (address, port) => { LeaveEverything(); Connect(address, "", port); };
         menu.BackRequested += ShowMenu;
         SetMenu(menu);
@@ -401,7 +406,7 @@ public partial class Main : Node
 
     private void Connect(string address, string room = "", int? port = null, string? ticket = null, string cert = "", ulong seat = 0, Func<string, Control>? invite = null, string home = "", LobbyInfo? inherited = null)
     {
-        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert) { Seat = seat, RememberSeat = cert != "" && _dev.Online == null, Home = home, Inherited = inherited };
+        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert) { Seat = seat, RememberSeat = _server == null && _dev.Online == null, Home = home, Inherited = inherited };
         AddChild(_session);
         _match = _session;
         // 開著選單或疊在大廳上的頁面時，Enter 仍是按下按鈕

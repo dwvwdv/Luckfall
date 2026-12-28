@@ -12,6 +12,8 @@ public partial class OnlineMenu(Settings settings, string? notice, Succession? h
 
     public event Action? HostRequested, TakeOverRequested, JoinRequested, BackRequested;
     public event Action<string, int>? LanRoomPicked;
+    /// <summary>回到剛才沒打完的那一局。</summary>
+    public event Action<ResumeFile>? ResumeRequested;
 
     public OnlineMenu() : this(new(), null) { }
 
@@ -20,10 +22,13 @@ public partial class OnlineMenu(Settings settings, string? notice, Succession? h
         AddChild(_browser);
         VBoxContainer box = Ui.Screen(this);
         Button? take = null;
+        // 房主不在了就沒有對局可以回去
+        ResumeFile? unfinished = heirs == null && ResumeFile.Load() is { Direct: true } seat ? seat : null;
         // 多一行通知時剛好放得進 720
         box.AddThemeConstantOverride("separation", 10);
         box.AddChild(Ui.Centered("連線對戰", 48, Palette.Cinnabar));
         if (heirs != null) box.AddChild(Ui.Row(Ui.Text($"{notice}。由你接手，或等別人接手就會自動跟過去", 24, Palette.Cinnabar), take = Ui.Small("接手開房", () => Go(TakeOverRequested))));
+        else if (unfinished != null) box.AddChild(Ui.Row(Ui.Text(notice ?? "剛才的對局可能還沒打完，現在由電腦代打", 24, Palette.Cinnabar), take = Ui.Small("回到對局", () => ResumeRequested?.Invoke(unfinished))));
         else if (notice != null) box.AddChild(Ui.Centered(notice, 24, Palette.Cinnabar));
 
         LineEdit name = Ui.Field(settings.PlayerName, Wire.MaxNameLength, t => settings.PlayerName = Wire.CleanName(t));
@@ -41,8 +46,8 @@ public partial class OnlineMenu(Settings settings, string? notice, Succession? h
 
         VBoxContainer join = Half("加入朋友", 620);
         join.AddChild(_search = Ui.Text("", 24, Palette.InkSoft));
-        // 留好四間房的高度，找到房間時版面不會跳動；上面多了接手那一排時少留一間，才放得進一頁
-        var list = new VBoxContainer { CustomMinimumSize = new(0, heirs != null ? 3 * 56 + 2 * 4 : 4 * 56 + 3 * 4) };
+        // 留好四間房的高度，找到房間時版面不會跳動；上面多了接手或回到對局那一排時少留一間，才放得進一頁
+        var list = new VBoxContainer { CustomMinimumSize = new(0, take != null ? 3 * 56 + 2 * 4 : 4 * 56 + 3 * 4) };
         list.AddThemeConstantOverride("separation", 4);
         join.AddChild(Ui.Plate(list, "inset", 10));
         for (int i = 0; i < _slots.Length; i++)

@@ -275,7 +275,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Elsewhere.Sync(_backend, _closed.Token);
         PlayerStats s = me.Stats;
         // 座位屬於當時那台伺服器，換到別台就先不提
-        ResumeFile? unfinished = ResumeFile.Load() is { } seat && (seat.Home == "" || seat.Home == account.Url) ? seat : null;
+        ResumeFile? unfinished = ResumeFile.Load() is { Direct: false } seat && (seat.Home == "" || seat.Home == account.Url) ? seat : null;
         if (unfinished != null) message ??= "剛才的對局可能還沒打完，現在由電腦代打";
         if (me.Outdated) message ??= me.Mismatch;
         if (message == null && me.Email == "" && account.ShouldRemind(s.Matches)) message = $"已經打了 {s.Matches} 場，帳號還只存在這台裝置。到「帳號」綁定信箱，換裝置才找得回來";

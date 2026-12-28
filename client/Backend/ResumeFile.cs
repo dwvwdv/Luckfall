@@ -3,11 +3,13 @@ using Godot;
 namespace Luckfall.Client;
 
 /// <summary>
-/// 線上配對中還沒打完的那一場。遊戲閃退或不小心離開後，靠座位憑證回到原本的位置，不必重新配對。
+/// 連線時還沒打完的那一場。遊戲閃退或不小心離開後，靠座位憑證回到原本的位置，不必重新配對。
 /// </summary>
 /// <param name="Home">當時登入的線上伺服器；1.0.7 以前存的沒有，是空白。</param>
 public sealed record ResumeFile(string Host, int Port, ulong Token, string Cert, string Home = "")
 {
+    /// <summary>朋友自己開的房間，不是線上配對的。</summary>
+    public bool Direct => Cert == "";
     private const string Path = "user://resume.cfg";
     /// <summary>一場最長 10 分鐘，超過這麼久一定打完了。</summary>
     private const double KeepSeconds = 12 * 60;
