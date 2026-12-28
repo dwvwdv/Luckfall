@@ -585,7 +585,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             FriendRecord? past = records.FirstOrDefault(r => r.Id == f.Id);
             cells.Add(f.State == "friend" ? Act("戰績", "no", () => ShowFriend(f, past))
                 : Act(f.State == "asking" ? "拒絕" : "收回", "no", () => Do("處理中……", async () => { await _backend.RemoveFriend(f.Id, _closed.Token); return ""; })));
-            if (past != null) cells.Insert(2, Cell($"同場 {past.Matches}　領先 {past.Ahead}", 220, Palette.InkSoft));
+            if (past != null) cells.Insert(2, Cell(past.Matches > 0 ? $"同場 {past.Matches}　領先 {past.Ahead}" : $"一起打過 {past.Played} 局", 220, Palette.InkSoft));
             var gap = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             cells.Insert(cells.Count - (cells[^2] is Button ? 2 : 1), gap);
             return Line(f.Room != "" || f.State == "asking", [.. cells]);
@@ -708,7 +708,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         try { his = await _backend!.FriendProfile(f.Id, _closed.Token); }
         catch (BackendException) { }
         string was = KnownNames.Former(f.Id) is { } old ? $"原本叫 {old}。" : "";
-        Page(f.Name, was + (past == null ? "還沒有同場過" : $"同場 {past.Matches} 次，你有 {past.Ahead} 次名次在前面"));
+        Page(f.Name, was + (past == null ? "還沒有同場過" : past.Matches == 0 ? "還沒有打過列入戰績的對局" : $"同場 {past.Matches} 次，你有 {past.Ahead} 次名次在前面"));
         if (his != null)
         {
             PlayerStats me = _backend!.Profile!.Stats, he = his.Stats;
