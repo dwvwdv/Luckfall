@@ -300,7 +300,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             null => "",
             { Settings.Series: 0 } l => Ui.Tally(l.Seats.Select(s => (s.Name, s.Wins))),
             { Series: null or { Rounds: 0 } } l => $"連打 {l.Settings.Series} 局，累計氣運最高的真人是總冠軍{(l.Settings.Teamed ? "；分隊時累計整隊的" : "")}",
-            var l => Ui.Standings(l.Series),
+            var l => Ui.Standings(l.Series, l.Seats[l.LocalSeat].Name),
         };
         _tip.Text = string.Join("\n", ((string[])[tally, _undone ? "剛才改了設定，請再按一次「準備」" : hint()]).Where(t => t != ""));
         _tip.Visible = _tip.Text != "";
