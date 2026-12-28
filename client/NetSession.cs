@@ -65,6 +65,12 @@ public partial class NetSession(string host, int port, Settings settings, string
     private LobbyInfo? _lastLobby;
     /// <summary>區網房主離開了，留下來的人可以接著玩；不適用時是 null。</summary>
     public Succession? Heirs { get; private set; }
+    /// <summary>和區網房主斷線了，還在試著接回；這時不想等的人也可以接手。</summary>
+    public Succession? Stranded => _retries > 0 && cert == "" ? Succession.Of(_lastLobby, false) : null;
+    /// <summary>斷線期間聽著有沒有同房的人已經接手。</summary>
+    private LanBrowser? _browser;
+    /// <summary>已經有人接手，新房間的位址。</summary>
+    public (LanBeacon Beacon, string Address)? NewHome => _browser is { } b ? Stranded?.Find(b.Rooms) : null;
     /// <summary>接手別人的房間時照著套用的設定。</summary>
     public LobbyInfo? Inherited { get; init; }
     /// <summary>已經進房，但對局正在打，要等下一局。</summary>
@@ -76,7 +82,7 @@ public partial class NetSession(string host, int port, Settings settings, string
     /// <summary>重新連線時對局中央的大字，兩行。</summary>
     public string Retrying => $"{(cert != "" ? "和伺服器斷線了" : "和房主斷線了")}\n還會試 {TriesLeft} 秒";
     /// <summary>大廳裡放得下完整的說明。</summary>
-    public string RetryingInFull => cert != "" ? $"和伺服器失去連線，重新連線中，還會試 {TriesLeft} 秒" : $"和房主失去連線，還會試 {TriesLeft} 秒。房主若是切出遊戲，回來就會接上";
+    public string RetryingInFull => cert != "" ? $"和伺服器失去連線，重新連線中，還會試 {TriesLeft} 秒" : $"和房主失去連線，還會試 {TriesLeft} 秒。{(Stranded != null ? "不想等就按離開，可以接手開房" : "房主若是切出遊戲，回來就會接上")}";
 
     public override void _Ready()
     {
@@ -131,6 +137,12 @@ public partial class NetSession(string host, int port, Settings settings, string
     public override void _Process(double delta)
     {
         if (Failure != null) return;
+        if (Stranded != null != (_browser != null))
+        {
+            _browser?.QueueFree();
+            _browser = _browser == null ? new() : null;
+            if (_browser != null) AddChild(_browser);
+        }
         // 等著重試時連線已經關了，再輪詢只會一直寫錯誤紀錄
         if (_peer.GetConnectionStatus() != MultiplayerPeer.ConnectionStatus.Disconnected) _peer.Poll();
         _timer += delta;
@@ -152,7 +164,7 @@ public partial class NetSession(string host, int port, Settings settings, string
                 NextFresh();
                 if (_client.State == NetState.Rejected)
                 {
-                    if (_client.Rejection == RejectReason.Closed && cert == "") Heirs = Succession.Of(_lastLobby);
+                    if (_client.Rejection == RejectReason.Closed && cert == "") Heirs = Succession.Of(_lastLobby, true);
                     if (_client.Rejection == RejectReason.BadToken && _client.Token != 0) Dropped = _lobby;
                     Failure = _client.Rejection switch
                     {
@@ -209,7 +221,7 @@ public partial class NetSession(string host, int port, Settings settings, string
             return;
         }
         _retries++;
-        if (canResume && _trying >= KeepTrying && cert == "") Heirs = Succession.Of(_lastLobby);
+        if (canResume && _trying >= KeepTrying && cert == "") Heirs = Succession.Of(_lastLobby, true);
         if (!canResume || _trying >= KeepTrying) { Failure = canResume ? (cert != "" ? "和伺服器失去連線，重連沒有成功。請檢查網路，稍後再試" : "和房主失去連線，重連沒有成功。房主可能已經關掉遊戲") : (cert != "" ? $"連不上 {host}（UDP {port}）。大家都這樣是伺服器防火牆沒開，只有你就換個網路試試" : $"連不上這間房。請確認位址正確、房主已開房，且防火牆允許 UDP {port}"); return; }
         Open(_client.Token);
     }
