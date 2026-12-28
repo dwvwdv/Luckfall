@@ -46,7 +46,8 @@ public partial class Journal : Panel
 
     /// <summary>線上戰績裡的某一場在這台裝置的錄影，沒有就是空字串。兩邊沒有共同的編號，用場地與成績認。</summary>
     /// <param name="place">場地的名字；自製場地在後端沒有名字，是 null。</param>
-    public static string TapeOf(string? place, PastPlayer me) => Load().FirstOrDefault(r => r[1] == "連線" && (place == null || r[2] == place) && r[3] == ((Profession)me.Profession).Info().Name
+    /// <param name="me">在另一台較新的裝置打的，可能是這一版還沒有的職業。</param>
+    public static string TapeOf(string? place, PastPlayer me) => me.Profession >= Professions.All.Count ? "" : Load().FirstOrDefault(r => r[1] == "連線" && (place == null || r[2] == place) && r[3] == ((Profession)me.Profession).Info().Name
         && r[5] == $"{me.Luck}" && r[6] == $"{me.Hits}" && r[7] == $"{me.Taken}" && r[Tape] != "" && TapeStore.Has(r[Tape]))?[Tape] ?? "";
 
     private static readonly string[] Heads = ["時間", "", "場地", "職業", "結果", "氣運", "炸中", "被炸", "稱號", ""];
