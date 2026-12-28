@@ -405,6 +405,9 @@ public partial class MatchView : Node2D
     /// <summary>這局驚險閃過幾次。</summary>
     public int Dodges => _dodges.Count;
 
+    /// <summary>這局對手的爆竹炸到自己的分身幾次。</summary>
+    public int Fooled { get; private set; }
+
     private static (int, int)? Most(int[] hits) => hits.Max() is var top and > 1 ? (Array.IndexOf(hits, top), top) : null;
 
     private void KeepGrudge(IReadOnlyList<GameEvent> events)
@@ -413,6 +416,8 @@ public partial class MatchView : Node2D
         if (_time > _grudgeUntil) _grudge = -1;
         foreach (GameEvent e in events)
         {
+            if (e.Kind == EventKind.DecoyGone && e.PlayerId == _localId && e.OtherId >= 0 && e.OtherId != _localId
+                && (!_now.Teamed || _now.Players[_localId].Team != _now.Players[e.OtherId].Team)) Fooled++;
             if (e.Kind != EventKind.PlayerHit || e.OtherId < 0 || e.OtherId == e.PlayerId) continue;
             _blows[e.OtherId, e.PlayerId]++;
             if (e.PlayerId == _localId) _hitBy[e.OtherId]++;
@@ -654,7 +659,7 @@ public partial class MatchView : Node2D
         if (_audio != null) _audio.Dusk = dusk;
         Vector2 view = GetViewportRect().Size / Zoom, corner = _camera.GetScreenCenterPosition() - view / 2;
         // 左上的狀態、中間的時鐘、右上的氣運榜，尺寸與 Hud 相同
-        _hint.Clear(Crew > 1 ? Enumerable.Range(0, Crew).Select(PlayerPos) : [PlayerPos(_localId)], delta);
+        _hint.Clear(Crew > 1 ? Enumerable.Range(0, Crew).SelectMany(Bodies) : [PlayerPos(_localId)], delta);
         _hint.Avoid([new(corner, 180, 70), new(corner + new Vector2(view.X / 2 - 30, 0), 60, 52),
             new(corner + new Vector2(view.X - BoardMargin, 0), BoardMargin, BoardHeight)]);
         QueueRedraw();
@@ -934,8 +939,10 @@ public partial class MatchView : Node2D
     /// <summary>換人當榜首時，皇冠從原本那人頭上劃一道弧飛過來。</summary>
     private void DrawCrown(Vector2 at)
     {
+        // 同一台電腦多人玩時快照裡是本尊的位置，皇冠飛過去等於指出誰是真的；有分身時兩個都直接戴上
+        bool still = Couch && Bodies(_leader).Count() > 1;
         float t = (_time - _crowned) / CrownFlight;
-        if (t < 1)
+        if (t < 1 && !still)
         {
             // 原本那人可能在很遠的地方，太遠就從半路出現
             Vector2 from = at + (_crownFrom - at).LimitLength(260);
@@ -946,7 +953,7 @@ public partial class MatchView : Node2D
         }
         else
         {
-            if (!_landed) _fx.Crowned(at);
+            if (!_landed && !still) _fx.Crowned(at);
             (_landed, _crownFrom) = (true, at);
         }
         Effects.DrawCrown(this, at.Round());
