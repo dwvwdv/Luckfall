@@ -82,7 +82,7 @@ public partial class Audio(Settings settings) : Node
         for (int i = 0; i < Voices; i++) AddChild(_voices[i] = new());
         string[] tracks = ["music", "night", "stream", "rush"];
         for (int i = 0; i < tracks.Length; i++) _score.SetSyncStream(i, Track(tracks[i]));
-        (_home.Stream, _battle.Stream) = (Track("home"), _score);
+        (_home.Stream, _battle.Stream) = (HomeTrack(), _score);
         AddChild(_home);
         AddChild(_battle);
         AddChild(_air);
@@ -120,6 +120,8 @@ public partial class Audio(Settings settings) : Node
     /// <summary>依聲源水平偏移決定聲像分段；offsetX 為 0（介面音效、自己的動作）必回正中央。</summary>
     public static int PanSlot(float offsetX) =>
         PanSteps + (int)MathF.Round(Math.Clamp(offsetX / PanRange, -1f, 1f) * PanSteps);
+
+    private static AudioStreamOggVorbis HomeTrack() => Track(Festival.On(DateOnly.FromDateTime(DateTime.Now)) is { Drums: true } ? "feast" : "home");
 
     private static AudioStreamOggVorbis Track(string name)
     {
@@ -169,7 +171,11 @@ public partial class Audio(Settings settings) : Node
     /// <summary>換回主頁的曲子。</summary>
     public void Home()
     {
-        if (_fighting && _fight >= 1) _home.Play();
+        if (_fighting && _fight >= 1)
+        {
+            _home.Stream = HomeTrack();
+            _home.Play();
+        }
         _fighting = false;
     }
 

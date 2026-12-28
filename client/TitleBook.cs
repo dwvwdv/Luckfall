@@ -69,7 +69,7 @@ public partial class TitleBook(Settings settings) : Panel
             if (times > 0) have++;
             Label way = Ui.Text(how, 24, times > 0 ? Palette.Ink : Palette.InkSoft), count = Ui.Text(times > 0 ? $"{times} 次" : "還沒得過", 24, times > 0 ? Palette.Jade : Palette.InkSoft);
             way.SizeFlagsVertical = count.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            table.AddChild(times > 0 ? Shown(name) : Ui.Text(name, 24, Palette.InkSoft));
+            table.AddChild(times > 0 ? Shown(name, Pick(name)) : Shown(name, Ui.Text(name, 24, Palette.InkSoft), true));
             if (times > 0) _earned.Add((name, $"{times} 次", count));
             table.AddChild(way);
             table.AddChild(count);
@@ -92,14 +92,17 @@ public partial class TitleBook(Settings settings) : Panel
             have++;
             Label mark = Ui.Text("", 24, Palette.Jade);
             _earned.Add((name, "", mark));
-            return Ui.Row(Shown(name), mark);
+            return Ui.Row(Shown(name, Pick(name)), mark);
         }
     }
 
     /// <summary>前面擺上戴著時爆竹炸出的花樣。</summary>
-    private HBoxContainer Shown(string name)
+    /// <param name="secret">還沒得過，花樣只露出剪影。</param>
+    private static HBoxContainer Shown(string name, Control label, bool secret = false)
     {
-        HBoxContainer row = Ui.Row(Flourish.Picture(name), Pick(name));
+        TextureRect picture = Flourish.Picture(name);
+        if (secret) picture.SelfModulate = new(0, 0, 0, .35f);
+        HBoxContainer row = Ui.Row(picture, label);
         row.Alignment = BoxContainer.AlignmentMode.Begin;
         row.AddThemeConstantOverride("separation", 8);
         return row;
