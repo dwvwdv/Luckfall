@@ -157,7 +157,14 @@ jobs:
           test "$(grep -l MATCH_FINISHED client*.log | wc -l)" = 4
           ! grep -E "ERROR|Exception" server.log client*.log
       - name: 在 Windows 上自動更新到下一版
+        # 平常一分鐘內；曾經卡到整個工作逾時，那樣什麼紀錄都不會留下
+        timeout-minutes: 5
         run: tests/update.sh game feed
+      - name: 更新失敗時的紀錄
+        if: failure()
+        run: |
+          tasklist | grep -iE "luckfall|godot|python" || true
+          tail -n 60 web.log update.log other.log demo.log || true
 
   android:
     runs-on: ubuntu-latest

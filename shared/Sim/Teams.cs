@@ -22,6 +22,27 @@ public static class Teams
         return all.Count(t => t == Blue) < all.Count(t => t == Red) ? Blue : Red;
     }
 
+    /// <summary>至少幾個人才值得重新分隊；兩個人怎麼分都是一對一。</summary>
+    public const int DealFrom = 3;
+
+    /// <summary>重新抽成人數最接近的兩隊，多出來的一人隨機歸隊。一定和 <paramref name="now"/> 不同組，只是紅藍對調不算換過。</summary>
+    public static int[] Deal(IReadOnlyList<int> now, DetRandom rng)
+    {
+        if (now.Count < DealFrom) return [.. now];
+        while (true)
+        {
+            int extra = rng.Range(Red, Blue);
+            int[] next = [.. Enumerable.Range(0, now.Count).Select(i => i % 2 == 0 ? extra : Other(extra))];
+            for (int i = next.Length - 1; i > 0; i--)
+            {
+                int j = rng.Range(0, i);
+                (next[i], next[j]) = (next[j], next[i]);
+            }
+            // 每個人和第一個人是不是同隊，全都沒變就是同樣的兩組
+            if (Enumerable.Range(1, now.Count - 1).Any(i => next[i] == next[0] != (now[i] == now[0]))) return next;
+        }
+    }
+
     /// <summary>一隊的成績：全隊總和；沒有電腦時兩隊人數可能不同，那就比平均每人，否則人少的一開場就輸了。</summary>
     public static int Luck(IEnumerable<(int Team, int Luck)> players, int team)
     {

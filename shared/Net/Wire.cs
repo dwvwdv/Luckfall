@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Luckfall.Shared;
 
-public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Side, Arena, Watch, Vote, Rest, Attire, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
+public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Side, Arena, Watch, Vote, Rest, Attire, Deal, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
 
 public enum RejectReason : byte 
 {
@@ -103,7 +103,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 65;
+    public const byte Version = 66;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -286,6 +286,8 @@ public static class Wire
     public static byte[] Vote(int choice) => Write(MessageKind.Vote, w => w.Write((byte)choice));
     public static int ReadVote(BinaryReader r) => r.ReadByte() is var choice && choice < Ballot.Choices ? choice : throw new InvalidDataException($"沒有第 {choice} 個候選");
 
+    /// <summary>房主把下場的人重新抽成兩隊，沒有內容。</summary>
+    public static byte[] Deal() => Write(MessageKind.Deal, _ => { });
     public static byte[] Side(int team) => Write(MessageKind.Side, w => w.Write((byte)team));
     public static int ReadSide(BinaryReader r) => ReadTeam(r) is not Teams.None and var team ? team : throw new InvalidDataException("沒有選隊伍");
 

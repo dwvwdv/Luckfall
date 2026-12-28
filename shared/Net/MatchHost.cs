@@ -134,7 +134,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private ArenaMap Place => _arena?.Map ?? Maps.All[_map];
     private BotBrain[] _bots = [];
     private Puppeteer? _puppeteer;
-    private readonly DetRandom _puppetRng = new(seed ^ 0xDEC0), _castRng = new(seed ^ 0xCA57);
+    private readonly DetRandom _puppetRng = new(seed ^ 0xDEC0), _castRng = new(seed ^ 0xCA57), _dealRng = new(seed ^ 0xDEA1);
     private readonly TwistOrder _twists = new(new(seed ^ 0x7157));
     /// <summary>這一局實際的玩法；房間選「每局不同」時由 <see cref="_twists"/> 決定。</summary>
     private Twist _twist;
@@ -313,6 +313,12 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 int side = Wire.ReadSide(r);
                 if (!_settings.Teamed || side == seat.Team) break;
                 (seat.Team, seat.Ready) = (side, false);
+                SendLobby();
+                break;
+            case MessageKind.Deal when seat != null && Sim == null:
+                Seat[] dealt = [.. Players];
+                if (!_settings.Teamed || seat != _seats[HostSeat] || dealt.Length < Teams.DealFrom) break;
+                foreach (var (who, to) in dealt.Zip(Teams.Deal([.. dealt.Select(s => s.Team)], _dealRng))) (who.Team, who.Ready) = (to, false);
                 SendLobby();
                 break;
             case MessageKind.Room when seat != null && Sim == null:
