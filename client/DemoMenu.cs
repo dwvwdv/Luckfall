@@ -276,9 +276,23 @@ public partial class DemoStage : SubViewportContainer
         _flash.Clear();
         _sim = demo.Begin();
         _puppeteer = trying ? new Puppeteer(new NavGraph(_sim.Map), 3) : null;
-        _port.AddChild(_view = new() { Showcase = true });
+        _port.AddChild(_view = new() { Showcase = true, Fixed = trying ? null : Frame(demo) });
         _view.Setup(_sim.Map, MatchSnapshot.Capture(_sim, 0), 0, trying ? Audio.Instance : null);
     }
+
+    /// <summary>剛好裝下整段動作的鏡頭。倍率一次跳半倍，像素才不會大小不一；自己試試時會到處跑，所以維持看整張場地。</summary>
+    private (Vector2, float) Frame(Demo demo)
+    {
+        if (_frames.TryGetValue(demo, out var known)) return known;
+        var (min, max) = demo.Area();
+        // 腳下的地面也露出來
+        float floor = _sim.Map.PixelHeight;
+        Vector2 size = CustomMinimumSize;
+        float zoom = Mathf.Clamp(Mathf.Floor(Mathf.Min(size.X / (max.X - min.X), size.Y / (floor - min.Y)) * 2) / 2, 2, 3);
+        return _frames[demo] = (new((min.X + max.X) / 2, floor - size.Y / zoom / 2), zoom);
+    }
+
+    private readonly Dictionary<Demo, (Vector2, float)> _frames = [];
 
     public override void _Process(double delta)
     {
