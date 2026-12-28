@@ -424,25 +424,43 @@ public class NoBotsTests
     }
 
     [Fact]
-    public void Everyone_sees_the_title_a_friend_wears_in_the_lobby_and_the_match()
+    public void Everyone_sees_the_title_and_pal_a_friend_has_in_the_lobby_and_the_match()
     {
         NetClient host = Join();
         int bomber = Titles.Worn.ToList().IndexOf(Titles.Bomber);
-        var friend = new NetClient("客2", 0, Profession.Commoner, title: bomber) { Send = (p, _) => _host.Receive(2, p) };
+        var friend = new NetClient("客2", 0, Profession.Commoner, title: bomber, pal: 3, dye: 5) { Send = (p, _) => _host.Receive(2, p) };
         _clients[2] = friend;
         _host.Connected(2);
         friend.Connected();
         Assert.Equal([0, bomber], host.Lobby!.Seats.Select(s => s.Title));
+        Assert.Equal([(0, 0), (5, 3)], host.Lobby.Seats.Select(s => (s.Dye, s.Pal)));
         host.SetRoom(host.Lobby.Settings with { FillTo = 4 });
         host.SetReady(true);
         friend.SetReady(true);
         Tick(10);
         // 電腦不戴稱號
         Assert.Equal(["", Titles.Bomber, "", ""], Enumerable.Range(0, 4).Select(host.TitleOf));
+        Assert.Equal([0, 3, 0, 0], Enumerable.Range(0, 4).Select(host.PalOf));
+        Assert.Equal([0, 5, 0, 0], Enumerable.Range(0, 4).Select(host.DyeOf));
         // 快照名單重送之後還在
         _host.Disconnected(2);
         Tick(5);
-        Assert.Equal(Titles.Bomber, host.TitleOf(1));
+        Assert.Equal((Titles.Bomber, 3), (host.TitleOf(1), host.PalOf(1)));
+    }
+
+    [Theory]
+    [InlineData(new int[0], new[] { 0, 1, 2, 3 })]
+    [InlineData(new[] { 2 }, new[] { 1, 0, 2, 3 })]
+    [InlineData(new[] { 3, 3, 0, 1 }, new[] { 2, 1, 3, 0 })]
+    public void Everyone_gets_a_different_color_and_the_first_to_ask_gets_the_one_they_want(int[] wishes, int[] given) =>
+        Assert.Equal(given, Dyeing.Share(wishes, 4));
+
+    [Fact]
+    public void Unknown_pal_is_refused()
+    {
+        _host.Connected(9);
+        _host.Receive(9, Wire.Hello("客", 0, Profession.Commoner, pal: Pals.Names.Count));
+        Assert.Equal(0, _host.HumanCount);
     }
 
     [Fact]
