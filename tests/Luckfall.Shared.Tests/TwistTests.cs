@@ -36,6 +36,39 @@ public class TwistTests
         Assert.DoesNotContain(sim.Events, e => e.Kind == EventKind.BagSpawned);
     }
 
+    [Fact]
+    public void Bots_bring_different_professions_every_match_without_leaving_the_least_used_out()
+    {
+        var rng = new DetRandom(1);
+        var seen = new HashSet<Profession>();
+        for (int m = 0; m < 40; m++)
+        {
+            Profession[] cast = Professions.Cast([Profession.Commoner, Profession.Commoner], new int[6], rng);
+            Assert.Equal([Profession.Commoner, Profession.Commoner], cast[..2]);
+            Assert.Equal(5, cast.Distinct().Count());
+            seen.UnionWith(cast);
+        }
+        Assert.Equal(Professions.All.Count, seen.Count);
+        // 分隊時先看自己這隊：每隊四個人都不重複
+        int[] teams = [Teams.Red, Teams.Blue, Teams.Red, Teams.Blue, Teams.Red, Teams.Blue, Teams.Red, Teams.Blue];
+        Profession[] sides = Professions.Cast([Profession.Commoner, Profession.Commoner], teams, rng);
+        Assert.All([Teams.Red, Teams.Blue], t => Assert.Equal(4, sides.Where((_, i) => teams[i] == t).Distinct().Count()));
+    }
+
+    [Fact]
+    public void Lots_ignore_what_everyone_picked()
+    {
+        var rng = new DetRandom(2);
+        var first = new HashSet<Profession>();
+        for (int m = 0; m < 60; m++)
+        {
+            Profession[] cast = Professions.Cast([.. new Profession[8].Select(_ => Profession.Commoner)], new int[8], rng, lots: true);
+            Assert.Equal(8, cast.Distinct().Count());
+            first.Add(cast[0]);
+        }
+        Assert.Equal(Professions.All.Count, first.Count);
+    }
+
     /// <summary>六個電腦、三種難度各兩個，數命中與各難度的氣運。</summary>
     private static (int Hits, int[] Luck) Play(Twist twist)
     {

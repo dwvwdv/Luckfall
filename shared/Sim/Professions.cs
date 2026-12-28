@@ -21,6 +21,27 @@ public static class Professions
 
     public static ProfessionInfo Info(this Profession p) => All[(int)p];
 
+    /// <summary>
+    /// 決定每個座位的職業。真人用自己選的，電腦補上目前最少人用的，一樣少就隨機，每一局的對手才會不同；
+    /// <paramref name="lots"/> 為真時全部用抽的，八個人以內都不重複。
+    /// </summary>
+    /// <param name="picked">前幾個座位選好的職業。</param>
+    /// <param name="teams">每個座位的隊伍；分隊時先看自己這隊缺什麼。</param>
+    public static Profession[] Cast(IReadOnlyList<Profession> picked, IReadOnlyList<int> teams, DetRandom rng, bool lots = false)
+    {
+        Profession[] order = Enum.GetValues<Profession>();
+        for (int i = order.Length - 1; i > 0; i--)
+        {
+            int j = rng.Range(0, i);
+            (order[i], order[j]) = (order[j], order[i]);
+        }
+        var cast = new Profession[teams.Count];
+        for (int i = 0; i < cast.Length; i++)
+            cast[i] = !lots && i < picked.Count ? picked[i]
+                : order.MinBy(p => (Enumerable.Range(0, i).Count(k => cast[k] == p && teams[k] == teams[i]), cast.Take(i).Count(c => c == p)));
+        return cast;
+    }
+
     /// <summary>僵直是別人的幾成。木匠身強體壯，凡人則看對手人數。</summary>
     public static int StunPercent(Profession p, int foes) => p switch { Profession.Commoner => StunPercentCommoner(foes), Profession.Carpenter => 70, _ => 100 };
     /// <summary>對手少時他的多一顆爆竹與撿得遠派不上用場，所以再短一點；三個以上對手時不變。</summary>

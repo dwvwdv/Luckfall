@@ -134,7 +134,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private ArenaMap Place => _arena?.Map ?? Maps.All[_map];
     private BotBrain[] _bots = [];
     private Puppeteer? _puppeteer;
-    private readonly DetRandom _puppetRng = new(seed ^ 0xDEC0);
+    private readonly DetRandom _puppetRng = new(seed ^ 0xDEC0), _castRng = new(seed ^ 0xCA57);
     /// <summary>沒有電腦的對局只剩一方在場多久了，以及這場是不是因此提前結束。</summary>
     private int _aloneTicks;
     private bool _cutShort;
@@ -489,10 +489,12 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             {
                 seat.PlayerId = bot;
                 PlayerState taken = Sim.Players[seat.PlayerId];
-                (taken.Name, taken.Profession) = (seat.Name, seat.Profession);
+                taken.Name = seat.Name;
+                // 用抽的那一局，中途下場就接手抽到的
+                if (!Sim.Config.DrawLots) taken.Profession = seat.Profession;
                 if (taken.Team != Teams.None) seat.Team = taken.Team;
                 // 顏色在開局時就分好了，中途下場的人接手原本的顏色，大家看到的才會一樣
-                _cards[seat.PlayerId] = new(seat.Name, seat.Profession, taken.Team, Title: seat.Title, Pal: seat.Pal, Dye: _cards[seat.PlayerId].Dye);
+                _cards[seat.PlayerId] = new(seat.Name, taken.Profession, taken.Team, Title: seat.Title, Pal: seat.Pal, Dye: _cards[seat.PlayerId].Dye);
             }
         }
         _pending.Remove(connection);
@@ -649,19 +651,18 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         int total = HeadCount();
         Seat[] players = [.. Players];
         List<PlayerCard> cards = [.. players.Select(s => new PlayerCard(s.Name, s.Profession, _settings.Teamed ? s.Team : Teams.None, Title: s.Title, Pal: s.Pal, Dye: s.Dye))];
-        // 電腦輪流補上目前最少人用的職業
         foreach (string bot in BotTrait.Cast.Select(b => b.Name).Where(b => !_seats.Exists(s => s.Name == b)).Take(total - cards.Count))
         {
             int team = _settings.Teamed ? Teams.Smaller(cards.Select(c => c.Team)) : Teams.None;
-            // 分隊時先看自己這隊缺什麼職業
-            cards.Add(new(bot, Enum.GetValues<Profession>().MinBy(p => (cards.Count(c => c.Profession == p && c.Team == team), cards.Count(c => c.Profession == p))), team, Pal: Pals.OfBot(bot)));
+            cards.Add(new(bot, default, team, Pal: Pals.OfBot(bot)));
         }
-        _cards = [.. cards];
+        MatchConfig match = _lengthLocked ? config.Match : config.Match with { MatchTicks = _settings.MatchSeconds * MatchConfig.TickRate };
+        match = _settings.Twist.Apply(match);
+        Profession[] cast = Professions.Cast([.. players.Select(s => s.Profession)], [.. cards.Select(c => c.Team)], _castRng, match.DrawLots);
+        _cards = [.. cards.Select((c, i) => c with { Profession = cast[i] })];
         (_aloneTicks, _cutShort) = (0, false);
         NavGraph? nav = _arena?.Nav;
         if (nav == null && !_navs.TryGetValue(_map, out nav)) _navs[_map] = nav = new(Maps.All[_map]);
-        MatchConfig match = _lengthLocked ? config.Match : config.Match with { MatchTicks = _settings.MatchSeconds * MatchConfig.TickRate };
-        match = _settings.Twist.Apply(match);
         _endsAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + (match.CountdownTicks + match.MatchTicks) / MatchConfig.TickRate;
         Sim = new(Place, [.. _cards.Select(c => c.Name)], _rng.NextULong(), match, [.. _cards.Select(c => c.Profession)], [.. _cards.Select(c => c.Team)]);
         _puppeteer = new(nav, _puppetRng.NextULong());
