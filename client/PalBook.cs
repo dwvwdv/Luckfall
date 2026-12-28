@@ -24,7 +24,10 @@ public partial class PalBook(Settings settings) : Panel
 
     private readonly List<(int Pal, Label Mark)> _marks = [];
     private readonly List<PanelContainer> _chips = [];
-    private readonly Label _dye = Ui.Text("", 24, Palette.InkSoft);
+    private readonly Figure _me = new(settings, 2);
+    private Button _keep = null!;
+    /// <summary>存好的名片；換了裝扮就要重存。</summary>
+    private string? _kept;
     private Action _close = null!;
 
     public PalBook() : this(new()) { }
@@ -48,7 +51,7 @@ public partial class PalBook(Settings settings) : Panel
         _close = Ui.Cover(this);
         VBoxContainer box = Ui.Screen(this);
         box.AddChild(Ui.Centered("裝扮", 48, Palette.Cinnabar));
-        box.AddChild(Ui.Centered("跟班會跟在身後，連線時朋友也看得到", 24, Palette.InkSoft));
+        box.AddChild(Ui.Centered("連線時朋友也看得到；選了同一個顏色，先進房的先拿", 24, Palette.InkSoft));
         var grid = new GridContainer { Columns = Columns, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         grid.AddThemeConstantOverride("h_separation", 16);
         grid.AddThemeConstantOverride("v_separation", 12);
@@ -58,7 +61,8 @@ public partial class PalBook(Settings settings) : Panel
         var dyes = new HBoxContainer();
         dyes.AddThemeConstantOverride("separation", 4);
         for (int i = 1; i <= Palette.Dyes.Count; i++) dyes.AddChild(Swatch(i));
-        box.AddChild(Ui.Row(Ui.Text("顏色", 24, Palette.Ink), dyes, _dye, done));
+        _keep = Ui.Small("", Keep);
+        box.AddChild(Ui.Row(_me, dyes, _keep, done));
         Refresh();
         done.GrabFocus();
     }
@@ -109,7 +113,24 @@ public partial class PalBook(Settings settings) : Panel
     {
         foreach (var (pal, mark) in _marks) mark.Text = settings.Pal == pal ? "帶著" : "帶上";
         for (int i = 0; i < _chips.Count; i++) _chips[i].SelfModulate = settings.Dye == i + 1 ? Palette.Gold * 1.6f : Colors.White;
-        _dye.Text = settings.Dye == 0 ? "都可以" : "撞色時先進房的先拿";
+        _me.Cheer();
+        (_kept, _keep.Text) = (null, "存成名片");
+    }
+
+    private async void Keep()
+    {
+        if (_kept != null)
+        {
+            if (Handheld.Is) Handheld.GiveFiles([_kept]); else OS.ShellShowInFileManager(_kept);
+            return;
+        }
+        _keep.Disabled = true;
+        Image shot = await NameCard.Take(this, settings);
+        if (!IsInstanceValid(this) || !IsInsideTree()) return;
+        _keep.Disabled = false;
+        _kept = Keepsake.Write(shot);
+        if (_kept != null) Handheld.ShowInAlbum(_kept);
+        _keep.Text = _kept == null ? "存不進去" : Handheld.Is ? "傳給朋友" : "開啟資料夾";
     }
 
     public override void _UnhandledInput(InputEvent e)
