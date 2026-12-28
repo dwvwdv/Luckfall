@@ -95,8 +95,6 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
             seal.AddChild(Ui.Text(word, 24, Palette.Paper));
             seal.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight, LayoutPresetMode.Minsize, 4);
             seal.GrowHorizontal = GrowDirection.Begin;
-            // 名字往下讓開，三個字的才不會被蓋住
-            name.OffsetTop = 30;
             card.AddChild(seal);
         }
     }
