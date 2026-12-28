@@ -13,12 +13,18 @@ public partial class TapePlayer(MatchTape tape) : Panel
 
     private readonly SubViewport _port = new() { HandleInputLocally = false, GuiDisableInput = true };
     private readonly HSlider _bar = new() { MinValue = 0, FocusMode = FocusModeEnum.None, CustomMinimumSize = new(0, 24), SizeFlagsHorizontal = SizeFlags.ExpandFill };
+    /// <summary>進度條上的刻度：正在看的人什麼時候炸中別人、什麼時候被炸。</summary>
+    private readonly Control _marks = new() { MouseFilter = MouseFilterEnum.Ignore };
     private Label _clock = null!;
-    private Button _play = null!, _speed = null!, _who = null!, _wide = null!;
+    private Button _play = null!, _speed = null!, _who = null!, _wide = null!, _best = null!;
     private MatchView _view = null!;
     private Hud _hud = null!;
     private int _at, _watched, _pace;
     private bool _paused, _whole, _following;
+    /// <summary>只看精彩：正在看的人炸中別人或被炸的前後，中間沒事的跳過。</summary>
+    private bool _reel;
+    /// <summary>正在看的人炸中別人或被炸的每一格。</summary>
+    private int[] _hits = [];
     private double _accumulator;
     /// <summary>正在拖進度，放慢重建畫面的次數；沒有要跳時是 -1。</summary>
     private int _seek = -1;
@@ -49,16 +55,25 @@ public partial class TapePlayer(MatchTape tape) : Panel
         _bar.ValueChanged += v => { if (!_following) _seek = (int)v; };
         _clock = Ui.Text("", 24, Palette.Ink);
         _clock.CustomMinimumSize = new(64, 0);
-        HBoxContainer line = Ui.Row(_clock, _bar);
+        _marks.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _marks.Draw += DrawMarks;
+        _bar.AddChild(_marks);
+        HBoxContainer line = Ui.Row(_clock, _bar, Ui.Text("上：炸中", 24, Palette.Cinnabar), Ui.Text("下：被炸", 24, Palette.InkSoft));
         foot.AddChild(line);
         _play = Key("", Toggle, 104);
         _speed = Key("", () => _pace = (_pace + 1) % Speeds.Length, 104);
         _who = Key("", () => Follow(1), 236);
+        _best = Key("", () =>
+        {
+            _reel = !_reel;
+            if (_reel && AtEnd) Jump(0);
+        }, 104);
         _wide = Key("", () => _whole = _view.Whole = !_whole, 104);
-        HBoxContainer row = Ui.Row(_play, Key("退 10 秒", () => Jump(_at - Skip), 136), Key("進 10 秒", () => Jump(_at + Skip), 136), Key("下一炸", NextBlast, 120), _speed, _who, _wide, Key("離開", () => Closed?.Invoke(), 104));
+        HBoxContainer row = Ui.Row(_play, Key("退 10 秒", () => Jump(_at - Skip), 136), Key("進 10 秒", () => Jump(_at + Skip), 136), Key("下一炸", NextBlast, 120), _best, _speed, _who, _wide, Key("離開", () => Closed?.Invoke(), 104));
         row.AddThemeConstantOverride("separation", 8);
         foot.AddChild(row);
         box.AddChild(Ui.Plate(foot, "plate", 10));
+        FindHits();
         Open();
         Label();
         _play.GrabFocus();
@@ -125,9 +140,40 @@ public partial class TapePlayer(MatchTape tape) : Panel
         Open();
     }
 
+    /// <summary>看精彩時，離下一次還久就直接跳過去；沒有下一次就到結尾。</summary>
+    private void SkipDull()
+    {
+        const int after = MatchConfig.TickRate;
+        int next = _hits.FirstOrDefault(h => h >= _at - after, tape.Frames.Count - 1);
+        if (next - _at > Lead) Jump(next - Lead);
+    }
+
+    private void FindHits()
+    {
+        _hits = [.. Enumerable.Range(0, tape.Frames.Count).Where(i => tape.Frames[i].Events.Any(Mine))];
+        _marks.QueueRedraw();
+    }
+
+    private bool Mine(GameEvent e) => e.Kind == EventKind.PlayerHit && (e.PlayerId == _watched || e.OtherId == _watched);
+
+    private void DrawMarks()
+    {
+        const int thick = 3, tall = 8;
+        // 進度條的握把不會超出兩端，刻度要對準握把的中心
+        float grip = _bar.GetThemeIcon("grabber").GetWidth(), span = _marks.Size.X - grip;
+        foreach (int i in _hits)
+            foreach (GameEvent e in tape.Frames[i].Events.Where(Mine))
+            {
+                bool taken = e.PlayerId == _watched;
+                float x = Mathf.Round(grip / 2 + span * i / (float)_bar.MaxValue - thick / 2f);
+                _marks.DrawRect(new(x, taken ? _marks.Size.Y - tall : 0, thick, tall), taken ? Palette.InkSoft : Palette.Cinnabar);
+            }
+    }
+
     private void Follow(int by)
     {
         _watched = (_watched + by + tape.Info.Cards.Length) % tape.Info.Cards.Length;
+        FindHits();
         Open();
     }
 
@@ -159,6 +205,7 @@ public partial class TapePlayer(MatchTape tape) : Panel
             if (_view.Praise is { } praise) _hud.Praise(praise, _view.PraiseColor);
             _hud.Refresh(Cooled(_at));
         }
+        if (_reel && !_paused && !AtEnd) SkipDull();
         bool still = _paused || AtEnd;
         _view.Render(AtEnd ? 1 : (float)(_accumulator / MatchConfig.Dt), still ? 0 : (float)delta);
         _hud.MakeRoom(_view.LocalOnScreen, _view.OnScreen());
@@ -175,6 +222,7 @@ public partial class TapePlayer(MatchTape tape) : Panel
         _play.Text = AtEnd ? "重看" : _paused ? "播放" : "暫停";
         _speed.Text = Speeds[_pace].Name;
         _who.Text = $"看：{tape.Frames[_at].State.Players[_watched].Name}";
+        _best.Text = _reel ? "全部" : "精彩";
         _wide.Text = _whole ? "拉近" : "全景";
     }
 
