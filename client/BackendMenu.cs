@@ -709,14 +709,17 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         if (his != null)
         {
             PlayerStats me = _backend!.Profile!.Stats, he = his.Stats;
-            Control versus = List([Line(false, Cell("", 130), Cell("你", 110, Palette.InkSoft, true), Cell("對方", 110, Palette.InkSoft, true)),
-                Compare("真人對局", me.Matches, he.Matches), Compare("奪運", me.Wins, he.Wins), Compare("最高氣運", me.BestLuck, he.BestLuck)]);
-            Control jobs = JobTable(his.Jobs);
-            versus.SizeFlagsVertical = jobs.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-            Add(versus, jobs);
+            // 職業那欄很高，同場紀錄疊在左邊才放得下；兩張表的「你／對方」對齊
+            var left = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkBegin };
+            left.AddThemeConstantOverride("separation", 12);
+            left.AddChild(List([Line(false, Cell("", 330), Cell("你", 110, Palette.InkSoft, true), Cell("對方", 110, Palette.InkSoft, true)),
+                Compare("真人對局", me.Matches, he.Matches), Compare("奪運", me.Wins, he.Wins), Compare("最高氣運", me.BestLuck, he.BestLuck)]));
             if (his.Recent is { Length: > 0 } recent)
-                _box.AddChild(Ui.Row(List([Line(false, Cell("最近幾次同場", 330, Palette.InkSoft), Cell("你", 110, Palette.InkSoft, true), Cell("對方", 110, Palette.InkSoft, true)),
-                    .. recent.Select(v => Line(false, Cell(When(v.Time), 200, Palette.InkSoft), Cell(MapName(v.Map), 120), Place(v.Mine, v.His), Place(v.His, v.Mine)))])));
+                left.AddChild(List([Line(false, Cell("最近幾次同場", 330, Palette.InkSoft), Cell("你", 110, Palette.InkSoft, true), Cell("對方", 110, Palette.InkSoft, true)),
+                    .. recent.Select(v => Line(false, Cell(When(v.Time), 200, Palette.InkSoft), Cell(MapName(v.Map), 120), Place(v.Mine, v.His), Place(v.His, v.Mine)))]));
+            Control jobs = JobTable(his.Jobs);
+            jobs.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+            Add(left, jobs);
         }
         else Add(Ui.Text("現在讀不到對方的戰績", 24, Palette.InkSoft));
         bool sure = false;
@@ -731,17 +734,30 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         static Label Place(int rank, int other) => Cell($"第 {rank} 名", 110, rank < other ? Palette.Cinnabar : Palette.Ink, true);
 
         static PanelContainer Compare(string what, int mine, int his) =>
-            Line(false, Cell(what, 130), Cell($"{mine}", 110, mine > his ? Palette.Cinnabar : Palette.Ink, true), Cell($"{his}", 110, his > mine ? Palette.Cinnabar : Palette.Ink, true));
+            Line(false, Cell(what, 330), Cell($"{mine}", 110, mine > his ? Palette.Cinnabar : Palette.Ink, true), Cell($"{his}", 110, his > mine ? Palette.Cinnabar : Palette.Ink, true));
     });
 
-    private void ShowHistory(PastMatch? focus = null)
+    /// <summary>戰績頁一頁幾場，和後端的一頁相同。</summary>
+    private const int HistoryRows = 10;
+
+    /// <summary>最近的已經跟著帳號讀回來，往前翻才問後端。</summary>
+    private void TurnHistory(int page) => Run("讀取中……", async () =>
     {
-        PastMatch[] all = [.. _backend!.Profile!.History.Take(10)];
-        Page("戰績", all.Length == 0 ? "還沒有打完的對局" : "選一場看所有人的結果。至少兩名真人的對局才列入戰績");
-        if (Form(_backend.Profile.History) is { } form) _box.AddChild(Ui.Centered(form, 24, Palette.Jade));
+        if (page == 0) { ShowHistory(); return; }
+        PastPage older = await _backend!.History(page * HistoryRows, _closed.Token);
+        ShowHistory(null, page, older);
+    });
+
+    /// <param name="older">不是第一頁時，那一頁的內容。</param>
+    private void ShowHistory(PastMatch? focus = null, int page = 0, PastPage? older = null)
+    {
+        PastMatch[] all = older?.Matches ?? [.. _backend!.Profile!.History.Take(HistoryRows)];
+        bool more = older?.More ?? _backend!.Profile!.History.Length > HistoryRows;
+        Page(page == 0 ? "戰績" : $"戰績　第 {page + 1} 頁", all.Length == 0 ? "還沒有打完的對局" : "選一場看所有人的結果。至少兩名真人的對局才列入戰績");
+        if (page == 0 && Form(_backend!.Profile!.History) is { } form) _box.AddChild(Ui.Centered(form, 24, Palette.Jade));
         Button? target = null;
         List<Control> columns = [];
-        if (_backend.Profile.Jobs is { Length: > 0 } jobs)
+        if (_backend!.Profile!.Jobs is { Length: > 0 } jobs)
             columns.Add(JobTable(jobs));
         if (all.Length > 0) columns.Add(List(all.Select(m =>
         {
@@ -752,15 +768,21 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
                 Cell($"第 {m.Rank} 名／{m.Players} 人", 168, m.Rank == 1 ? Palette.Cinnabar : Palette.Ink),
                 Cell($"氣運 {m.Luck}", 130, Palette.Ink, true),
                 Cell(m.Ranked ? "列入戰績" : "不列入", 110, m.Ranked ? Palette.Jade : Palette.InkSoft, true));
-            Button open = Ui.Cover(line, () => ShowMatch(m));
+            Button open = Ui.Cover(line, () => ShowMatch(m, () => ShowHistory(m, page, older)));
             if (m == focus) target = open;
             return line;
         })));
         foreach (Control column in columns) column.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         if (columns.Count > 0) Add([.. columns]);
         Button back = Return(() => ShowHome());
-        Add(_backend.Profile.Stats.Matches > 0 ? [Small("各場地", ShowMaps), back] : [back]);
-        (target ?? back).GrabFocus();
+        List<Control> row = [back];
+        if (_backend.Profile.Stats.Matches > 0) row.Insert(0, Small("各場地", ShowMaps));
+        Button? turned = null;
+        if (more) row.Insert(0, turned = Small("更早的", () => TurnHistory(page + 1)));
+        if (page > 0) row.Insert(0, Small("較新的", () => TurnHistory(page - 1)));
+        Add([.. row]);
+        // 連續往前翻時不必每頁都重新移過去
+        (target ?? (page > 0 ? turned : null) ?? back).GrabFocus();
     }
 
     private void ShowMaps() => Run("讀取中……", async () =>
@@ -794,7 +816,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         return $"最近 {ranked.Length} 場奪運 {ranked.Count(m => m.Rank == 1)} 次，平均第 {ranked.Average(m => m.Rank):0.#} 名" + (best.Beaten >= .6 ? $"，最拿手的場地是「{best.Map}」" : "");
     }
 
-    private void ShowMatch(PastMatch m) => Run("讀取中……", async () =>
+    /// <param name="leave">返回時去哪裡，沒有就回到戰績的第一頁。</param>
+    private void ShowMatch(PastMatch m, Action? leave = null) => Run("讀取中……", async () =>
     {
         PastPlayer[] players = await _backend!.MatchDetail(m.MatchId, _closed.Token);
         Page($"{MapName(m.Map)}　第 {m.Rank} 名", $"{When(m.Time)}　{(m.Ranked ? "列入戰績" : "不列入戰績")}");
@@ -806,7 +829,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             Cell(p.Name == "" ? "已刪除的玩家" : p.Name, 226, p.Name == "" ? Palette.InkSoft : Palette.Ink),
             Cell($"{p.Luck}", 76, Palette.Ink, true), Cell($"{p.Hits}", 76, Palette.Ink, true), Cell($"{p.Taken}", 76, Palette.Ink, true),
             Cell(p.Me ? "你" : p.Bot ? "電腦" : p.Left ? "中途離開" : "", 110, p.Me ? Palette.Cinnabar : Palette.InkSoft, true)))])));
-        Button back = Return(() => ShowHistory(m));
+        Button back = Return(leave ?? (() => ShowHistory(m)));
         string tape = players.FirstOrDefault(p => p.Me) is { } me ? Journal.TapeOf(m.Map == MatchReport.OwnArena ? null : MapName(m.Map), me) : "";
         Add(tape == "" ? [back] : [Small("重看", () => Run("讀取中……", async () =>
         {
