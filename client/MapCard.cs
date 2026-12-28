@@ -106,6 +106,8 @@ public static partial class MapCard
         public string Seal { private get; init; } = "";
         /// <summary>學會這張場地的絕活，左上角也蓋個章。</summary>
         public bool Skilled { private get; init; }
+        /// <summary>今日差事要去的場地，左下角蓋章。</summary>
+        public bool Wanted { private get; init; }
 
         /// <param name="map">沒有就畫 <see cref="Mark"/>。</param>
         public void Show(ArenaMap? map)
@@ -153,13 +155,14 @@ public static partial class MapCard
                         case Tile.Drum: DrawRect(cell, Palette.Cinnabar); break;
                     }
                 }
-            if (Seal != "") Stamp(Seal, Frame.X - 16, Palette.Cinnabar);
-            if (Skilled) Stamp("絕", 2, Palette.Jade);
+            if (Seal != "") Stamp(Seal, new(Frame.X - 16, 2), Palette.Cinnabar);
+            if (Skilled) Stamp("絕", new(2, 2), Palette.Jade);
+            if (Wanted) Stamp("差事", new(2, Frame.Y - 16), Palette.Cinnabar);
         }
 
-        private void Stamp(string text, float x, Color color)
+        private void Stamp(string text, Vector2 at, Color color)
         {
-            var seal = new Rect2(x, 2, 18, 18);
+            var seal = new Rect2(at, 6 + 12 * text.Length, 18);
             DrawRect(seal, Palette.Paper);
             DrawRect(seal.Grow(-1), color);
             DrawString(GetThemeDefaultFont(), seal.Position + new Vector2(3, 13), text, HorizontalAlignment.Left, -1, 12, Palette.Paper);

@@ -11,6 +11,8 @@ public sealed record Errand(string Text, int Need, Func<Outing, int> Gain)
 
     /// <summary>指定要用的職業，沒指定就是 null。</summary>
     public Profession? Job { get; init; }
+    /// <summary>指定要去的場地，沒指定就是 null。</summary>
+    public ArenaMap? Place { get; init; }
 
     /// <summary>同一天每次問都是同樣三件：一件累積數量，一件換職業，一件看怎麼打、打得如何。</summary>
     public static Errand[] On(DateOnly day)
@@ -18,8 +20,11 @@ public sealed record Errand(string Text, int Need, Func<Outing, int> Gain)
         int n = day.DayNumber;
         var job = (Profession)(n % Professions.All.Count);
         // 數量每輪錯開一格，才不會每次都配同一個職業；名次與打法天天換
-        return [Amounts[(n + n / Professions.All.Count) % Amounts.Length], new($"用{job.Info().Name}打完一局", 1, o => o.Me.Profession == job ? 1 : 0) { Job = job }, Results[n % Results.Length]];
+        return [Amounts[(n + n / Professions.All.Count) % Amounts.Length], new($"用{job.Info().Name}打完一局", 1, o => o.Me.Profession == job ? 1 : 0) { Job = job }, n % (Results.Length + 1) is var at && at < Results.Length ? Results[at] : Skill(Maps.All[n / (Results.Length + 1) % Maps.All.Count])];
     }
+
+    /// <summary>十七張場地輪流，學會過的也要再使一次；一局裡使出來就算，不必打贏。</summary>
+    private static Errand Skill(ArenaMap map) => new($"在{map.Name}使出絕活", 1, o => o.Skilled == map ? 1 : 0) { Place = map };
 
     private static readonly Errand[] Amounts =
     [
@@ -45,4 +50,5 @@ public sealed record Errand(string Text, int Need, Func<Outing, int> Gain)
 /// <param name="Dodges">驚險閃過幾次。</param>
 /// <param name="Daily">打的是今日場地。</param>
 /// <param name="Passed">闖關過了這一關。</param>
-public readonly record struct Outing(PlayerView Me, int Rank, bool Won, int Dodges = 0, bool Daily = false, bool Passed = false);
+/// <param name="Skilled">這一局在哪張場地使出了絕活，沒使出來是 null。</param>
+public readonly record struct Outing(PlayerView Me, int Rank, bool Won, int Dodges = 0, bool Daily = false, bool Passed = false, ArenaMap? Skilled = null);
