@@ -73,7 +73,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         bool bomb = !_bombHeld && WantsBomb(sim, me, ref move);
         _bombHeld = bomb;
         if (bomb) move |= Buttons.Bomb;
-        bool skill = !_skillHeld && me.Motion.SkillCooldown == 0 && !bomb && WantsSkill(sim, me, ref move);
+        bool skill = !_skillHeld && me.Motion.SkillCooldown == 0 && !(bomb && me.Profession == Profession.Carpenter) && WantsSkill(sim, me, ref move);
         _skillHeld = skill;
         if (!skill) return move;
         FollowUp(me);
@@ -115,7 +115,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         }
         _adrift = 0;
         int here = nav.NodeUnder(me.Motion.Pos);
-        if (here < 0) return LeaveWork(sim, me);
+        if (here < 0) return sim.Works.Count > 0 ? LeaveWork(sim, me) : Buttons.None;
         _perched = 0;
 
         bool danger = InDanger(sim, nav.Feet(here));
