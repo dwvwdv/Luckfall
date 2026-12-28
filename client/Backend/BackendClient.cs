@@ -38,7 +38,8 @@ public sealed record ServerCard(string Name, string Notice, bool Page = false, b
     /// <summary>伺服器可能是任何人架的，內容不能照單全收。</summary>
     public ServerCard Clean() => new(Wire.CleanText(Name, 12), Wire.CleanText(Notice, 40), Page, Discord);
 }
-public sealed record BoardRow(int Rank, string Name, int Score, bool Me);
+/// <param name="Profession">打最多場的職業；舊版後端或很久以前的戰績沒有。</param>
+public sealed record BoardRow(int Rank, string Name, int Score, bool Me, int? Profession = null);
 /// <param name="Last">上週榜首，只有本週奪運榜才有。</param>
 public sealed record Board(BoardRow[] Records, BoardRow? Own, Champions? Last = null);
 /// <summary>同分的人並列。</summary>

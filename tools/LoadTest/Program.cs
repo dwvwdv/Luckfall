@@ -23,7 +23,7 @@ foreach (int rooms in args.Length > 0 ? args.Select(int.Parse) : [10, 20, 50])
     for (int c = 0; c < players; c++)
     {
         directory.Connected(c);
-        directory.Receive(c, Wire.Hello($"P{c}", 0, (Profession)(c % 4), $"R{c / MatchSim.MaxPlayers}"));
+        directory.Receive(c, Wire.Hello($"P{c}", 0, (Profession)(c % Professions.All.Count), $"R{c / MatchSim.MaxPlayers}"));
     }
     for (int c = 0; c < players; c++) directory.Receive(c, Wire.Ready(true));
     for (int i = 0; i < 10; i++) directory.Tick();
