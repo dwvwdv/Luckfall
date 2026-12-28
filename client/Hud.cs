@@ -719,6 +719,7 @@ public partial class Hud : CanvasLayer
             tally.Visible = s.Teamed;
             if (!Online && _record != null) _record.Text = _recordText;
             ShowNews();
+            if (tip.Visible || fresh.Visible) Stamp(fresh, tip);
             Audio.Instance?.Home();
             Audio.Instance?.Play(mineToo ? Audio.Sound.Victory : Audio.Sound.Settled);
         };
@@ -882,6 +883,23 @@ public partial class Hud : CanvasLayer
         // 剛翻出結算時其他按鈕還不能按，免得誤觸；一起等
         ask.Disabled = _choices.GetChild<Button>(0).Disabled;
         _choices.AddChild(ask);
+    }
+
+    /// <summary>結算曲的第一句過後，新稱號與差事像蓋章一樣落下來，不會和名次搶著看。</summary>
+    private void Stamp(params Label[] news)
+    {
+        const float wait = .8f, fall = .12f;
+        Label[] shown = [.. news.Where(l => l.Visible && l.Text != "")];
+        if (shown.Length == 0) return;
+        foreach (Label l in shown) l.Modulate = Colors.Transparent;
+        Tween tween = shown[0].CreateTween();
+        tween.TweenInterval(wait);
+        tween.TweenCallback(Callable.From(() =>
+        {
+            foreach (Label l in shown) (l.PivotOffset, l.Modulate) = (l.Size / 2, Colors.White);
+            Audio.Instance?.Play(Audio.Sound.Stamp);
+        }));
+        foreach (Label l in shown) tween.Parallel().TweenProperty(l, "scale", Vector2.One, fall).From(Vector2.One * 1.7f).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
     }
 
     /// <summary>從最後一名往上逐列揭曉，頒獎台跟著第三、二、一名亮起，最後才公布自己的名次。</summary>

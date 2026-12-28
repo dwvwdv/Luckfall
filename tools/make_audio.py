@@ -547,6 +547,14 @@ def shadow():
     save("skill_shadow", mix(.6, (0, 1, clap(980)), (.11, .7, clap(1240)), (.1, .5, sweep(.4, 520, 780, 5) * env(.4, 8)), (.17, .3, sweep(.4, 540, 800, 5) * env(.4, 8))), .5)
 
 
+def stamp():
+    """蓋章：木印落在紙上的一記悶響，前面一點紙聲，後面是桌面的餘震。用自己的亂數。"""
+    own = np.random.default_rng(67)
+    env = lambda n, k: np.exp(-seconds(n) * k)
+    paper = lowpass(own.uniform(-1, 1, int(.07 * RATE)), 3500) * env(.07, 60)
+    save("stamp", mix(.4, (0, .35, paper), (.05, 1, sweep(.3, 210, 95, 30) * env(.3, 16)), (.05, .5, sweep(.08, 900, 520, 60) * env(.08, 55)), (.05, .3, paper)), .6)
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     effects()
@@ -570,4 +578,5 @@ if __name__ == "__main__":
     spring()
     shadow()
     cloud()
+    stamp()
     blasts()
