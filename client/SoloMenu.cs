@@ -123,10 +123,10 @@ public partial class SoloMenu(Settings settings) : Panel
     }
 
     /// <summary>選好的場地會有的天候；還不知道會抽到哪張時全部都能選。</summary>
-    private Weather[] Skylines => settings.Map >= 0 ? [Weather.Usual, .. Skies.Of(Maps.All[settings.Map])] : Enum.GetValues<Weather>();
+    private Weather[] Skylines => settings.Map == ArenaStore.Daily ? [_today is { } today ? Skies.Daily(today.Build()) : Weather.Usual] : settings.Map >= 0 ? [Weather.Usual, .. Skies.Of(Maps.All[settings.Map])] : Enum.GetValues<Weather>();
 
-    /// <summary>指定的天候這張場地沒有時，打起來就是平常的樣子，照實寫。</summary>
-    private string SkyText() => $"天候：{(Skylines.Length == 1 ? "平常" : settings.Sky is { } sky ? Skies.NameOf(Skylines.Contains(sky) ? sky : Weather.Usual) : "隨機")}";
+    /// <summary>指定的天候這張場地沒有時，打起來就是平常的樣子，照實寫；今日場地大家都一樣，不能挑。</summary>
+    private string SkyText() => $"天候：{(Skylines.Length == 1 ? Skies.NameOf(Skylines[0]) : settings.Sky is { } sky ? Skies.NameOf(Skylines.Contains(sky) ? sky : Weather.Usual) : "隨機")}";
 
     private Weather? NextSky()
     {
@@ -146,6 +146,7 @@ public partial class SoloMenu(Settings settings) : Panel
         if (_today != null || FreshArena.Today() is not { IsCompletedSuccessfully: true, Result: { } draft }) return;
         _today = draft;
         _todayCell.Show(draft.Build());
+        ShowSky();
         if (_shown == ArenaStore.Daily) Describe(_shown);
     }
 

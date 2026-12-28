@@ -45,8 +45,17 @@ public static class Skies
     public static uint Roll(ArenaMap map, int tick, DateTimeOffset now)
     {
         long began = now.ToUnixTimeSeconds() - tick / MatchConfig.TickRate;
+        return Hash($"{map.Name}{began / 600}");
+    }
+
+    /// <summary>今日場地那天的天候，每個人都一樣；平常的樣子和其他天候機會相同。</summary>
+    public static Weather Daily(ArenaMap map) =>
+        Of(map) is var others && Hash(SoloRecords.Today) % (others.Length + 1) is > 0 and var pick ? others[pick - 1] : Weather.Usual;
+
+    private static uint Hash(string text)
+    {
         uint roll = 2166136261;
-        foreach (char c in $"{map.Name}{began / 600}") roll = (roll ^ c) * 16777619;
+        foreach (char c in text) roll = (roll ^ c) * 16777619;
         return roll ^ roll >> 15;
     }
 
