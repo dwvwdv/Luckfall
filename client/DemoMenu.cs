@@ -10,15 +10,20 @@ public partial class DemoMenu(Profession first) : Panel
     private Action _close = null!;
     private readonly Label _title = Ui.Centered("", 36, Palette.Cinnabar), _step = Ui.Centered("", 24, Palette.Ink);
     private readonly DemoStage _stage = new() { CustomMinimumSize = new(800, 448) };
+    private VBoxContainer _box = null!, _lists = null!;
+    private Button _try = null!, _reset = null!;
+    private TouchPad? _pad;
+    private Demo? _current;
+    private bool _trying;
 
     public DemoMenu() : this(default) { }
 
     public override void _Ready()
     {
         _close = Ui.Cover(this);
-        VBoxContainer box = Ui.Screen(this);
-        box.AddThemeConstantOverride("separation", 12);
-        var lists = new VBoxContainer { CustomMinimumSize = new(220, 0) };
+        _box = Ui.Screen(this);
+        _box.AddThemeConstantOverride("separation", 12);
+        _lists = new VBoxContainer { CustomMinimumSize = new(220, 0) };
         var tabs = new ButtonGroup();
         var top = new List<Control>();
         foreach (var (name, lessons) in Demo.Chapters)
@@ -27,7 +32,7 @@ public partial class DemoMenu(Profession first) : Panel
             var list = new GridContainer { Visible = false, Columns = lessons.Length > 8 ? 2 : 1 };
             list.AddThemeConstantOverride("h_separation", 8);
             list.AddThemeConstantOverride("v_separation", 8);
-            lists.AddChild(list);
+            _lists.AddChild(list);
             var group = new ButtonGroup();
             Button[] buttons = [.. lessons.Select(d => Choice(Ui.Small(d.Name, () => { }), group, () => Play(d)))];
             foreach (Button b in buttons)
@@ -35,15 +40,27 @@ public partial class DemoMenu(Profession first) : Panel
                 (b.CustomMinimumSize, b.SizeFlagsHorizontal) = (new(0, b.CustomMinimumSize.Y), SizeFlags.ExpandFill);
                 list.AddChild(b);
             }
-            top.Add(Choice(Ui.Button(name, () => { }), tabs, () =>
+            Button tab = Choice(Ui.Button(name, () => { }), tabs, () =>
             {
-                foreach (Control other in lists.GetChildren().Cast<Control>()) other.Visible = other == list;
+                foreach (Control other in _lists.GetChildren().Cast<Control>()) other.Visible = other == list;
                 int at = Array.FindIndex(buttons, b => b.ButtonPressed);
                 if (at < 0) buttons[0].ButtonPressed = true;
                 else Play(lessons[at]);
-            }));
+            });
+            tab.CustomMinimumSize = new(156, 0);
+            top.Add(tab);
         }
-        box.AddChild(Ui.Row([.. top, Ui.Button("完成", () => _close())]));
+        _try = Ui.Dress(Ui.Button("自己試試", () => { if (_trying) StopTry(); else StartTry(); }), Ui.Look.Main);
+        _try.CustomMinimumSize = new(196, 0);
+        _reset = Ui.Button("重設", ResetTry);
+        _reset.CustomMinimumSize = new(136, 0);
+        _reset.Visible = false;
+        Button done = Ui.Button("完成", () => { StopTry(false); _close(); });
+        done.CustomMinimumSize = new(156, 0);
+        HBoxContainer bar = Ui.Row([.. top, _try, _reset, done]);
+        // _reset 只在練習中顯示（那時選單不拿焦點），平時左右焦點直接連在「自己試試」與「完成」之間
+        bar.Ready += () => (_try.FocusNeighborRight, done.FocusNeighborLeft) = (_try.GetPathTo(done), done.GetPathTo(_try));
+        _box.AddChild(bar);
         var right = new VBoxContainer();
         right.AddThemeConstantOverride("separation", 8);
         _overlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -52,10 +69,10 @@ public partial class DemoMenu(Profession first) : Panel
         framed.AddChild(_stage);
         framed.AddChild(_overlay);
         foreach (Control c in (Control[])[_title, framed, _step]) right.AddChild(c);
-        HBoxContainer body = Ui.Row(lists, right);
+        HBoxContainer body = Ui.Row(_lists, right);
         body.AddThemeConstantOverride("separation", 28);
-        box.AddChild(body);
-        ((Button)lists.GetChild(0).GetChild((int)first)).ButtonPressed = true;
+        _box.AddChild(body);
+        ((Button)_lists.GetChild(0).GetChild((int)first)).ButtonPressed = true;
         top[0].GrabFocus();
     }
 
@@ -70,14 +87,72 @@ public partial class DemoMenu(Profession first) : Panel
 
     private void Play(Demo demo)
     {
+        if (_trying) StopTry(false);
+        _current = demo;
         _title.Text = demo.Title;
         _stage.Open(demo);
         ShowKeys(demo);
     }
 
+    private void StartTry()
+    {
+        if (_trying || _current == null) return;
+        _trying = true;
+        _try.Text = "回示範";
+        Ui.Dress(_try, Ui.Look.Dark);
+        _reset.Visible = true;
+        // 練習中讓場景本身拿著焦點，方向鍵與空白鍵才不會移動選單或按到按鈕
+        _box.FocusBehaviorRecursive = FocusBehaviorRecursiveEnum.Disabled;
+        _stage.FocusBehaviorRecursive = FocusBehaviorRecursiveEnum.Enabled;
+        _stage.FocusMode = FocusModeEnum.All;
+        _stage.GrabFocus();
+        if (Handheld.Is)
+        {
+            // 手機左側圓盤會疊到課程清單，練習時先停用清單避免誤觸
+            _lists.Modulate = new(1, 1, 1, .45f);
+            SetListDisabled(true);
+            AddChild(_pad = new(_current.Job, false, false, bare: true));
+        }
+        _stage.Try(_current);
+    }
+
+    private void ResetTry()
+    {
+        if (!_trying || _current == null) return;
+        _pad?.ReleaseAll();
+        _stage.Try(_current);
+    }
+
+    private void StopTry(bool restoreFocus = true)
+    {
+        if (!_trying) return;
+        _trying = false;
+        _pad?.ReleaseAll();
+        _pad?.QueueFree();
+        _pad = null;
+        _try.Text = "自己試試";
+        Ui.Dress(_try, Ui.Look.Main);
+        _reset.Visible = false;
+        _lists.Modulate = Colors.White;
+        SetListDisabled(false);
+        _box.FocusBehaviorRecursive = FocusBehaviorRecursiveEnum.Enabled;
+        _stage.FocusMode = FocusModeEnum.None;
+        _stage.StopTry();
+        if (restoreFocus && IsInstanceValid(_try) && _try.IsInsideTree()) _try.GrabFocus();
+    }
+
+    private void SetListDisabled(bool disabled)
+    {
+        foreach (GridContainer list in _lists.GetChildren().OfType<GridContainer>())
+            foreach (Button b in list.GetChildren().OfType<Button>()) b.Disabled = disabled;
+    }
+
+    public override void _ExitTree() => StopTry(false);
+
     public override void _Process(double delta)
     {
-        _step.Text = _stage.Words;
+        _step.Text = _trying ? TryHint() : _stage.Words;
+        if (_pad != null) _pad.Refresh(_stage.PlayerTrick, _stage.SkillCooling);
         foreach (var (what, cap) in _keys)
         {
             bool held = _stage.Holding(what);
@@ -85,6 +160,12 @@ public partial class DemoMenu(Profession first) : Panel
             cap.AddThemeStyleboxOverride("panel", held ? _lit : _unlit);
         }
     }
+
+    private static string TryHint() => PlayerInput.UsingTouch
+        ? "用左右操作鈕試試看，按「回示範」或返回鍵結束"
+        : PlayerInput.UsingPad
+            ? "自由練習中：用手把操作（B 是技能），按 Start 回到示範"
+            : "自由練習中：用自己的按鍵操作，按 Esc 回到示範";
 
     /// <summary>畫面上方排出會用到的按鍵，按到哪個就亮哪個。用的是玩家自己的按鍵設定。</summary>
     private void ShowKeys(Demo demo)
@@ -109,23 +190,55 @@ public partial class DemoMenu(Profession first) : Panel
 
     public override void _UnhandledInput(InputEvent e)
     {
+        if (_trying)
+        {
+            // 練習中 Esc／Start／手機返回鍵只退回示範，不關掉整頁或底下的選單
+            if (e.IsActionPressed(PlayerInput.Menu))
+            {
+                GetViewport().SetInputAsHandled();
+                StopTry();
+            }
+            // 手把 B 在練習中是技能鍵，吃掉事件以免漏給底下的頁面觸發返回
+            else if (PlayerInput.IsBack(e))
+            {
+                GetViewport().SetInputAsHandled();
+            }
+            return;
+        }
         if (!PlayerInput.IsBack(e)) return;
         GetViewport().SetInputAsHandled();
         _close();
     }
 }
 
-/// <summary>演示範的小場景，演完從頭再來。</summary>
+/// <summary>演示範的小場景，演完從頭再來；按「自己試試」改由玩家即時操作。</summary>
 public partial class DemoStage : SubViewportContainer
 {
+    private const float FlashSeconds = .22f;
     private readonly SubViewport _port = new() { HandleInputLocally = false, GuiDisableInput = true };
+    private readonly InputLatch _keys = new();
+    private readonly Dictionary<Buttons, float> _flash = [];
     private Demo? _demo;
     private MatchSim _sim = null!;
     private MatchView _view = null!;
+    private Puppeteer? _puppeteer;
     private double _accumulator;
     private int _tick;
+    private bool _trying;
+    private Buttons _held;
 
-    public bool Holding(Buttons what) => _demo?.Holding(what, _tick) == true;
+    public Trick PlayerTrick => _demo != null ? _sim.Players[0].Trick : Trick.None;
+
+    public float SkillCooling => _demo != null
+        ? (float)_sim.Players[0].Motion.SkillCooldown / _sim.Players[0].Profession.Info().CooldownTicks
+        : 0;
+
+    public bool Holding(Buttons what)
+    {
+        if (!_trying) return _demo?.Holding(what, _tick) == true;
+        bool active = what == PlayerInput.Throw ? _held.HasFlag(Buttons.Up) && _held.HasFlag(Buttons.Bomb) : _held.HasFlag(what);
+        return active || _flash.GetValueOrDefault(what) > 0;
+    }
 
     public string Words => _demo?.Words.Last(w => w.From <= _tick).Text ?? "";
 
@@ -135,25 +248,70 @@ public partial class DemoStage : SubViewportContainer
         AddChild(_port);
     }
 
-    public void Open(Demo demo)
+    public void Open(Demo demo) => Begin(demo, false);
+
+    public void Try(Demo demo)
     {
-        if (_demo != null) _view.QueueFree();
-        (_demo, _tick, _accumulator) = (demo, 0, 0);
+        _keys.Forget();
+        _keys.Clear();
+        Begin(demo, true);
+    }
+
+    public void StopTry()
+    {
+        _trying = false;
+        _keys.Forget();
+        _keys.Clear();
+        _held = Buttons.None;
+        _flash.Clear();
+        if (_demo != null) Begin(_demo, false);
+    }
+
+    private void Begin(Demo demo, bool trying)
+    {
+        if (_demo != null && IsInstanceValid(_view)) _view.QueueFree();
+        (_demo, _trying, _tick, _accumulator, _held) = (demo, trying, 0, 0, Buttons.None);
+        _flash.Clear();
         _sim = demo.Begin();
+        _puppeteer = trying ? new Puppeteer(new NavGraph(_sim.Map), 3) : null;
         _port.AddChild(_view = new() { Showcase = true });
-        _view.Setup(_sim.Map, MatchSnapshot.Capture(_sim, 0), 0, null);
+        _view.Setup(_sim.Map, MatchSnapshot.Capture(_sim, 0), 0, trying ? Audio.Instance : null);
     }
 
     public override void _Process(double delta)
     {
         if (_demo == null) return;
         float step = Mathf.Min((float)delta, .1f);
+        if (_trying)
+        {
+            _keys.Poll(false);
+            foreach (Buttons k in _flash.Keys.ToArray()) _flash[k] = Mathf.Max(0, _flash[k] - step);
+        }
         for (_accumulator += step; _accumulator >= MatchConfig.Dt; _accumulator -= MatchConfig.Dt)
         {
-            if (_tick >= _demo.Length) { Open(_demo); return; }
-            _demo.Step(_sim, _tick++);
+            if (_trying)
+            {
+                if (_sim.Phase == MatchPhase.Finished) { Begin(_demo, true); return; }
+                Buttons input = _keys.Next();
+                _held = input;
+                Flash(input);
+                _demo.Step(_sim, _tick++, input, _puppeteer);
+            }
+            else
+            {
+                if (_tick >= _demo.Length) { Begin(_demo, false); return; }
+                _demo.Step(_sim, _tick++);
+            }
             _view.Advance(MatchSnapshot.Capture(_sim, 0), _sim.Events);
         }
         _view.Render((float)(_accumulator / MatchConfig.Dt), step);
+    }
+
+    private void Flash(Buttons input)
+    {
+        if (input == Buttons.None) return;
+        if (input.HasFlag(Buttons.Up) && input.HasFlag(Buttons.Bomb)) _flash[PlayerInput.Throw] = FlashSeconds;
+        foreach (Buttons b in (Buttons[])[Buttons.Left, Buttons.Right, Buttons.Down, Buttons.Jump, Buttons.Bomb, Buttons.Skill])
+            if (input.HasFlag(b) && !(b == Buttons.Bomb && input.HasFlag(Buttons.Up))) _flash[b] = FlashSeconds;
     }
 }

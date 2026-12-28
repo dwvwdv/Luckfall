@@ -9,7 +9,8 @@ namespace Luckfall.Client;
 /// </summary>
 /// <param name="watching">觀戰時只有換人看與遠近。</param>
 /// <param name="online">連線才能聊天。</param>
-public partial class TouchPad(Profession profession, bool watching, bool online) : Control
+/// <param name="bare">練習示範用：只留左右操作鈕，不畫上方的選單、喊話與聊天鈕。</param>
+public partial class TouchPad(Profession profession, bool watching, bool online, bool bare = false) : Control
 {
     /// <summary>玩家選的大小：圓鈕多大，以及離角落多遠。大的那組剛好不碰到氣運榜。</summary>
     private static readonly (string Name, float Size, float Spread)[] Sizes = [("小", .85f, .9f), ("中", 1, 1), ("大", 1.2f, 1.12f)];
@@ -51,9 +52,12 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
                 new("lf_throw", PlayerInput.TouchName(PlayerInput.Throw), 1, new(-262, -238), 54),
                 new("lf_skill", PlayerInput.TouchName(Buttons.Skill), 1, new(-98, -282), 58),
             ],
-        new("", "", .5f, new(120, 46), 32, Mark.Menu),
-        .. watching ? (Pad[])[] : [new("", "", .5f, new(194, 46), 32, Mark.Shout)],
-        .. online ? (Pad[])[new("", "", .5f, new(watching ? 194 : 268, 46), 32, Mark.Chat)] : [],
+        .. bare ? (Pad[])[] :
+        [
+            new("", "", .5f, new(120, 46), 32, Mark.Menu),
+            .. watching ? (Pad[])[] : [new("", "", .5f, new(194, 46), 32, Mark.Shout)],
+            .. online ? (Pad[])[new("", "", .5f, new(watching ? 194 : 268, 46), 32, Mark.Chat)] : [],
+        ],
     ];
 
     /// <summary>正按著鈕的手指。</summary>
@@ -195,7 +199,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
     }
 
     /// <summary>開選單、切到別的程式或離開時放開全部，免得角色自己一直走。</summary>
-    private void ReleaseAll()
+    public void ReleaseAll()
     {
         _fingers.Clear();
         (_stick, _shouting) = (null, false);
