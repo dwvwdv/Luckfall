@@ -408,6 +408,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     {
         private readonly AtlasTexture _head = Art.Head(Profession.Commoner);
         private readonly Label _name = Ui.Text("", 24, Palette.Ink), _title = Ui.Text("", 24, Palette.Gold.Darkened(.4f)), _state = Ui.Text("", 24, Palette.Ink);
+        private readonly TextureRect _badge = Flourish.Picture("");
         private const int Gap = 6;
         private Button _evict = null!;
         /// <summary>按過一次，再按才真的請離，免得手滑。</summary>
@@ -443,7 +444,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             Arm(false);
             AddThemeConstantOverride("separation", Gap);
             _title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            foreach (Control c in (Control[])[Ui.Picture(_head, 2), _name, _title, _state, _evict]) AddChild(c);
+            _badge.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            foreach (Control c in (Control[])[Ui.Picture(_head, 2), _name, _badge, _title, _state, _evict]) AddChild(c);
         }
 
         public override void _Draw()
@@ -470,8 +472,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             _state.LabelSettings.FontColor = s.Ready ? Palette.Jade : Palette.InkSoft;
             // 名字長、又有「請離」時放不下就不寫，整列不能變寬
             _title.Text = "";
-            float used = GetChildren().OfType<Control>().Where(c => c.Visible).Sum(c => c.GetCombinedMinimumSize().X + Gap) - Gap;
             string title = Titles.Worn[s.Title];
+            _badge.Visible = Flourish.Of(title) != null;
+            if (Flourish.Of(title) is { } frame) ((AtlasTexture)_badge.Texture).Region = Flourish.Region(frame);
+            float used = GetChildren().OfType<Control>().Where(c => c.Visible).Sum(c => c.GetCombinedMinimumSize().X + Gap) - Gap;
             if (used + _title.GetThemeDefaultFont().GetStringSize(title, fontSize: 24).X <= Size.X) _title.Text = title;
         }
     }
