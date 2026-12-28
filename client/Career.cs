@@ -34,6 +34,15 @@ public static class Career
         return Enum.GetValues<Profession>().Count(p => file.GetValue(Won, $"{p}", 0).AsInt32() + Elsewhere.Sum("career", Won, $"{p}") >= Titles.MasteryWins);
     }
 
+    /// <summary>最常用的職業，一局都沒打過是 null。</summary>
+    public static Profession? Favorite()
+    {
+        ConfigFile file = Open();
+        int Played(Profession p) => file.GetValue(Career.Played, $"{p}", 0).AsInt32() + Elsewhere.Sum("career", Career.Played, $"{p}");
+        Profession best = Enum.GetValues<Profession>().MaxBy(Played);
+        return Played(best) > 0 ? best : null;
+    }
+
     /// <summary>總成績一行，下面是每種職業各打過幾局；一局都沒打過就回傳 null。</summary>
     /// <param name="title">依職業與奪運次數，做出專屬稱號那一行。</param>
     public static Control? Card(Func<Profession, int, Control> title)
