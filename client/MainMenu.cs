@@ -266,17 +266,6 @@ public partial class OptionsMenu(Settings settings) : Panel
         HBoxContainer more = Ui.Row(Ui.Button("完成", () => _close()), Ui.Small("喊話", () => AddChild(new ShoutMenu(settings))), Ui.Small("授權", () => AddChild(new LicenseMenu())));
         if (Handheld.Is)
         {
-            string Hand() => $"慣用手：{(settings.Lefty ? "左" : "右")}";
-            Button hand = null!;
-            hand = Ui.Small(Hand(), () =>
-            {
-                TouchPad.Lefty = settings.Lefty = !settings.Lefty;
-                settings.Save();
-                hand.Text = Hand();
-            });
-            more.AddChild(hand);
-            more.MoveChild(hand, 1);
-
             string Power() => $"省電：{(settings.Saver ? "開" : "關")}";
             Button power = null!;
             power = Ui.Small(Power(), () =>
@@ -286,7 +275,7 @@ public partial class OptionsMenu(Settings settings) : Panel
                 power.Text = Power();
             });
             more.AddChild(power);
-            more.MoveChild(power, 2);
+            more.MoveChild(power, 1);
         }
         box.AddChild(more);
         options.GetChild<Button>(0).GrabFocus();

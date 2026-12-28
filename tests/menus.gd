@@ -45,7 +45,7 @@ func _run() -> void:
 	await _back(2)
 
 	await _open("設定", "設定")
-	for entry: String in ["喊話", "授權"] if phone else ["自訂按鍵", "喊話", "授權"]:
+	for entry: String in ["操作鈕", "喊話", "授權"] if phone else ["自訂按鍵", "喊話", "授權"]:
 		await _open(entry, "設定・" + entry)
 		await _back(1)
 	await _back(1)

@@ -17,6 +17,7 @@ public sealed record News(string Version, string[] Maps, (string Title, string[]
             ("跟班與動作", ["六隻新跟班：用更夫、蠱師、木匠各打完 10 局就有一隻", "開打前、時辰到時互相作揖；喊「恭喜發財」也會拱手"]),
             ("和朋友玩", ["分隊時房主按「重新分隊」，一鍵把大家重新抽成兩隊", "打開「每局換隊友」，每打完一局就自動換組"]),
             ("聽聽看", ["市集、戲台這些熱鬧的場地，換上嗩吶與鑼鼓的新曲子"]),
+            .. Handheld.Is ? [("手機", (string[])["操作鈕能拖到順手的位置：設定裡按「操作鈕」", "和朋友約好的時間可以記到行事曆，遊戲沒開也會提醒", "設定裡的「省電」每秒畫 30 格，手機比較不燙"])] : Array.Empty<(string, string[])>(),
         ]) { Pals = [11, 12, 13, 14, 15, 16] },
         new("1.0.13", [],
         [
@@ -107,13 +108,17 @@ public partial class NewsMenu(News news) : Panel
             maps.AddChild(cell);
         }
         if (news.Maps.Length > 0) body.AddChild(maps);
-        var topics = new VBoxContainer();
-        topics.AddThemeConstantOverride("separation", 6);
+        // 手機的畫面比較寬，主題多就排成兩欄
+        var topics = new GridContainer { Columns = Handheld.Is && news.Topics.Length > 3 ? 2 : 1 };
+        topics.AddThemeConstantOverride("h_separation", 40);
+        topics.AddThemeConstantOverride("v_separation", 16);
         foreach (var (title, lines) in news.Topics)
         {
-            if (topics.GetChildCount() > 0) topics.AddChild(new Control());
-            topics.AddChild(Ui.Text(title, 36, Palette.Cinnabar));
-            foreach (string line in lines) topics.AddChild(Ui.Text(line, 24, Palette.Ink));
+            var topic = new VBoxContainer();
+            topic.AddThemeConstantOverride("separation", 6);
+            topic.AddChild(Ui.Text(title, 36, Palette.Cinnabar));
+            foreach (string line in lines) topic.AddChild(Ui.Text(line, 24, Palette.Ink));
+            topics.AddChild(topic);
         }
         body.AddChild(topics);
         box.AddChild(body);
