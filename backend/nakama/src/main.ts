@@ -71,7 +71,7 @@ interface Stats { matches: number; wins: number; bestLuck: number; week?: number
 interface HistoryEntry { matchId: string; time: number; map: number; rank: number; players: number; luck: number; profession: number; ranked: boolean }
 interface GameServer { id: string; host: string; port: number; rooms: number; maxRooms: number; cert: string; version: number; open: number; time: number }
 interface Handoff { host: string; port: number; room: string; ticket: string; cert: string }
-interface ReportedPlayer { userId: string | null; name: string; profession: number; luck: number; rank: number; hits: number; taken: number; left: boolean; idle: boolean }
+interface ReportedPlayer { userId: string | null; name: string; profession: number; luck: number; rank: number; hits: number; taken: number; left: boolean; idle: boolean; team: number }
 /** state：friend 互為好友、asked 我送出的、asking 對方送來的。room 是對方邀請我去的房號，open 表示對方的房間還有空位、可以直接加入。 */
 interface FriendRow { id: string; name: string; state: string; place: string; room: string; open: boolean; seen: number; reply: string; waiting: boolean; left: number; plan: number }
 /** 房裡發出的邀請會記下是哪一台，因為配對的房間不是用房號決定在哪台。 */
@@ -79,7 +79,9 @@ interface FriendRow { id: string; name: string; state: string; place: string; ro
 interface Invite { room: string; server: string; skipped?: boolean; waiting?: boolean }
 /** 房主開放路人加入、現在還進得去的房間；name 是裡面的其中一人，waiting 是還在大廳等人，left 是這一局還剩幾秒。 */
 interface OpenRoom { server: string; room: string; name: string; players: number; waiting: boolean; left: number }
-interface Report { matchId: string; map: number; seconds: number; casual: boolean; players: ReportedPlayer[]; series: Series | null }
+/** 不列入戰績的原因最多幾項、每項幾個字，由遊戲伺服器寫好。 */
+const MAX_WHY = 6, MAX_WHY_TEXT = 12;
+interface Report { matchId: string; map: number; seconds: number; casual: boolean; why: string[]; players: ReportedPlayer[]; series: Series | null }
 /** 剛分出總冠軍的系列賽，累計氣運高的在前。 */
 interface Series { games: number; standings: { name: string; score: number }[] }
 
@@ -946,9 +948,10 @@ function rpcMatchDetail(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
   if (!found || !(found.value["players"] as ReportedPlayer[]).some(function (p) { return p.userId === id; })) throw fail(nkruntime.Codes.NOT_FOUND, "沒有這場對局");
   const players = (found.value["players"] as ReportedPlayer[]).map(function (p) {
     // 刪除帳號時編號與名字會一起抹掉；電腦沒有編號但有名字
-    return { name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, bot: p.userId === null && p.name !== "", left: p.left, idle: p.idle === true, me: p.userId === id };
+    return { name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, bot: p.userId === null && p.name !== "", left: p.left, idle: p.idle === true, me: p.userId === id, team: p.team || 0 };
   });
-  return JSON.stringify({ players: players.sort(function (a, b) { return a.rank - b.rank; }) });
+  // 1.0.13 以前的對局沒有記原因與隊伍
+  return JSON.stringify({ players: players.sort(function (a, b) { return a.rank - b.rank; }), why: found.value["why"] || [] });
 }
 
 function rpcRename(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
@@ -1138,7 +1141,7 @@ function saveReport(nk: nkruntime.Nakama, report: Report, members: ReportedPlaye
     const saved = readPlayers(nk, memberIds);
     const writes: nkruntime.StorageWriteRequest[] = [{
       collection: marker.collection, key: marker.key, userId: marker.userId, version: "*", permissionRead: 0, permissionWrite: 0,
-      value: { time: time, map: report.map, seconds: report.seconds, ranked: ranked, players: report.players },
+      value: { time: time, map: report.map, seconds: report.seconds, ranked: ranked, why: report.why, players: report.players },
     }];
     members.forEach(function (p) {
       const id = p.userId as string, s = saved[id];
@@ -1190,9 +1193,10 @@ function checkReport(r: any): Report {
     }
     if (typeof p.name !== "string" || p.name.length > 32 || typeof p.left !== "boolean") throw bad;
     if (!isInt(p.profession, 0, 255) || !isInt(p.luck, 0, 1e6) || !isInt(p.rank, 1, MAX_PLAYERS) || !isInt(p.hits, 0, 1e6) || !isInt(p.taken, 0, 1e6)) throw bad;
-    return { userId: userId, name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, left: p.left, idle: p.idle === true };
+    return { userId: userId, name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, left: p.left, idle: p.idle === true, team: isInt(p.team, 0, 2) ? p.team : 0 };
   });
-  return { matchId: r.matchId, map: r.map, seconds: r.seconds, casual: r.casual === true, players: players, series: checkSeries(r.series) };
+  const why = (Array.isArray(r.why) ? r.why : []).slice(0, MAX_WHY).map(function (w: any) { return cleanText(w, MAX_WHY_TEXT); }).filter(function (w: string) { return w !== ""; });
+  return { matchId: r.matchId, map: r.map, seconds: r.seconds, casual: r.casual === true, why: why, players: players, series: checkSeries(r.series) };
 }
 
 /** 只拿來到 Discord 說一聲，格式不對就當作沒有，不影響戰績。1.0.11 以前的遊戲伺服器不會送。 */

@@ -7,7 +7,11 @@ namespace Luckfall.Shared;
 /// <param name="UserId">電腦與沒有帳號的玩家為 null。</param>
 /// <param name="Left">終局時不在線上，由電腦代打。</param>
 /// <param name="Idle">幾乎沒有操作，包含一開場就離線的人；不算一名真人。</param>
-public sealed record ReportedPlayer(Guid? UserId, string Name, int Profession, int Luck, int Rank, int Hits, int Taken, bool Left, bool Idle);
+public sealed record ReportedPlayer(Guid? UserId, string Name, int Profession, int Luck, int Rank, int Hits, int Taken, bool Left, bool Idle)
+{
+    /// <summary>分隊時是哪一隊，編號同 <see cref="Teams"/>。</summary>
+    public int Team { get; init; }
+}
 
 /// <param name="Name">玩家名字，累計氣運高的在前。</param>
 public sealed record SeriesScore(string Name, int Score);
@@ -20,6 +24,8 @@ public sealed record MatchReport(Guid MatchId, int Map, int Seconds, bool Casual
 {
     /// <summary>玩家自己做的場地。</summary>
     public const int OwnArena = 255;
+    /// <summary>不能和其他場比較的原因，戰績頁照著寫給玩家看。</summary>
+    public string[] Why { get; init; } = [];
     /// <summary>這一局剛好打完系列賽、分出總冠軍時才有。</summary>
     public SeriesResult? Series { get; init; }
 }
