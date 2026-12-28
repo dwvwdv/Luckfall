@@ -10,23 +10,41 @@ public static class InviteClip
     private static string _seen = "";
     /// <summary>處理過的邀請，重開遊戲後還是不提。只記是哪一個，不把剪貼簿的內容存下來。</summary>
     private static string? _done;
+    /// <summary>點連結打開遊戲帶來的邀請，不在剪貼簿裡。還沒處理就留著，沒有就是空的。</summary>
+    private static string _link = "";
     private static string Done => _done ??= Godot.FileAccess.FileExists(Path) ? Godot.FileAccess.GetFileAsString(Path) : "";
+
+    /// <summary>有沒有點連結打開遊戲、還沒處理的邀請。</summary>
+    public static bool Linked
+    {
+        get
+        {
+            if (Handheld.TakeLink() is { } link && RoomInvite.FromLink(link) is { } text) _link = text;
+            return _link != "";
+        }
+    }
 
     /// <summary>還沒提過的邀請，沒有就是 null。看過不算提過，要另外呼叫 <see cref="See"/>。</summary>
     /// <param name="any">好友代碼與場地也算，不只是房間邀請。</param>
     public static string? Look(bool any = false)
     {
+        // 特地點了連結的一定要提，就算是處理過的同一間房
+        if (Linked) return _link;
         if (!DisplayServer.HasFeature(DisplayServer.Feature.Clipboard) || !Handheld.JustCopied()) return null;
         string text = DisplayServer.ClipboardGet();
         return text != _seen && (RoomInvite.IsFromFriend(text) || any && (FriendCode.Parse(text) != null || ArenaGift.Parse(text) != null)) && Name(text) != Done ? text : null;
     }
 
-    public static void See(string text) => _seen = text;
+    public static void See(string text)
+    {
+        _seen = text;
+        if (text == _link) _link = "";
+    }
 
     /// <summary>不必再提：已經按了加入、放著不理，或是自己複製給別人的。</summary>
     public static void Finish(string text)
     {
-        _seen = text;
+        See(text);
         SafeFile.Store(Path, _done = Name(text));
     }
 

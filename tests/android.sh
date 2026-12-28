@@ -154,6 +154,23 @@ adb shell cat /data/data/$app/files/settings.cfg | grep 'room="AB3D"' || { echo 
 clean
 }
 
+# 在瀏覽器點朋友的連結：遊戲沒開時會打開，開著時切過來，主頁都有「加入房號」
+linked() {
+adb shell am force-stop $app
+adb logcat -c
+adb shell cmd package query-activities --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d luckfall://join/AB3D | grep $app || { echo "系統不知道連結要交給遊戲"; return 1; }
+follow() { adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "luckfall://join/$1%40http%3A%2F%2F10.0.2.2%3A7350"; }
+follow AB3D; sleep 25
+shot 22-link
+adb shell input keyevent HOME; sleep 3
+follow CD4E; sleep 8
+shot 23-link-again
+adb shell input tap $(at 236 314); sleep 20
+shot 24-link-joined
+adb shell cat /data/data/$app/files/settings.cfg | grep 'room="CD4E"' || { echo "沒有去連結的房間"; log | tail -40; return 1; }
+clean
+}
+
 # 結算存成圖片，再按一次把圖片與動圖傳給朋友
 picture() {
 # 有人一次炸到兩個人才有動圖；改了職業或電腦的打法後，這個種子可能要換一個有的
@@ -270,6 +287,6 @@ part "自動打完一場" demo
 [ "$sdk" -lt 30 ] || part "移除重裝後找回資料" backup
 part "和電腦上的伺服器連線打一場" online
 # 後端要先用 docker compose 開好，沒有就略過
-[ ! -e backend/.env ] || { part "登入後端配對打一場" matched; part "把好友代碼傳給朋友" share; [ "$sdk" -lt 34 ] || part "複製邀請後打開遊戲" invited; }
+[ ! -e backend/.env ] || { part "登入後端配對打一場" matched; part "把好友代碼傳給朋友" share; [ "$sdk" -lt 34 ] || part "複製邀請後打開遊戲" invited; part "點連結打開遊戲" linked; }
 [ -z "$newer" ] || part "在遊戲裡更新到新版" update
 exit $bad
