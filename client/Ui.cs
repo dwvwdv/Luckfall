@@ -170,8 +170,6 @@ public static class Ui
             stack.AddChild(page);
             Button head = Small(name, () => stack.CurrentTab = at);
             (head.ToggleMode, head.ButtonGroup, head.ButtonPressed, head.CustomMinimumSize) = (true, group, at == 0, new(160, 0));
-            // 移過去就換頁，不必再按一次
-            head.FocusEntered += () => (head.ButtonPressed, stack.CurrentTab) = (true, at);
             heads.Add(head);
         }
         return (Row([.. heads]), stack);
