@@ -246,4 +246,23 @@ public class ShoutTests
         // 每分鐘平均不到四句，但不會完全沒聲音
         Assert.InRange(total / 6.0, .5, 4);
     }
+
+    [Fact]
+    public void Bots_pick_a_line_that_fits_what_happened()
+    {
+        HashSet<int> Said(int speaker, params GameEvent[] events)
+        {
+            HashSet<int> lines = [];
+            for (ulong seed = 1; seed <= 600; seed++)
+                if (new BotShouts(seed).React(events, id => id == speaker) is { } shout) lines.Add(shout.Line);
+            return lines;
+        }
+        GameEvent Hit(int victim, int luck) => new(EventKind.PlayerHit, default, victim, 1, luck);
+        string[] Words(HashSet<int> lines) => [.. lines.Order().Select(l => Shouts.Lines[l])];
+        Assert.Equal(["還我氣運", "別跑"], Words(Said(2, Hit(2, 20))));
+        Assert.Equal(["還我氣運", "不會吧", "饒了我吧"], Words(Said(2, Hit(2, 60))));
+        Assert.Equal(["恭喜發財", "多謝", "來抓我啊"], Words(Said(1, Hit(2, 20))));
+        Assert.Equal(["恭喜發財", "哈哈哈"], Words(Said(1, Hit(2, 20), Hit(3, 20))));
+        Assert.Equal(["好險", "來抓我啊"], Words(Said(2, new GameEvent(EventKind.Warded, default, 2, 1))));
+    }
 }
