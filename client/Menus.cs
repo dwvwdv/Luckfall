@@ -487,7 +487,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         bool uneven = !room.Bots && room.Teamed && !alone && playing.Count(s => s.Team == Teams.Red) * 2 != playing.Length;
         _status.Text = $"房號 {lobby.Room}，{start}{(playing.Length < total ? $"，電腦補 {total - playing.Length} 人" : uneven ? "，兩隊人數不同就比平均氣運" : "，沒有電腦")}";
         ArenaMap map = _arena.Map ?? Maps.All[lobby.MapIndex];
-        _place.Text = $"場地「{map.Name}」：{(_arena.Map != null ? $"房主準備的，{MapCard.Gimmicks(_arena.Map)}" : MapCard.Blurb(lobby.MapIndex))}";
+        string misfit = lobby.Settings.MapIndex != null && !lobby.MapLocked ? MapCard.Misfit(map, Math.Max(total, playing.Length), "輪替") : "";
+        _place.Text = $"場地「{map.Name}」：{(_arena.Map != null ? $"房主準備的，{MapCard.Gimmicks(_arena.Map)}" : misfit != "" ? misfit : MapCard.Blurb(lobby.MapIndex))}";
         _thumb.Show(map);
         Control? focus = GetViewport().GuiGetFocusOwner();
         // 分隊時同隊的排在一起，紅隊在上；平常照進房順序
