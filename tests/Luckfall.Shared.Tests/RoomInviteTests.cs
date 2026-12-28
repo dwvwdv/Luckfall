@@ -45,6 +45,8 @@ public class RoomInviteTests
     [InlineData("https://play.example.com/#AB3D")]
     [InlineData("luckfall://join/")]
     [InlineData("luckfall://join/AB3D")]
+    [InlineData("luckfall://friend/AB3D@play.example.com")]
+    [InlineData("luckfall://friend/H9RDCE")]
     [InlineData("luckfall://other/AB3D@play.example.com")]
     public void Other_links_are_ignored(string link) => Assert.Null(RoomInvite.FromLink(link));
 
@@ -76,6 +78,10 @@ public class RoomInviteTests
         string text = FriendCode.Text(code, server);
         Assert.True(text.Length <= RoomInvite.MaxLength);
         Assert.Equal((code, server), FriendCode.Parse($"阿福：{text}\n快點"));
+        text = FriendCode.Text(code, server, "https://play.example.com");
+        Assert.True(text.Length <= RoomInvite.MaxLength);
+        Assert.Equal((code, server), FriendCode.Parse(text));
+        Assert.Equal((code, server), FriendCode.Parse(RoomInvite.FromLink($"luckfall://friend/{Uri.EscapeDataString($"{code}@{server}")}")!));
         // 兩種邀請不會互相認錯
         Assert.False(RoomInvite.IsFromFriend(text));
         Assert.Null(FriendCode.Parse(RoomInvite.Text("AB3D", server)));

@@ -54,6 +54,30 @@ public class FeatTests
         Assert.True(On(200));
     }
 
+    /// <summary>一顆爆竹先後炸到兩個人是同一次；過一會再炸到才算下一次。</summary>
+    [Fact]
+    public void Times_count_separate_feats()
+    {
+        var feat = new Feat(Maps.Cliff, 0);
+        bool On(int tick) => feat.Step(At(Maps.Cliff, tick, new(100, 100), new(100, 400)), [Hit(1, 0)]);
+        Assert.True(On(0));
+        Assert.False(On(3));
+        Assert.Equal(1, feat.Times);
+        Assert.True(On(30));
+        Assert.Equal(2, feat.Times);
+    }
+
+    [Fact]
+    public void Leitai_starts_counting_again_after_each_feat()
+    {
+        var feat = new Feat(Maps.Leitai, 0);
+        for (int i = 0; i < 6; i++) feat.Step(At(Maps.Leitai, i * 20, new(100, 100), new(200, 100)), [Hit(1, 0)]);
+        Assert.Equal(2, feat.Times);
+    }
+
+    [Fact]
+    public void Every_feat_can_be_mastered() => Assert.All(Maps.All, m => Assert.InRange(Feat.Mastery(m), 2, 5));
+
     private static GameEvent Hit(int foe, int by) => new(EventKind.PlayerHit, default, foe, by);
 
     private static MatchSnapshot At(ArenaMap map, int tick, Vec2 me, Vec2 foe)

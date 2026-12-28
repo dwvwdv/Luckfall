@@ -106,6 +106,8 @@ public static partial class MapCard
         public string Seal { private get; init; } = "";
         /// <summary>學會這張場地的絕活，左上角也蓋個章。</summary>
         public bool Skilled { private get; init; }
+        /// <summary>絕活練熟了，章換成金色。</summary>
+        public bool Expert { private get; init; }
         /// <summary>今天為什麼該去這張場地：「差事」或節日名，左下角蓋章；沒有就不蓋。</summary>
         public string Call { private get; init; } = "";
         /// <summary>選「隨機」時不會抽到，畫淡一點，右下角蓋章。</summary>
@@ -163,7 +165,7 @@ public static partial class MapCard
                 Stamp("不抽", new(Frame.X - 28, Frame.Y - 16), Palette.InkSoft);
             }
             if (Seal != "") Stamp(Seal, new(Frame.X - 16, 2), Palette.Cinnabar);
-            if (Skilled) Stamp("絕", new(2, 2), Palette.Jade);
+            if (Skilled) Stamp("絕", new(2, 2), Expert ? Palette.Gold : Palette.Jade);
             if (Call != "") Stamp(Call, new(2, Frame.Y - 16), Palette.Cinnabar);
         }
 

@@ -14,9 +14,15 @@ public sealed class Feat
     /// <summary>連線時爆炸的消息和爆竹、屏風的變化可能差一兩個 tick 才到，這麼近就算同時。</summary>
     private const int SameTicks = 4;
 
+    /// <summary>一顆爆竹先後炸到幾個人，或連線時消息晚到，都還是同一次。</summary>
+    private const int GapTicks = MatchConfig.TickRate / 2;
+    /// <summary>這一局使出幾次了。</summary>
+    public int Times { get; private set; }
+
     /// <param name="Tell">一局裡炸到對手時呼叫，回傳這樣算不算。</param>
     /// <param name="Along">還要和這件事同時發生。</param>
-    private readonly record struct Rule(ArenaMap Map, string How, Func<Feat, Hit, bool> Tell, Along Along = Along.Nothing);
+    /// <param name="Mastery">一局裡使出這麼多次算練熟。照電腦亂打碰到的機會訂，困難電腦打八人局多半在三成以下。</param>
+    private readonly record struct Rule(ArenaMap Map, string How, Func<Feat, Hit, bool> Tell, Along Along = Along.Nothing, int Mastery = 3);
     private enum Along { Nothing, ScreenFell, SpecialGone }
 
     /// <param name="Me">炸到人的前一刻的自己。</param>
@@ -31,17 +37,17 @@ public sealed class Feat
         new(Maps.Grotto, "走過密道，三秒內炸到對手", (f, _) => f._emerged > 0),
         new(Maps.Ferry, "站在水裡，炸到也在水裡的對手", (f, h) => f.InWater(h.Me.Pos) && f.InWater(h.Foe.Pos)),
         new(Maps.Teahouse, "站在滾動的送菜道上，炸到也在上面的對手", (f, h) => f.OnBelt(h.Me) && f.OnBelt(h.Foe)),
-        new(Maps.Stage, "踩大鼓彈在空中時炸到對手", (f, _) => f._bouncing),
-        new(Maps.Lanterns, "飄在熱氣裡時炸到對手", (f, h) => !h.Me.OnGround && f.InWind(h.Me.Pos)),
-        new(Maps.FrozenRiver, "站在冰上，炸到也在冰上的對手", (f, h) => f.OnIce(h.Me) && f.OnIce(h.Foe)),
+        new(Maps.Stage, "踩大鼓彈在空中時炸到對手", (f, _) => f._bouncing, Mastery: 2),
+        new(Maps.Lanterns, "飄在熱氣裡時炸到對手", (f, h) => !h.Me.OnGround && f.InWind(h.Me.Pos), Mastery: 2),
+        new(Maps.FrozenRiver, "站在冰上，炸到也在冰上的對手", (f, h) => f.OnIce(h.Me) && f.OnIce(h.Foe), Mastery: 4),
         new(Maps.Beacon, $"跳在橫風裡，炸到 {Far} 格外的對手", (f, h) => !h.Me.OnGround && f.InGust(h.Me.Pos) && MathF.Abs(h.Foe.Pos.X - h.Me.Pos.X) >= Far * ArenaMap.TileSize),
-        new(Maps.Leitai, "五秒內接連炸到三次", (f, _) => f._recent.Count >= 3),
-        new(Maps.Dyeworks, "炸倒染布，同時炸到對手", (_, _) => true, Along.ScreenFell),
+        new(Maps.Leitai, "五秒內接連炸到三次", (f, _) => f._recent.Count >= 3, Mastery: 4),
+        new(Maps.Dyeworks, "炸倒染布，同時炸到對手", (_, _) => true, Along.ScreenFell, Mastery: 5),
         new(Maps.BambooGrove, "人在半空，炸到頭頂上的對手", (_, h) => !h.Me.OnGround && h.Me.Pos.Y - h.Foe.Pos.Y >= 3 * ArenaMap.TileSize),
         new(Maps.NewYearEve, "用福袋裡的特殊爆竹炸到對手", (_, _) => true, Along.SpecialGone),
-        new(Maps.DragonPalace, "炸到正順著氣泡往上的對手", (f, h) => Rising(h.Foe) && f.InWind(h.Foe.Pos)),
-        new(Maps.HotSpring, "被泉水沖上去時炸到對手", (f, h) => h.Me.Vel.Y == -Geyser.Speed),
-        new(Maps.CloudSea, "站在雲上，炸到也在雲上的對手", (f, h) => f.OnCloud(h.Me) && f.OnCloud(h.Foe)),
+        new(Maps.DragonPalace, "炸到正順著氣泡往上的對手", (f, h) => Rising(h.Foe) && f.InWind(h.Foe.Pos), Mastery: 2),
+        new(Maps.HotSpring, "被泉水沖上去時炸到對手", (f, h) => h.Me.Vel.Y == -Geyser.Speed, Mastery: 2),
+        new(Maps.CloudSea, "站在雲上，炸到也在雲上的對手", (f, h) => f.OnCloud(h.Me) && f.OnCloud(h.Foe), Mastery: 2),
     ];
 
     private readonly ArenaMap _map;
@@ -50,7 +56,7 @@ public sealed class Feat
     private readonly Queue<int> _recent = [];
     private MatchSnapshot? _last;
     private bool _bouncing;
-    private int _emerged, _hit, _along;
+    private int _emerged, _hit, _along, _doneAt = int.MinValue / 2;
 
     public Feat(ArenaMap map, int me)
     {
@@ -60,6 +66,9 @@ public sealed class Feat
 
     /// <summary>這張場地的絕活怎麼做；不是內建的場地沒有，為空字串。</summary>
     public static string How(ArenaMap map) => All.FirstOrDefault(r => r.Map == map).How ?? "";
+
+    /// <summary>一局裡使出幾次算練熟；沒有絕活的場地是 0。</summary>
+    public static int Mastery(ArenaMap map) => All.FirstOrDefault(r => r.Map == map).Mastery;
 
     /// <summary>每個 tick 呼叫一次，回傳這一刻有沒有使出絕活。</summary>
     public bool Step(MatchSnapshot now, IReadOnlyList<GameEvent> events)
@@ -83,6 +92,14 @@ public sealed class Feat
             _along = along ? SameTicks : _along - 1;
             done = _hit > 0 && _along > 0;
             if (done) _hit = 0;
+        }
+
+        done &= now.Tick - _doneAt >= GapTicks;
+        if (done)
+        {
+            (Times, _doneAt) = (Times + 1, now.Tick);
+            // 接連炸到的那幾次用掉了，下一回要重新數
+            _recent.Clear();
         }
 
         // 泉水也會把人往上沖，不算彈起
