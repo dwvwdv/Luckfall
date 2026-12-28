@@ -28,20 +28,21 @@ public partial class ArenaEditor(int slot) : Panel
         ('{', "往左吹", "橫風，推著人和爆竹走"),
         ('~', "冰面", "站在上面煞不住"),
         ('w', "水", "走得慢，但跳得更高；拉出一片會避開平台"),
-        (Stage.Hand, "搬移", "先框一塊，再從框裡拖到新位置"),
+        (Stage.Hand, "搬移", Handheld.Is ? "先框一塊，再從框裡拖到新位置" : "先框一塊，再從框裡拖到新位置；按住 Shift 拖曳可複製"),
     ];
 
     private static readonly (int Width, int Height, string Name)[] Sizes = [(40, 24, "小"), (52, 26, "中"), (60, 34, "大")];
 
-    private readonly Label _help = Ui.Text("", 24, Palette.InkSoft), _status = Ui.Text("", 24, Palette.Ink);
+    private readonly Label _help = Ui.Text("", 24, Palette.InkSoft), _status = Ui.Text("", 24, Palette.Ink), _quota = Ui.Text("", 24, Palette.InkSoft);
     private readonly List<string> _undo = [], _redo = [];
     private readonly Button[] _tools = new Button[Tools.Length];
-    private int _tool;
+    private List<ArenaCheck.Problem> _problems = [];
+    private int _tool, _problemIndex;
     private const int MaxOthers = 9;
     private ArenaDraft _draft = null!;
     private Stage _stage = null!;
     private LineEdit _name = null!;
-    private Button _play = null!, _back = null!, _again = null!, _look = null!, _size = null!, _trial = null!;
+    private Button _play = null!, _back = null!, _again = null!, _look = null!, _size = null!, _trial = null!, _nextProblem = null!;
     /// <summary>每改一次加一，電腦試打的結果回來時才知道是不是舊的。</summary>
     private int _edition;
 
@@ -69,6 +70,7 @@ public partial class ArenaEditor(int slot) : Panel
         _stage = new Stage { Tile = Tools[0].Tile };
         _stage.Painted += (from, to, tile) => Change(() => _draft.Paint(from.X, from.Y, to.X, to.Y, tile));
         _stage.Moved += (from, to, by) => Change(() => _draft.Move(from.X, from.Y, to.X, to.Y, by.X, by.Y));
+        _stage.Copied += (from, to, by) => Change(() => _draft.Copy(from.X, from.Y, to.X, to.Y, by.X, by.Y));
         _stage.Entered += () => Say(PlayerInput.UsingPad
             ? "方向鍵移動，按住 A 拉出一塊，X 擦掉，LB／RB 換工具，Y 復原，按下右搖桿重做，B 回工具列"
             : "方向鍵移動，按住 Enter 拉出一塊，Delete 擦掉，PageUp／PageDown 換工具，Ctrl+Z 復原，Ctrl+Y 重做，Esc 回工具列");
@@ -78,8 +80,15 @@ public partial class ArenaEditor(int slot) : Panel
         top.AddThemeConstantOverride("separation", 10);
         page.AddChild(top);
 
-        _status.CustomMinimumSize = new(0, 30);
-        page.AddChild(_status);
+        (_status.SizeFlagsHorizontal, _status.TextOverrunBehavior) = (SizeFlags.ExpandFill, TextServer.OverrunBehavior.TrimEllipsis);
+        _nextProblem = Ui.Link("下一個問題", NextProblem);
+        _nextProblem.Visible = false;
+        var bar = new HBoxContainer { CustomMinimumSize = new(0, 30) };
+        bar.AddThemeConstantOverride("separation", 12);
+        bar.AddChild(_status);
+        bar.AddChild(_nextProblem);
+        bar.AddChild(_quota);
+        page.AddChild(bar);
         _play = Ui.Dress(Ui.Small("試玩", () => PlayRequested?.Invoke(_draft.Build())), Ui.Look.Main);
         page.AddChild(Ui.Row(
             Ui.Small("返回", () => BackRequested?.Invoke()),
@@ -275,21 +284,54 @@ public partial class ArenaEditor(int slot) : Panel
     private void Refresh()
     {
         _edition++;
-        List<ArenaCheck.Problem> problems = ArenaCheck.Run(_draft);
-        _stage.Show(_draft);
-        IReadOnlyList<(int X, int Y)> lone = problems.Count == 0 ? ArenaCheck.Unreached(_draft.Build()) : [];
-        if (problems.Count > 0) _stage.Highlight(problems[0].Cells, Palette.Cinnabar);
-        else _stage.Highlight(lone, Palette.Gold);
-        if (lone.Count > 0) Say("可以開打，但標出來的平台沒有路上得去");
-        else if (problems.Count == 0) Say("沒有問題，可以開打");
-        else Say(problems.Count == 1 ? problems[0].Text : $"{problems[0].Text}（還有 {problems.Count - 1} 個問題）", true);
-        _play.Disabled = _trial.Disabled = problems.Count > 0;
+        _problems = ArenaCheck.Run(_draft, out ArenaMap map, out NavGraph nav);
+        _problemIndex = 0;
+        _stage.Show(_draft, map);
+        IReadOnlyList<(int X, int Y)> lone = _problems.Count == 0 ? ArenaCheck.Unreached(map, nav) : [];
+        _quota.Text = $"人 {map.PlayerSpawns.Count}/{MatchSim.MaxPlayers}  運 {map.LuckSpawns.Count}/{ArenaCheck.MinLuck}+  屏 {_draft.ScreenCount()}/{ArenaMap.MaxScreens}";
+        _nextProblem.Visible = _problems.Count > 1;
+        if (_problems.Count > 0) ShowProblem();
+        else
+        {
+            _stage.Highlight(lone, Palette.Gold);
+            Say(lone.Count > 0 ? "可以開打，但標出來的平台沒有路上得去" : "沒有問題，可以開打");
+        }
+        _play.Disabled = _trial.Disabled = _problems.Count > 0;
         _back.Disabled = _undo.Count == 0;
         _again.Disabled = _redo.Count == 0;
         _size.Text = $"{Sizes.Last(s => s.Width <= Math.Max(_draft.Width, Sizes[0].Width)).Name}型";
         // 指定了天候就寫出來，字數和「外觀：」差不多
-        _look.Text = _draft.Sky != null && Skies.On(_draft.Build()) is var sky && sky != Weather.Usual ? $"{Maps.All[_draft.Look].Name}・{Skies.NameOf(sky)}" : $"外觀：{Maps.All[_draft.Look].Name}";
+        _look.Text = _draft.Sky != null && Skies.On(map) is var sky && sky != Weather.Usual ? $"{Maps.All[_draft.Look].Name}・{Skies.NameOf(sky)}" : $"外觀：{Maps.All[_draft.Look].Name}";
         if (_name.Text != _draft.Name && !_name.HasFocus()) _name.Text = _draft.Name;
+    }
+
+    private void ShowProblem()
+    {
+        ArenaCheck.Problem problem = _problems[_problemIndex];
+        _stage.Highlight(problem.Cells, Palette.Cinnabar);
+        Say(_problems.Count == 1 ? problem.Text : $"（{_problemIndex + 1}/{_problems.Count}）{problem.Text}", true);
+    }
+
+    private void NextProblem()
+    {
+        if (_problems.Count <= 1) return;
+        _problemIndex = (_problemIndex + 1) % _problems.Count;
+        ShowProblem();
+        _stage.FocusCells(_problems[_problemIndex].Cells);
+    }
+
+    public override void _Input(InputEvent e)
+    {
+        if (_name.HasFocus() || FocusBehaviorRecursive == FocusBehaviorRecursiveEnum.Disabled) return;
+        // Tab 會在進入 _UnhandledInput 前被焦點導覽吃掉；有多個問題時用來依序查看
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Tab } && _problems.Count > 1)
+        {
+            NextProblem();
+            GetViewport().SetInputAsHandled();
+        }
+        // 滑鼠停在畫布上按空白鍵準備拖曳平移，不要誤觸停在按鈕上的 ui_accept
+        else if (e is InputEventKey { Pressed: true, Keycode: Key.Space } && Input.MouseMode == Input.MouseModeEnum.Visible && _stage.GetGlobalRect().HasPoint(_stage.GetGlobalMousePosition()))
+            GetViewport().SetInputAsHandled();
     }
 
     public override void _UnhandledInput(InputEvent e)
@@ -298,6 +340,7 @@ public partial class ArenaEditor(int slot) : Panel
         else if (e is InputEventKey { Pressed: true } redo && redo.IsCommandOrControlPressed() && (redo.Keycode == Key.Y || redo.Keycode == Key.Z && redo.ShiftPressed)
             || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.RightStick }) Redo();
         else if (e is InputEventKey { Pressed: true, Keycode: Key.Z } key && key.IsCommandOrControlPressed() || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.Y }) Undo();
+        else if (e is InputEventKey { Pressed: true, Keycode: Key.Key0 or Key.Kp0 or Key.Home } reset && !reset.IsCommandOrControlPressed() && !reset.AltPressed && !_name.HasFocus()) _stage.ResetZoom();
         else if (e is InputEventKey { Pressed: true, Keycode: Key.Pagedown } or InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.RightShoulder }) Turn(1);
         else if (e is InputEventKey { Pressed: true, Keycode: Key.Pageup } or InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.LeftShoulder }) Turn(-1);
         // 滑鼠畫過之後沒有東西在等按鍵，按方向鍵就接著用鍵盤畫
@@ -325,6 +368,8 @@ public partial class ArenaEditor(int slot) : Panel
         private readonly Control _frame = new() { ClipContents = true, MouseFilter = MouseFilterEnum.Ignore };
         private Node2D? _world;
         private Overlay _overlay = null!;
+        private HudOverlay _hudOverlay = null!;
+        private Button _zoomBadge = null!;
         private ArenaDraft? _draft;
         private IReadOnlyList<(int X, int Y)> _marked = [];
         private Color _markColor;
@@ -338,6 +383,10 @@ public partial class ArenaEditor(int slot) : Panel
         private float _zoom = 1;
         /// <summary>放大後看的地方離正中央多遠。</summary>
         private Vector2 _shift;
+        private enum PanMode { None, Middle, SpaceLeft }
+        private PanMode _panning;
+        private Vector2 _panStart, _panLast;
+        private bool _panned;
         /// <summary>按在場地上的每根手指。</summary>
         private readonly Dictionary<int, Vector2> _fingers = [];
         /// <summary>這次用了兩指，到手指全部離開前都不畫。</summary>
@@ -357,12 +406,14 @@ public partial class ArenaEditor(int slot) : Panel
         public char Tile
         {
             get => _tile;
-            set => (_tile, _held) = (value, null);
+            set { (_tile, _held) = (value, null); Redraw(); }
         }
         /// <summary>搬移工具框住的一塊。</summary>
         private (Vector2I From, Vector2I To)? _held;
         /// <summary>框好的一塊要搬多遠。</summary>
         public event Action<Vector2I, Vector2I, Vector2I>? Moved;
+        /// <summary>框好的一塊要複製到多遠。</summary>
+        public event Action<Vector2I, Vector2I, Vector2I>? Copied;
         public event Action<Vector2I, Vector2I, char>? Painted;
         /// <summary>滑鼠中鍵點了場地上的這種東西，想接著畫一樣的。</summary>
         public event Action<char>? Sampled;
@@ -370,6 +421,13 @@ public partial class ArenaEditor(int slot) : Panel
         private Vector2 Drawn => new Vector2(_draft!.Width, _draft.Height) * S * _zoom;
         private Vector2 Origin => ((Size - Drawn) / 2 + _shift).Round();
         private char Brush => _erasing ? '.' : Tile;
+        private bool Copying => _tile == Hand && _held is { } h && _from is { } f && Within(h, f) && Input.IsKeyPressed(Key.Shift);
+
+        private void Redraw()
+        {
+            _overlay?.QueueRedraw();
+            _hudOverlay?.QueueRedraw();
+        }
 
         public override void _Ready()
         {
@@ -377,6 +435,11 @@ public partial class ArenaEditor(int slot) : Panel
             AddChild(_frame);
             AddToGroup(TapHelp.Keep);
             AddChild(_overlay = new Overlay(this) { ZIndex = 40 });
+            AddChild(_hudOverlay = new HudOverlay(this) { ZIndex = 45 });
+            _zoomBadge = Ui.Small("1×", ResetZoom);
+            (_zoomBadge.Visible, _zoomBadge.ZIndex, _zoomBadge.FocusMode, _zoomBadge.CustomMinimumSize) = (false, 50, FocusModeEnum.None, default);
+            foreach (string state in (string[])["normal", "hover", "pressed"]) _zoomBadge.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 10, 4));
+            AddChild(_zoomBadge);
             Resized += Place;
             FocusMode = FocusModeEnum.All;
             FocusEntered += () =>
@@ -385,13 +448,13 @@ public partial class ArenaEditor(int slot) : Panel
                 if (Clicking) return;
                 if (_at.X < 0) _at = new(_draft!.Width / 4, _draft.Height / 2);
                 Entered?.Invoke();
-                _overlay.QueueRedraw();
+                Redraw();
             };
             FocusExited += () =>
             {
                 if (_keyed) (_from, _keyed, _erasing) = (null, false, false);
                 if (!Clicking) _at = new(-1, -1);
-                _overlay.QueueRedraw();
+                Redraw();
             };
         }
 
@@ -399,15 +462,33 @@ public partial class ArenaEditor(int slot) : Panel
         public void Highlight(IReadOnlyList<(int X, int Y)> cells, Color color)
         {
             (_marked, _markColor) = (cells, color);
-            _overlay.QueueRedraw();
+            Redraw();
         }
 
-        public void Show(ArenaDraft draft)
+        /// <summary>回到 1× 原始縮放與置中位置。</summary>
+        public void ResetZoom()
+        {
+            if (_zoom <= 1.001f && _shift == Vector2.Zero) return;
+            (_zoom, _shift) = (1, Vector2.Zero);
+            Place();
+        }
+
+        /// <summary>放大檢視時，將鏡頭捲到指定格子的中心。</summary>
+        public void FocusCells(IReadOnlyList<(int X, int Y)> cells)
+        {
+            if (_draft == null || _zoom <= 1.01f || cells.Count == 0) return;
+            Vector2 avg = new((float)cells.Average(c => c.X) + .5f, (float)cells.Average(c => c.Y) + .5f);
+            Vector2 target = avg * S * _zoom;
+            _shift = Drawn / 2 - target;
+            Place();
+        }
+
+        public void Show(ArenaDraft draft, ArenaMap? built = null)
         {
             (_draft, _held) = (draft, null);
             if (_at.X >= 0) _at = _at.Clamp(Vector2I.Zero, new(draft.Width - 1, draft.Height - 1));
             _world?.QueueFree();
-            ArenaMap map = draft.Build();
+            ArenaMap map = built ?? draft.Build();
             // 和 MatchView 同樣的疊法；整組墊高，才不會被紙底蓋住
             _world = new Node2D { ZIndex = 25 };
             var backdrop = new Backdrop(map) { ZIndex = -20 };
@@ -443,7 +524,16 @@ public partial class ArenaEditor(int slot) : Panel
             _shift = _shift.Clamp(-slack, slack);
             _frame.Position = _overlay.Position = Origin;
             _frame.Scale = _overlay.Scale = new(_zoom, _zoom);
-            _overlay.QueueRedraw();
+            if (_zoomBadge != null)
+            {
+                _zoomBadge.Visible = _zoom > 1.01f;
+                if (_zoomBadge.Visible)
+                {
+                    _zoomBadge.Text = $"{_zoom:0.#}×  歸位";
+                    _zoomBadge.Position = new Vector2(Size.X - _zoomBadge.GetCombinedMinimumSize().X - 8, 8).Round();
+                }
+            }
+            Redraw();
         }
 
         /// <summary>縮放，讓原本在 <paramref name="from"/> 底下的那一點移到 <paramref name="to"/> 底下。</summary>
@@ -456,12 +546,20 @@ public partial class ArenaEditor(int slot) : Panel
             Place();
         }
 
-        /// <summary>手指可能在場地外面離開，所以不等輪到場地才看。模擬的滑鼠比觸控先到，放開後才清掉，下一次按下就能畫。</summary>
+        /// <summary>手指可能在場地外面離開，平移滑鼠與 Shift 切換也在這裡接住。</summary>
         public override void _Input(InputEvent e)
         {
-            if (e is not InputEventScreenTouch { Pressed: false } touch) return;
-            _fingers.Remove(touch.Index);
-            if (_fingers.Count == 0) _pinched = false;
+            if (e is InputEventScreenTouch { Pressed: false } touch)
+            {
+                _fingers.Remove(touch.Index);
+                if (_fingers.Count == 0) _pinched = false;
+            }
+            else if (_panning == PanMode.Middle && e is InputEventMouseButton { ButtonIndex: MouseButton.Middle, Pressed: false } && !GetGlobalRect().HasPoint(GetGlobalMousePosition()))
+                _panning = PanMode.None;
+            else if (_panning == PanMode.SpaceLeft && e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false } && !GetGlobalRect().HasPoint(GetGlobalMousePosition()))
+                _panning = PanMode.None;
+            else if (e is InputEventKey { Keycode: Key.Shift } && _tile == Hand && _held != null && _from != null)
+                Redraw();
         }
 
         /// <summary>兩指張合縮放，一起移動就捲動。單指交給模擬的滑鼠去畫。</summary>
@@ -473,7 +571,7 @@ public partial class ArenaEditor(int slot) : Panel
                 if (_fingers.Count < 2) return;
                 // 第二根手指放下來，剛才拉的那塊就不算
                 (_pinched, _from, _at) = (true, null, new(-1, -1));
-                _overlay.QueueRedraw();
+                Redraw();
             }
             else if (e is InputEventScreenDrag drag && _fingers.ContainsKey(drag.Index))
             {
@@ -520,7 +618,9 @@ public partial class ArenaEditor(int slot) : Panel
                 return true;
             }
             bool erase = e is InputEventKey { Keycode: Key.Delete or Key.Backspace } or InputEventJoypadButton { ButtonIndex: JoyButton.X };
-            if (!erase && !e.IsAction("ui_accept")) return false;
+            // 空白鍵留給滑鼠拖曳平移，不在鍵盤繪圖模式當成落筆鍵
+            bool accept = e.IsAction("ui_accept") && e is not InputEventKey { Keycode: Key.Space };
+            if (!erase && !accept) return false;
             if (e.IsEcho()) return true;
             if (e.IsPressed())
             {
@@ -541,9 +641,12 @@ public partial class ArenaEditor(int slot) : Panel
             if (tile != Hand) { Painted?.Invoke(from, _at, tile); return; }
             if (_held is { } held && Within(held, from))
             {
+                bool copy = Input.IsKeyPressed(Key.Shift);
                 // 放下就不再框著：框裡可能多了原本在那裡的東西，再拖會一起帶走
                 _held = null;
-                Moved?.Invoke(held.From, held.To, Carry(held, from));
+                Vector2I by = Carry(held, from);
+                if (copy) Copied?.Invoke(held.From, held.To, by);
+                else Moved?.Invoke(held.From, held.To, by);
             }
             else _held = _draft!.Pieces(from.X, from.Y, _at.X, _at.Y).Any() ? (from, _at) : null;
         }
@@ -567,50 +670,80 @@ public partial class ArenaEditor(int slot) : Panel
         {
             if (e is InputEventScreenTouch or InputEventScreenDrag) { Fingers(e); return; }
             if (_pinched && e is InputEventMouse { Device: (int)InputEvent.DeviceIdEmulation }) { AcceptEvent(); return; }
-            if (e is InputEventMouseMotion move) _at = Cell(move.Position);
+            if (e is InputEventMouseMotion move)
+            {
+                if (_panning != PanMode.None)
+                {
+                    if (!_panned && move.Position.DistanceTo(_panStart) >= 5f) _panned = true;
+                    if (_panned) { _shift += move.Position - _panLast; _panLast = move.Position; Place(); }
+                }
+                _at = Cell(move.Position);
+            }
             else if (e is InputEventMouseButton { ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel)
             {
                 if (wheel.Pressed) ZoomBy(wheel.ButtonIndex == MouseButton.WheelUp ? 1.25f : .8f, wheel.Position, wheel.Position);
                 _at = Cell(wheel.Position);
             }
-            else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Middle, Pressed: true } pick)
+            else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Middle } mid)
             {
-                _at = Cell(pick.Position);
-                Sampled?.Invoke(_draft![_at.X, _at.Y]);
+                _at = Cell(mid.Position);
+                if (mid.Pressed)
+                {
+                    if (mid.DoubleClick) { _panning = PanMode.None; ResetZoom(); }
+                    else (_panning, _panStart, _panLast, _panned) = (PanMode.Middle, mid.Position, mid.Position, false);
+                }
+                else if (_panning == PanMode.Middle)
+                {
+                    bool sample = !_panned;
+                    _panning = PanMode.None;
+                    if (sample) Sampled?.Invoke(_draft![_at.X, _at.Y]);
+                }
             }
             else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right } click)
             {
                 _at = Cell(click.Position);
-                if (click.Pressed)
+                if (click.ButtonIndex == MouseButton.Left && _panning == PanMode.SpaceLeft)
                 {
-                    // 還在拖曳時按另一個鍵就是反悔
-                    if (_from != null) _from = null;
-                    else (_from, _erasing) = (_at, click.ButtonIndex == MouseButton.Right);
+                    if (!click.Pressed) _panning = PanMode.None;
                 }
-                else if (_from is { } from && _erasing == (click.ButtonIndex == MouseButton.Right))
+                else if (click.ButtonIndex == MouseButton.Left && click.Pressed && _from == null && Input.IsKeyPressed(Key.Space))
                 {
-                    _from = null;
-                    Finish(from, Brush);
-                    _erasing = false;
+                    (_panning, _panStart, _panLast, _panned) = (PanMode.SpaceLeft, click.Position, click.Position, true);
+                    GetViewport().GuiReleaseFocus();
                 }
-                // 手指離開後沒有停在哪一格
-                if (!click.Pressed && PlayerInput.UsingTouch) _at = new(-1, -1);
-                // 名字欄還有焦點的話，快速鍵會打進去
-                GetViewport().GuiReleaseFocus();
+                else
+                {
+                    if (click.Pressed)
+                    {
+                        // 還在拖曳時按另一個鍵就是反悔
+                        if (_from != null) _from = null;
+                        else (_from, _erasing) = (_at, click.ButtonIndex == MouseButton.Right);
+                    }
+                    else if (_from is { } from && _erasing == (click.ButtonIndex == MouseButton.Right))
+                    {
+                        _from = null;
+                        Finish(from, Brush);
+                        _erasing = false;
+                    }
+                    // 手指離開後沒有停在哪一格
+                    if (!click.Pressed && PlayerInput.UsingTouch) _at = new(-1, -1);
+                    // 名字欄還有焦點的話，快速鍵會打進去
+                    GetViewport().GuiReleaseFocus();
+                }
             }
             else if (!Press(e)) return;
             AcceptEvent();
-            _overlay.QueueRedraw();
+            Redraw();
         }
 
         public override void _Notification(int what)
         {
-            if (what != NotificationMouseExit || _from != null || HasFocus()) return;
+            if (what != NotificationMouseExit || _from != null || _panning != PanMode.None || HasFocus()) return;
             _at = new(-1, -1);
-            _overlay.QueueRedraw();
+            Redraw();
         }
 
-        /// <summary>出生點、氣運點、有問題的格子與筆刷，疊在場地上面。</summary>
+        /// <summary>出生點、氣運點、對稱中線、放大格線、有問題的格子與筆刷，疊在場地上面。</summary>
         private partial class Overlay(Stage stage) : Node2D
         {
             public Overlay() : this(null!) { }
@@ -619,6 +752,21 @@ public partial class ArenaEditor(int slot) : Panel
             {
                 ArenaDraft draft = stage._draft!;
                 Font font = ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
+                float px = 1f / stage._zoom;
+                // 放大時顯示淡格線，方便對齊平台與機關
+                if (stage._zoom >= 2f)
+                {
+                    var gridColor = new Color(Palette.Ink, .15f);
+                    for (int x = 1; x < draft.Width; x++)
+                        DrawLine(new(x * S, 0), new(x * S, draft.Height * S), gridColor, px);
+                    for (int y = 1; y < draft.Height; y++)
+                        DrawLine(new(0, y * S), new(draft.Width * S, y * S), gridColor, px);
+                }
+                // 場地永遠左右對稱，標出中央對稱軸
+                float midX = draft.Width / 2f * S;
+                DrawLine(new(midX, S), new(midX, (draft.Height - 1) * S), new Color(Palette.Ink, .35f), 2f * px);
+                DrawLine(new(midX, S), new(midX, (draft.Height - 1) * S), new Color(Palette.Paper, .5f), px);
+
                 for (int y = 0; y < draft.Height; y++)
                     for (int x = 0; x < draft.Width; x++)
                     {
@@ -642,27 +790,30 @@ public partial class ArenaEditor(int slot) : Panel
                 }
             }
 
-            /// <summary>框住的一塊；拖著走時東西先畫在新位置。</summary>
+            /// <summary>框住的一塊；拖著走時東西先畫在新位置，按住 Shift 複製時保留原框提示。</summary>
             private void DrawHeld(ArenaDraft draft)
             {
                 if (stage._held is { } held && (stage._from is not { } grip || Within(held, grip)))
                 {
                     Vector2I by = stage._from is { } from ? stage.Carry(held, from) : Vector2I.Zero;
+                    bool copy = stage.Copying;
+                    Color tone = copy ? Palette.Jade : Palette.Gold;
+                    if (copy && by != Vector2I.Zero) Frame(held.From, held.To, new Color(Palette.Paper, .6f));
                     foreach ((int x, int y) in draft.Pieces(held.From.X, held.From.Y, held.To.X, held.To.Y))
                     {
-                        Mark(x + by.X, y + by.Y, Palette.Gold);
-                        Mark(draft.Width - 1 - x - by.X, y + by.Y, new Color(Palette.Gold, .5f));
+                        Mark(x + by.X, y + by.Y, tone);
+                        Mark(draft.Width - 1 - x - by.X, y + by.Y, new Color(tone, .5f));
                     }
-                    Frame(held.From + by, held.To + by);
+                    Frame(held.From + by, held.To + by, copy ? Palette.Jade : Palette.Paper);
                 }
-                else if (stage._at.X >= 0) Frame(stage._from ?? stage._at, stage._at);
+                else if (stage._at.X >= 0) Frame(stage._from ?? stage._at, stage._at, Palette.Paper);
             }
 
-            private void Frame(Vector2I from, Vector2I to)
+            private void Frame(Vector2I from, Vector2I to, Color inner)
             {
                 var box = new Rect2((Vector2)new Vector2I(Math.Min(from.X, to.X), Math.Min(from.Y, to.Y)) * S, (Vector2)((from - to).Abs() + Vector2I.One) * S);
                 DrawRect(box.Grow(1), Palette.Ink, false, 4);
-                DrawRect(box.Grow(1), Palette.Paper, false, 2);
+                DrawRect(box.Grow(1), inner, false, 2);
             }
 
             /// <summary>踩得住的圖塊，畫的時候標出從上面跳得到多高。</summary>
@@ -690,6 +841,60 @@ public partial class ArenaEditor(int slot) : Panel
             {
                 DrawRect(new Rect2(x * S, y * S, S, S), new Color(color, color.A * .35f));
                 DrawRect(new Rect2(x * S + 1, y * S + 1, S - 2, S - 2), color, false, 2);
+            }
+        }
+
+        /// <summary>不隨畫布縮放的提示層：拖曳尺寸與複製／搬移標牌，放大到 4× 依然清晰不裁切。</summary>
+        private partial class HudOverlay(Stage stage) : Node2D
+        {
+            public HudOverlay() : this(null!) { }
+
+            public override void _Draw()
+            {
+                if (stage._draft is not { } draft || stage._from is not { } from || stage._at.X < 0) return;
+                string? label = null;
+                Color fill = Palette.Ink;
+                if (stage._tile == Hand && !stage._erasing)
+                {
+                    if (stage._held is { } held && Within(held, from))
+                    {
+                        Vector2I by = stage.Carry(held, from);
+                        bool copy = stage.Copying;
+                        label = copy ? $"複製 {by.X:+0;-0;0},{by.Y:+0;-0;0}" : $"搬移 {by.X:+0;-0;0},{by.Y:+0;-0;0}";
+                        fill = copy ? Palette.Jade : Palette.Ink;
+                    }
+                    else
+                    {
+                        int w = Math.Abs(stage._at.X - from.X) + 1, h = Math.Abs(stage._at.Y - from.Y) + 1;
+                        label = $"框選 {w}×{h}";
+                    }
+                }
+                else
+                {
+                    (int X, int Y)[] area = [.. draft.Area(from.X, from.Y, stage._at.X, stage._at.Y, stage.Brush)];
+                    if (area.Length == 0) return;
+                    int w = area.Max(c => c.X) - area.Min(c => c.X) + 1;
+                    int h = area.Max(c => c.Y) - area.Min(c => c.Y) + 1;
+                    label = $"{w}×{h}";
+                    fill = stage.Brush switch
+                    {
+                        '^' or '!' => h >= ArenaCheck.MinDraft ? Palette.Jade : Palette.Cinnabar,
+                        '@' => h >= 2 ? Palette.Jade : Palette.Cinnabar,
+                        'O' => w % 2 == 0 ? Palette.Jade : Palette.Cinnabar,
+                        _ => Palette.Ink,
+                    };
+                }
+                if (label == null) return;
+                Font font = ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
+                const int FontSize = 24;
+                Vector2 textSize = font.GetStringSize(label, HorizontalAlignment.Left, -1, FontSize);
+                Vector2 pad = new(8, 4);
+                Vector2 boxSize = textSize + pad * 2;
+                Vector2 anchor = stage.Origin + ((Vector2)stage._at + new Vector2(1, 0)) * S * stage._zoom + new Vector2(8, -boxSize.Y - 4);
+                Vector2 pos = anchor.Clamp(new Vector2(4, 4), (stage.Size - boxSize - new Vector2(4, 4)).Max(new Vector2(4, 4))).Round();
+                DrawRect(new Rect2(pos, boxSize), Palette.Ink);
+                DrawRect(new Rect2(pos + Vector2.One, boxSize - new Vector2(2, 2)), fill);
+                DrawString(font, pos + new Vector2(pad.X, pad.Y + textSize.Y - 6), label, HorizontalAlignment.Left, -1, FontSize, Palette.Paper);
             }
         }
     }

@@ -26,9 +26,9 @@ public static class ArenaMaker
         for (int i = 0; i < Tries && trials < Trials; i++)
         {
             ArenaDraft draft = Sketch(name, rng);
-            if (ArenaCheck.Run(draft).Count > 0) continue;
+            if (ArenaCheck.Run(draft, out ArenaMap map, out NavGraph nav).Count > 0) continue;
             trials++;
-            ArenaTrial trial = ArenaTrial.Run(draft.Build(), threads);
+            ArenaTrial trial = ArenaTrial.Run(map, threads, nav);
             // 內建場地大多在 3.3 到 4.2；沒人去的平台愈少愈好
             double miss = Math.Abs(trial.Hits - 3.75) + trial.Empty.Count * .1;
             if (miss < off) (best, off) = (draft, miss);

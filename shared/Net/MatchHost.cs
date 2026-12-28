@@ -399,9 +399,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         {
             lock (OneCheck)
             {
-                if (ArenaDraft.FromCode(code) is not { } draft || ArenaCheck.Run(draft).Count > 0) return null;
-                ArenaMap map = draft.Build();
-                return new Arena(code, map, new(map));
+                if (ArenaDraft.FromCode(code) is not { } draft || ArenaCheck.Run(draft, out ArenaMap map, out NavGraph nav).Count > 0) return null;
+                return new Arena(code, map, nav);
             }
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }

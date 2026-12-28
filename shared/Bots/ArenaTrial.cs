@@ -12,14 +12,15 @@ public sealed record ArenaTrial(double Hits, IReadOnlyList<(int X, int Y)> Empty
 
     /// <summary>約要 0.3 秒，畫面上請放到背景跑。場地必須先通過 <see cref="ArenaCheck"/>。</summary>
     /// <param name="threads">最多用幾個執行緒；-1 不限。對局進行中在背景跑時要少用，畫面才不會頓。</param>
-    public static ArenaTrial Run(ArenaMap map, int threads = -1)
+    public static ArenaTrial Run(ArenaMap map, int threads = -1, NavGraph? nav = null)
     {
-        var nav = new NavGraph(map);
-        // 路徑是用到才算，先算完才能多執行緒共用
-        for (int n = 0; n < nav.Count; n++) nav.CostTo(0, n);
+        nav ??= new NavGraph(map);
+        var parallel = new ParallelOptions { MaxDegreeOfParallelism = threads };
+        // 路徑是用到才算，先算完才能多執行緒共用；各終點寫入獨立槽位，可平行預先算好
+        Parallel.For(0, nav.Count, parallel, n => nav.CostTo(0, n));
         int hits = 0;
         var visits = new int[nav.Count];
-        Parallel.For(0, Matches, new ParallelOptions { MaxDegreeOfParallelism = threads }, m =>
+        Parallel.For(0, Matches, parallel, m =>
         {
             var sim = new MatchSim(map, [.. Enumerable.Range(0, Players).Select(i => $"{i}")], (ulong)m + 1, new() { MatchTicks = Seconds * MatchConfig.TickRate });
             BotBrain[] bots = [.. Enumerable.Range(0, Players).Select(i => new BotBrain(i, nav, (ulong)(m * 9 + i), BotLevel.Normal))];
