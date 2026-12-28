@@ -14,6 +14,7 @@ public partial class MainMenu(Settings settings) : Panel
     /// <summary>剪貼簿裡朋友的邀請、好友代碼或場地，整段原文。</summary>
     private string _clip = "", _clipAbout = "";
     private Button _match = null!;
+    private string _matchmaking = "線上配對";
     private int _waiting = -1;
     /// <summary>上次從這裡進了哪一頁，返回時選取框停在原處。</summary>
     private static int _last;
@@ -69,8 +70,13 @@ public partial class MainMenu(Settings settings) : Panel
         _about.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         Button solo = Entry(Ui.Dress(Ui.Button("單機對戰", () => Go(SoloRequested)), Ui.Look.Main), new Trail() is { Passed: > 0 } trail ? $"闖關走到第 {trail.Passed + 1} 關，還有 {trail.Incense} 炷香" : Handheld.Is ? "選好職業與場地，和電腦打一場" : "和電腦打，或最多四人用同一台玩");
         left.AddChild(solo);
-        Button match = _match = Entry(Ui.Button("線上配對", () => Go(MatchmakingRequested)), "自動找對手，或用房號約朋友");
-        Button online = Entry(Ui.Button("連線對戰", () => Go(OnlineRequested)), "自己開房，或加入朋友的房間");
+        // 遊戲閃退或不小心離開，再打開時不必自己想起來要去哪一頁
+        const string back = "（沒打完）", away = "剛才的對局由電腦代打，現在還能回去";
+        ResumeFile? unfinished = ResumeFile.Load();
+        if (unfinished is { Direct: false }) _matchmaking += back;
+        Button match = _match = Entry(Ui.Button(_matchmaking, () => Go(MatchmakingRequested)), unfinished is { Direct: false } ? away : "自動找對手，或用房號約朋友");
+        Button online = Entry(Ui.Button(unfinished is { Direct: true } ? $"連線對戰{back}" : "連線對戰", () => Go(OnlineRequested)), unfinished is { Direct: true } ? away : "自己開房，或加入朋友的房間");
+        if (unfinished != null) _last = unfinished.Direct ? 2 : 1;
         left.AddChild(match);
         left.AddChild(online);
         Button[] pages = [solo, match, online];
@@ -151,7 +157,7 @@ public partial class MainMenu(Settings settings) : Panel
     {
         if (_waiting == FriendWatch.Waiting) return;
         _waiting = FriendWatch.Waiting;
-        _match.Text = _waiting > 0 ? $"線上配對（{_waiting} 人在等）" : "線上配對";
+        _match.Text = _waiting > 0 ? $"線上配對（{_waiting} 人在等）" : _matchmaking;
     }
 
     /// <summary>選到或指到時才在標題下說明，不必多占一行。</summary>
