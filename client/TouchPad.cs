@@ -66,6 +66,10 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
     private float _cooling;
     /// <summary>圓盤那邊與圓鈕那邊各自的濃淡。</summary>
     private readonly float[] _fade = [1, 1];
+    /// <summary>上次畫的時候的樣子。</summary>
+    private (float, float, int, bool, Vector2, Vector2, bool, Trick, int, Vector2, int, bool) _look;
+    /// <summary>冷卻那一圈分成幾段。</summary>
+    private const int RingParts = 40;
     private Rect2 _me;
     private IReadOnlyList<Rect2> _others = [];
     private readonly AtlasTexture _skill = Ui.SkillTexture(profession), _firecracker = Art.Icon(Art.Item.Firecracker), _special = Art.Icon(Trick.None);
@@ -213,6 +217,12 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
         bool Hides(Vector2 at, float radius) => !watching && all.Any(r => r.Grow(radius * .7f).HasPoint(at));
         bool[] hiding = [Hides(Home, Disc), _pads.Any(p => p.Action != "" && Hides(At(p), Wide(p)))];
         for (int i = 0; i < 2; i++) _fade[i] = Mathf.MoveToward(_fade[i], hiding[i] ? .45f : 1, (float)delta * 4);
+        // 圓與弧每次重畫都要在顯示卡上重建，手機上很花時間，看起來有變才重畫
+        int held = 0;
+        foreach (string action in _held) held += action.GetHashCode();
+        var look = (_fade[0], _fade[1], held, _stick != null, _disc, _knob, _shouting, _trick, Mathf.CeilToInt(_cooling * RingParts), Size, _size, Lefty);
+        if (look == _look) return;
+        _look = look;
         QueueRedraw();
     }
 
@@ -261,7 +271,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online)
             case { Action: "lf_skill" }:
                 Picture(_skill, at + new Vector2(0, -10), 48, _cooling > 0 ? new Color(.5f, .48f, .5f, fade) : new Color(1, 1, 1, fade));
                 // 外圈順時針補滿就能再用
-                DrawArc(at, Wide(p) - 5, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * (1 - _cooling), 40, new Color(Palette.Jade, fade), 6);
+                DrawArc(at, Wide(p) - 5, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * (1 - _cooling), RingParts, new Color(Palette.Jade, fade), 6);
                 Word(at + new Vector2(0, 28), p.Label, 24, ink);
                 break;
             default:
