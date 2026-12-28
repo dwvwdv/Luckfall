@@ -241,6 +241,7 @@ public partial class MatchView : Node2D
             if (ShakeOn) _glow?.Burst(V(e.Pos), big ? 1.5f : 1);
         }
         FindMoves();
+        KeepPals();
         FindLeader();
         _overtake = Overtaken();
         if (!Staged) KeepGrudge(events);
@@ -334,6 +335,18 @@ public partial class MatchView : Node2D
     /// <summary>他有分身在場，而且這一格的移動比跑得還遠：是本尊和分身在快照裡換了位子，不是真的移動。</summary>
     private bool Swapped(int owner, Vec2 from, Vec2 to) =>
         from.DistanceTo(to) > NetClient.MaxStride * Math.Max(1, _now.Tick - _prev.Tick) && (_now.Decoys.Any(d => d.OwnerId == owner) || _prev.Decoys.Any(d => d.OwnerId == owner));
+
+    /// <summary>本尊和分身換了位子，或分身散了，跟班要留在原本那個身體旁邊；照編號認人的話，兩隻會交叉飛過去。</summary>
+    private void KeepPals()
+    {
+        for (int i = 0; i < _now.Players.Length; i++)
+        {
+            if (PalOf(i) == 0 || !Swapped(i, _prev.Players[i].Pos, _now.Players[i].Pos)) continue;
+            List<(int Key, Vec2 Pos)> was = [(i, _prev.Players[i].Pos), .. _decoyPrev.Values.Where(d => d.OwnerId == i).Select(d => (KeyOf(d), d.Pos))];
+            _pals.Rename([.. _now.Decoys.Where(d => d.OwnerId == i).Select(d => (Key: KeyOf(d), d.Pos)).Prepend((Key: i, _now.Players[i].Pos))
+                .Select(b => (was.MinBy(w => w.Pos.DistanceTo(b.Pos)).Key, b.Key))]);
+        }
+    }
 
     /// <summary>起跳拉長、落地壓扁，體積不變，很快彈回原狀。</summary>
     private Vector2 Stretch(int id)
