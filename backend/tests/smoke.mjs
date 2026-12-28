@@ -191,6 +191,9 @@ test("看得到自己打過的那一場所有人的結果，別人的場次看�
   assert.deepEqual(players.map(p => [p.name, p.bot, p.left, p.me]), [["甲", false, false, true], ["乙", false, true, false], ["電腦", true, false, false]]);
   assert.equal((await see(c)).status, 404);
   for (const matchId of [undefined, 5, "x", randomUUID()]) assert.equal((await a.rpc("match_detail", { matchId })).status, 404);
+  assert.deepEqual((await a.rpc("map_stats")).body.maps, [{ map: m.map, matches: 1, wins: 1, beaten: 2, rivals: 2 }]);
+  assert.deepEqual((await b.rpc("map_stats")).body.maps, [{ map: m.map, matches: 1, wins: 0, beaten: 1, rivals: 2 }]);
+  assert.deepEqual((await c.rpc("map_stats")).body.maps, [], "沒打過");
   await b.rpc("delete_account");
   assert.deepEqual((await see(a)).body.players.map(p => [p.name, p.bot]), [["甲", false], ["", false], ["電腦", true]], "刪除帳號的人不會變成電腦");
 });
