@@ -20,7 +20,7 @@ public partial class TitleBook(Settings settings) : Panel
         (Titles.Tourist, "全場炸中最少"),
         (Titles.Conqueror, "單機闖關，九關全過"),
         (Titles.Champion, "好友房系列賽，贏過朋友拿下總冠軍"),
-        (Titles.Versatile, "單機對戰，每張場地的絕活都使出過"),
+        (Titles.Versatile, "每張場地的絕活都使出過"),
     ];
 
     private Action _close = null!;
