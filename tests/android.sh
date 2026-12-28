@@ -159,7 +159,8 @@ linked() {
 adb shell am force-stop $app
 adb logcat -c
 adb shell cmd package query-activities --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d luckfall://join/AB3D | grep $app || { echo "系統不知道連結要交給遊戲"; return 1; }
-follow() { adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "luckfall://$1%40http%3A%2F%2F10.0.2.2%3A7350"; }
+# 安卓 7 在遊戲已經開著時不會回報，-W 會一直等
+follow() { adb shell am start $([ "$sdk" -lt 29 ] || echo -W) -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "luckfall://$1%40http%3A%2F%2F10.0.2.2%3A7350"; }
 follow friend/H9RDCE; sleep 25
 shot 22-link-friend
 adb shell input keyevent HOME; sleep 3
@@ -173,6 +174,8 @@ adb shell cat /data/data/$app/files/settings.cfg | grep 'room="CD4E"' || { echo 
 # 處理過的連結回到主頁就不該再提
 adb shell input keyevent BACK; sleep 8
 shot 25-link-done
+# 安卓 16 按一次返回會通知兩次，不可以連退兩頁而離開遊戲
+[ "$(adb shell pidof $app)" = "$pid" ] || { echo "按一次返回就離開了遊戲"; return 1; }
 clean
 }
 

@@ -763,7 +763,11 @@ public partial class Main : Node
         if (_dev.Server || _dev.ApplyUpdate != null) return;
         PlayerInput.Observe(e);
         Ui.MindPointer(e);
-        if (Handheld.Is) TapHelp.Aim(e, this);
+        if (Handheld.Is)
+        {
+            Handheld.NoteBackKey(e);
+            TapHelp.Aim(e, this);
+        }
         if (e.IsActionPressed(PlayerInput.Fullscreen)) Ui.ToggleFullscreen(_settings);
     }
 

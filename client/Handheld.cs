@@ -18,9 +18,23 @@ public static class Handheld
         return (Mathf.Max(0, safe.Position.X * scale), Mathf.Max(0, (width - safe.End.X) * scale));
     }
 
+    // 安卓 16 起，按一次返回鍵會通知兩次：按鍵一次、系統的返回一次。用滑的只有後者
+    private static readonly System.Lazy<bool> BackTwice = new(() => Engine.HasSingleton("JavaClassWrapper")
+        && Engine.GetSingleton("JavaClassWrapper").Call("wrap", "android.os.Build$VERSION").AsGodotObject()?.Get("SDK_INT").AsInt32() >= 36);
+    private static ulong _backKeyAt;
+
+    /// <summary>記下剛才那次返回是按鍵來的，它的兩次通知要少算一次，不然會連退兩頁，直接離開遊戲。</summary>
+    public static void NoteBackKey(InputEvent e)
+    {
+        if (e is InputEventKey { PhysicalKeycode: Key.Back, Pressed: true, Echo: false } && BackTwice.Value) _backKeyAt = Time.GetTicksMsec();
+    }
+
     /// <summary>系統的返回鍵當成 Esc，每一頁原本的返回與暫停就都能用。</summary>
     public static void PressBack()
     {
+        ulong key = _backKeyAt;
+        _backKeyAt = 0;
+        if (key > 0 && Time.GetTicksMsec() - key < 1500) return;
         foreach (bool pressed in (bool[])[true, false])
             Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = pressed });
     }
