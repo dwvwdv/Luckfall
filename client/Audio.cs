@@ -53,11 +53,20 @@ public partial class Audio(Settings settings) : Node
     private int _next, _combo;
     private float _lastCoin = -1;
 
-    /// <summary>左右各分幾段聲像（加上正中央 Master 共 7 段）；最大只偏到 0.75，耳機才不會單耳無聲。</summary>
+    /// <summary>左右各分幾段聲像（加上正中央共 7 段）；最大只偏到 0.75，耳機才不會單耳無聲。</summary>
     private const int PanSteps = 3;
     private const float MaxPan = .75f, PanRange = 360f;
     private static readonly StringName[] PanBuses =
-        [.. Enumerable.Range(-PanSteps, PanSteps * 2 + 1).Select(i => (StringName)(i == 0 ? "Master" : i < 0 ? $"PanL{-i}" : $"PanR{i}"))];
+        [.. Enumerable.Range(-PanSteps, PanSteps * 2 + 1).Select(i => i == 0 ? World : (StringName)(i < 0 ? $"PanL{-i}" : $"PanR{i}"))];
+    /// <summary>場地裡的聲音與配樂都經過這裡，自己潛進水裡時一起變悶。</summary>
+    private static readonly StringName World = "World";
+    /// <summary>提醒與介面的聲音不經過 <see cref="World"/>，在水裡也要聽得清楚。</summary>
+    private static readonly HashSet<Sound> Clear = [Sound.Tick, Sound.Start, Sound.Finish, Sound.Click, Sound.Move, Sound.Ready, Sound.Fuse, Sound.Score, Sound.Drum, Sound.Victory, Sound.Settled, Sound.Stamp];
+    /// <summary>濾掉多高的聲音（Hz）：岸上等於不濾，水裡只剩低的。</summary>
+    private const float Open = 20000, Muffled = 900;
+    /// <summary>入水與出水各花幾秒變過去。</summary>
+    private const float DiveSeconds = .2f;
+    private float _depth;
 
     public Audio() : this(new()) { }
 
@@ -69,7 +78,7 @@ public partial class Audio(Settings settings) : Node
         GetViewport().GuiFocusChanged += Moved;
         // 多個爆炸同時響也不會破音；所有聲像子匯流排皆送回 Master 經過同一個限幅器
         if (AudioServer.GetBusEffectCount(0) == 0) AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = -1 });
-        SetupPanBuses();
+        SetupBuses();
         for (int i = 0; i < Voices; i++) AddChild(_voices[i] = new());
         string[] tracks = ["music", "night", "stream", "rush"];
         for (int i = 0; i < tracks.Length; i++) _score.SetSyncStream(i, Track(tracks[i]));
@@ -78,13 +87,23 @@ public partial class Audio(Settings settings) : Node
         AddChild(_battle);
         AddChild(_air);
         AddChild(_evening);
+        _battle.Bus = _air.Bus = _evening.Bus = World;
         Blend();
         _home.Play();
     }
 
-    /// <summary>建立左右聲像子匯流排（同時支援單聲道與雙聲道音檔）並全部匯回 Master。</summary>
-    private static void SetupPanBuses()
+    /// <summary>建立 <see cref="World"/> 與左右聲像子匯流排（同時支援單聲道與雙聲道音檔），聲像匯進 World，再匯回 Master。</summary>
+    private static void SetupBuses()
     {
+        if (AudioServer.GetBusIndex(World) < 0)
+        {
+            int world = AudioServer.BusCount;
+            AudioServer.AddBus(world);
+            AudioServer.SetBusName(world, World);
+            AudioServer.SetBusSend(world, "Master");
+            AudioServer.AddBusEffect(world, new AudioEffectLowPassFilter());
+            AudioServer.SetBusEffectEnabled(world, 0, false);
+        }
         for (int i = -PanSteps; i <= PanSteps; i++)
         {
             if (i == 0) continue;
@@ -93,12 +112,12 @@ public partial class Audio(Settings settings) : Node
             int bus = AudioServer.BusCount;
             AudioServer.AddBus(bus);
             AudioServer.SetBusName(bus, name);
-            AudioServer.SetBusSend(bus, "Master");
+            AudioServer.SetBusSend(bus, World);
             AudioServer.AddBusEffect(bus, new AudioEffectPanner { Pan = (float)i / PanSteps * MaxPan });
         }
     }
 
-    /// <summary>依聲源水平偏移決定聲像分段；offsetX 為 0（介面音效、自己的動作）必回正中央 Master。</summary>
+    /// <summary>依聲源水平偏移決定聲像分段；offsetX 為 0（介面音效、自己的動作）必回正中央。</summary>
     public static int PanSlot(float offsetX) =>
         PanSteps + (int)MathF.Round(Math.Clamp(offsetX / PanRange, -1f, 1f) * PanSteps);
 
@@ -129,6 +148,9 @@ public partial class Audio(Settings settings) : Node
     /// <summary>天色多暗，0 為白天，1 為黃昏。</summary>
     public float Dusk { get; set; }
 
+    /// <summary>自己潛在水裡。整張都在水底的場地不算，否則整局都是悶的。</summary>
+    public bool Diving { get; set; }
+
     /// <summary>換成對局的曲子與場地的環境聲；上一首已經淡完才從頭開始。</summary>
     public void Battle(Art.Theme arena, Weather weather)
     {
@@ -151,8 +173,20 @@ public partial class Audio(Settings settings) : Node
         _fighting = false;
     }
 
+    private void Dive(float delta)
+    {
+        float was = _depth;
+        _depth = Mathf.MoveToward(_depth, _fighting && Diving ? 1 : 0, delta / DiveSeconds);
+        if (_depth == was) return;
+        int world = AudioServer.GetBusIndex(World);
+        AudioServer.SetBusEffectEnabled(world, 0, _depth > 0);
+        // 音高聽起來是等比的，所以用等比內插，才不會到最後一刻才突然變悶
+        ((AudioEffectLowPassFilter)AudioServer.GetBusEffect(world, 0)).CutoffHz = Open * Mathf.Pow(Muffled / Open, _depth);
+    }
+
     public override void _Process(double delta)
     {
+        Dive((float)delta);
         float step = (float)delta / 1.5f;
         _drums = Mathf.MoveToward(_drums, Rush ? 1 : 0, step);
         _fight = Mathf.MoveToward(_fight, _fighting ? 1 : 0, step);
@@ -196,7 +230,7 @@ public partial class Audio(Settings settings) : Node
         int free = Enumerable.Range(0, Voices).Select(i => (_next + i) % Voices).FirstOrDefault(i => !_voices[i].Playing, _next);
         AudioStreamPlayer voice = _voices[free];
         _next = (free + 1) % Voices;
-        voice.Bus = PanBuses[PanSlot(offset.X)];
+        voice.Bus = Clear.Contains(sound) ? "Master" : PanBuses[PanSlot(offset.X)];
         voice.Stream = _streams[(int)sound];
         voice.VolumeLinear = volume;
         voice.PitchScale = pitch * (float)GD.RandRange(.96, 1.04);

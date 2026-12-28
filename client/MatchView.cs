@@ -304,6 +304,7 @@ public partial class MatchView : Node2D
         if (_audio != null)
         {
             _audio.Rush = next.Phase == MatchPhase.Playing && Second(next.TicksLeft) <= Hud.RushSeconds;
+            _audio.Diving = !Couch && !_map.Sunken && InWater(Ear - new Vector2(0, PlayerMotion.Height / 2));
             PlaySounds(events, _audio);
             // 炸到越多人鼓聲越高
             if (_fx.ChainGrew > 0) _audio.Play(Audio.Sound.Drum, default, .9f + _fx.ChainGrew * .15f);
@@ -389,7 +390,7 @@ public partial class MatchView : Node2D
     /// <summary>中途離開對局時，戰鼓不能跟回主選單。</summary>
     public override void _ExitTree()
     {
-        if (_audio != null) _audio.Rush = false;
+        if (_audio != null) _audio.Rush = _audio.Diving = false;
     }
 
     /// <summary>分隊時比較兩隊總和，超過對方的那一刻喊出來。勢均力敵時會來回換，隔一段時間才喊下一次。</summary>
