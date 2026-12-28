@@ -285,6 +285,10 @@ def flourish():
         ["..kkkkk..", ".krrrrrk.", "krrgggrrk", "krgpgggrk", "krrgggrrk", ".krrrrrk.", "..kgkgk..", ".kggkggk.", ".kkk.kkk."],
         # 葫蘆
         ["....k....", "...kLk...", "..kpook..", "..koook..", "...krk...", "..koook..", ".kpooook.", ".koooosk.", "..kkkkk.."],
+        # 弦月、甲蟲、斧頭
+        ["...kkkk..", "..kyppk..", ".kyppk...", "kyypk....", "kyypk....", "kyyypk..k", ".kyyyppyk", "..kyyyyk.", "...kkkk.."],
+        ["..k...k..", "k..kkk..k", ".kkrkrkk.", "kkvvkvvkk", ".kvVkVvk.", "kkvvkvvkk", ".kvvkvvk.", "k.kvkvk.k", "...kkk..."],
+        ["...kkkk..", "..kBnnsk.", ".kBBnnsk.", "kpBBnnsk.", ".kpBBnsk.", "..kkkksk.", ".....ksk.", ".....ksk.", ".....kkk."],
     )])
 
 

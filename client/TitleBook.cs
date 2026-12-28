@@ -62,19 +62,26 @@ public partial class TitleBook(Settings settings) : Panel
         table.AddThemeConstantOverride("h_separation", 28);
         table.AddThemeConstantOverride("v_separation", 0);
         int have = 0;
-        if (Career.Card(Master) is { } career) box.AddChild(career);
+        // 先做成績那頁，練成的專屬稱號才算得進總數
+        Control? career = Career.Card(Master);
         foreach ((string name, string how) in All)
         {
             int times = file.GetValue(Section, name, 0).AsInt32() + Elsewhere.Sum("titles", Section, name);
             if (times > 0) have++;
             Label way = Ui.Text(how, 24, times > 0 ? Palette.Ink : Palette.InkSoft), count = Ui.Text(times > 0 ? $"{times} 次" : "還沒得過", 24, times > 0 ? Palette.Jade : Palette.InkSoft);
             way.SizeFlagsVertical = count.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            table.AddChild(times > 0 ? Shown(name) : Ui.Text(name, 24, Palette.InkSoft));
+            table.AddChild(times > 0 ? Shown(name, Pick(name)) : Shown(name, Ui.Text(name, 24, Palette.InkSoft), true));
             if (times > 0) _earned.Add((name, $"{times} 次", count));
             table.AddChild(way);
             table.AddChild(count);
         }
-        box.AddChild(table);
+        if (career == null) box.AddChild(table);
+        else
+        {
+            var (heads, pages) = Ui.Tabs(("稱號", table), ("各職業成績", career));
+            box.AddChild(heads);
+            box.AddChild(pages);
+        }
         Refresh();
         int all = All.Length + Titles.Mastery.Count;
         Button done = Ui.Button("完成", () => _close());
@@ -92,14 +99,17 @@ public partial class TitleBook(Settings settings) : Panel
             have++;
             Label mark = Ui.Text("", 24, Palette.Jade);
             _earned.Add((name, "", mark));
-            return Ui.Row(Shown(name), mark);
+            return Ui.Row(Shown(name, Pick(name)), mark);
         }
     }
 
     /// <summary>前面擺上戴著時爆竹炸出的花樣。</summary>
-    private HBoxContainer Shown(string name)
+    /// <param name="secret">還沒得過，花樣只露出剪影。</param>
+    private static HBoxContainer Shown(string name, Control label, bool secret = false)
     {
-        HBoxContainer row = Ui.Row(Flourish.Picture(name), Pick(name));
+        TextureRect picture = Flourish.Picture(name);
+        if (secret) picture.SelfModulate = new(0, 0, 0, .35f);
+        HBoxContainer row = Ui.Row(picture, label);
         row.Alignment = BoxContainer.AlignmentMode.Begin;
         row.AddThemeConstantOverride("separation", 8);
         return row;

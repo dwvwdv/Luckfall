@@ -968,8 +968,10 @@ public partial class MatchView : Node2D
             float inset = Mathf.Round((size.X - _font.GetStringSize(name, HorizontalAlignment.Left, -1, font).X) / 2);
             // 鏡頭到不了場地左緣以外，貼著左牆的人名字往內移才不會被切掉
             bool foe = p.Id == _grudge && (_grudgeUntil - _time > 2 || _time % .3f < .2f);
-            // 「仇」字印排在名字左邊，一起占位
-            int stamp = foe ? 16 : 0;
+            // 隊友炸不到自己，混戰時要一眼分得出來；觀戰的人沒有自己的隊
+            bool mate = !foe && !Watching && !Staged && !Mine(p.Id) && p.Team != Teams.None && p.Team == _now.Players[_localId].Team;
+            // 「仇」「友」字印排在名字左邊，一起占位
+            int stamp = foe || mate ? 16 : 0;
             // 戴著的稱號整局掛在名字前面；分身也要掛，否則看得出是假的
             int? badge = Staged ? null : Flourish.Of(TitleOf(p.Id));
             int pin = badge == null ? 0 : Flourish.Size + 2;
@@ -992,12 +994,12 @@ public partial class MatchView : Node2D
             DrawStringOutline(_font, at, name, HorizontalAlignment.Left, -1, font, 4, Palette.Paper);
             DrawString(_font, at, name, HorizontalAlignment.Left, -1, font, ink);
             if (badge is { } frame) Flourish.Draw(this, frame, new(at.X - 1 - pin / 2f, at.Y - 4), 1);
-            if (foe)
+            if (stamp > 0)
             {
                 at.X -= pin;
                 DrawRect(new Rect2(at.X - 16, at.Y - 11, 14, 14), Palette.Ink);
-                DrawRect(new Rect2(at.X - 15, at.Y - 10, 12, 12), Palette.Cinnabar);
-                DrawString(_font, new(at.X - 15, at.Y), "仇", HorizontalAlignment.Left, -1, font, Palette.Paper);
+                DrawRect(new Rect2(at.X - 15, at.Y - 10, 12, 12), foe ? Palette.Cinnabar : Palette.Gold);
+                DrawString(_font, new(at.X - 15, at.Y), foe ? "仇" : "友", HorizontalAlignment.Left, -1, font, foe ? Palette.Paper : Palette.Ink);
             }
             // 名字用氣運榜的顏色；自己另有箭頭，當上榜首時換成皇冠
             if (Mine(p.Id) && p.Id != _leader && !Showcase) Effects.DrawMarker(this, new(feet.X, at.Y - font - 1 - above), Palette.Players[p.Id]);

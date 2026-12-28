@@ -69,4 +69,10 @@ public class FestivalTests
             Assert.Contains(Maps.All, m => m.Name == f.Map);
         }
     }
+
+    [Theory]
+    [InlineData("2026-12-31", true)]
+    [InlineData("2027-02-06", true)]
+    [InlineData("2027-09-15", false)]
+    public void Drums_only_around_new_year(string day, bool drums) => Assert.Equal(drums, Festival.On(DateOnly.Parse(day))!.Drums);
 }
