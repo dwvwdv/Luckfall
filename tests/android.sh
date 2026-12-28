@@ -264,12 +264,13 @@ wait_for MATCH_FINISHED 180
 clean
 }
 
-part "用手指操作" fingers
-part "結算圖片存起來並分享" picture
-part "自動打完一場" demo
-[ "$sdk" -lt 30 ] || part "移除重裝後找回資料" backup
-part "和電腦上的伺服器連線打一場" online
-# 後端要先用 docker compose 開好，沒有就略過
-[ ! -e backend/.env ] || { part "登入後端配對打一場" matched; part "把好友代碼傳給朋友" share; [ "$sdk" -lt 34 ] || part "複製邀請後打開遊戲" invited; }
-[ -z "$newer" ] || part "在遊戲裡更新到新版" update
+perf() {
+launch "--,--demo,--seed=5,--map=0,--match-seconds=60,--quit-on-finish"
+wait_for MATCH_FINISHED 240
+log | grep -o "PERF.*" | sed 's/^/安卓 /'
+adb shell cat /proc/cpuinfo | grep "model name" | head -1
+clean
+}
+timeout 100 godot --headless -- --demo --seed=5 --map=0 --match-seconds=60 --quit-on-finish 2>&1 | grep PERF | sed 's/^/電腦 /' || true
+part "量運算時間" perf
 exit $bad

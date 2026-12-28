@@ -61,6 +61,7 @@ public partial class Main : Node
             Input.SetCustomMouseCursor(Ui.Image("cursor"), Input.CursorShape.Arrow, new(2, 2));
             MatchView.ShakeOn = _settings.Shake;
         }
+        AddChild(new Perf());
         // 自動測試不連後端
         if (_dev is { Online: null, Connect: null, Demo: false } && DisplayServer.GetName() != "headless")
         {
@@ -727,7 +728,7 @@ public partial class Main : Node
             _accumulator -= MatchConfig.Dt;
             Buttons input = _keys.Next(_session != null && _dev.Demo ? DemoWalk() : null);
             for (int i = 0; i < _guests.Length; i++) ((LocalMatch)_match).GuestInputs[i] = _guests[i].Next();
-            _match.Step(input);
+            Perf.Time(() => _match.Step(input));
             if (_match.Current is not { } now) continue;
             if (_view == null) OpenMatchView(now);
             _view!.Advance(now, _match.Events);
