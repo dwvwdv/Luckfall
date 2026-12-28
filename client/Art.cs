@@ -98,7 +98,9 @@ public static class Art
         public bool Dim => Sky.Luminance < .5f;
         /// <summary>水邊、水底、雪地與竹林，配樂換成笛子與流水般的古箏。</summary>
         public bool Flowing { get; init; }
-        public Tune Tune => Flowing ? Tune.Stream : Dim ? Tune.Night : Tune.Day;
+        /// <summary>市集、戲台與節慶，配樂換成嗩吶與鑼鼓。</summary>
+        public bool Festive { get; init; }
+        public Tune Tune => Flowing ? Tune.Stream : Festive ? Tune.Fair : Dim ? Tune.Night : Tune.Day;
         /// <summary>背景圖上會放煙火的那塊天空；沒有煙火就是空的。</summary>
         public Rect2 Fireworks { get; init; }
     }
@@ -111,7 +113,7 @@ public static class Art
             new([new("d9707a"), new("f0b0a8")], new(-14, 20), new(4, 3), 14), "birds"),
         new(Load("tiles/market"), Load("backgrounds/night_market"), new("6a6776"),
             [Prop.Signboard, Prop.Oranges, Prop.Steamer, Prop.WineJar, Prop.Cart, Prop.Hawthorn, Prop.TeaTable, Prop.RiceSacks], [Prop.Lantern, Prop.Curtain],
-            new([new("f0a040"), new("f8d070")], new(5, -22), new(2, 2), 8, Twinkle: true), "crickets"),
+            new([new("f0a040"), new("f8d070")], new(5, -22), new(2, 2), 8, Twinkle: true), "crickets") { Festive = true },
         new(Load("tiles/cliff"), Load("backgrounds/karst_mountains"), new("cecfb9"),
             [Prop.Pine, Prop.Rocks, Prop.Bamboo, Prop.Crane, Prop.Stele, Prop.BambooFence], [Prop.Vine],
             new([new("5c8a4c"), new("a8a040")], new(34, 14), new(5, 3), 10), "wind"),
@@ -126,10 +128,10 @@ public static class Art
             new([new("f8dc98"), new("f0c070")], new(-5, 5), new(2, 2), 12, Twinkle: true), "fire"),
         new(Load("tiles/stage"), Load("backgrounds/opera_stage"), new("8f6a5c"),
             [Prop.StageDrum, Prop.CostumeRack, Prop.Gong, Prop.MaskRack, Prop.StageChair, Prop.Flags, Prop.Trunks], [Prop.RedLanterns, Prop.Pennants],
-            new([new("f8d070"), new("d85040")], new(6, 16), new(3, 2), 12), "crickets"),
+            new([new("f8d070"), new("d85040")], new(6, 16), new(3, 2), 12), "crickets") { Festive = true },
         new(Load("tiles/lanterns"), Load("backgrounds/lantern_festival"), new("352e53"),
             [Prop.RabbitLantern, Prop.LotusLantern, Prop.FoodStall, Prop.FishLantern, Prop.LanternRack, Prop.SkyLantern], [Prop.PaperLantern, Prop.LanternString],
-            new([new("f8b050"), new("f8d880")], new(6, -26), new(2, 3), 10, Twinkle: true), "crickets") { Fireworks = new(40, 44, 370, 90) },
+            new([new("f8b050"), new("f8d880")], new(6, -26), new(2, 3), 10, Twinkle: true), "crickets") { Festive = true, Fireworks = new(40, 44, 370, 90) },
         new(Load("tiles/frozen"), Load("backgrounds/frozen_river"), new("d0dde4"),
             [Prop.PlumTree, Prop.Snowman, Prop.IceFishing, Prop.SnowLantern, Prop.Sled, Prop.SnowJars], [Prop.Icicles, Prop.SnowRedLantern],
             new([new("ffffff"), new("b4cfe0")], new(-10, 34), new(2, 2), 16), "wind") { Flowing = true },
@@ -138,7 +140,7 @@ public static class Art
             new([new("d8b078"), new("f0dcb0")], new(18, 8), new(2, 1), 10), "fire"),
         new(Load("tiles/leitai"), Load("backgrounds/ginkgo_court"), new("e0cfa6"),
             [Prop.Ginkgo, Prop.ArenaGong, Prop.LionHead, Prop.LeafPile, Prop.TrainingDummy, Prop.StoneWeights], [Prop.SilkBall, Prop.Bunting],
-            new([new("f0b830"), new("d89020")], new(-12, 22), new(3, 2), 14), "birds"),
+            new([new("f0b830"), new("d89020")], new(-12, 22), new(3, 2), 14), "birds") { Festive = true },
         new(Load("tiles/dyeworks"), Load("backgrounds/dye_yard"), new("e2d8c7"),
             [Prop.DyeVat, Prop.ClothBolts, Prop.YarnRack, Prop.IndigoBasket, Prop.PigmentJars, Prop.SpinningWheel], [Prop.ClothLine, Prop.DyedStrips],
             new([new("5c7cba"), new("d8a040")], new(20, 12), new(2, 2), 12), "wind"),
@@ -147,7 +149,7 @@ public static class Art
             new([new("6f9444"), new("a9b25c")], new(16, 20), new(4, 2), 14), "birds") { Flowing = true },
         new(Load("tiles/new_year"), Load("backgrounds/new_year_street"), new("4c3f58"),
             [Prop.Kumquat, Prop.LionDance, Prop.FeastTable, Prop.GiftBoxes, Prop.RiceWine, Prop.PlumVase], [Prop.NewYearLantern, Prop.FortuneKnot],
-            new([new("ffffff"), new("c8cfe4")], new(-8, 26), new(2, 2), 12), "crickets") { Fireworks = new(290, 48, 155, 64) },
+            new([new("ffffff"), new("c8cfe4")], new(-8, 26), new(2, 2), 12), "crickets") { Festive = true, Fireworks = new(290, 48, 155, 64) },
         new(Load("tiles/dragon_palace"), Load("backgrounds/dragon_palace"), new("467574"),
             [Prop.FanCoral, Prop.PearlClam, Prop.Kelp, Prop.CoralLantern, Prop.StoneTurtle, Prop.SunkenChest], [Prop.JellyfishLantern, Prop.PearlStrings],
             new([new("d8f4ec"), new("a8dcd8")], new(3, -16), new(2, 2), 5, Twinkle: true), "deep") { Flowing = true },

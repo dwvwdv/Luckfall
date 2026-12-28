@@ -15,6 +15,7 @@ public sealed record News(string Version, string[] Maps, (string Title, string[]
         new("1.0.14", [],
         [
             ("裝扮", ["六隻新跟班：貓頭鷹、金龜子、木鵲、小醒獅、金蟾、小鳳凰", "用更夫、蠱師、木匠各打完 10 局，就有一隻跟著你"]),
+            ("聽聽看", ["市集、戲台這些熱鬧的場地，換上嗩吶與鑼鼓的新曲子"]),
         ]),
         new("1.0.13", [],
         [

@@ -89,7 +89,7 @@ public static class Skies
         };
     }
 
-    public static Tune Tune(Art.Theme theme, Weather w) => w == Weather.Night && !theme.Flowing ? Client.Tune.Night : theme.Tune;
+    public static Tune Tune(Art.Theme theme, Weather w) => w == Weather.Night && !theme.Flowing && !theme.Festive ? Client.Tune.Night : theme.Tune;
 
     public static string Ambience(Art.Theme theme, Weather w) => w switch { Weather.Rain => "rain", Weather.Snow => "wind", Weather.Night when theme.Ambience == "birds" => "crickets", _ => theme.Ambience };
 }

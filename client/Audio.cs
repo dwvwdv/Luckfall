@@ -3,8 +3,8 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>對局的配樂：明亮的場地、昏暗的場地、有水有雪或清幽的場地。</summary>
-public enum Tune { Day, Night, Stream }
+/// <summary>對局的配樂：明亮的場地、昏暗的場地、有水有雪或清幽的場地、熱鬧的場地。</summary>
+public enum Tune { Day, Night, Stream, Fair }
 
 /// <summary>音效與背景音樂。音檔由 tools/make_audio.py 合成。</summary>
 public partial class Audio(Settings settings) : Node
@@ -80,7 +80,7 @@ public partial class Audio(Settings settings) : Node
         if (AudioServer.GetBusEffectCount(0) == 0) AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = -1 });
         SetupBuses();
         for (int i = 0; i < Voices; i++) AddChild(_voices[i] = new());
-        string[] tracks = ["music", "night", "stream", "rush"];
+        string[] tracks = ["music", "night", "stream", "fair", "rush"];
         for (int i = 0; i < tracks.Length; i++) _score.SetSyncStream(i, Track(tracks[i]));
         (_home.Stream, _battle.Stream) = (HomeTrack(), _score);
         AddChild(_home);
