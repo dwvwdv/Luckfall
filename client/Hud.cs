@@ -336,15 +336,7 @@ public partial class Hud : CanvasLayer
         // 讓開瀏海；轉個方向瀏海就換邊
         var (left, right) = Handheld.SafeSides(GetViewport());
         (_root.OffsetLeft, _root.OffsetRight) = (left, -right);
-        foreach (Control plate in _solid)
-        {
-            // 已經變淡的要離遠一點才變回來，免得在邊緣一直閃
-            Rect2 area = plate.GetGlobalRect().Grow(plate.SelfModulate.A < 1 ? 12 : 0);
-            float alpha = Mathf.MoveToward(plate.SelfModulate.A, others.Any(r => area.Intersects(r)) ? SeeThrough : 1, FadePerSecond * (float)GetProcessDeltaTime());
-            // 主要是底牌變淡，字只淡一點，名次與氣運還讀得到
-            if (alpha < 1 != plate.SelfModulate.A < 1) Trace(plate, alpha < 1);
-            (plate.SelfModulate, plate.Modulate) = (new(1, 1, 1, alpha), new(1, 1, 1, (3 + alpha) / 4));
-        }
+        foreach (Control plate in _solid) Thin(plate, others, Palette.Paper);
         me.Position -= _root.Position;
         foreach (Control? plate in (Control?[])[_coach, _covered])
         {
@@ -353,17 +345,29 @@ public partial class Hud : CanvasLayer
             // 回到上面要離遠一點才算，免得在邊緣來回跳
             bool low = plate.Position.Y > PlateTop, hidden = top.Grow(low ? 40 : 0).Intersects(me);
             if (hidden != low) plate.Position = new(plate.Position.X, hidden ? PlateLow : PlateTop);
+            Thin(plate, others, Palette.Ink);
         }
     }
 
-    /// <summary>底牌變淡時，沒有描邊的字補上紙色描邊，在昏暗的場地上才讀得到。</summary>
-    private static void Trace(Node plate, bool on)
+    /// <summary>後面有人或爆竹時變淡。主要是底牌變淡，字只淡一點，名次與氣運還讀得到。</summary>
+    private void Thin(Control plate, IReadOnlyList<Rect2> others, Color outline)
+    {
+        // 已經變淡的要離遠一點才變回來，免得在邊緣一直閃
+        Rect2 area = plate.GetGlobalRect().Grow(plate.SelfModulate.A < 1 ? 12 : 0);
+        float before = plate.SelfModulate.A, alpha = Mathf.MoveToward(before, others.Any(r => area.Intersects(r)) ? SeeThrough : 1, FadePerSecond * (float)GetProcessDeltaTime());
+        // 變淡的期間每次都描：教學換一步時字是新的
+        if (alpha < 1 || before < 1) Trace(plate, alpha < 1, outline);
+        (plate.SelfModulate, plate.Modulate) = (new(1, 1, 1, alpha), new(1, 1, 1, (3 + alpha) / 4));
+    }
+
+    /// <summary>底牌變淡時，沒有描邊的字補上描邊（深色字用紙色，淺色字用墨色），襯在場地上才讀得到。</summary>
+    private static void Trace(Node plate, bool on, Color outline)
     {
         foreach (Node child in plate.GetChildren())
         {
             if (child is Label { LabelSettings: { } look } && look.OutlineSize == (on ? 0 : FadedOutline))
-                (look.OutlineSize, look.OutlineColor) = (on ? FadedOutline : 0, Palette.Paper);
-            Trace(child, on);
+                (look.OutlineSize, look.OutlineColor) = (on ? FadedOutline : 0, outline);
+            Trace(child, on, outline);
         }
     }
 
