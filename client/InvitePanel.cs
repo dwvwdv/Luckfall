@@ -40,9 +40,9 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         box.AddChild(Ui.Row(_all, _back = Ui.Button("返回", Close), Ui.Button(Handheld.GiveLabel("複製邀請"), () =>
         {
             string text = RoomInvite.Text(room, server, page);
-            BackendMenu.SeenClip = text;
+            InviteClip.Finish(text);
             Handheld.Give(text);
-            Say($"已複製，傳給朋友貼到「線上配對」的房號欄就能進來（房號 {room}）");
+            Say($"已複製。朋友收到後複製那一行，再打開遊戲就能進來（房號 {room}）");
         }), scan));
         _back.GrabFocus();
     }

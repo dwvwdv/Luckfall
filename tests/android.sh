@@ -136,6 +136,21 @@ adb shell pidof $app
 clean
 }
 
+# 在別的程式複製朋友的邀請，再打開遊戲，主頁就有「加入房號」；按了要換到那台伺服器並進房
+invited() {
+adb shell "am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '來玩奪運！複製這一行再打開遊戲，按「加入」就能進來：AB3D@http://10.0.2.2:7350'"
+sleep 5
+tap_text "copy" || { shot failed-copy; return 1; }
+sleep 2
+launch
+sleep 20
+shot 20-invited
+adb shell input tap $(at 236 314); sleep 20
+shot 21-joined
+adb shell cat /data/data/$app/files/settings.cfg | grep 'room="AB3D"' || { echo "沒有去朋友的房間"; log | tail -40; return 1; }
+clean
+}
+
 # 結算存成圖片，再按一次把圖片與動圖傳給朋友
 picture() {
 # 有人一次炸到兩個人才有動圖；改了職業或電腦的打法後，這個種子可能要換一個有的
@@ -252,6 +267,6 @@ part "自動打完一場" demo
 [ "$sdk" -lt 30 ] || part "移除重裝後找回資料" backup
 part "和電腦上的伺服器連線打一場" online
 # 後端要先用 docker compose 開好，沒有就略過
-[ ! -e backend/.env ] || { part "登入後端配對打一場" matched; part "把好友代碼傳給朋友" share; }
+[ ! -e backend/.env ] || { part "登入後端配對打一場" matched; part "把好友代碼傳給朋友" share; [ "$sdk" -lt 34 ] || part "複製邀請後打開遊戲" invited; }
 [ -z "$newer" ] || part "在遊戲裡更新到新版" update
 exit $bad
