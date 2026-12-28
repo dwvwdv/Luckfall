@@ -40,6 +40,8 @@ public static class Art
         [0, 1, 2, 3, 4, 5, 6, 4, 5, 6, 7], [0, 1, 2, 3, 4, 5, 6, 7], [0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4, 5, 6, 7],
         [1, 2, 3, 4, 5, 6, 3, 4, 5, 6, 7], [0, 1, 2, 3, 4, 5, 6, 7, 4, 5, 6, 7],
     ];
+    /// <summary>游泳的影格順序，與 <see cref="Skins"/> 相同；前幾格是從站姿轉過去，不用。</summary>
+    private static readonly int[][] Swims = [[3, 4, 5, 6, 7, 8], [3, 4, 5, 6, 7], [3, 4, 5, 6, 7, 8, 7, 6, 5, 4], [3, 4, 5, 6, 7], [2, 3, 4, 5, 6, 7]];
     public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum"), Awning = Load("tiles/awning"), Screen = Load("tiles/screen"), Vat = Load("tiles/vat"), BambooSpring = Load("tiles/bamboo_spring");
     /// <summary>曬著的染布，三色各一格，每格和 <see cref="Screen"/> 一樣大。</summary>
     public static readonly Texture2D DyedCloth = Load("tiles/dyed_cloth");
@@ -225,7 +227,8 @@ public static class Art
     /// <param name="poseTime">指定的動作已經播了幾秒；翻滾中則是已經滾了幾秒。</param>
     /// <param name="walked">腳步用的水平位置；畫布已經移到角色身上時要另外給。</param>
     /// <param name="still">站著沒動幾秒了，站久了會休息一下。</param>
-    public static void DrawPlayer(CanvasItem c, PlayerView p, Vector2 feet, float time, Color tint, Pose pose = Pose.Auto, float poseTime = 0, Color? rim = null, float? walked = null, float still = 0)
+    /// <param name="wet">身體在水裡，離地時改成游泳。</param>
+    public static void DrawPlayer(CanvasItem c, PlayerView p, Vector2 feet, float time, Color tint, Pose pose = Pose.Auto, float poseTime = 0, Color? rim = null, float? walked = null, float still = 0, bool wet = false)
     {
         // 每人錯開相位，站在一起時才不會整齊劃一地呼吸
         float t = time + p.Id * .37f;
@@ -243,6 +246,7 @@ public static class Art
             { Stunned: true } => (3, 2 + (int)(t * 8) % 3),
             _ when pose == Pose.Throw && step < (running ? 4 : 6) => (4, step),
             _ when pose == Pose.Cast && step < 7 => (5, Math.Min(step, 5)),
+            { OnGround: false } when wet => (8, Swims[(int)p.Profession][(int)(t * 8) % Swims[(int)p.Profession].Length]),
             { OnGround: false } => (2, p.Vel.Y < -120 ? 3 : p.Vel.Y < 120 ? 4 : 5),
             _ when running => (1, stride),
             _ when pose == Pose.Cheer && poseTime * 9 < 7 => (6, (int)(poseTime * 9)),

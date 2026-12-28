@@ -935,7 +935,7 @@ public partial class MatchView : Node2D
         // 剛被炸到的那一下左右抖動
         Vector2 body = struck ? feet + new Vector2((int)(_time * 60) % 2 == 0 ? 2 : -2, 0) : feet;
         DrawSetTransform(body.Round(), 0, Stretch(key));
-        Art.DrawPlayer(this, p, Vector2.Zero, _time, struck ? new Color(4, 4, 4) : blink ? new Color(1.8f, 1.8f, 1.8f, .75f) : faint ? new Color(.75f, .85f, 1.1f, .5f) : Colors.White, pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color, feet.X, _time - stand.Since);
+        Art.DrawPlayer(this, p, Vector2.Zero, _time, struck ? new Color(4, 4, 4) : blink ? new Color(1.8f, 1.8f, 1.8f, .75f) : faint ? new Color(.75f, .85f, 1.1f, .5f) : Colors.White, pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color, feet.X, _time - stand.Since, InWater(feet - new Vector2(0, PlayerMotion.Height / 2)));
         DrawSetTransform(Vector2.Zero);
 
         if (p.Warded) Effects.DrawWard(this, feet + new Vector2(0, -12), _time);

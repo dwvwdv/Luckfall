@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image, ImageEnhance
 
 CELL, COLUMNS, FOOT_ROW = 48, 9, 37  # FOOT_ROW 要等於 Art.FootY - 1
-ROWS = ["idle", "run", "jump", "hurt", "throw", "cast", "victory", "rest"]
+ROWS = ["idle", "run", "jump", "hurt", "throw", "cast", "victory", "rest", "swim"]
 SKINS = ["talisman_adept", "formation_master", "fortune_teller", "commoner", "shadow_puppeteer"]
 ATLAS = Path(__file__).resolve().parent.parent / "assets/characters"
 
@@ -77,7 +77,7 @@ def main(source):
             strip = source / skin / f"{name}.png"
             if strip.exists():
                 art = np.array(grade(Image.open(strip).convert("RGBA")))
-                if name == "rest":
+                if name in ("rest", "swim"):
                     settle(art, atlas[: i * CELL])
                 row[:] = 0
                 row[:, : art.shape[1]] = art
