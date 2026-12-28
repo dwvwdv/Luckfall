@@ -44,6 +44,13 @@ public sealed class PalView
         if (pal > 0) c.DrawTextureRectRegion(Sheet, new Rect2((feet + new Vector2(-20, -29 + Mathf.Sin(time * 3) * 2)).Round(), Vector2.One * Size), Region(pal, (int)(time * 5) % Frames));
     }
 
+    /// <summary>身體換了編號，跟班的位置跟著搬過去。</summary>
+    public void Rename((int From, int To)[] keys)
+    {
+        var moved = keys.Where(k => _pals.ContainsKey(k.From)).Select(k => (k.To, Pal: _pals[k.From])).ToArray();
+        foreach (var (to, pal) in moved) _pals[to] = pal;
+    }
+
     /// <param name="key">分身要和本尊分開記。</param>
     /// <param name="feet">主人腳下的位置。</param>
     public void Draw(CanvasItem c, int key, int pal, PlayerView owner, Vector2 feet, float time, float alpha)
