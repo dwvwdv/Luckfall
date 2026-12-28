@@ -26,18 +26,21 @@ public partial class RulesMenu : Panel
             Item(Art.Icon(Trick.Scatter), "連珠炮：一次撒出三顆"));
         var jobs = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ShrinkCenter, SizeFlagsVertical = SizeFlags.ShrinkCenter };
         jobs.AddThemeConstantOverride("h_separation", 32);
-        jobs.AddThemeConstantOverride("v_separation", 24);
+        jobs.AddThemeConstantOverride("v_separation", 12);
         foreach (Profession p in Enum.GetValues<Profession>())
         {
             ProfessionInfo job = p.Info();
             // 說明在「；」換行，和選職業的地方一樣
-            string[] parts = job.Summary.Split('；');
-            jobs.AddChild(Item(Ui.SkillTexture(p), $"{job.Name}・{job.Skill}：{parts[0]}", [.. parts.Skip(1)]));
+            string[] parts = [.. $"{job.Name}・{job.Skill}：{job.Summary}".Split('；').SelectMany(Fold)];
+            jobs.AddChild(Item(Ui.SkillTexture(p), parts[0], parts[1..]));
         }
         VBoxContainer places = Column("機關",
-            Words("大鼓、布棚、染缸會把人彈高，按住跳躍可乘著氣流上樓"),
-            Words("滾動的地面與橫風會帶著人和爆竹走，冰面煞不住，雲台會散開"),
-            Words("水裡走得慢但跳得高，洞口通往對面，屏風擋得住爆炸"));
+            Words("大鼓、布棚、染缸會把人彈高"),
+            Words("氣流裡按住跳躍，一路乘風上樓"),
+            Words("滾動的地面與橫風會帶著人和爆竹走"),
+            Words("冰面煞不住，雲台每隔幾秒會散開"),
+            Words("水裡走得慢但跳得高，洞口通往對面"),
+            Words("屏風與木牆擋得住爆炸"));
         VBoxContainer talk = Column("說話",
             Words(PlayerInput.UsingTouch ? "點上方的「喊」挑一句，連線時還能打字" : PlayerInput.UsingPad ? "推右類比喊一句，朋友都看得到" : $"按 {PlayerInput.ShoutKeyNames()} 喊一句，連線時按 Enter 打字"),
             Words("想換句子到「設定」的「喊話」"));
@@ -66,6 +69,15 @@ public partial class RulesMenu : Panel
         column.AddChild(Ui.Text(title, 36, Palette.Cinnabar));
         foreach (Control item in items) column.AddChild(item);
         return column;
+    }
+
+    /// <summary>兩欄並排放得下的一行，太長就在最後一個逗號後面換行；算的是全形字，英數算半個。</summary>
+    private const float LineWidth = 22;
+
+    private static IEnumerable<string> Fold(string line)
+    {
+        int cut = line.TrimEnd('，').LastIndexOf('，') + 1;
+        return line.Sum(c => c < 128 ? .5f : 1) <= LineWidth || cut == 0 ? [line] : [.. Fold(line[..cut]), line[cut..]];
     }
 
     private static Label Words(string text) => Ui.Text(text, 24, Palette.Ink);
