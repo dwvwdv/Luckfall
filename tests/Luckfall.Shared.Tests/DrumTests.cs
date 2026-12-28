@@ -122,4 +122,32 @@ public class DrumTests
         }
         Assert.True(bounces > 20, $"只有 {bounces} 條");
     }
+
+    /// <summary>鼓面站不住；電腦把它當成避難的高處時，會在鼓的兩邊來回跳半分鐘。</summary>
+    [Fact]
+    public void Bots_do_not_keep_hopping_over_a_drum()
+    {
+        ArenaMap map = Maps.All.Single(m => m.Name == "龍舟渡");
+        var nav = new NavGraph(map);
+        const int players = 8, window = 12 * MatchConfig.TickRate;
+        Parallel.For(0, 6, m =>
+        {
+            Profession[] cast = [.. Enumerable.Range(0, players).Select(i => (Profession)((i + m) % Professions.All.Count))];
+            var sim = new MatchSim(map, [.. cast.Select((_, i) => $"{i}")], (ulong)m + 7000, new() { MatchTicks = 120 * MatchConfig.TickRate }, cast);
+            BotBrain[] bots = [.. Enumerable.Range(0, players).Select(i => new BotBrain(i, nav, (ulong)(m * 50 + i), BotLevel.Hard))];
+            var trail = Enumerable.Range(0, players).Select(_ => new List<(float X, bool Grounded, int Luck)>()).ToArray();
+            while (sim.Phase != MatchPhase.Finished)
+            {
+                sim.Step([.. bots.Select(b => b.Think(sim))]);
+                for (int i = 0; i < players; i++) trail[i].Add((sim.Players[i].Motion.Pos.X, sim.Players[i].Motion.OnGround, sim.Players[i].Luck));
+            }
+            for (int i = 0; i < players; i++)
+                for (int t = 0; t + window <= trail[i].Count; t += window / 4)
+                {
+                    var part = trail[i].GetRange(t, window);
+                    bool stuck = part.Max(a => a.X) - part.Min(a => a.X) < 220 && part.Count(a => !a.Grounded) > window * .8f && part.All(a => a.Luck == part[0].Luck);
+                    Assert.False(stuck, $"第 {m} 場 {i} 號電腦從 {t / MatchConfig.TickRate} 秒起一直在 x={part[0].X:0} 附近跳");
+                }
+        });
+    }
 }

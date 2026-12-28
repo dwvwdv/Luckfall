@@ -941,7 +941,7 @@ function rpcMatchDetail(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
   if (!found || !(found.value["players"] as ReportedPlayer[]).some(function (p) { return p.userId === id; })) throw fail(nkruntime.Codes.NOT_FOUND, "沒有這場對局");
   const players = (found.value["players"] as ReportedPlayer[]).map(function (p) {
     // 刪除帳號時編號與名字會一起抹掉；電腦沒有編號但有名字
-    return { name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, bot: p.userId === null && p.name !== "", left: p.left, me: p.userId === id };
+    return { name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, bot: p.userId === null && p.name !== "", left: p.left, idle: p.idle === true, me: p.userId === id };
   });
   return JSON.stringify({ players: players.sort(function (a, b) { return a.rank - b.rank; }) });
 }

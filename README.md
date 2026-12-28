@@ -4,13 +4,15 @@
 
 **[下載最新版（Windows、Linux、安卓）](https://github.com/dwvwdv/luckfall/releases/latest)**　電腦版解壓縮就能玩，之後會自動更新；安卓下載 `.apk` 安裝。
 
-![八個人在龍舟渡混戰](docs/images/play.webp)
+![八個人在市集混戰，木匠立起一面牆](docs/images/play.webp)
 
 | ![主選單](docs/images/menu.png) | ![龍宮](docs/images/dragon_palace.png) |
 |---|---|
 | ![懸山](docs/images/peaks.png) | ![寒江](docs/images/river.png) |
 | ![染坊](docs/images/dyeworks.png) | ![黃昏的烽火台](docs/images/beacon_dusk.png) |
 | ![竹林](docs/images/bamboo.png) | ![除夕](docs/images/new_year.png) |
+
+![八種職業與技能](docs/images/professions.webp)
 
 單機、多人同機、同網路與線上配對都能玩，空位由電腦補滿；八種職業、十七張場地，也能每局現排新場地或自己畫。設計基準見 `奪運_Luckfall_遊戲設計與技術架構基準.md`，原型暫定的規則與數值見 [docs/01_core_rules.md](docs/01_core_rules.md)，職業見 [docs/04_professions.md](docs/04_professions.md)。
 
