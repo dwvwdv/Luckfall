@@ -37,17 +37,17 @@ public class ArenaSafetyTests(ITestOutputHelper output)
                 hits += sim.Events.Count(e => e.Kind == EventKind.PlayerHit);
                 foreach (PlayerState p in sim.Players)
                 {
-                    string where = $"{map.Name} 第 {m} 場 tick {sim.Tick} 玩家 {p.Id} 在 {p.Motion.Pos}";
-                    Assert.False(InsideWall(map, p.Motion.Pos), $"{where} 嵌進牆裡");
+                    // 每格每人都會走到這裡，訊息等出錯才組，不然大半時間都花在組字串
+                    if (InsideWall(map, p.Motion.Pos)) Assert.Fail($"{map.Name} 第 {m} 場 tick {sim.Tick} 玩家 {p.Id} 在 {p.Motion.Pos} 嵌進牆裡");
                     if (p.Motion.Vel.Y == -PlayerMotion.DrumSpeed) bounces++;
                     if (p.Motion.Vel.Y == -PlayerMotion.WindSpeed) rides++;
                 }
                 foreach (BombState b in sim.Bombs)
-                    Assert.False(map.SolidAt(b.Body.Pos.X, b.Body.Pos.Y), $"{map.Name} 爆竹在牆裡 {b.Body.Pos}");
+                    if (map.SolidAt(b.Body.Pos.X, b.Body.Pos.Y)) Assert.Fail($"{map.Name} 爆竹在牆裡 {b.Body.Pos}");
                 foreach (LuckOrb o in sim.Orbs)
                 {
                     Vec2 at = o.Body.Pos;
-                    Assert.False(map.SolidAt(at.X, at.Y), $"{map.Name} 氣運在牆裡 {at}");
+                    if (map.SolidAt(at.X, at.Y)) Assert.Fail($"{map.Name} 氣運在牆裡 {at}");
                     (Vec2 last, int ticks) = still.GetValueOrDefault(o.Id);
                     still[o.Id] = last.DistanceTo(at) < .05f ? (last, ticks + 1) : (at, 0);
                     // 陣法會把氣運吸在半空，散了才算數
