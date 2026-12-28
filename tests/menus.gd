@@ -108,6 +108,10 @@ func _open(text: String, page: String) -> void:
 	if button.toggle_mode: button.button_pressed = true
 	else: button.pressed.emit()
 	await _wait(.5)
+	# 線上的頁面要等後端回覆，主機忙的時候不只半秒
+	for i: int in 40:
+		if not _loading(root): break
+		await _wait(.25)
 	_check(page)
 
 
@@ -141,9 +145,16 @@ func _find(text: String) -> Button:
 	found.reverse()
 	for button: Button in found:
 		if button.text == text: return button
+	# 空字串是找整列都能按的那種沒有字的按鈕，不能退而求其次
+	if text == "": return null
 	for button: Button in found:
 		if button.text.begins_with(text): return button
 	return null
+
+
+func _loading(node: Node) -> bool:
+	if node is Label and node.is_visible_in_tree() and node.text.ends_with("中……"): return true
+	return node.get_children().any(_loading)
 
 
 func _buttons(node: Node, found: Array[Button]) -> void:
