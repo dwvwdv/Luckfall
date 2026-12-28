@@ -50,6 +50,8 @@
 
   <h2 id="join">二、連到這台伺服器</h2>
   <p id="how">在遊戲按「線上配對」，再按「伺服器」，貼上這個網址按「連線」：</p>
+  <div class="row" id="opening" style="margin-bottom:12px" hidden><a class="button main" id="open">打開遊戲</a></div>
+  <p class="small" id="manual" hidden>沒有反應的話，用複製的也可以：先按「複製」，再打開遊戲。</p>
   <div class="row"><code id="address">{{$domain}}</code><button class="button" id="copy" type="button">複製</button></div>
 
   <section id="play">
@@ -78,6 +80,15 @@
     document.getElementById("how").textContent = "先按「複製」，再打開遊戲的「線上配對」，就會問你要不要加入。沒有出現的話，把它貼到「房號」欄，或第一次玩時的「填伺服器網址」：";
     address.textContent = `${room}@${address.textContent}`;
     document.getElementById("play").hidden = true;
+    if (/Android/.test(navigator.userAgent)) {
+      // 手機上裝了 1.0.12 以後的遊戲就直接打開；沒裝的話，瀏覽器會改開後面那個網址，回到這一頁
+      const back = `${location.origin}/?missing#${encodeURIComponent(room)}`;
+      document.getElementById("open").href = `intent://join/${encodeURIComponent(address.textContent)}#Intent;scheme=luckfall;package=com.lazyrhythm.luckfall;S.browser_fallback_url=${encodeURIComponent(back)};end`;
+      document.getElementById("opening").hidden = document.getElementById("manual").hidden = false;
+      document.getElementById("how").textContent = location.search === "?missing"
+        ? "這支手機還不能直接打開遊戲。先下載安卓版，裝好後回來再按一次："
+        : "裝好遊戲後按這裡，主頁會出現「加入房號」。正在打的話，打完回主頁就看得到：";
+    }
   } else room = "";
   copy.onclick = async () => {
     try { await navigator.clipboard.writeText(room ? `來玩奪運：${address.textContent}` : address.textContent); copy.textContent = "已複製"; }

@@ -27,6 +27,18 @@ public static partial class RoomInvite
     /// <summary>剪貼簿裡的東西多半和遊戲無關，信箱也長得像房號，所以要提到遊戲才當成邀請。</summary>
     public static bool IsFromFriend(string text) => text.Length <= MaxLength * 2 && (text.Contains("奪運") || text.Contains("線上配對")) && Parse(text) != null;
 
+    /// <summary>
+    /// 說明頁的「打開遊戲」交給安卓版的網址，換成和剪貼簿一樣的一行邀請。寫法和 backend/site/index.html 相同：luckfall://join/房號@伺服器。
+    /// </summary>
+    /// <returns>不是邀請就回傳 null。</returns>
+    public static string? FromLink(string link)
+    {
+        const string start = "luckfall://join/";
+        if (link.Length > MaxLength * 3 || !link.StartsWith(start, StringComparison.OrdinalIgnoreCase)) return null;
+        string text = Uri.UnescapeDataString(link[start.Length..]);
+        return Parse(text) is { } i ? $"來玩奪運：{i.Room}@{i.Server}" : null;
+    }
+
     // 房號前後可能黏著說明文字或標點，網址只收會出現的字元
     [GeneratedRegex(@"([\p{L}\p{N}]{1,6})@((?:https?://)?[A-Za-z0-9.\-\[\]:]*[A-Za-z0-9\]])")]
     private static partial Regex Pattern();

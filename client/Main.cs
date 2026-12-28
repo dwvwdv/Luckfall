@@ -691,6 +691,8 @@ public partial class Main : Node
     public override void _Notification(int what)
     {
         if (what == NotificationWMGoBackRequest) Handheld.PressBack();
+        // 點朋友的連結切回來時，邀請寫在主頁上
+        else if (what == NotificationWMWindowFocusIn && Handheld.Is) GetTree().CreateTimer(.8).Timeout += () => { if (_session == null && _menu is SoloMenu or OnlineMenu && InviteClip.Linked) ShowMenu(); };
         // 接電話或切到別的程式時，單機先暫停
         else if (what == NotificationApplicationPaused && _match != null && _session == null && !_menuOpen && !_dev.Demo) ToggleMenu();
     }

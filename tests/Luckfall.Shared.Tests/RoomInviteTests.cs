@@ -31,6 +31,24 @@ public class RoomInviteTests
     public void Ordinary_room_codes_are_not_invites(string text) => Assert.Null(RoomInvite.Parse(text));
 
     [Theory]
+    [InlineData("luckfall://join/AB3D@play.example.com", "AB3D", "play.example.com")]
+    [InlineData("luckfall://join/%E7%A6%8F%E6%B0%A3@play.example.com", "福氣", "play.example.com")]
+    [InlineData("luckfall://join/AB3D%40http%3A%2F%2F10.0.2.2%3A7350", "AB3D", "http://10.0.2.2:7350")]
+    public void Links_from_the_page_become_invites(string link, string room, string server)
+    {
+        string text = RoomInvite.FromLink(link)!;
+        Assert.True(RoomInvite.IsFromFriend(text));
+        Assert.Equal((room, server), RoomInvite.Parse(text));
+    }
+
+    [Theory]
+    [InlineData("https://play.example.com/#AB3D")]
+    [InlineData("luckfall://join/")]
+    [InlineData("luckfall://join/AB3D")]
+    [InlineData("luckfall://other/AB3D@play.example.com")]
+    public void Other_links_are_ignored(string link) => Assert.Null(RoomInvite.FromLink(link));
+
+    [Theory]
     [InlineData("來玩奪運：AB3D@play.example.com", true)]
     [InlineData("bob12@gmail.com", false)]
     [InlineData("奪運好玩嗎", false)]

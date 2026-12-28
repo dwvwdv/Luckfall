@@ -49,6 +49,20 @@ public static class Handheld
         return !about.Call("has_java_method", "getTimestamp").AsBool() || DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - about.Call("getTimestamp").AsInt64() < recent;
     }
 
+    /// <summary>點 luckfall:// 連結打開遊戲時的那個網址，只給一次；沒有就是 null。哪些連結會打開遊戲寫在 tools/steady_android_template.py。</summary>
+    public static string? TakeLink()
+    {
+        const int fromHistory = 0x100000; // FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY
+        if (!Engine.HasSingleton("AndroidRuntime")) return null;
+        if (Engine.GetSingleton("AndroidRuntime").Call("getActivity").AsGodotObject()?.Call("getIntent").AsGodotObject() is not { } intent) return null;
+        string link = intent.Call("getDataString").AsString();
+        if (link == "") return null;
+        // 從「最近使用的程式」重新打開時，系統會把上次的連結再給一次
+        bool old = (intent.Call("getFlags").AsInt32() & fromHistory) != 0;
+        intent.Call("setData", default);
+        return old ? null : link;
+    }
+
     /// <summary>「複製」類按鈕上寫的字：手機可以直接交給聊天軟體。</summary>
     public static string GiveLabel(string copy) => Is ? "傳給朋友" : copy;
 
