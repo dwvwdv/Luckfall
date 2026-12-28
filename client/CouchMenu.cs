@@ -45,7 +45,7 @@ public partial class CouchMenu(Settings settings) : Panel
         if (FreshArena.Today() is { IsCompletedSuccessfully: true, Result: { } draft }) _today = draft;
         Palette.Assign([.. Enumerable.Repeat(Teams.None, CouchPilot.Most)]);
         VBoxContainer box = Ui.Screen(this);
-        box.AddThemeConstantOverride("separation", 10);
+        box.AddThemeConstantOverride("separation", 8);
         box.AddChild(_title);
         box.AddChild(_body);
         HBoxContainer mode = Ui.Row(_mode, _rules);
