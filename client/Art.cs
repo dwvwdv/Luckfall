@@ -42,6 +42,8 @@ public static class Art
         [1, 2, 3, 4, 5, 6, 3, 4, 5, 6, 7], [0, 1, 2, 3, 4, 5, 6, 7, 4, 5, 6, 7],
         [0, 1, 2, 3, 4, 4, 5, 6, 7, 8], [0, 1, 2, 3, 4, 5, 4, 5, 6, 7, 8], [0, 1, 2, 3, 3, 4, 5, 6, 5, 6, 7, 8],
     ];
+    /// <summary>作揖的影格順序：彎下腰停一會兒再直起來。</summary>
+    private static readonly int[] Bow = [1, 2, 3, 4, 5, 4, 5, 6, 7];
     /// <summary>游泳的影格順序，與 <see cref="Skins"/> 相同；前幾格是從站姿轉過去，不用。</summary>
     private static readonly int[][] Swims =
     [
@@ -55,8 +57,8 @@ public static class Art
     /// <summary>第一格是福袋，其後依 <see cref="Trick"/> 的順序。</summary>
     private static readonly Texture2D Tricks = Load("fx/tricks"), TrickRims = Rim(Tricks, 16);
 
-    /// <summary>快照看不出來、要由呼叫端依事件指定的動作。Victory 會一直歡呼；其餘播完一次就回到 Auto，Cheer 只有站著才做。</summary>
-    public enum Pose { Auto, Throw, Cast, Victory, Cheer }
+    /// <summary>快照看不出來、要由呼叫端依事件指定的動作。Victory 會一直歡呼；其餘播完一次就回到 Auto，Cheer 與 Salute（作揖）只有站著才做。</summary>
+    public enum Pose { Auto, Throw, Cast, Victory, Cheer, Salute }
     public enum Item { Firecracker, Coin, Ingot }
     /// <summary>scenery.png 的格子順序，每列 8 格。</summary>
     public enum Prop
@@ -258,6 +260,7 @@ public static class Art
             { OnGround: false } => (2, p.Vel.Y < -120 ? 3 : p.Vel.Y < 120 ? 4 : 5),
             _ when running => (1, stride),
             _ when pose == Pose.Cheer && poseTime * 9 < 7 => (6, (int)(poseTime * 9)),
+            _ when pose == Pose.Salute && poseTime * 9 < Bow.Length => (9, Bow[(int)(poseTime * 9)]),
             _ => Resting(p.Profession, still) ?? (0, (int)(t * 4) % 4),
         };
         // 寬度給負值即水平翻轉
