@@ -47,6 +47,28 @@ public readonly record struct LanBeacon(ulong Id, ushort Port, string Host, int 
     }
 }
 
+/// <summary>
+/// 區網房主離開後，留下來的人要接著玩：有人接手開房，其他人聽到他的公告就跟過去。
+/// 靠公告上的房主名字認人，不必把別人的位址告訴大家。
+/// </summary>
+/// <param name="Room">最後看到的大廳；接手的人照這份設定開房。</param>
+public sealed record Succession(LobbyInfo Room)
+{
+    /// <summary>除了我和離開的房主還有別人，才值得接手。</summary>
+    public static Succession? Of(LobbyInfo? room) => room is { IsHost: false, Seats.Length: > 2 } ? new(room) : null;
+
+    /// <summary>接手的人開好的房間；還沒有就是 null。</summary>
+    public (LanBeacon Beacon, string Address)? Find(IEnumerable<(LanBeacon Beacon, string Address)> rooms)
+    {
+        foreach (var r in rooms)
+            if (r.Beacon.CanJoin && Room.Seats.Where((_, i) => i != Room.LocalSeat).Any(s => Same(r.Beacon.Host, s.Name))) return r;
+        return null;
+    }
+
+    /// <summary>房裡重名的人會加上編號，公告上則是他本來的名字。</summary>
+    private static bool Same(string given, string seated) => seated.StartsWith(given, StringComparison.Ordinal) && seated.AsSpan(given.Length).IndexOfAnyExceptInRange('0', '9') < 0;
+}
+
 /// <summary>目前看得到的區網房間。幾秒沒再聽到公告就移除。</summary>
 public sealed class LanRoomList
 {
