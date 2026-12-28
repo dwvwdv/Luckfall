@@ -246,7 +246,7 @@ public partial class SoloMenu(Settings settings) : Panel
         if (ArenaStore.Slot(map) is { } slot)
         {
             _place.Text = _own[slot] is { Name: not "" } draft ? draft.Name : ArenaEditor.NameOf(slot);
-            _blurb.Text = _own[slot] == null ? "這一格空出來了，按「畫新的」就能再畫一張" : "留在這裡的場地，按「編輯」就能改";
+            _blurb.Text = _own[slot] is { } kept ? MapCard.Gimmicks(kept.Build()) : "這一格空出來了，按「畫新的」就能再畫一張";
             return;
         }
         if (map == ArenaStore.Fresh)
@@ -256,7 +256,8 @@ public partial class SoloMenu(Settings settings) : Panel
         }
         if (map == ArenaStore.Daily)
         {
-            (_place.Text, _blurb.Text) = (_today is { } d ? $"今日場地「{d.Name}」" : "今日場地", "每天一張，大家拿到的都一樣，和朋友比誰拿得多");
+            const string About = "每天一張，大家拿到的都一樣，和朋友比誰拿得多";
+            (_place.Text, _blurb.Text) = _today is { } d ? ($"今日場地「{d.Name}」", $"{About}\n{MapCard.Gimmicks(d.Build())}") : ("今日場地", About);
             return;
         }
         _place.Text = map < 0 ? "隨機" : Maps.All[map].Name;
