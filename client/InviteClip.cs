@@ -29,7 +29,7 @@ public static class InviteClip
     public static string? Look(bool any = false)
     {
         // 特地點了連結的一定要提，就算是處理過的同一間房
-        if (Linked) return _link;
+        if (Linked && (any || RoomInvite.IsFromFriend(_link))) return _link;
         if (!DisplayServer.HasFeature(DisplayServer.Feature.Clipboard) || !Handheld.JustCopied()) return null;
         string text = DisplayServer.ClipboardGet();
         return text != _seen && (RoomInvite.IsFromFriend(text) || any && (FriendCode.Parse(text) != null || ArenaGift.Parse(text) != null)) && Name(text) != Done ? text : null;
