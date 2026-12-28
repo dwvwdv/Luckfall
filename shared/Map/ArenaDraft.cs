@@ -58,7 +58,8 @@ public sealed class ArenaDraft
             for (int x = 0; x < width / 2; x++)
             {
                 int from = y - height + Height;
-                draft.Put(x, y, from < 1 ? '.' : x < Width / 2 ? _cells[x, from] : from >= Height - 2 && _cells[Width / 2 - 1, from] == '#' ? '#' : '.');
+                char edge = from < 1 ? '.' : _cells[Width / 2 - 1, from];
+                draft.Put(x, y, from < 1 ? '.' : x < Width / 2 ? _cells[x, from] : from >= Height - 2 && edge is '#' or '~' or '>' or '<' ? edge : '.');
             }
         // 頂端被切掉一截的屏風整面拿掉
         for (int x = 1; x < width / 2; x++)
@@ -70,6 +71,16 @@ public sealed class ArenaDraft
     public char this[int x, int y] => _cells[x, y];
 
     public IReadOnlyList<string> Rows => [.. Enumerable.Range(0, Height).Select(y => new string([.. Enumerable.Range(0, Width).Select(x => _cells[x, y])]))];
+
+    /// <summary>目前有幾面屏風（上下相連的 '|' 算同一面，與 <see cref="ArenaMap"/> 一致）。</summary>
+    public int ScreenCount()
+    {
+        int count = 0;
+        for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+                if (_cells[x, y] == '|' && (y == 0 || _cells[x, y - 1] != '|')) count++;
+        return count;
+    }
 
     /// <summary>
     /// 在兩格圍成的方框裡塗上圖塊，另一邊跟著變。大鼓一律兩格寬、屏風一律三格高，出生點與氣運點一次一個。
@@ -123,32 +134,58 @@ public sealed class ArenaDraft
     {
         (int left, int right, int top, int bottom) = Block(x0, y0, x1, y1);
         if (left > right || top > bottom) return (0, 0);
+        // 框到屏風的一部分時，整面屏風會跟著移動，上下限也要跟著留空間
+        foreach (var (_, y) in Pieces(x0, y0, x1, y1))
+        {
+            if (y < top) top = y;
+            if (y > bottom) bottom = y;
+        }
         bool centred = left < Width / 2 && right >= Width / 2;
         return (centred ? 0 : Math.Clamp(dx, 1 - left, Width - 2 - right), Math.Clamp(dy, 1 - top, Height - 2 - bottom));
     }
 
-    /// <summary>框裡搬得走的東西；空格不算，整張在水底時水也不算。</summary>
+    /// <summary>框裡搬得走的東西；空格不算，整張在水底時水也不算。只框到屏風一部分時自動補齊整面。</summary>
     public IEnumerable<(int X, int Y)> Pieces(int x0, int y0, int x1, int y1)
     {
         (int left, int right, int top, int bottom) = Block(x0, y0, x1, y1);
         bool sunken = Sunken;
+        var seen = new HashSet<(int X, int Y)>();
         for (int y = top; y <= bottom; y++)
             for (int x = left; x <= right; x++)
-                if (_cells[x, y] is var tile && tile != '.' && !(sunken && tile == 'w')) yield return (x, y);
+            {
+                char tile = _cells[x, y];
+                if (tile == '.' || sunken && tile == 'w') continue;
+                if (tile == '|')
+                {
+                    int head = y;
+                    while (head > 1 && _cells[x, head - 1] == '|') head--;
+                    for (int sy = head; sy < Height - 1 && _cells[x, sy] == '|'; sy++)
+                        if (seen.Add((x, sy))) yield return (x, sy);
+                }
+                else if (seen.Add((x, y))) yield return (x, y);
+            }
     }
 
     /// <summary>把框裡的東西搬到別處，另一邊跟著搬。蓋到的地方換成搬來的，框裡的空格不會擦掉底下的東西。</summary>
     /// <returns>有沒有改到東西。</returns>
-    public bool Move(int x0, int y0, int x1, int y1, int dx, int dy)
+    public bool Move(int x0, int y0, int x1, int y1, int dx, int dy) => Transfer(x0, y0, x1, y1, dx, dy, remove: true);
+
+    /// <summary>把框裡的東西複製一份貼到別處，原處保留不動，另一邊跟著複製。</summary>
+    /// <returns>有沒有改到東西。</returns>
+    public bool Copy(int x0, int y0, int x1, int y1, int dx, int dy) => Transfer(x0, y0, x1, y1, dx, dy, remove: false);
+
+    private bool Transfer(int x0, int y0, int x1, int y1, int dx, int dy, bool remove)
     {
         (dx, dy) = Reach(x0, y0, x1, y1, dx, dy);
         if (dx == 0 && dy == 0) return false;
+        // 先全部拿起來再放，才不會搬到一半蓋掉自己；放的時候先放一般圖塊再放屏風，避免跨中線時蓋毀剛放下的屏風
+        (int X, int Y, char Tile)[] lifted = [.. Pieces(x0, y0, x1, y1).Select(c => (c.X, c.Y, _cells[c.X, c.Y]))];
+        if (lifted.Length == 0) return false;
         IReadOnlyList<string> before = Rows;
         bool sunken = Sunken;
-        // 先全部拿起來再放，才不會搬到一半蓋掉自己
-        (int X, int Y, char Tile)[] lifted = [.. Pieces(x0, y0, x1, y1).Select(c => (c.X, c.Y, _cells[c.X, c.Y]))];
-        foreach (var (x, y, _) in lifted) Put(x, y, '.');
-        foreach (var (x, y, tile) in lifted) Put(x + dx, y + dy, tile);
+        if (remove) foreach (var (x, y, _) in lifted) Put(x, y, '.');
+        foreach (var (x, y, tile) in lifted) if (tile != '|') Put(x + dx, y + dy, tile);
+        foreach (var (x, y, tile) in lifted) if (tile == '|') Put(x + dx, y + dy, tile);
         if (sunken) Flood();
         return !before.SequenceEqual(Rows);
     }

@@ -387,4 +387,95 @@ public class ArenaCheckTests(ITestOutputHelper output)
         Assert.True(deep.Move(1, row, 15, row, 0, 1));
         Assert.DoesNotContain(deep.Rows, line => line.Contains('.'));
     }
+
+    [Fact]
+    public void Pieces_can_be_copied_without_erasing_the_original()
+    {
+        ArenaDraft draft = ArenaDraft.Blank("複製");
+        draft.Paint(5, 10, 8, 10, '=');
+        draft.Paint(6, 11, 6, 11, '>');
+        Assert.True(draft.Copy(4, 9, 9, 12, 4, 2));
+        // 原位保留，新位也多出一份，且另一邊自動鏡射
+        Assert.Equal(('=', '>'), (draft[5, 10], draft[6, 11]));
+        Assert.Equal(('=', '=', '>'), (draft[9, 12], draft[12, 12], draft[10, 13]));
+        Assert.Equal(('=', '<'), (draft[draft.Width - 1 - 9, 12], draft[draft.Width - 1 - 10, 13]));
+        // 空選區不構成修改
+        Assert.False(draft.Copy(3, 4, 4, 5, 2, 0));
+    }
+
+    [Fact]
+    public void Partial_screen_selection_moves_and_clamps_as_a_whole_screen()
+    {
+        ArenaDraft draft = ArenaDraft.Blank("屏風");
+        // 放在頂部附近（y = 1, 2, 3）
+        draft.Paint(8, 3, 8, 3, '|');
+        Assert.Equal(('|', '|', '|'), (draft[8, 1], draft[8, 2], draft[8, 3]));
+        // 只框住最底下一格 (8, 3)，往上拉時不能把頂端 (8, 1) 推進上牆
+        Assert.Equal((0, 0), draft.Reach(8, 3, 8, 3, 0, -3));
+        // 只框住最底下一格往右搬兩格、往下搬兩格，整面三格屏風完整移過去
+        Assert.True(draft.Move(8, 3, 8, 3, 2, 2));
+        Assert.Equal(('.', '.', '.'), (draft[8, 1], draft[8, 2], draft[8, 3]));
+        Assert.Equal(('|', '|', '|'), (draft[10, 3], draft[10, 4], draft[10, 5]));
+    }
+
+    [Fact]
+    public void Widening_a_draft_extends_ice_and_belt_floors_without_gaps()
+    {
+        foreach (char floor in (char[])['~', '>', '<'])
+        {
+            ArenaDraft draft = ArenaDraft.Blank("地面").Resize(40, 26);
+            draft.Paint(1, draft.Height - 2, draft.Width / 2 - 1, draft.Height - 2, floor);
+            ArenaDraft wider = draft.Resize(56, 26);
+            // 中間延伸出的地面不能留破洞
+            for (int x = 1; x < wider.Width / 2; x++)
+                Assert.Equal(floor, wider[x, wider.Height - 2]);
+            Assert.Equal(ArenaMap.Flip(floor), wider[wider.Width / 2, wider.Height - 2]);
+        }
+    }
+
+    [Fact]
+    public void More_than_eight_short_screens_are_still_caught()
+    {
+        ArenaDraft draft = ArenaDraft.Blank("短屏風");
+        // 在 y = 1 畫五處 1 格高屏風，左右對稱共 10 面（總格數 10 <= 24），舊版會漏判
+        foreach (int x in (int[])[4, 8, 12, 16, 20]) draft.Paint(x, 1, x, 1, '|');
+        Assert.Equal(10, draft.ScreenCount());
+        List<ArenaCheck.Problem> problems = ArenaCheck.Run(draft);
+        Assert.Contains(problems, p => p.Text.Contains("屏風左右合計最多"));
+    }
+
+    [Fact]
+    public void Shared_nav_overload_matches_standalone_check_and_unreached()
+    {
+        ArenaDraft draft = ArenaDraft.Blank("共用");
+        int floor = draft.Height - 2;
+        draft.Paint(8, floor - PlayerMotion.JumpRows - 2, 12, floor - PlayerMotion.JumpRows - 2, '=');
+        List<ArenaCheck.Problem> expectedProblems = ArenaCheck.Run(draft);
+        List<ArenaCheck.Problem> sharedProblems = ArenaCheck.Run(draft, out ArenaMap map, out NavGraph nav);
+        Assert.Equal(expectedProblems.Select(p => p.Text), sharedProblems.Select(p => p.Text));
+        Assert.Equal(ArenaCheck.Unreached(map), ArenaCheck.Unreached(map, nav));
+    }
+
+    [Fact]
+    public void Built_in_maps_pass_draft_check_and_arena_maker_is_unchanged()
+    {
+        for (int i = 0; i < Maps.All.Count; i++)
+            Assert.Empty(ArenaCheck.Run(ArenaDraft.From(i, Maps.All[i].Name)));
+
+        // 與改動前的 master 同種子輸出完全一致，確保「今日場地」不會在當天換樣
+        (ulong Seed, string Expected)[] baseline =
+        [
+            (1, "LF1-e7ZjDZehCZcyTsClXI4L0F_KB0nEB6-uALiULQyUw9nE2OWDYQ-IhVcXBCCsAdlDVBj6oIr5EBEa6FbArCYqeDGDESYVgEsX3AKS04YPNqkALJGFFIZY0yFOAAA"),
+            (7, "LF1-e7ZjDZcFlzIewKWshxsMtKQPFskAPDptgQDEsoUyQB6kjoMUFfFJItuLoIjRqYjsTR88dgag-1MR4j1lNO8SayeKfT54XBuA6U-YvTCLSbETUzIAt2QdboA3UQMA"),
+            (42, "LF1-e7ZjDZehKZcyTsClrIcLUCzlQ6IukHpbMNBTVITrR9cFloLpggCYZUApGB-oS1kZly6gFNhsiGW2inDXQnUFYNUFVQ1VC5LCHoYBqHbpofjMFk0qQA-fXbYwKR9cYYhhF1QlqgEEdKHapUe0XYhYRpMKwB9fWNMhTgAA"),
+        ];
+        foreach (var (seed, expected) in baseline)
+        {
+            ArenaDraft single = ArenaMaker.Make("測", seed, 1);
+            ArenaDraft parallel = ArenaMaker.Make("測", seed);
+            Assert.Equal(expected, single.ToCode());
+            Assert.Equal(expected, parallel.ToCode());
+            Assert.Empty(ArenaCheck.Run(parallel));
+        }
+    }
 }
