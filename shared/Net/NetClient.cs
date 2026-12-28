@@ -6,7 +6,7 @@ public enum NetState { Joining, Lobby, Playing, Rejected }
 /// 連線端邏輯：自己的角色與剛放的爆竹立刻預測、收到權威狀態後修正；其他東西稍微延後播放並內插。
 /// 同樣不碰傳輸層。
 /// </summary>
-public sealed class NetClient(string name, ulong token = 0, Profession profession = Profession.Commoner, string room = "", string ticket = "", int title = 0)
+public sealed class NetClient(string name, ulong token = 0, Profession profession = Profession.Commoner, string room = "", string ticket = "", int title = 0, int pal = 0, int dye = 0)
 {
     /// <summary>播放緩衝的上限（tick）、縮回速度，以及平時多留的一點餘裕。</summary>
     /// <summary>比畫面舊這麼多的事件不再播放；要比掉包重送的時間長。</summary>
@@ -46,6 +46,10 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     private PlayerCard[] _cards = [];
     /// <summary>這個人戴著的稱號，沒戴是空字串。</summary>
     public string TitleOf(int id) => id < _cards.Length ? Titles.Worn[_cards[id].Title] : "";
+    /// <summary>這個人帶著的跟班，見 <see cref="Pals.Names"/>；沒帶是 0。</summary>
+    public int PalOf(int id) => id < _cards.Length ? _cards[id].Pal : 0;
+    /// <summary>這個人想要的顏色，0 是都可以；實際的顏色由畫面分配，撞色時編號小的先拿。</summary>
+    public int DyeOf(int id) => id < _cards.Length ? _cards[id].Dye : 0;
     /// <summary>這一局的特別玩法。</summary>
     public Twist Twist { get; private set; }
     private readonly BombPrediction _bombs = new();
@@ -105,7 +109,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
 
     private double Now => Clock?.Invoke() ?? _steps * 1000.0 / MatchConfig.TickRate;
 
-    public void Connected() => Send(Wire.Hello(name, Token, profession, room, ticket, title), true);
+    public void Connected() => Send(Wire.Hello(name, Token, profession, room, ticket, title, pal, dye), true);
     public void Pick(Profession p) => Send(Wire.Pick(p), true);
     public void SetReady(bool ready) => Send(Wire.Ready(ready), true);
 

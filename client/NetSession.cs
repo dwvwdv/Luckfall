@@ -76,7 +76,7 @@ public partial class NetSession(string host, int port, Settings settings, string
         _timer = 0;
         _silence = new();
         _peer = new();
-        _client = new(nameOverride ?? settings.PlayerName, token, settings.Profession, room, ticket, Math.Max(0, Titles.Worn.ToList().IndexOf(settings.Title))) { Send = Send, Clock = () => Time.GetTicksUsec() / 1000.0 };
+        _client = new(nameOverride ?? settings.PlayerName, token, settings.Profession, room, ticket, Math.Max(0, Titles.Worn.ToList().IndexOf(settings.Title)), settings.Pal, settings.Dye) { Send = Send, Clock = () => Time.GetTicksUsec() / 1000.0 };
         if (_peer.CreateClient(Resolve(host), port) != Error.Ok) { Failure = "找不到這個位址，請檢查有沒有打錯"; return; }
         if (cert == "") return;
         var trusted = new X509Certificate();

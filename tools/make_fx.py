@@ -288,7 +288,40 @@ def flourish():
     )])
 
 
-for make in (tricks, flourish, blast, reach_ring, zone, taiji, ward, puff, pulse, small):
+def pals():
+    """跟在身後的小東西，每種兩格，頭朝右。順序同 shared/Protocol/Pals.cs；不能像氣運、爆竹或福袋，免得以為撿得到。"""
+    c = {"k": INK, "p": (0xF8, 0xF0, 0xD8), "P": (0xD8, 0xC8, 0xA8), "r": (0xC8, 0x34, 0x2C), "R": (0x90, 0x20, 0x28), "g": (0xF0, 0xC0, 0x30), "y": (0xFC, 0xF0, 0x90),
+         "b": (0x5C, 0xA8, 0xD8), "B": (0xB4, 0xDC, 0xF0), "l": (0x7C, 0xC0, 0x4C), "L": (0x3C, 0x84, 0x3C), "o": (0xF0, 0x80, 0x30), "O": (0xF8, 0xB8, 0x60),
+         "v": (0xA0, 0x78, 0xD0), "V": (0xD8, 0xC0, 0xF4), "n": MIST}
+    strip("pals", [art(rows, c) for rows in (
+        # 紙鶴
+        ["............", "...kk.......", "...kpk......", "....kpk..kk.", ".....kppkppk", "kk...kpppkkk", "kpkkkppppk..", ".kppPPppk...", "..kkPPPk....", "....kkk.....", "............", "............"],
+        ["............", "............", "............", ".........kk.", "........kppk", "kk..kkkkpkkk", "kpkkppppkk..", ".kppPPPpk...", "..kkPPpk....", "...kPpk.....", "...kpk......", "....k......."],
+        # 蜻蜓
+        ["............", "....kk.kk...", "...kBBkBBk..", "...kBBkBBk..", "....kBkBkkk.", "kkkkkkkkklLk", "kLlLlLlLllLk", ".kkkkkkkkkk.", "............", "............", "............", "............"],
+        ["............", "............", "............", "............", ".........kk.", "kkkkkkkkklLk", "kLlLlLlLllLk", ".kkkBkBkkkk.", "...kBBkBBk..", "...kBBkBBk..", "....kk.kk...", "............"],
+        # 小燈籠
+        [".....k......", ".....k......", "...kkkkk....", "..krrrrrk...", ".krrgggrrk..", ".krgyyygrk..", ".krgyyygrk..", ".krrgggrrk..", "..krrrrrk...", "...kkkkk....", "....g.g.....", "....g.g....."],
+        [".....k......", ".....k......", "...kkkkk....", "..krrrrrk...", ".krrrgrrrk..", ".krrgygrrk..", ".krrgygrrk..", ".krrrgrrrk..", "..krrrrrk...", "...kkkkk....", ".....g.g....", "......g.g..."],
+        # 螢火蟲
+        ["............", "............", "......kk....", ".....kBBk...", "....kBBkkk..", "..kkkkkkRRk.", ".kyykkkkRRk.", "kyyyykkkkk..", "kyyyyk......", ".kyyk.......", "..kk........", "............"],
+        ["............", "............", "............", "............", ".......kkk..", "..kkkkkkRRk.", ".kllkBBkRRk.", "klllkBBkkk..", "kllllkkk....", ".kllk.......", "..kk........", "............"],
+        # 蝴蝶
+        ["............", "..kk...kk...", ".kvvk.kvvk..", ".kvVvkvVvk..", ".kvVVkVVvk..", "..kvvkvvk...", "...kkkkk....", "..kvVkVvk...", "..kvvkvvk...", "...kk.kk....", "............", "............"],
+        ["............", "....k.k.....", "...kvkvk....", "...kvkvk....", "...kVkVk....", "...kvkvk....", "....kkk.....", "...kvkvk....", "...kvkvk....", "....k.k.....", "............", "............"],
+        # 泡泡裡的金魚
+        ["...BBBBBB...", "..B......B..", ".B.p......B.", "B.p........B", "Bkk..kkkk..B", "BkokkoooOk.B", "B.kooooOkOkB", "BkokkoooOk.B", "Bkk..kkkk..B", ".B........B.", "..B......B..", "...BBBBBB..."],
+        ["...BBBBBB...", "..B......B..", ".B.p......B.", "B.p........B", "B....kkkk..B", "BkkkkoooOk.B", "BkoooooOkOkB", "BkkkkoooOk.B", "B....kkkk..B", ".B........B.", "..B......B..", "...BBBBBB..."],
+        # 紙鳶
+        [".......kkkk.", "......kbbrrk", ".....kbbbrrk", "....kbbbkrrk", "....kppkbbk.", "....krpppk..", "....krrpk...", "...kkkkk....", "..k.........", ".r..........", "..r.........", ".r.........."],
+        [".......kkkk.", "......kbbrrk", ".....kbbbrrk", "....kbbbkrrk", "....kppkbbk.", "....krpppk..", "....krrpk...", "...kkkkk....", "..k.........", "..r.........", ".r..........", "r..........."],
+        # 小祥龍
+        ["............", ".........g.g", "........kkkk", ".......kLLpk", "..kk...kLLLk", ".kLLk..kllk.", "kLkkLk.kLk..", "kk.kllkkLk..", "....kLLLk...", ".....klk....", "............", "............"],
+        ["............", "............", ".........g.g", "........kkkk", "kk.....kLLpk", "kLk..kkkLLLk", ".kLkkLLkllk.", "..kLLkkLLk..", "...kk..kk...", "............", "............", "............"],
+    )])
+
+
+for make in (tricks, flourish, pals, blast, reach_ring, zone, taiji, ward, puff, pulse, small):
     make()
 # 大爆竹的半徑見 Tricks.BigPercent
 reach_ring("reach_big", 80)

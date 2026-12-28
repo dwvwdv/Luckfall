@@ -366,7 +366,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         // 開打後的位置：先觀戰的人不下場，排在最後
         int[] lineup = [.. Enumerable.Range(0, lobby.Seats.Length).OrderBy(i => lobby.Seats[i].Rest)];
         // 練習中的顏色由那一局決定
-        if (!IsInstanceValid(_playing)) Palette.Assign([.. lineup.Select(i => lobby.Seats[i].Team)]);
+        if (!IsInstanceValid(_playing)) Palette.Assign([.. lineup.Select(i => lobby.Seats[i].Team)], [.. lineup.Select(i => lobby.Seats[i].Dye)]);
         // 兩隊人數不同時，電腦會補到一樣多
         int total = !room.Bots ? 0 : Math.Max(room.Teamed ? Teams.Total([.. playing.Select(s => s.Team)], room.FillTo) : room.FillTo, playing.Length);
         _fill.Disabled = !lobby.IsHost || lobby.FillLocked;
@@ -415,6 +415,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         private readonly Label _name = Ui.Text("", 24, Palette.Ink), _title = Ui.Text("", 24, Palette.Gold.Darkened(.4f)), _state = Ui.Text("", 24, Palette.Ink);
         private readonly TextureRect _badge = Flourish.Picture("");
         private const int Gap = 6;
+        private readonly TextureRect _pal = PalView.Picture(1, 2);
         private Button _evict = null!;
         /// <summary>按過一次，再按才真的請離，免得手滑。</summary>
         private bool _armed;
@@ -449,8 +450,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             Arm(false);
             AddThemeConstantOverride("separation", Gap);
             _title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            _badge.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            foreach (Control c in (Control[])[Ui.Picture(_head, 2), _name, _badge, _title, _state, _evict]) AddChild(c);
+            _badge.SizeFlagsVertical = _pal.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            foreach (Control c in (Control[])[Ui.Picture(_head, 2), _name, _badge, _pal, _title, _state, _evict]) AddChild(c);
         }
 
         public override void _Draw()
@@ -480,6 +481,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             string title = Titles.Worn[s.Title];
             _badge.Visible = Flourish.Of(title) != null;
             if (Flourish.Of(title) is { } frame) ((AtlasTexture)_badge.Texture).Region = Flourish.Region(frame);
+            PalView.Swap(_pal, s.Pal);
             float used = GetChildren().OfType<Control>().Where(c => c.Visible).Sum(c => c.GetCombinedMinimumSize().X + Gap) - Gap;
             if (used + _title.GetThemeDefaultFont().GetStringSize(title, fontSize: 24).X <= Size.X) _title.Text = title;
         }

@@ -20,6 +20,7 @@ public partial class MatchView : Node2D
     public static bool ShakeOn { get; set; } = true;
     private readonly Effects _fx = new();
     private readonly ShoutBubbles _bubbles = new();
+    private readonly PalView _pals = new();
     private readonly Dictionary<int, Vector2> _bombPrev = [], _orbPrev = [], _bagPrev = [];
     private readonly Dictionary<int, DecoyView> _decoyPrev = [];
     private readonly List<Vector2> _splashes = [];
@@ -165,6 +166,8 @@ public partial class MatchView : Node2D
     /// <summary>新手教學還沒結束，一次只教一件事；或是在觀戰，按鍵的用途不同。這時不寫機關提示。</summary>
     /// <summary>這個人戴著的稱號；開場時寫在名字上面，也決定爆竹炸出的花樣。</summary>
     public Func<int, string> TitleOf { private get; init; } = _ => "";
+    /// <summary>這個人帶著的跟班，沒帶是 0。</summary>
+    public Func<int, int> PalOf { private get; init; } = _ => 0;
     /// <summary>稱號寫到什麼時候，之後收起來，混戰時才不擋畫面。</summary>
     private float _introduced = 4;
     public Func<bool> Teaching { private get; init; } = () => false;
@@ -808,6 +811,9 @@ public partial class MatchView : Node2D
         }
         foreach (BombView b in _now.Bombs) Effects.DrawBomb(this, BombPos(b), b, Heading(b), _time);
         if (_leader >= 0) Effects.DrawAura(this, PlayerPos(_leader), _time);
+        // 畫在所有人後面，再擠也不會擋住角色；分身也有，才看不出真假
+        foreach (PlayerView p in _now.Players) if (PalOf(p.Id) is > 0 and var pal) _pals.Draw(this, p.Id, pal, p, PlayerPos(p.Id), _time, 1);
+        foreach (DecoyView d in _now.Decoys) if (PalOf(d.OwnerId) is > 0 and var pal) _pals.Draw(this, KeyOf(d), pal, Mimic(d), DecoyPos(d), _time, d.Known ? .5f : 1);
         foreach (DecoyView d in _now.Decoys)
         {
             if (d.OwnerId == _leader && !d.Known) Effects.DrawAura(this, DecoyPos(d), _time);

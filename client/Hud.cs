@@ -45,6 +45,10 @@ public partial class Hud : CanvasLayer
     public bool Recorded { private get; init; }
     /// <summary>剛在這一局得到的職業稱號與闖關稱號，結算時恭喜；沒有就是空字串。</summary>
     public string Mastered { get; set; } = "";
+    /// <summary>這個人帶著的跟班，沒帶是 0。</summary>
+    public Func<int, int> PalOf { private get; init; } = _ => 0;
+    /// <summary>這一局剛得到的跟班。</summary>
+    public string[] Joined { get; set; } = [];
     private Label? _record;
     /// <summary>那行最寬多少，紙牌才不會比排行表撐得更寬。</summary>
     private const float RecordWidth = 1120;
@@ -674,7 +678,7 @@ public partial class Hud : CanvasLayer
         {
             fresh.Visible = news != "";
             // 一個都還沒戴的人多半不知道可以戴
-            tip.Visible = news != "" && Settings.Title == "";
+            tip.Visible = Joined.Length > 0 || news != "" && Settings.Title == "";
             // 底下最多兩行，再多紙牌會超出畫面；有新稱號就讓給它
             for (int i = 0; i < told.Count; i++) told[i].Visible = i < (tip.Visible ? 0 : fresh.Visible ? 1 : 2);
         }
@@ -696,6 +700,7 @@ public partial class Hud : CanvasLayer
         void ShowNews()
         {
             if (news != "") (fresh.Text, tip.Text) = ($"新稱號：{news}", "到稱號簿戴上看看");
+            if (Joined.Length > 0) tip.Text = Joined.Length == 1 ? $"新跟班：{Joined[0]}，稱號簿的「裝扮」" : $"新跟班 {Joined.Length} 隻，稱號簿的「裝扮」";
         }
         Action cheer = () =>
         {
@@ -896,12 +901,12 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>頒獎台的一階：名次越前面站得越高。</summary>
-    private static VBoxContainer Step(PlayerView p, int rank)
+    private VBoxContainer Step(PlayerView p, int rank)
     {
         var step = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
         step.AddThemeConstantOverride("separation", 0);
         if (rank == 1) step.AddChild(Ui.Picture(Ui.Image("crown"), 2));
-        step.AddChild(new Winner(p));
+        step.AddChild(new Winner(p, PalOf(p.Id)));
         Label number = Ui.Centered($"{rank}", 48, rank == 1 ? new("f0c860") : Palette.Paper);
         number.VerticalAlignment = VerticalAlignment.Center;
         PanelContainer block = Ui.Plate(number, rank == 1 ? "main" : "button", 8);
@@ -912,11 +917,11 @@ public partial class Hud : CanvasLayer
 
     /// <summary>獲勝的隊伍全員站在同一座台上，氣運最多的人戴皇冠。</summary>
     /// <param name="members">依氣運由多到少。</param>
-    private static VBoxContainer Stage(PlayerView[] members)
+    private VBoxContainer Stage(PlayerView[] members)
     {
         var stage = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
         stage.AddThemeConstantOverride("separation", 0);
-        stage.AddChild(new Squad(members));
+        stage.AddChild(new Squad(members, PalOf));
         Label name = Ui.Centered(Teams.Names[members[0].Team], 48, Palette.Paper);
         name.VerticalAlignment = VerticalAlignment.Center;
         PanelContainer block = Ui.Plate(name, "button", 8);
@@ -928,13 +933,13 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>一排一起歡呼的角色，放大三倍。</summary>
-    private sealed partial class Squad(PlayerView[] members) : Control
+    private sealed partial class Squad(PlayerView[] members, Func<int, int> palOf) : Control
     {
         public const int Width = 348;
         private const int Scaling = 3, Body = 32, Tall = 52;
         private float _time;
 
-        public Squad() : this([]) { }
+        public Squad() : this([], _ => 0) { }
 
         public override void _Ready() => (CustomMinimumSize, MouseFilter) = (new(Width, Tall * Scaling), MouseFilterEnum.Ignore);
 
@@ -952,6 +957,7 @@ public partial class Hud : CanvasLayer
             for (int i = members.Length - 1; i >= 0; i--)
             {
                 float x = (float)Width / Scaling / 2 + (i % 2 == 0 ? -i / 2 : (i + 1) / 2) * gap - (members.Length % 2 == 0 ? gap / 2 : 0);
+                PalView.Stand(this, palOf(members[i].Id), new(x, Tall), _time);
                 Art.DrawPlayer(this, members[i], new(x, Tall), _time, Colors.White, Art.Pose.Victory);
                 if (i == 0) Effects.DrawCrown(this, new(x, 9));
             }
@@ -959,12 +965,12 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>頒獎台上反覆做勝利動作的角色，放大三倍。</summary>
-    private partial class Winner(PlayerView player) : Control
+    private partial class Winner(PlayerView player, int pal) : Control
     {
         private const int Scaling = 3;
         private float _time;
 
-        public Winner() : this(default) { }
+        public Winner() : this(default, 0) { }
 
         public override void _Ready()
         {
@@ -982,6 +988,7 @@ public partial class Hud : CanvasLayer
         public override void _Draw()
         {
             DrawSetTransform(Vector2.Zero, 0, Vector2.One * Scaling);
+            PalView.Stand(this, pal, new(16, 34), _time);
             Art.DrawPlayer(this, player, new(16, 34), _time, Colors.White, Art.Pose.Victory);
         }
     }

@@ -42,7 +42,7 @@ public partial class Practice(ArenaMap map, Twist twist, Settings settings, Func
         _match = new(map, Players, settings.Profession, BotLevel.Easy, (ulong)Random.Shared.NextInt64(), false, twist.Apply(new()));
         MatchSnapshot first = _match.Current!;
         // 大廳可能是分隊的配色，練習時各打各的
-        Palette.Assign([.. first.Players.Select(p => p.Team)]);
+        Palette.Assign([.. first.Players.Select(p => p.Team)], [.. first.Players.Select(p => p.Id == _match.LocalId ? settings.Dye : 0)]);
         _hud = new() { Twist = twist, Settings = settings, News = news };
         _view = new() { Playing = true, Teaching = () => _hud.Teaching };
         _port.AddChild(_view);

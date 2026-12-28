@@ -21,6 +21,8 @@ public partial class Replay(ArenaMap map, Highlight best, Audio? audio, Action d
     public (int Id, string Name)? Signed { private get; init; }
     /// <summary>見 <see cref="MatchView.TitleOf"/>。</summary>
     public Func<int, string> TitleOf { private get; init; } = _ => "";
+    /// <summary>這個人帶著的跟班，沒帶是 0。</summary>
+    public Func<int, int> PalOf { private get; init; } = _ => 0;
     public bool Over { get; private set; }
 
     public Replay() : this(Maps.All[0], new(), null, () => { }) { }
@@ -31,7 +33,7 @@ public partial class Replay(ArenaMap map, Highlight best, Audio? audio, Action d
         bool Hits(int i) => best.Clip[i].Events.Any(e => e.Kind == EventKind.PlayerHit && e.OtherId == best.PlayerId);
         int[] hits = [.. Enumerable.Range(0, best.Clip.Count).Where(Hits)];
         if (hits.Length > 0) (_hitFrom, _hitTo) = (hits[0] - Lead, hits[^1] + Trail);
-        _view = new() { Watch = new(best.Center.X, best.Center.Y), Closest = Small ? 2 : 3, TopBar = Small ? 0 : TopBar, BottomBar = Small ? Film.Bar : BottomBar, Signed = Signed, TitleOf = TitleOf };
+        _view = new() { Watch = new(best.Center.X, best.Center.Y), Closest = Small ? 2 : 3, TopBar = Small ? 0 : TopBar, BottomBar = Small ? Film.Bar : BottomBar, Signed = Signed, TitleOf = TitleOf, PalOf = PalOf };
         AddChild(_view);
         _view.Setup(map, best.Clip[0].State, best.PlayerId, audio);
     }
