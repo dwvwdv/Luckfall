@@ -29,7 +29,7 @@ public static class SoloRecords
         return [.. Maps.All.Select(m => m.Name).Where(m => file.GetValue(Learned, m, 0).AsInt32() + Elsewhere.Sum("solo", Learned, m) > 0)];
     }
 
-    /// <summary>記下使出了這張場地的絕活。一使出就存，中途離開也算。</summary>
+    /// <summary>記下使出了這張場地的絕活。一使出就存，中途離開也算；連線時使出的也記在這裡。</summary>
     public static void KeepFeat(string place)
     {
         var file = new ConfigFile();

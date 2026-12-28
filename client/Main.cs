@@ -423,8 +423,8 @@ public partial class Main : Node
     private void OpenMatchView(MatchSnapshot first)
     {
         CloseMatchView();
-        // 和單機成績一樣，特別玩法、自己做的場地與兩人同機不算
-        string feat = _session != null || _dev.Demo || Crew > 1 || _rules.Twist != Twist.None || !_settings.TutorialDone || SoloRecords.Feats().Contains(_match!.Map.Name) ? "" : Feat.How(_match.Map);
+        // 和單機成績一樣，特別玩法、自己做的場地與多人同機不算；連線也算
+        string feat = _session?.Client.Watching == true || _dev.Demo || Crew > 1 || (_session?.Client.Twist ?? _rules.Twist) != Twist.None || !_settings.TutorialDone || SoloRecords.Feats().Contains(_match!.Map.Name) ? "" : Feat.How(_match.Map);
         (_feat, _learned) = (feat == "" ? null : new(_match!.Map, _match.LocalId), false);
         SetMenu(null);
         if (_session != null) Alert();
@@ -473,6 +473,7 @@ public partial class Main : Node
         if (_dev.Demo || _drafting || Crew > 1 || _session?.Client.Watching == true) return;
         PlayerView me = s.Players[_match!.LocalId];
         _hud!.Mastered = Career.Add(me, Won(s, me));
+        if (SoloRecords.Feats().Count == Maps.All.Count && !TitleBook.Has(Titles.Versatile) && TitleBook.Keep(Titles.Versatile)) _hud.Mastered = _hud.Mastered == "" ? Titles.Versatile : $"{_hud.Mastered}、{Titles.Versatile}";
     }
 
     /// <summary>記下單機的成績；展示、特別玩法與自己做的場地不算：場地隨時會改，名字也可能和內建的一樣。</summary>
@@ -482,7 +483,6 @@ public partial class Main : Node
         PlayerView me = s.Players[_match.LocalId];
         // 特別玩法的氣運不能和一般的比，不留紀錄；闖關的進度照算
         if (_rules.Twist == Twist.None) hud.ShowRecord(SoloRecords.Add(_daily ?? _match.Map.Name, _daily != null ? "今日場地" : _match.Map.Name, _rules.Seconds, _rules.Level, me.Luck, Won(s, me), _learned));
-        if (SoloRecords.Feats().Count == Maps.All.Count && !TitleBook.Has(Titles.Versatile) && TitleBook.Keep(Titles.Versatile)) hud.Mastered = hud.Mastered == "" ? Titles.Versatile : $"{hud.Mastered}、{Titles.Versatile}";
         if (_trail == null) return;
         hud.ShowRecord(_trail.Finish(s.Ranking().First(r => r.PlayerId == me.Id).Rank));
         if (_trail.Passed == Trail.Stages.Length && TitleBook.Keep(Titles.Conqueror)) hud.Mastered = hud.Mastered == "" ? Titles.Conqueror : $"{hud.Mastered}、{Titles.Conqueror}";
@@ -674,7 +674,7 @@ public partial class Main : Node
             _highlight!.Advance(now, _match.Events);
             _view.Say(_match.Said);
             if (_view.Praise is { } praise) _hud!.Praise(praise, _view.PraiseColor);
-            if (_feat?.Step(now, _match.Events) == true)
+            if (_feat?.Step(now, _match.Events) == true && _session?.Client.Covered != true)
             {
                 (_feat, _learned) = (null, true);
                 SoloRecords.KeepFeat(_match.Map.Name);
