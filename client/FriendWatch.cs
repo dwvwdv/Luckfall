@@ -31,6 +31,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     private readonly HashSet<string> _told = [];
     /// <summary>每位好友已經提示過的時間。</summary>
     private readonly Dictionary<string, long> _plans = [];
+    /// <summary>提醒過的自己約的時間。</summary>
+    private long _due;
     /// <summary>按過「略過」的邀請，同一個人叫去同一間房就不再提醒，直到那個邀請失效。</summary>
     private readonly HashSet<(string Id, string Room)> _skipped = [];
     /// <summary>每位好友最後一次在線上是什麼時候；隔了一陣子才再出現的人才值得提示。</summary>
@@ -176,10 +178,20 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             }
             if (host != null && (host.Id, host.Room) != (_host?.Id, _host?.Room)) { (_shown, _notice, _held, _asked) = (0, "", false, DateTime.Now); Called?.Invoke(); }
             _host = host;
+            Friend[] online = [.. friends.Where(f => f.State == "friend" && f.Place != "offline")];
+            // 自己約的時間到了，打單機打到忘記時也要提醒；有邀請要處理時就不必說了
+            if (host == null && !_held && list.Plan > 0 && list.Plan <= DateTimeOffset.UtcNow.ToUnixTimeSeconds() && list.Plan != _due)
+            {
+                _due = list.Plan;
+                string[] here = [.. online.Select(f => f.Name)];
+                string who = here.Length switch { 0 => "好友還沒上線", <= 2 => $"{string.Join("、", here)} 在線上", _ => $"{here.Length} 位好友在線上" };
+                (_notice, _shown, _held) = ($"你約的 {BackendMenu.PlanText(list.Plan)} 到了{(playing() ? "\n" : "，")}{who}", 0, !playing());
+                Called?.Invoke();
+                return;
+            }
             // 打單機時先不記，回到選單才提示
             if (playing()) return;
             ulong now = Time.GetTicksMsec();
-            Friend[] online = [.. friends.Where(f => f.State == "friend" && f.Place != "offline")];
             string[] back = [.. online.Where(f => !_seen.TryGetValue(f.Id, out ulong last) || now - last > AwayMsec).Select(f => f.Name)];
             // 有邀請或申請要處理時，那個比較重要
             if (host != null || _held) return;

@@ -19,18 +19,22 @@ backup() {
     echo "備份失敗" >&2
     return 1
   fi
+}
+
+# 只留最近幾份
+rotate() {
   ls -1 /backups/luckfall-*.dump | sort -r | tail -n +$((keep + 1)) | while read -r old; do rm -- "$old"; done
 }
 
 case ${1:-loop} in
-  now) backup ;;
+  now) backup && rotate ;;
   restore)
     file="/backups/$(basename "${2:?要指定備份檔名}")"
     [ -f "$file" ] || { echo "找不到 $file" >&2; exit 1; }
     if [ "$(psql -Atc "select count(*) from pg_stat_activity where datname = 'nakama' and pid <> pg_backend_pid() and backend_type = 'client backend'")" != 0 ]; then
       echo "還有程式連著資料庫，請先執行 docker compose stop nakama game" >&2; exit 1
     fi
-    # 先留一份現況，還原錯檔案時才救得回來
+    # 先留一份現況，還原錯檔案時才救得回來。這時不刪舊的，否則要還原最舊那份時會先把它刪掉
     backup
     # 整個還原是一個交易，失敗就維持原狀
     pg_restore --clean --if-exists --single-transaction --exit-on-error -d nakama "$file"
@@ -38,7 +42,7 @@ case ${1:-loop} in
   loop)
     # 依最新一份的時間判斷，服務反覆重啟時才不會把舊備份擠掉
     while :; do
-      [ -n "$(find /backups -name 'luckfall-*.dump' -mmin -1430)" ] || backup || true
+      [ -n "$(find /backups -name 'luckfall-*.dump' -mmin -1430)" ] || { backup && rotate; } || true
       sleep 300
     done ;;
   *) echo "用法：backup.sh [now | restore 檔名]" >&2; exit 1 ;;
