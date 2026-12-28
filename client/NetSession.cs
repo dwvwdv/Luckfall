@@ -9,7 +9,9 @@ public partial class NetSession(string host, int port, Settings settings, string
     /// <summary>
     /// 斷線後持續重連這麼久。用時間而不是次數算：手機完全沒有訊號時，每次都是馬上失敗，算次數的話幾秒就用完了。
     /// </summary>
-    private const double KeepTrying = 30;
+    private double KeepTrying => cert != "" ? 30 : HostAway;
+    /// <summary>朋友自己開的房間等久一點：房主用手機時，切出去回個訊息，整間房都會停住，回來才會繼續。</summary>
+    private const double HostAway = 90;
     private const double RetryDelay = 2, ConnectTimeout = 6;
     /// <summary>加密交握要多來回幾趟，掉包時第三次重送在第 7 秒；伺服器只等 8 秒，再久也沒用。</summary>
     private const double SecureConnectTimeout = 9;
@@ -55,7 +57,11 @@ public partial class NetSession(string host, int port, Settings settings, string
     private bool _triedAgain;
     public bool Reconnecting => _retries > 0 && !_connected;
     /// <summary>還會試幾秒。</summary>
-    public int TriesLeft => (int)Math.Ceiling(Math.Max(0, KeepTrying - _trying));
+    private int TriesLeft => (int)Math.Ceiling(Math.Max(0, KeepTrying - _trying));
+    /// <summary>重新連線時對局中央的大字，兩行。</summary>
+    public string Retrying => $"{(cert != "" ? "和伺服器斷線了" : "和房主斷線了")}\n還會試 {TriesLeft} 秒";
+    /// <summary>大廳裡放得下完整的說明。</summary>
+    public string RetryingInFull => cert != "" ? $"和伺服器失去連線，重新連線中，還會試 {TriesLeft} 秒" : $"和房主失去連線，還會試 {TriesLeft} 秒。房主若是切出遊戲，回來就會接上";
 
     public override void _Ready()
     {
