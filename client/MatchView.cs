@@ -462,10 +462,10 @@ public partial class MatchView : Node2D
     public void Say(IReadOnlyList<Shout> shouts)
     {
         _bubbles.Say(shouts, _time);
-        // 「還我氣運」和「好險」不做動作：揮手的樣子會被當成放爆竹或施法
+        // 高興的幾句才歡呼，其餘不做動作：揮手的樣子會被當成放爆竹或施法
         foreach (Shout s in shouts)
-            if (s.Line is Shouts.GoodFortune or Shouts.Thanks && _time - _poses.GetValueOrDefault(s.PlayerId, (Art.Pose.Auto, -1)).Since > .6f) _poses[s.PlayerId] = (Art.Pose.Cheer, _time);
-        foreach (Shout s in shouts) _audio?.Play(Audio.Sound.ShoutFortune + Shouts.Voice(s.Line), V(_now.Players[s.PlayerId].Pos) - Ear);
+            if (s.Line is Shouts.GoodFortune or Shouts.Thanks or Shouts.Together or Shouts.Nice or Shouts.Haha or Shouts.Again && _time - _poses.GetValueOrDefault(s.PlayerId, (Art.Pose.Auto, -1)).Since > .6f) _poses[s.PlayerId] = (Art.Pose.Cheer, _time);
+        foreach (Shout s in shouts) _audio?.Shout(s.Line, V(_now.Players[s.PlayerId].Pos) - Ear);
     }
 
     public void Say(ChatLine line)
