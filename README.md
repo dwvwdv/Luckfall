@@ -4,7 +4,7 @@
 
 **[下載最新版（Windows、Linux、安卓）](https://github.com/dwvwdv/luckfall/releases/latest)**　電腦版解壓縮就能玩，之後會自動更新；安卓下載 `.apk` 安裝。
 
-![八個人在龍舟渡混戰](docs/images/play.webp)
+![八個人在市集混戰，木匠立起一面牆](docs/images/play.webp)
 
 | ![主選單](docs/images/menu.png) | ![龍宮](docs/images/dragon_palace.png) |
 |---|---|
