@@ -65,6 +65,8 @@ public partial class Hud : CanvasLayer
     public Func<int, bool?> WantsAgain { get; init; } = _ => null;
     /// <summary>沒有下場，畫面跟著別人。</summary>
     public bool Watching { private get; init; }
+    /// <summary>重看錄影：操作在畫面外的那一排，這裡不必有按鈕與提示。</summary>
+    public bool Rewatching { private get; init; }
     /// <summary>幾個人看著這個畫面，編號從 0 起。</summary>
     public int Crew { private get; init; } = 1;
     public Func<int, int> Cooldown { private get; init; } = _ => 0;
@@ -282,6 +284,7 @@ public partial class Hud : CanvasLayer
         _touch = new(job, Watching, Online);
         _touch.MenuRequested += () => ResumeRequested?.Invoke();
         _touch.ChatRequested += () => ChatRequested?.Invoke();
+        _touch.Visible = !Rewatching;
         _root.AddChild(_touch);
         _help = Ui.Text(Help(), 24, Palette.PaperShade);
         PanelContainer strip = _strip = Ui.Plate(_help);
@@ -382,7 +385,7 @@ public partial class Hud : CanvasLayer
         string help = Help();
         // 改用手把後字變短，墨條要跟著縮回來才會置中
         if (_help.Text != help) { _help.Text = help; _strip.ResetSize(); }
-        _strip.Visible = _overlay != null || Watching || News != null || ++_refreshes < HelpTicks && !PlayerInput.UsingTouch;
+        _strip.Visible = !Rewatching && (_overlay != null || Watching || News != null || ++_refreshes < HelpTicks && !PlayerInput.UsingTouch);
         _over = s.Phase == MatchPhase.Finished;
         int seconds = (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
         // 最後十秒直接在時鐘牌上放大倒數，不擋住場上的人
@@ -727,7 +730,7 @@ public partial class Hud : CanvasLayer
         };
         if (Recorded || Online || _recordText != "") box.AddChild(_record = Ui.Centered("", 24, Palette.Jade));
         Button flip = null!;
-        (string, Action) trend = ("走勢", () =>
+        flip = Ui.Button("走勢", () =>
         {
             // 還在揭曉時先不給看，免得說出輸贏
             if (!shown) return;
@@ -736,6 +739,9 @@ public partial class Hud : CanvasLayer
             (table.Visible, chart.Visible) = (!table.Visible, !chart.Visible);
             flip.Text = chart.Visible ? "名次" : "走勢";
         });
+        // 五顆按鈕並排，字少的這顆縮窄才放得進紙牌
+        flip.CustomMinimumSize = new(130, 0);
+        Button save = Ui.Button("存成圖片", () => _keepsake!.Save());
         if (Instant) cheer(); else Reveal(title, table, podium, cheer);
         if (Online)
         {
@@ -824,18 +830,18 @@ public partial class Hud : CanvasLayer
                 };
             };
             _refreshAgain();
-            HBoxContainer row = null!;
-            row = AddButtons(box, ResultDelay, [("再來一局", () =>
+            Button againButton = null!;
+            againButton = Ui.Button("再來一局", () =>
             {
                 AgainRequested?.Invoke();
                 pressed = true;
                 // 焦點留在這裡，再按也沒有作用；移到旁邊的話，連按跳躍會誤觸離開
-                row.GetChild<Button>(0).Text = "已準備";
-            }), ("離開房間", () => MenuRequested?.Invoke()), trend, ("存成圖片", () => _keepsake!.Save()),
+                againButton.Text = "已準備";
+            });
+            HBoxContainer row = AddButtons(box, ResultDelay, [againButton, Ui.Button("離開房間", () => MenuRequested?.Invoke()), flip, save,
                 // 結算蓋住了操作鈕，手機沒有別的地方可以打字
-                .. Handheld.Is ? ((string, Action)[])[("聊天", () => ChatRequested?.Invoke())] : []]);
-            Shrink(row);
-            _keepsake = new(box, row)
+                .. Handheld.Is ? (Button[])[Ui.Button("聊天", () => ChatRequested?.Invoke())] : []]);
+            _keepsake = new(box, row, save)
             {
                 Hide = [line, table.GetChild(0).GetChild(0).GetChild<Label>(-1), .. again.Select(a => a.Cell), .. extra],
                 Ready = () => shown,
@@ -847,13 +853,13 @@ public partial class Hud : CanvasLayer
         }
         else
         {
-            HBoxContainer row = AddButtons(box, ResultDelay, (Trail?.Onward(won) ?? "再來一局", () => RestartRequested?.Invoke()), (Drafting ? "繼續改場地" : Trail is { } trail ? trail.Pair ? "換職業或玩法" : "闖關路線" : "換職業或場地", () => SetupRequested?.Invoke()), ("回主選單", () => MenuRequested?.Invoke()), trend, ("存成圖片", () => _keepsake!.Save()));
-            Shrink(row);
-            _keepsake = new(box, row) { Name = Settings.PlayerName, Hide = extra, Ready = () => shown, Place = Place, Film = film };
+            HBoxContainer row = AddButtons(box, ResultDelay,
+                Ui.Button(Trail?.Onward(won) ?? "再來一局", () => RestartRequested?.Invoke()),
+                Ui.Button(Drafting ? "繼續改場地" : Trail is { } trail ? trail.Pair ? "換職業或玩法" : "闖關路線" : "換職業或場地", () => SetupRequested?.Invoke()),
+                Ui.Button("回主選單", () => MenuRequested?.Invoke()),
+                flip, save);
+            _keepsake = new(box, row, save) { Name = Settings.PlayerName, Hide = extra, Ready = () => shown, Place = Place, Film = film };
         }
-
-        // 五顆按鈕並排，字少的這顆縮窄才放得進紙牌
-        void Shrink(HBoxContainer row) => (flip = row.GetChild<Button>(-2)).CustomMinimumSize = new(130, 0);
     }
 
     /// <summary>結算上的那行紀錄。</summary>
@@ -1092,6 +1098,7 @@ public partial class Hud : CanvasLayer
         private float _pulse;
         private int _slot = -1, _held;
         private bool _gained, _mine, _solid;
+        private StyleBoxFlat? _box;
         private Color _own;
 
         public BoardRow()
@@ -1138,7 +1145,9 @@ public partial class Hud : CanvasLayer
         private void Dress(bool solid)
         {
             _solid = solid;
-            AddThemeStyleboxOverride("panel", (_mine, solid) switch { (true, true) => MineSolid, (true, _) => Mine, (_, true) => OtherSolid, _ => Other });
+            StyleBoxFlat box = (_mine, solid) switch { (true, true) => MineSolid, (true, _) => Mine, (_, true) => OtherSolid, _ => Other };
+            // 換底板會讓整列重排，每個 tick 都換的話八列加起來很花時間
+            if (_box != box) AddThemeStyleboxOverride("panel", _box = box);
         }
 
         private static StyleBoxFlat Solid(StyleBoxFlat from)
@@ -1181,13 +1190,16 @@ public partial class Hud : CanvasLayer
         return Ui.Screen(_overlay, .94f);
     }
 
-    private static HBoxContainer AddButtons(VBoxContainer box, double delay, params (string Text, Action Pressed)[] buttons)
+    private static HBoxContainer AddButtons(VBoxContainer box, double delay, params (string Text, Action Pressed)[] buttons) =>
+        AddButtons(box, delay, [.. buttons.Select(b => Ui.Button(b.Text, b.Pressed))]);
+
+    private static HBoxContainer AddButtons(VBoxContainer box, double delay, params Button[] buttons)
     {
-        HBoxContainer row = Ui.Row([.. buttons.Select(b => Ui.Button(b.Text, b.Pressed))]);
+        HBoxContainer row = Ui.Row(buttons);
         box.AddChild(row);
-        Button first = Ui.Dress(row.GetChild<Button>(0), Ui.Look.Main);
+        Button first = Ui.Dress(buttons[0], Ui.Look.Main);
         if (delay <= 0) { first.CallDeferred(Control.MethodName.GrabFocus); return row; }
-        foreach (Button b in row.GetChildren().Cast<Button>()) b.Disabled = true;
+        foreach (Button b in buttons) b.Disabled = true;
         row.GetTree().CreateTimer(delay).Timeout += () =>
         {
             if (!IsInstanceValid(row)) return;

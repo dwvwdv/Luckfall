@@ -80,7 +80,7 @@ public partial class ControlsMenu(Settings settings) : Panel
     {
         if (_waiting is not { } w)
         {
-            if (!e.IsActionPressed(PlayerInput.Menu)) return;
+            if (!PlayerInput.IsBack(e)) return;
             GetViewport().SetInputAsHandled();
             Close();
             return;

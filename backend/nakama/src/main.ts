@@ -368,8 +368,9 @@ function beforeMatchmakerAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, n
  * 到架伺服器的人指定的 Discord 頻道喊一聲。沒設定就什麼都不做。
  * 同一種通知十分鐘最多一次，送不出去也不影響遊戲。網址等同密鑰，紀錄裡不寫出來。
  * @param say 收到伺服器的名字，與把玩家取的名字變成純文字的方法，回傳要說的話；空字串就不說。
+ * @param room 有房號時，最後的連結直接打開那間房的說明頁。
  */
-function callOut(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, kind: string, say: (server: string, plain: (text: string) => string) => string): void {
+function callOut(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, kind: string, say: (server: string, plain: (text: string) => string) => string, room?: string): void {
   const url = ctx.env["DISCORD_WEBHOOK"] || "";
   if (!/^https?:\/\//.test(url) || nk.localcacheGet("called:" + kind, "") !== "") return;
   // 名字是玩家取的，不讓它變成連結、格式或點名
@@ -379,7 +380,8 @@ function callOut(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime
   if (words === "") return;
   nk.localcachePut("called:" + kind, "1", CALL_SECONDS);
   // 首頁有下載連結；尖括號讓 Discord 不展開預覽
-  const page = ctx.env["DOMAIN"] ? `\n還沒有遊戲就先到 <https://${ctx.env["DOMAIN"]}>` : "";
+  const home = "https://" + ctx.env["DOMAIN"];
+  const page = !ctx.env["DOMAIN"] ? "" : room ? `\n下載遊戲與複製房號：<${home}/#${encodeURIComponent(room)}>` : `\n還沒有遊戲就先到 <${home}>`;
   try {
     const answer = nk.httpRequest(url, "post", { "Content-Type": "application/json" }, JSON.stringify({ content: words + page, allowed_mentions: { parse: [] } }), 3000);
     if (answer.code >= 300) logger.warn("Discord 通知沒有送出，回應 %d，檢查 DISCORD_WEBHOOK", answer.code);
@@ -421,12 +423,13 @@ function afterMatchmakerAdd(ctx: nkruntime.Context, logger: nkruntime.Logger, nk
 function announceRoom(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, players: { id: string; room: string; waiting?: boolean; open?: boolean }[]): void {
   const host = players.filter(function (p) { return p.open === true && p.waiting === true && cleanRoom(p.room) !== ""; })[0];
   if (!host) return;
+  const room = cleanRoom(host.room);
   callOut(ctx, logger, nk, "room", function (server, plain) {
     const name = plain(displayNames(nk, [host.id])[host.id] || DEFAULT_NAME);
-    const room = cleanRoom(host.room), domain = ctx.env["DOMAIN"] || "";
+    const domain = ctx.env["DOMAIN"] || "";
     // 和客戶端「複製邀請」的格式相同，見 client/Backend/RoomInvite.cs
     return `${name} 在${server}開了房，誰都可以加入。把 \`${domain ? `${room}@${domain}` : room}\` 貼到「線上配對」的房號欄就能進房`;
-  });
+  }, room);
 }
 
 function keepOpenRooms(nk: nkruntime.Nakama, server: string, players: { id: string; room: string; waiting?: boolean; open?: boolean; ends?: number }[]): void {
@@ -619,8 +622,13 @@ function rpcPlan(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime
   if (time !== 0 && !isInt(time, now - PLAN_LATE, now + PLAN_AHEAD)) throw fail(nkruntime.Codes.INVALID_ARGUMENT, "時間不對");
   nk.storageWrite([{ collection: "player", key: "plan", userId: id, value: { time: time }, permissionRead: 0, permissionWrite: 0 }]);
   // 約得很近的話他馬上就在線上了，不必特地說
-  if (time > now + PLAN_CALL) callOut(ctx, logger, nk, "plan", function (server, plain) {
+  if (time <= now + PLAN_CALL) return "{}";
+  const friends = friendsOf(nk, id).filter(function (f) { return (f.state || 0) === 0 && f.user; }).map(function (f) { return f.user!.userId; }), plans = readPlans(nk, friends, now);
+  const same = friends.filter(function (f) { return plans[f] === time; }).length;
+  // 約同一個時間的人另外算次數，不然剛有人約過的十分鐘內就不會說
+  callOut(ctx, logger, nk, same > 0 ? "join" : "plan", function (server, plain) {
     // Discord 會換成每個人自己的時區，並顯示還有多久
+    if (same > 0) return `${plain(displayNames(nk, [id])[id] || DEFAULT_NAME)} 也會在 <t:${time}:${time > now + 43200 ? "f" : "t"}>（<t:${time}:R>）來${server}，已經有 ${same + 1} 人，有空的一起來打`;
     return `${plain(displayNames(nk, [id])[id] || DEFAULT_NAME)} <t:${time}:${time > now + 43200 ? "f" : "t"}>（<t:${time}:R>）會來${server}，有空的一起來打`;
   });
   return "{}";

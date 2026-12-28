@@ -4,10 +4,11 @@ namespace Luckfall.Client;
 
 /// <summary>把結算的紙牌存成圖片，方便傳給朋友看；有最佳一炸就再存一張動圖。</summary>
 /// <param name="card">紙牌的內容。</param>
-/// <param name="buttons">底下的按鈕列，最後一個是「存成圖片」；拍的時候換成場地、遊戲名稱與日期。</param>
-public sealed class Keepsake(Control card, HBoxContainer buttons)
+/// <param name="buttons">底下的按鈕列；拍的時候換成場地、遊戲名稱與日期。</param>
+/// <param name="press">「存成圖片」那顆按鈕，存好後會改上面的字。</param>
+public sealed class Keepsake(Control card, HBoxContainer buttons, Button press)
 {
-    private readonly Button _press = buttons.GetChild<Button>(-1);
+    private readonly Button _press = press;
     /// <summary>另外要從圖片裡拿掉的東西，朋友看了用不到。</summary>
     public Control[] Hide { private get; init; } = [];
     /// <summary>名次全部揭曉了沒；太早按就等一下再拍。</summary>

@@ -276,7 +276,7 @@ public partial class OptionsMenu(Settings settings) : Panel
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (!e.IsActionPressed(PlayerInput.Menu)) return;
+        if (!PlayerInput.IsBack(e)) return;
         GetViewport().SetInputAsHandled();
         _close();
     }
