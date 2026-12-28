@@ -149,6 +149,7 @@ public partial class Main : Node
         menu.OnlineRequested += () => ShowOnline(null);
         menu.MatchmakingRequested += () => ShowMatchmaking(null);
         menu.InviteAccepted += (room, url) => ShowMatchmaking(null, false, (room, url));
+        menu.ArenaAccepted += map => { StartSolo(map); (_setup, _again, _drafting) = (ShowSolo, () => StartSolo(map), false); };
         menu.FriendAccepted += (code, url) => ShowMatchmaking(null, false, friend: (code, url));
         SetMenu(menu);
         _updater?.AtMenu(menu);

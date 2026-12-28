@@ -253,13 +253,15 @@ public partial class ArenaEditor(int slot) : Panel
 
     private void Copy()
     {
-        Handheld.Give(_draft.ToCode());
-        Say("已複製，貼給朋友，對方按「貼上代碼」就能玩");
+        string text = ArenaGift.Text(_draft);
+        InviteClip.Finish(text);
+        Handheld.Give(text);
+        Say("已複製，貼給朋友，對方複製後打開遊戲就能玩");
     }
 
     private void Paste()
     {
-        if (ArenaDraft.FromCode(DisplayServer.ClipboardGet()) is { } draft) Replace(draft);
+        if (ArenaGift.Parse(DisplayServer.ClipboardGet()) is { } draft) Replace(draft);
         else Say("剪貼簿裡沒有場地代碼", true);
     }
 
