@@ -154,16 +154,16 @@ adb shell cat /data/data/$app/files/settings.cfg | grep 'room="AB3D"' || { echo 
 clean
 }
 
-# 在瀏覽器點朋友的連結：遊戲沒開時會打開，開著時切過來，主頁都有「加入房號」
+# 在瀏覽器點朋友的連結：遊戲沒開時會打開，開著時切過來，主頁都有「加好友」或「加入房號」
 linked() {
 adb shell am force-stop $app
 adb logcat -c
 adb shell cmd package query-activities --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d luckfall://join/AB3D | grep $app || { echo "系統不知道連結要交給遊戲"; return 1; }
-follow() { adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "luckfall://join/$1%40http%3A%2F%2F10.0.2.2%3A7350"; }
-follow AB3D; sleep 25
-shot 22-link
+follow() { adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "luckfall://$1%40http%3A%2F%2F10.0.2.2%3A7350"; }
+follow friend/H9RDCE; sleep 25
+shot 22-link-friend
 adb shell input keyevent HOME; sleep 3
-follow CD4E; sleep 8
+follow join/CD4E; sleep 8
 shot 23-link-again
 adb shell input tap $(at 236 314); sleep 20
 shot 24-link-joined

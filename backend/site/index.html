@@ -73,25 +73,38 @@
   const copy = document.getElementById("copy"), address = document.getElementById("address");
   // 朋友傳來的連結後面帶著房號
   onhashchange = () => location.reload();
-  let room = "";
+  let room = "", friend = "";
   try { room = decodeURIComponent(location.hash.slice(1)).toUpperCase(); } catch { }
-  if (/^[\p{L}\p{N}]{1,6}$/u.test(room)) {
+  if (/^FRIEND-[0-9A-Z]{6}$/.test(room)) [room, friend] = ["", room.slice(7)];
+  else if (!/^[\p{L}\p{N}]{1,6}$/u.test(room)) room = "";
+  const server = address.textContent, how = document.getElementById("how");
+  let text = server;
+  if (room) {
     document.getElementById("join").textContent = `二、朋友在房號 ${room} 等你`;
-    document.getElementById("how").textContent = "先按「複製」，再打開遊戲的「線上配對」，就會問你要不要加入。沒有出現的話，把它貼到「房號」欄，或第一次玩時的「填伺服器網址」：";
-    address.textContent = `${room}@${address.textContent}`;
+    how.textContent = "先按「複製」，再打開遊戲的「線上配對」，就會問你要不要加入。沒有出現的話，把它貼到「房號」欄，或第一次玩時的「填伺服器網址」：";
+    address.textContent = `${room}@${server}`;
+    text = `來玩奪運：${room}@${server}`;
+  } else if (friend) {
+    document.getElementById("join").textContent = "二、加朋友為好友";
+    how.textContent = `先按「複製」，再打開遊戲，主頁會出現「加好友」。沒有出現的話，到「線上配對」把伺服器換成 ${server}，再到「好友」填上這個代碼：`;
+    address.textContent = friend;
+    // 遊戲認得這種寫法，見 client/Backend/RoomInvite.cs 的 FriendCode
+    text = `加我當奪運好友！代碼 ${friend}，伺服器 ${server}`;
+  }
+  if (room || friend) {
     document.getElementById("play").hidden = true;
     if (/Android/.test(navigator.userAgent)) {
       // 手機上裝了 1.0.12 以後的遊戲就直接打開；沒裝的話，瀏覽器會改開後面那個網址，回到這一頁
-      const back = `${location.origin}/?missing#${encodeURIComponent(room)}`;
-      document.getElementById("open").href = `intent://join/${encodeURIComponent(address.textContent)}#Intent;scheme=luckfall;package=com.lazyrhythm.luckfall;S.browser_fallback_url=${encodeURIComponent(back)};end`;
+      const back = `${location.origin}/?missing${location.hash}`;
+      document.getElementById("open").href = `intent://${friend ? "friend" : "join"}/${encodeURIComponent(`${friend || room}@${server}`)}#Intent;scheme=luckfall;package=com.lazyrhythm.luckfall;S.browser_fallback_url=${encodeURIComponent(back)};end`;
       document.getElementById("opening").hidden = document.getElementById("manual").hidden = false;
-      document.getElementById("how").textContent = location.search === "?missing"
+      how.textContent = location.search === "?missing"
         ? "這支手機還不能直接打開遊戲。先下載安卓版，裝好後回來再按一次："
-        : "裝好遊戲後按這裡，主頁會出現「加入房號」。正在打的話，打完回主頁就看得到：";
+        : `裝好遊戲後按這裡，主頁會出現「${friend ? "加好友" : "加入房號"}」。正在打的話，打完回主頁就看得到：`;
     }
-  } else room = "";
+  }
   copy.onclick = async () => {
-    try { await navigator.clipboard.writeText(room ? `來玩奪運：${address.textContent}` : address.textContent); copy.textContent = "已複製"; }
+    try { await navigator.clipboard.writeText(text); copy.textContent = "已複製"; }
     catch { getSelection().selectAllChildren(address); copy.textContent = "已選取，請按 Ctrl+C"; }
   };
 </script>

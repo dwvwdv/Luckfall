@@ -31,7 +31,7 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         // 不在線上、或還沒加好友的人，用聊天軟體傳一行邀請最快
         _all = Ui.Dress(Ui.Button("全部邀請", InviteAll), Ui.Look.Main);
         _all.Visible = false;
-        string server = AccountFile.Show(backend.Url), page = backend.Server.Page && backend.Url.StartsWith("https://") ? backend.Url : "";
+        string server = AccountFile.Show(backend.Url), page = backend.PageUrl;
         // 網址太長時排不出來，就只留複製
         Button scan = Ui.Button(Handheld.Is ? "讓人掃碼" : "手機掃碼", () => { });
         if (QrCode.Make(RoomInvite.Scan(room, server, page)) is { } code)

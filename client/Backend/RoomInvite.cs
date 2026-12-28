@@ -28,15 +28,19 @@ public static partial class RoomInvite
     public static bool IsFromFriend(string text) => text.Length <= MaxLength * 2 && (text.Contains("奪運") || text.Contains("線上配對")) && Parse(text) != null;
 
     /// <summary>
-    /// 說明頁的「打開遊戲」交給安卓版的網址，換成和剪貼簿一樣的一行邀請。寫法和 backend/site/index.html 相同：luckfall://join/房號@伺服器。
+    /// 說明頁的「打開遊戲」交給安卓版的網址，換成和剪貼簿一樣的一行字。寫法和 backend/site/index.html 相同：
+    /// luckfall://join/房號@伺服器，或 luckfall://friend/好友代碼@伺服器。
     /// </summary>
-    /// <returns>不是邀請就回傳 null。</returns>
+    /// <returns>都不是就回傳 null。</returns>
     public static string? FromLink(string link)
     {
-        const string start = "luckfall://join/";
-        if (link.Length > MaxLength * 3 || !link.StartsWith(start, StringComparison.OrdinalIgnoreCase)) return null;
-        string text = Uri.UnescapeDataString(link[start.Length..]);
-        return Parse(text) is { } i ? $"來玩奪運：{i.Room}@{i.Server}" : null;
+        const string join = "luckfall://join/", friend = "luckfall://friend/";
+        if (link.Length > MaxLength * 3) return null;
+        if (link.StartsWith(join, StringComparison.OrdinalIgnoreCase))
+            return Parse(Uri.UnescapeDataString(link[join.Length..])) is { } i ? $"來玩奪運：{i.Room}@{i.Server}" : null;
+        if (!link.StartsWith(friend, StringComparison.OrdinalIgnoreCase) || Parse(Uri.UnescapeDataString(link[friend.Length..])) is not { } f) return null;
+        string text = FriendCode.Text(f.Room, f.Server);
+        return FriendCode.Parse(text) == f ? text : null;
     }
 
     // 房號前後可能黏著說明文字或標點，網址只收會出現的字元
@@ -49,7 +53,9 @@ public static partial class FriendCode
 {
     public const int Length = 6;
 
-    public static string Text(string code, string server) => $"加我當奪運好友！複製這一行再打開遊戲，按「加好友」就行。代碼 {code}，伺服器 {server}";
+    /// <param name="page">這台伺服器有說明頁時的網址，打開就知道去哪裡下載；沒有就是空白。</param>
+    public static string Text(string code, string server, string page = "") =>
+        $"加我當奪運好友！複製這一行再打開遊戲，按「加好友」就行。代碼 {code}，伺服器 {server}{(page == "" ? "" : $"　還沒有遊戲就先到 {page.TrimEnd('/')}/#friend-{code}")}";
 
     /// <returns>伺服器是原文，還沒檢查過。不是 <see cref="Text"/> 寫的就回傳 null，單獨的代碼也是。</returns>
     public static (string Code, string Server)? Parse(string text) =>
