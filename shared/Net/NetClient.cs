@@ -128,6 +128,9 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     /// <summary>分隊對戰時換到另一隊。</summary>
     public void PickSide(int team) => Send(Wire.Side(team), true);
 
+    /// <summary>把大家重新抽成兩隊。只有房主的會被接受。</summary>
+    public void DealSides() => Send(Wire.Deal(), true);
+
     /// <summary>請某人離開房間，以大廳名單上的名字指定。只有房主的會被接受。</summary>
     public void Evict(string seatName) => Send(Wire.Evict(seatName), true);
 

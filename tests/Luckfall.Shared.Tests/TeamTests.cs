@@ -157,6 +157,59 @@ public class TeamTests
     }
 
     [Fact]
+    public void Host_deals_new_sides_for_those_who_play()
+    {
+        var lan = new Lan(Short);
+        NetClient a = lan.Join(), b = lan.Join(), c = lan.Join(), d = lan.Join(), e = lan.Join();
+        int[] Sides() => [.. a.Lobby!.Seats.Select(s => s.Team)];
+        a.DealSides(); // 個人戰沒有隊伍
+        Assert.All(Sides(), t => Assert.Equal(Teams.None, t));
+        a.SetRoom(a.Lobby!.Settings with { Teamed = true });
+        e.Rest(true);
+        d.SetReady(true);
+        int[] before = Sides();
+        b.DealSides(); // 不是房主
+        Assert.Equal(before, Sides());
+        Assert.True(a.Lobby.Seats[3].Ready);
+
+        a.DealSides();
+        int[] after = Sides();
+        Assert.Equal(2, after.Take(4).Count(t => t == R));
+        Assert.NotEqual(before.Take(4).Select(t => t == before[0]), after.Take(4).Select(t => t == after[0]));
+        Assert.Equal(before[4], after[4]); // 先觀戰的人不動
+        Assert.DoesNotContain(a.Lobby.Seats, s => s.Ready);
+
+        foreach (NetClient n in (NetClient[])[c, d]) n.Rest(true);
+        a.DealSides(); // 只剩兩個人下場，怎麼分都一樣
+        Assert.Equal(after, Sides());
+        Assert.Equal(0, lan.Host.BadPackets);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void Dealt_sides_are_even_and_reach_every_split(int people)
+    {
+        var rng = new DetRandom(5);
+        int[] now = [.. Enumerable.Range(0, people).Select(i => i < people / 2 ? R : B)];
+        var seen = new HashSet<string>();
+        for (int n = 0; n < 4000; n++)
+        {
+            int[] next = Teams.Deal(now, rng);
+            Assert.InRange(next.Count(t => t == R) * 2 - people, -1, 1);
+            string split = string.Concat(next.Select(t => t == next[0] ? '同' : '異'));
+            Assert.NotEqual(string.Concat(now.Select(t => t == now[0] ? '同' : '異')), split);
+            seen.Add(split);
+            now = next;
+        }
+        Assert.Equal(people switch { 3 => 3, 4 => 3, 7 => 35, _ => 35 }, seen.Count);
+        // 全擠在同一隊時也分得開
+        Assert.Equal(people / 2, Teams.Deal([.. Enumerable.Repeat(R, people)], rng).GroupBy(t => t).Min(g => g.Count()));
+    }
+
+    [Fact]
     public void Public_rooms_stay_free_for_all()
     {
         var lan = new Lan(Short with { LengthLocked = true });

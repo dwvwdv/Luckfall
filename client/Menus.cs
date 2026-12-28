@@ -144,7 +144,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     private readonly MapCard.Thumb _thumb = new();
     private Seat[] _seats = [];
     private Label _vacant = null!;
-    private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!, _side = null!, _open = null!, _twist = null!, _series = null!, _rest = null!;
+    private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!, _side = null!, _open = null!, _deal = null!, _twist = null!, _series = null!, _rest = null!;
 
     public event Action? LeaveRequested, ChatRequested;
     /// <summary>我在大廳等的時候有人進來。</summary>
@@ -164,7 +164,19 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         box.AddThemeConstantOverride("separation", 8);
         var title = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         title.AddThemeConstantOverride("separation", 0);
-        foreach (Label l in (Label[])[Ui.Text("大廳", 48, Palette.Cinnabar), _status = Ui.Text("連線中……", 24, Palette.Ink), _place = Ui.Text("", 24, Palette.InkSoft)]) title.AddChild(l);
+        // 設定那一排已經滿了，不是每次都用得到的放在標題旁邊；比標題矮，出現時整頁不會變高
+        _rest = Ui.Small("", () => { if (Lobby is { } l) session.Client.Rest(!l.Seats[l.LocalSeat].Rest); });
+        _deal = Ui.Small("重新分隊", session.Client.DealSides);
+        foreach (Button b in (Button[])[_rest, _deal])
+        {
+            (b.CustomMinimumSize, b.Visible, b.SizeFlagsVertical) = (new(124, 0), false, SizeFlags.ShrinkCenter);
+            foreach (string state in (string[])["normal", "hover", "pressed"]) b.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 16, 7));
+        }
+        HBoxContainer heading = Ui.Row(Ui.Text("大廳", 48, Palette.Cinnabar), _rest, _deal);
+        (heading.Alignment, heading.SizeFlagsHorizontal) = (BoxContainer.AlignmentMode.Begin, SizeFlags.Fill);
+        heading.AddThemeConstantOverride("separation", 16);
+        title.AddChild(heading);
+        foreach (Label l in (Label[])[_status = Ui.Text("連線中……", 24, Palette.Ink), _place = Ui.Text("", 24, Palette.InkSoft)]) title.AddChild(l);
         // 設定那一排已經滿了，玩法和系列賽放在標題右邊
         _twist = Setting("玩法", s => s with { Twist = (Twist)(((int)s.Twist + 1) % Twists.All.Count) });
         _series = Setting("系列賽", s => s with { Series = RoomSettings.NextSeries(s.Series) });
@@ -189,12 +201,6 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         (_vacant.VerticalAlignment, _vacant.SizeFlagsVertical) = (VerticalAlignment.Center, SizeFlags.ExpandFill);
         seats.AddChild(_vacant);
         _picker = new(settings);
-        _rest = Ui.Small("", () => { if (Lobby is { } l) session.Client.Rest(!l.Seats[l.LocalSeat].Rest); });
-        _rest.CustomMinimumSize = new(124, 0);
-        // 疊在職業說明的右下角，那裡本來就空著，不會把整頁撐高
-        // 比一般的小按鈕矮一點，才不會壓到下面那排設定
-        foreach (string state in (string[])["normal", "hover", "pressed"]) _rest.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 16, 7));
-        _picker.AddCorner(_rest);
         _picker.Dressed += () => session.Dress(settings);
         _picker.Picked += p => { if (session.Client.State == NetState.Lobby) session.Client.Pick(p); };
         HBoxContainer middle = Ui.Row(_table = Ui.Plate(seats, "inset", 12), _picker);
@@ -466,6 +472,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         int team = lobby.Seats[lobby.LocalSeat].Team;
         _side.Visible = team != Teams.None;
         if (_side.Visible) _side.Text = $"換到{Teams.Names[Teams.Other(team)]}";
+        _deal.Visible = lobby.IsHost && team != Teams.None && playing.Length >= Teams.DealFrom;
         // 開打後的位置：先觀戰的人不下場，排在最後
         int[] lineup = [.. Enumerable.Range(0, lobby.Seats.Length).OrderBy(i => lobby.Seats[i].Rest)];
         // 練習中的顏色由那一局決定
