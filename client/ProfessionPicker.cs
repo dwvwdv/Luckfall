@@ -29,7 +29,8 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
             if (_drawn == value) return;
             _drawn = value;
             _cards.Modulate = new(1, 1, 1, value ? .45f : 1);
-            Describe();
+            // 頁面還沒排好就設定時，排好後自己會寫
+            if (IsNodeReady()) Describe();
         }
     }
 

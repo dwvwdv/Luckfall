@@ -322,11 +322,12 @@ def rush():
 
 # 各泛音的音量
 FLUTE = [1, .32, .12, .05, .02]
+SUONA = [.55, 1, .9, .62, .5, .3, .22, .14, .08]
 ERHU = [1, .75, .6, .42, .34, .2, .14, .1, .06, .04]
 
 
 def sing(notes, beat, partials, breath, source):
-    """笛子或二胡的一整條旋律：音與音之間滑過去，長音才加顫音。notes 為 (拍, 拍長, 音級)。"""
+    """笛子、二胡或嗩吶的一整條旋律：音與音之間滑過去，長音才加顫音。notes 為 (拍, 拍長, 音級)。"""
     end = max(at + held for at, held, _ in notes) * beat + .5
     t = seconds(end)
     pitch, loud = np.zeros(len(t)), np.zeros(len(t))
@@ -412,17 +413,43 @@ def stream():
     loop("stream", beat * 4 * bars, layers, 3, .58)
 
 
-def home():
-    """主頁與大廳的配樂：慢板，笛子主奏，古箏只點幾個音。"""
-    length, layers = homely(60 / 69)
-    loop("home", length, layers, 3, .45)
+def fair():
+    """市集、戲台與節慶場地的配樂：嗩吶和古箏一問一答，底下是鑼鼓。長度與速度必須和 music 相同。用自己的亂數。"""
+    beat, bars = 60 / 104, 16
+    own = np.random.default_rng(89)
+    dong, qiang = luogu(own)
+    phrases = [
+        [(0, .5, 5), (.5, .5, 7), (1, 1, 8), (2, .5, 7), (2.5, .5, 8), (3, 1, 9)], [(0, .5, 8), (.5, .5, 7), (1, .5, 5), (1.5, .5, 7), (2, 1.6, 5)],
+        [(0, .5, 5), (.5, .5, 7), (1, 1, 8), (2, .5, 9), (2.5, .5, 10), (3, 1, 9)], [(0, .5, 8), (.5, .5, 9), (1, .5, 8), (1.5, .5, 7), (2, 1.6, 8)],
+        [(0, 1.5, 10), (1.5, .5, 9), (2, .5, 8), (2.5, .5, 9), (3, 1, 7)], [(0, 1.5, 9), (1.5, .5, 8), (2, .5, 7), (2.5, .5, 8), (3, 1, 5)],
+        [(0, .5, 5), (.5, .5, 7), (1, .5, 8), (1.5, .5, 9), (2, .5, 8), (2.5, .5, 7), (3, 1, 6)], [(0, .5, 5), (.5, .5, 4), (1, 2.4, 5)],
+    ]
+    bass = [0, 0, 3, 3, 0, 2, 1, 0]
+    # 第二遍的前四小節換古箏接話，嗩吶一直響會膩
+    lead = [(bar * 4 + b, held, d) for bar in range(bars) if not 8 <= bar < 12 for b, held, d in phrases[bar % 8]]
+    layers = [(0, .042, sing(lead, beat, SUONA, .03, own))]
+    for bar in range(bars):
+        at, answer, low = bar * 4 * beat, 8 <= bar < 12, bass[bar % 8]
+        for b, held, d in phrases[bar % 8]:
+            layers.append((at + b * beat, .5 if answer else .22, pluck(note(d), 1.6, .55, own)))
+            if answer:
+                layers.append((at + (b + .25) * beat, .22, pluck(note(d + 5), .9, .4, own)))
+        # 反拍的和弦讓它跳起來
+        for b in (.5, 1.5, 2.5, 3.5):
+            layers += [(at + b * beat, .15, pluck(note(low + 5 + d), .5, .4, own)) for d in (0, 2)]
+        for b in (0, 1.5, 2) if bar % 2 else (0, 2, 3.5):
+            layers.append((at + b * beat, .6, pluck(note(low, 98.0), 1.8, .15, own)))
+        # 咚、咚咚鏘；每四小節收一次「咚鏘咚鏘咚咚鏘」
+        end = bar % 4 == 3
+        for b, high in ((0, 120), (.5, 160), (1, 120), (2, 120), (2.5, 160)) if end else ((0, 120), (1, 160), (1.5, 160), (3, 160)):
+            layers.append((at + b * beat, .2, dong(high)))
+        for b in (1.5, 3) if end else (2,):
+            layers.append((at + b * beat, .17 if end else .11, qiang()))
+    loop("fair", beat * 4 * bars, layers, 3, .44)
 
 
-def feast():
-    """過年那幾天的主頁配樂：同一首曲子奏快一點，加上咚咚鏘的鑼鼓。用自己的亂數。"""
-    beat = 60 / 92
-    length, layers = homely(beat)
-    own = np.random.default_rng(73)
+def luogu(own):
+    """鑼鼓的兩種聲音：「咚」與「鏘」。"""
     env = lambda n, k: np.exp(-seconds(n) * k)
     noise = lambda n: own.uniform(-1, 1, int(n * RATE))
 
@@ -433,6 +460,21 @@ def feast():
         """小鑼尾音往上翹，再疊一片鈸。"""
         hiss = noise(.35)
         return mix(.7, (0, .55, sweep(.7, 560, 640, 9) * env(.7, 8)), (0, .3, bell(.7, 640, GONG, 7)), (0, .3, (hiss - lowpass(hiss, 4500)) * env(.35, 14)))
+
+    return dong, qiang
+
+
+def home():
+    """主頁與大廳的配樂：慢板，笛子主奏，古箏只點幾個音。"""
+    length, layers = homely(60 / 69)
+    loop("home", length, layers, 3, .45)
+
+
+def feast():
+    """過年那幾天的主頁配樂：同一首曲子奏快一點，加上咚咚鏘的鑼鼓。用自己的亂數。"""
+    beat = 60 / 92
+    length, layers = homely(beat)
+    dong, qiang = luogu(np.random.default_rng(73))
 
     # 咚咚鏘、咚咚鏘、咚鏘咚鏘咚咚鏘，四小節一輪
     drums = [0, 1, 4, 5, 8, 10, 12, 12.5, 13]
@@ -662,6 +704,7 @@ if __name__ == "__main__":
     rush()
     night()
     stream()
+    fair()
     home()
     ambience()
     deep()
