@@ -253,6 +253,9 @@ public partial class MatchView : Node2D
             if (!_bombPrev.ContainsKey(b.Id)) _poses[b.OwnerId] = (Art.Pose.Throw, _time);
         foreach (GameEvent e in events)
             if (e.Kind == EventKind.SkillUsed && (Profession)e.Amount != Profession.Commoner) _poses[e.PlayerId] = (Art.Pose.Cast, _time);
+        // 倒數到二時互相作揖，請指教；倒數時還不能動，不會打斷誰
+        if (next.Phase == MatchPhase.Countdown && Second(next.CountdownLeft) == 2 && Second(_prev.CountdownLeft) != 2 && next.Players.Length > 1 && !Staged)
+            foreach (PlayerView p in next.Players) _poses[p.Id] = (Art.Pose.Salute, _time);
         if (next.Phase == MatchPhase.Finished && _prev.Phase != MatchPhase.Finished && next.Players.Length > 1 && !Staged)
             foreach (PlayerView p in next.Players) _poses[p.Id] = (Won(p) ? Art.Pose.Victory : Art.Pose.Salute, _time);
         foreach (GameEvent e in events)

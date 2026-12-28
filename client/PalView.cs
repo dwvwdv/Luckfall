@@ -38,6 +38,9 @@ public sealed class PalView
         if (pal > 0) ((AtlasTexture)picture.Texture).Region = Region(pal, 0);
     }
 
+    /// <summary>讓 <see cref="Picture"/> 拍翅膀。</summary>
+    public static void Animate(TextureRect picture, int pal, float time) => ((AtlasTexture)picture.Texture).Region = Region(pal, (int)(time * 5) % Frames);
+
     /// <summary>頒獎台上，在得獎人肩膀旁邊上下飄。</summary>
     public static void Stand(CanvasItem c, int pal, Vector2 feet, float time)
     {

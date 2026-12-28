@@ -21,6 +21,8 @@ func _run() -> void:
 	await _wait(.1)
 	root.size = PHONE if phone else DESKTOP
 	_seed_career()
+	# 當成很後面的版本，「新東西」才會是還沒出版的那一筆：各線都會往裡面加字，擠出畫面要在出版前發現
+	ProjectSettings.set_setting("application/config/version", "99.0.0")
 	change_scene_to_file("res://client/Main.tscn")
 	await _wait(1.5)
 	# 第一次打開時可能疊著「新東西」
@@ -31,6 +33,8 @@ func _run() -> void:
 		print("MENUS_FAILED" if _failed else "MENUS_OK")
 		quit(1 if _failed else 0)
 		return
+	await _open("版本 99.0.0", "新東西")
+	await _open("知道了", "主頁")
 
 	await _open("玩法", "玩法說明")
 	for tab: String in ["規則與機關", "職業"]: await _open(tab, "玩法說明・" + tab)
