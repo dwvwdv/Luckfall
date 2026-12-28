@@ -15,7 +15,7 @@ case ${1:-} in
 CREATE TEMP VIEW played AS SELECT (m.value->>'map')::int AS map, (p->>'profession')::int AS job, (p->>'rank')::int AS rank, jsonb_array_length(m.value->'players') AS size,
   (p->>'hits')::int AS hits, (p->>'taken')::int AS taken, m.key, (m.value->>'seconds')::numeric / 60 AS minutes
 FROM storage m, jsonb_array_elements(m.value->'players') p
-WHERE m.collection = 'matches' AND p->>'userId' IS NOT NULL AND NOT coalesce((p->>'left')::boolean, false) AND jsonb_array_length(m.value->'players') > 1 AND (m.value->>'seconds')::int > 0;
+WHERE m.collection = 'matches' AND p->>'userId' IS NOT NULL AND NOT coalesce((p->>'left')::boolean, false) AND NOT coalesce((p->>'idle')::boolean, false) AND jsonb_array_length(m.value->'players') > 1 AND (m.value->>'seconds')::int > 0;
 SELECT format('真人打完的共 %s 人次。勝過對手是名次在後面的人占多少，各職業差不多強時都接近，不到 100 人次的先別當真', count(*)) FROM played;
 \echo
 \echo 職業　　　人次　奪運　勝過對手　每分鐘炸中　每分鐘被炸
