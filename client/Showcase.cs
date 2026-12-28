@@ -22,6 +22,7 @@ public partial class Showcase : SubViewportContainer
 
     /// <summary>每次開遊戲只介紹一次今日場地，其餘時間輪流播內建的。</summary>
     private static bool _introduced;
+    private static bool _greeted;
 
     public override void _Ready()
     {
@@ -47,7 +48,11 @@ public partial class Showcase : SubViewportContainer
     private void Open()
     {
         _view?.QueueFree();
-        ArenaDraft? today = !_introduced && FreshArena.Today() is { IsCompletedSuccessfully: true, Result: { } draft } ? draft : null;
+        // 過節時先播應景的那張，今日場地排在它後面
+        Festival? feast = _greeted ? null : Festival.On(DateOnly.FromDateTime(DateTime.Now));
+        _greeted = true;
+        if (feast != null) _map = Enumerable.Range(0, Maps.All.Count).First(i => Maps.All[i].Name == feast.Map);
+        ArenaDraft? today = feast == null && !_introduced && FreshArena.Today() is { IsCompletedSuccessfully: true, Result: { } draft } ? draft : null;
         _introduced |= today != null;
         ArenaMap map = today?.Build() ?? Maps.All[_map];
         _match = new(map, Players, (Profession)Random.Shared.Next(Professions.All.Count), BotLevel.Normal, (ulong)Random.Shared.NextInt64(), true,
