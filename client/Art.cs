@@ -147,9 +147,10 @@ public static class Art
     private static Texture2D Load(string path) => GD.Load<Texture2D>($"res://assets/{path}.png");
 
     /// <summary>這名玩家的角色圖集：衣服換成他在氣運榜上的顏色，同職業的人也分得出來。</summary>
-    public static Texture2D Sheet(Profession job, int player)
+    public static Texture2D Sheet(Profession job, int player) => Sheet(job, Palette.Players[player]);
+
+    public static Texture2D Sheet(Profession job, Color dye)
     {
-        Color dye = Palette.Players[player];
         if (Dyed.TryGetValue((job, dye), out Texture2D? done)) return done;
         Image from = Pixels(Skins[(int)job]);
         int w = from.GetWidth(), h = from.GetHeight();
@@ -254,6 +255,15 @@ public static class Art
             if (rim is { } color) c.DrawTextureRectRegion(Rims[(int)p.Profession], to, from, color);
             c.DrawTextureRectRegion(Sheet(p.Profession, p.Id), to, from, tint);
         }
+    }
+
+    /// <summary>不在對局裡的角色：剛換裝扮時做一次勝利動作，再回到待機。</summary>
+    /// <param name="dye">沒指定就是職業原本的衣服。</param>
+    public static void DrawFigure(CanvasItem c, Profession job, Color? dye, Vector2 feet, float since)
+    {
+        int step = (int)(since * 9);
+        (int row, int frame) = step < 7 ? (6, step) : (0, (int)(since * 4) % 4);
+        c.DrawTextureRectRegion(dye is { } color ? Sheet(job, color) : Skins[(int)job], new(feet - new Vector2(Cell / 2, FootY), Cell, Cell), new(frame * Cell, row * Cell, Cell, Cell));
     }
 
     /// <summary>選職業用的半身像，取待機第一格。</summary>

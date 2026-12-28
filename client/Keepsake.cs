@@ -105,7 +105,7 @@ public sealed class Keepsake(Control card, HBoxContainer buttons)
     }
 
     /// <returns>存好的完整路徑；圖片資料夾寫不進去就改存遊戲自己的資料夾，都不行則為 null。</returns>
-    private static string? Write(Image shot)
+    public static string? Write(Image shot)
     {
         foreach (string home in (string[])[OS.GetSystemDir(OS.SystemDir.Pictures), Handheld.Is ? OS.GetSystemDir(OS.SystemDir.Pictures, false) : OS.GetUserDataDir()])
         {
