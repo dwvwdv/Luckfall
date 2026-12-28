@@ -318,6 +318,12 @@ def pals():
         # 小祥龍
         ["............", ".........g.g", "........kkkk", ".......kLLpk", "..kk...kLLLk", ".kLLk..kllk.", "kLkkLk.kLk..", "kk.kllkkLk..", "....kLLLk...", ".....klk....", "............", "............"],
         ["............", "............", ".........g.g", "........kkkk", "kk.....kLLpk", "kLk..kkkLLLk", ".kLkkLLkllk.", "..kLLkkLLk..", "...kk..kk...", "............", "............", "............"],
+        # 小風車
+        ["...kk..kkk..", "..krrkkbbk..", "..krrrkbbbk.", "...krrkbbk..", ".kkkkkykkkk.", ".kbbbkkrrrk.", "..kbbkkrrk..", "...kk.kkk...", ".....kPk....", ".....kPk....", ".....kPk....", "......k....."],
+        ["....kkkk....", "...krrrrkk..", ".kkkrrrkbbk.", "kbbbkkkkbbbk", "kbbbbkykbbbk", ".kbbkkkkrkk.", "..kkkrrrrk..", "....kkkkk...", ".....kPk....", ".....kPk....", ".....kPk....", "......k....."],
+        # 月兔
+        [".......kk.kk", ".......kpkpk", ".......kpkpk", ".......kpkpk", "...kkkkkpppk", "..kppppppkpk", ".kpppppppppr", "kpppppppPkk.", "kpppPPppPk..", ".kpppkkppk..", "..kkk..kk...", "............"],
+        ["............", ".....kk.kk..", ".....kpkkpk.", "......kpkpk.", "...kkkkkpppk", "..kppppppkpk", ".kpppppppppr", "kppppppppkk.", "kpppPPpppk..", ".kkkkkkkpk..", ".......kk...", "............"],
     )])
 
 
