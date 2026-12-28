@@ -528,8 +528,8 @@ public static class Maps
 
     public static readonly List<ArenaMap> All = [Courtyard, Market, Cliff, Grotto, Ferry, Teahouse, Stage, Lanterns, FrozenRiver, Beacon, Leitai, Dyeworks, BambooGrove, NewYearEve, DragonPalace, HotSpring, CloudSea];
 
-    /// <summary>兩、三人局還算熱鬧的場地，每人每分鐘命中都在 2.2 以上；其餘的人少時太空。</summary>
-    private static readonly ArenaMap[] ForFew = [Market, Grotto, Ferry, Teahouse, Lanterns, FrozenRiver, Beacon, Leitai, NewYearEve];
+    /// <summary>兩、三人局還算熱鬧的場地，每人每分鐘命中都在 1.85 以上；其餘的人少時太空。龍宮的命中有三成是自己炸到自己，不算。</summary>
+    private static readonly ArenaMap[] ForFew = [Market, Grotto, Ferry, Teahouse, Lanterns, Beacon, Leitai, BambooGrove, NewYearEve];
 
     /// <summary>這個人數適不適合這張場地。只影響輪替與隨機，自己指定時不限制。</summary>
     public static bool Suits(ArenaMap map, int players) => players <= 3 ? ForFew.Contains(map) : players < 7 || map != Leitai && map != NewYearEve;

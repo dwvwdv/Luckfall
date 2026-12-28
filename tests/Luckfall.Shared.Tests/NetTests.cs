@@ -323,7 +323,7 @@ public class NetTests(ITestOutputHelper output)
             played.Add(clients[0].Map);
             Assert.Equal(2, net.Host.Sim!.Players.Count);
         }
-        Assert.Equal([Maps.Market, Maps.Grotto, Maps.Ferry, Maps.Teahouse, Maps.Lanterns, Maps.FrozenRiver, Maps.Beacon, Maps.Leitai, Maps.NewYearEve], played);
+        Assert.Equal([Maps.Market, Maps.Grotto, Maps.Ferry, Maps.Teahouse, Maps.Lanterns, Maps.Beacon, Maps.Leitai, Maps.BambooGrove, Maps.NewYearEve], played);
     }
 
     [Fact]
