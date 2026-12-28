@@ -1095,6 +1095,7 @@ public partial class Hud : CanvasLayer
         private float _pulse;
         private int _slot = -1, _held;
         private bool _gained, _mine, _solid;
+        private StyleBoxFlat? _box;
         private Color _own;
 
         public BoardRow()
@@ -1141,7 +1142,9 @@ public partial class Hud : CanvasLayer
         private void Dress(bool solid)
         {
             _solid = solid;
-            AddThemeStyleboxOverride("panel", (_mine, solid) switch { (true, true) => MineSolid, (true, _) => Mine, (_, true) => OtherSolid, _ => Other });
+            StyleBoxFlat box = (_mine, solid) switch { (true, true) => MineSolid, (true, _) => Mine, (_, true) => OtherSolid, _ => Other };
+            // 換底板會讓整列重排，每個 tick 都換的話八列加起來很花時間
+            if (_box != box) AddThemeStyleboxOverride("panel", _box = box);
         }
 
         private static StyleBoxFlat Solid(StyleBoxFlat from)
