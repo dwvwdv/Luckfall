@@ -525,6 +525,7 @@ public partial class Main : Node
         {
             PalOf = PalOf,
             Feat = feat,
+            Untried = _session?.Client.Watching != true && !_dev.Demo && Crew == 1 && _settings.TutorialDone && Career.Untried(first.Players[_match!.LocalId].Profession),
             Crew = Crew,
             Cooldown = Cooldown,
             Exchange = () => _view?.Exchange ?? [],
