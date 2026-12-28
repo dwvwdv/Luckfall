@@ -364,6 +364,29 @@ public class NetTests(ITestOutputHelper output)
         Assert.True(me.Motion.Prev.HasFlag(Buttons.Up | Buttons.Bomb));
     }
 
+    [Fact]
+    public void Dropping_through_is_still_a_drop_when_piled_up_inputs_are_merged()
+    {
+        var (net, clients) = StartMatch(1);
+        while (net.Host.Sim is not { Phase: MatchPhase.Playing }) net.Tick();
+        PlayerState me = net.Host.Sim.Players[0];
+        net.Host.Receive(clients[0].Connection, Wire.Input(100, [Buttons.None, Buttons.Down | Buttons.Jump, .. Enumerable.Repeat(Buttons.None, 6)]));
+        for (int i = 0; i < 5 && !me.Motion.Prev.HasFlag(Buttons.Jump); i++) net.Tick();
+        Assert.True(me.Motion.Prev.HasFlag(Buttons.Down | Buttons.Jump));
+    }
+
+    [Fact]
+    public void Pressing_down_while_holding_jump_does_not_become_a_drop_when_merged()
+    {
+        var (net, clients) = StartMatch(1);
+        while (net.Host.Sim is not { Phase: MatchPhase.Playing }) net.Tick();
+        PlayerState me = net.Host.Sim.Players[0];
+        net.Host.Receive(clients[0].Connection, Wire.Input(100, [Buttons.Jump, Buttons.Down | Buttons.Jump, .. Enumerable.Repeat(Buttons.None, 6)]));
+        for (int i = 0; i < 5 && !me.Motion.Prev.HasFlag(Buttons.Jump); i++) net.Tick();
+        Assert.True(me.Motion.Prev.HasFlag(Buttons.Jump));
+        Assert.False(me.Motion.Prev.HasFlag(Buttons.Down));
+    }
+
     [Theory]
     [InlineData(1, 0, 0f, 2.2, .002)]    // 網路穩定時不必多等
     [InlineData(1, 1, .02f, 4, .003)]
