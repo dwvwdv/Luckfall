@@ -140,8 +140,11 @@ clean
 invited() {
 adb shell "am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '來玩奪運！複製這一行再打開遊戲，按「加入」就能進來：AB3D@http://10.0.2.2:7350'"
 sleep 5
-tap_text "copy" || { shot failed-copy; return 1; }
+# 模擬器附的 Drive 可以把收到的文字放進剪貼簿
+tap_text "copy to clipboard" || { shot failed-copy; return 1; }
 sleep 2
+tap_text "just once" || { shot failed-copy; return 1; }
+sleep 4
 launch
 sleep 20
 shot 20-invited
