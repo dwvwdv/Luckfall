@@ -50,6 +50,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     public static float Bottom { get; private set; }
     /// <summary>現在有幾個人在找對手，或在開放的房間裡等人；不知道時是 0。</summary>
     public static int Waiting { get; private set; }
+    /// <summary>已經說過有人在等。</summary>
+    private bool _crowd;
     /// <summary>有新的邀請或好友申請。</summary>
     public event Action? Called;
 
@@ -177,6 +179,15 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             {
                 _plans[coming.Id] = coming.Plan;
                 (_notice, _shown) = ($"{coming.Name} {BackendMenu.PlanText(coming.Plan)} 會來", 0);
+                return;
+            }
+            // 主選單的按鈕上已經寫著，在單機頁或剛打完單機時才說；等的人走光了再有人來才會再說
+            if (Waiting == 0) _crowd = false;
+            else if (Showcase.OnScreen) _crowd = true;
+            else if (!_crowd)
+            {
+                _crowd = true;
+                (_notice, _shown) = ($"線上有 {Waiting} 人在等，回主選單就能一起打", 0);
                 return;
             }
             if (await Overtaken() is { } passed && _host == null) (_notice, _shown) = (passed, 0);

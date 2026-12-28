@@ -16,7 +16,7 @@ public static class Shouts
     ];
     /// <summary>每句用前四句裡哪一句的聲音。</summary>
     private static readonly int[] Voices = [0, 1, 2, 3, 2, 1, 0, 2, 0, 3, 3, 1, 0, 1, 3, 0];
-    public const int GoodFortune = 0, GiveItBack = 1, CloseCall = 2, Thanks = 3;
+    public const int GoodFortune = 0, GiveItBack = 1, CloseCall = 2, Thanks = 3, CatchMe = 4, DontRun = 5, Haha = 12, NoWay = 13, SpareMe = 14;
 
     /// <summary>每個人能放在按鍵上的句數。</summary>
     public const int Slots = 4;
@@ -77,6 +77,10 @@ public sealed class BotShouts(ulong seed)
     private const float Chance = .12f;
     /// <summary>所有電腦共用的間隔，免得混戰時此起彼落。</summary>
     private const int QuietTicks = 8 * MatchConfig.TickRate;
+    /// <summary>一次掉這麼多氣運算慘。</summary>
+    private const int Heavy = 40;
+    private static readonly int[] Robbed = [Shouts.GiveItBack, Shouts.GiveItBack, Shouts.DontRun], Ruined = [Shouts.NoWay, Shouts.SpareMe, Shouts.GiveItBack],
+        Scored = [Shouts.Thanks, Shouts.GoodFortune, Shouts.CatchMe], Swept = [Shouts.Haha, Shouts.GoodFortune], Saved = [Shouts.CloseCall, Shouts.CloseCall, Shouts.CatchMe];
     private readonly DetRandom _rng = new(seed);
     private int _quiet;
 
@@ -91,8 +95,10 @@ public sealed class BotShouts(ulong seed)
             int id = victim ? e.PlayerId : e.OtherId;
             if (id < 0 || !isBot(id)) continue;
             _quiet = QuietTicks;
-            return new(id, e.Kind == EventKind.Warded ? Shouts.CloseCall : victim ? Shouts.GiveItBack
-                : _rng.NextFloat() < .5f ? Shouts.Thanks : Shouts.GoodFortune);
+            int[] fitting = e.Kind == EventKind.Warded ? Saved
+                : victim ? e.Amount >= Heavy ? Ruined : Robbed
+                : events.Count(o => o.Kind == EventKind.PlayerHit && o.OtherId == id && o.PlayerId != id) > 1 ? Swept : Scored;
+            return new(id, fitting[Math.Min((int)(_rng.NextFloat() * fitting.Length), fitting.Length - 1)]);
         }
         return null;
     }

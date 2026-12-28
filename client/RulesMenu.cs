@@ -33,13 +33,17 @@ public partial class RulesMenu : Panel
         })]);
         VBoxContainer places = Column("機關",
             Words("大鼓、布棚、染缸會把人彈高，按住跳躍可乘著氣流上樓"),
-            Words("滾動的地面與橫風會帶著人和爆竹走，冰面煞不住"),
+            Words("滾動的地面與橫風會帶著人和爆竹走，冰面煞不住，雲台會散開"),
             Words("水裡走得慢但跳得高，洞口通往對面，屏風擋得住爆炸"));
+        VBoxContainer talk = Column("說話",
+            Words(PlayerInput.UsingTouch ? "點上方的「喊」挑一句，連線時還能打字" : PlayerInput.UsingPad ? "推右類比喊一句，朋友都看得到" : $"按 {PlayerInput.ShoutKeyNames()} 喊一句，連線時按 Enter 打字"),
+            Words("想換句子到「設定」的「喊話」"));
         var left = new VBoxContainer();
         var right = new VBoxContainer();
         foreach (VBoxContainer side in (VBoxContainer[])[left, right]) side.AddThemeConstantOverride("separation", 10);
         left.AddChild(rules);
         left.AddChild(bags);
+        left.AddChild(talk);
         right.AddChild(jobs);
         right.AddChild(places);
         HBoxContainer body = Ui.Row(left, right);
