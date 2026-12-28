@@ -44,6 +44,10 @@ public sealed class PalView
         if (pal > 0) c.DrawTextureRectRegion(Sheet, new Rect2((feet + new Vector2(-20, -29 + Mathf.Sin(time * 3) * 2)).Round(), Vector2.One * Size), Region(pal, (int)(time * 5) % Frames));
     }
 
+    /// <summary>介面上單獨露臉，放大兩倍，在 <paramref name="center"/> 上下飄。</summary>
+    public static void Show(CanvasItem c, int pal, Vector2 center, float time) =>
+        c.DrawTextureRectRegion(Sheet, new Rect2((center - Vector2.One * Size + new Vector2(0, Mathf.Sin(time * 4) * 2)).Round(), Vector2.One * Size * 2), Region(pal, (int)(time * 5) % Frames));
+
     /// <summary>身體換了編號，跟班的位置跟著搬過去。</summary>
     public void Rename((int From, int To)[] keys)
     {

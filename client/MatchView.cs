@@ -7,7 +7,7 @@ namespace Luckfall.Client;
 public partial class MatchView : Node2D
 {
     /// <summary>重播時拉近，看得清楚是誰炸到誰。</summary>
-    private float CloseUp => Watch == null ? 2 : Closest;
+    private float CloseUp => Fixed?.Zoom ?? (Watch == null ? 2 : Closest);
     /// <summary>重播時一個像素放大幾倍。</summary>
     public int Closest { private get; init; } = 3;
     /// <summary>現在的倍率；開局先縮小看全場，再拉近自己。</summary>
@@ -166,6 +166,7 @@ public partial class MatchView : Node2D
             Zoom = Vector2.One * Zoom, LimitLeft = 0, LimitTop = -(int)(TopBar / Zoom),
             LimitRight = (int)map.PixelWidth + (Staged ? 0 : BoardMargin), LimitBottom = (int)(map.PixelHeight + BottomBar / Zoom),
         };
+        if (Fixed != null) (_camera.LimitTop, _camera.LimitBottom) = (0, (int)map.PixelHeight);
         AddChild(_camera);
         foreach (Pointer pointer in _pointers) AddChild(pointer);
         _camera.Position = Whole ? Crowd() : Aim(V(first.Players[localId].Pos));
@@ -201,9 +202,11 @@ public partial class MatchView : Node2D
     public int BottomBar { private get; init; }
 
     /// <summary>只是給人看的：主頁上的對局與賽後重播。</summary>
+    /// <summary>看示範時鏡頭固定對準這一點與倍率，不跟著人。</summary>
+    public (Vector2 Center, float Zoom)? Fixed { private get; init; }
     private bool Staged => Showcase || Watch != null;
 
-    private Vector2 Aim(Vector2 feet) => Watch is { } spot ? (feet + new Vector2(0, -30)).Lerp(spot, .7f) : feet + new Vector2(0, -30);
+    private Vector2 Aim(Vector2 feet) => Fixed?.Center ?? (Watch is { } spot ? (feet + new Vector2(0, -30)).Lerp(spot, .7f) : feet + new Vector2(0, -30));
 
     private ArenaView _arena = null!;
     private CritterView? _critters;
