@@ -68,7 +68,8 @@ const WEEK_ORIGIN = 3 * 86400 + 16 * 3600;
 interface JobStats { matches: number; wins: number }
 /** weekWins 只在 week 是本週時有效；jobs 以職業編號為鍵。早期的資料沒有這三欄。 */
 interface Stats { matches: number; wins: number; bestLuck: number; week?: number; weekWins?: number; jobs?: { [profession: string]: JobStats } }
-interface HistoryEntry { matchId: string; time: number; map: number; rank: number; players: number; luck: number; profession: number; ranked: boolean }
+/** 分隊局才有 team 與 side：自己在哪一隊、哪一隊贏（0 是平手）。 */
+interface HistoryEntry { matchId: string; time: number; map: number; rank: number; players: number; luck: number; profession: number; ranked: boolean; team?: number; side?: number }
 interface GameServer { id: string; host: string; port: number; rooms: number; maxRooms: number; cert: string; version: number; open: number; time: number }
 interface Handoff { host: string; port: number; room: string; ticket: string; cert: string }
 interface ReportedPlayer { userId: string | null; name: string; profession: number; luck: number; rank: number; hits: number; taken: number; left: boolean; idle: boolean; team: number }
@@ -890,12 +891,15 @@ function rpcHistory(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   limit(nk, "history:" + id, 60, 60);
   const rows = nk.sqlQuery(
     `SELECT s.key AS id, (s.value->>'time')::bigint AS time, (s.value->>'map')::int AS map, (m->>'rank')::int AS rank, jsonb_array_length(s.value->'players') AS players,
-       (m->>'luck')::int AS luck, (m->>'profession')::int AS profession, (s.value->>'ranked')::boolean AS ranked
+       (m->>'luck')::int AS luck, (m->>'profession')::int AS profession, (s.value->>'ranked')::boolean AS ranked,
+       coalesce((m->>'team')::int, 0) AS team, (s.value->>'side')::int AS side
      FROM storage s, jsonb_array_elements(s.value->'players') m
      WHERE s.collection = 'matches' AND s.value @> jsonb_build_object('players', jsonb_build_array(jsonb_build_object('userId', $1::text))) AND m->>'userId' = $1
      ORDER BY 2 DESC, 1 LIMIT ${HISTORY_PAGE + 1} OFFSET $2`, [id, skip]);
   const matches: HistoryEntry[] = rows.slice(0, HISTORY_PAGE).map(function (r) {
-    return { matchId: r.id, time: Number(r.time), map: Number(r.map), rank: Number(r.rank), players: Number(r.players), luck: Number(r.luck), profession: Number(r.profession), ranked: r.ranked === true };
+    const entry: HistoryEntry = { matchId: r.id, time: Number(r.time), map: Number(r.map), rank: Number(r.rank), players: Number(r.players), luck: Number(r.luck), profession: Number(r.profession), ranked: r.ranked === true };
+    // 舊的對局沒有存哪一隊贏
+    return Number(r.team) > 0 && r.side !== null ? withSide(entry, Number(r.team), Number(r.side)) : entry;
   });
   return JSON.stringify({ matches: matches, more: rows.length > HISTORY_PAGE });
 }
@@ -1154,16 +1158,22 @@ function winningSide(players: ReportedPlayer[]): number {
   return score(1) === score(2) ? 0 : score(1) > score(2) ? 1 : 2;
 }
 
+function withSide(entry: HistoryEntry, team: number, side: number): HistoryEntry {
+  entry.team = team;
+  entry.side = side;
+  return entry;
+}
+
 /** 對局紀錄、戰績與歷史在同一個交易寫入。 @returns 這場是否早已存過。 */
 function saveReport(nk: nkruntime.Nakama, report: Report, members: ReportedPlayer[], memberIds: string[], ranked: boolean): boolean {
   const marker = { collection: "matches", key: report.matchId, userId: SYSTEM_USER };
-  const time = Math.floor(Date.now() / 1000);
+  const time = Math.floor(Date.now() / 1000), side = winningSide(report.players);
   for (let attempt = 0; ; attempt++) {
     if (nk.storageRead([marker]).length > 0) return true;
     const saved = readPlayers(nk, memberIds);
     const writes: nkruntime.StorageWriteRequest[] = [{
       collection: marker.collection, key: marker.key, userId: marker.userId, version: "*", permissionRead: 0, permissionWrite: 0,
-      value: { time: time, map: report.map, seconds: report.seconds, ranked: ranked, why: report.why, side: winningSide(report.players), players: report.players },
+      value: { time: time, map: report.map, seconds: report.seconds, ranked: ranked, why: report.why, side: side, players: report.players },
     }];
     members.forEach(function (p) {
       const id = p.userId as string, s = saved[id];
@@ -1183,7 +1193,7 @@ function saveReport(nk: nkruntime.Nakama, report: Report, members: ReportedPlaye
         writes.push({ collection: "player", key: "stats", userId: id, version: s.statsVersion, permissionRead: 1, permissionWrite: 0, value: stats });
       }
       const entry: HistoryEntry = { matchId: report.matchId, time: time, map: report.map, rank: p.rank, players: report.players.length, luck: p.luck, profession: p.profession, ranked: ranked };
-      writes.push({ collection: "player", key: "history", userId: id, version: s.historyVersion, permissionRead: 1, permissionWrite: 0, value: { matches: [entry].concat(s.history).slice(0, HISTORY_KEEP) } });
+      writes.push({ collection: "player", key: "history", userId: id, version: s.historyVersion, permissionRead: 1, permissionWrite: 0, value: { matches: [p.team > 0 ? withSide(entry, p.team, side) : entry].concat(s.history).slice(0, HISTORY_KEEP) } });
     });
     try {
       nk.multiUpdate(null, writes, null, null);
