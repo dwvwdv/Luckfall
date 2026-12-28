@@ -25,7 +25,7 @@ public static partial class Errands
         string[] fresh = [.. Enumerable.Range(0, list.Length).Where(i => Done(after, i) && !Done(before, i)).Select(i => list[i].Text)];
         if (fresh.Length == 0) return "";
         int left = Enumerable.Range(0, list.Length).Count(i => !Done(after, i));
-        if (left > 0) return $"差事完成：{string.Join("、", fresh)}";
+        if (left > 0) return fresh.Length > 1 ? $"差事完成 {fresh.Length} 件" : $"差事完成：{fresh[0]}";
         Career.Bump(Stamps);
         return $"今日差事全部完成，蓋第 {Career.Count(Stamps)} 個章";
     }
