@@ -434,7 +434,8 @@ public partial class Main : Node
         _hud.RestartRequested += _again;
         _hud.AgainRequested += () => _session?.Client.SetReady(true);
         _hud.VoteRequested += choice => _session?.Client.Vote(choice);
-        _hud.MenuRequested += ShowMenu;
+        // 連線時回到來的地方，和從大廳離開一樣；中途離開的人馬上看得到「回到對局」
+        _hud.MenuRequested += () => { if (_session != null) _leaveRoom(null); else ShowMenu(); };
         _hud.SetupRequested += _setup;
         _hud.ResumeRequested += ToggleMenu;
         // 等這次觸控處理完再開，否則聊天欄會把同一次觸控當成點到別處而馬上關掉
