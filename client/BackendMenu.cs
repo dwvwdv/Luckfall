@@ -512,7 +512,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
                 Do("送出中……", async () => { Asked asked = await _backend.AddFriend(code, _closed.Token); add.Clear(); code = ""; return asked.Text; });
             }));
         _box.AddChild(Ui.Row(Ui.Plate(scroll, "inset", 8)));
-        Button plan = Small(now.Plan > 0 ? $"你 {PlanText(now.Plan)} 會來" : "約時間", () => ShowPlan(now.Plan > 0));
+        Button plan = Small(now.Plan > 0 ? $"你 {PlanText(now.Plan)} 會來" : "約時間", () => ShowPlan(now.Plan, shown));
         Add(Ui.Text("房號", 24, Palette.Ink), room, enter, plan, back);
         Fill(now);
         Control? invited = now.Friends.FirstOrDefault(f => f.Room != "") is { } inviter ? rows.FindChild("yes" + inviter.Id, true, false) as Control : null;
@@ -616,21 +616,26 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     }
 
     /// <summary>朋友不一定同時在線上，先說好幾點會來，好友名單就看得到。</summary>
+    /// <param name="mine">自己約好的時間，沒有約是 0。</param>
     /// <param name="day">0 是接下來的十二個小時，1 是明天，最遠六天後。</param>
-    private void ShowPlan(bool planned, int day = 0)
+    private void ShowPlan(long mine, Friend[] friends, int day = 0)
     {
         Page("幾點會來？", _backend!.Server.Discord ? "好友會在名單和主選單看到，這台伺服器的 Discord 頻道也會說一聲" : "好友會在名單和主選單看到。過了半小時就自動取消");
         DateTime next = day == 0 ? DateTime.Now.Date.AddHours(DateTime.Now.Hour + 1) : DateTime.Now.Date.AddDays(day).AddHours(12);
-        Button[] days = [.. Enumerable.Range(0, 7).Select(d => Small(d == 0 ? "今天" : DayText(DateTime.Now.Date.AddDays(d)), () => ShowPlan(planned, d)))];
+        Button[] days = [.. Enumerable.Range(0, 7).Select(d => Small(d == 0 ? "今天" : DayText(DateTime.Now.Date.AddDays(d)), () => ShowPlan(mine, friends, d)))];
         // 正在看的那天用深底標出來
         Ui.Dress(days[day], Ui.Look.Dark);
+        // 還在線上的好友約了下次的時間，名單上看不到，在這裡可以約同一個
+        Button[] theirs = [.. friends.Where(f => f.State == "friend" && f.Plan > DateTimeOffset.UtcNow.ToUnixTimeSeconds() && f.Plan != mine).GroupBy(f => f.Plan).OrderBy(g => g.Key).Take(2)
+            .Select(g => Small($"{g.First().Name}{(g.Count() > 1 ? $" 等 {g.Count()} 人" : "")}　{PlanText(g.Key)}", () => Set(DateTimeOffset.FromUnixTimeSeconds(g.Key))))];
+        if (theirs.Length > 0) Add([Ui.Text("和好友約同一個時間", 24, Palette.InkSoft), .. theirs]);
         Add(days);
         Button[] hours = [.. Enumerable.Range(0, 12).Select(i => new DateTimeOffset(next.AddHours(i))).Select(at => Small(day == 0 ? PlanText(at.ToUnixTimeSeconds()) : at.ToString("HH:mm"), () => Set(at)))];
         // 有「明天」的比較寬，全部一樣寬才排得齊
         foreach (Button hour in hours) hour.CustomMinimumSize = new(160, 0);
         foreach (Button[] row in hours.Chunk(4)) Add(row);
         Button back = Return(ShowFriends);
-        Add(planned ? [Small("不約了", () => Set(null)), back] : [back]);
+        Add(mine > 0 ? [Small("不約了", () => Set(null)), back] : [back]);
         (day == 0 ? hours[0] : days[day]).GrabFocus();
 
         void Set(DateTimeOffset? at) => Run("處理中……", async () =>
