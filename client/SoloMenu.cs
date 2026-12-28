@@ -18,7 +18,7 @@ public partial class SoloMenu(Settings settings) : Panel
     public Func<ArenaMap, int, BotLevel, Task<DailyScore[]>>? Scores { private get; init; }
     private int _shown;
     private readonly ArenaDraft?[] _own = [.. Enumerable.Range(0, ArenaStore.Slots).Select(ArenaStore.Load)];
-    private Button _edit = null!, _delete = null!, _sky = null!;
+    private Button _edit = null!, _delete = null!, _feat = null!, _sky = null!;
     private bool _sure;
     /// <summary>剛從新手的設定換回一般的，說一聲；動過任何選項就不再提。</summary>
     private bool _grown;
@@ -95,7 +95,9 @@ public partial class SoloMenu(Settings settings) : Panel
         heading.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         heading.AddChild(_edit = Ui.Small("編輯", Edit));
         heading.AddChild(_delete = Ui.Small("刪除", Delete));
-        _edit.CustomMinimumSize = _delete.CustomMinimumSize = new(96, 0);
+        // 內建的場地不能刪，同一個位置改放絕活的示範
+        heading.AddChild(_feat = Ui.Small("看絕活", () => AddChild(new FeatMenu(Maps.All[settings.Map]))));
+        _edit.CustomMinimumSize = _delete.CustomMinimumSize = _feat.CustomMinimumSize = new(96, 0);
         Describe(settings.Map);
         ShowEdit();
         ShowSky();
@@ -198,6 +200,8 @@ public partial class SoloMenu(Settings settings) : Panel
         (_edit.Modulate, _edit.Disabled) = slot != null || Blank >= 0 ? (Colors.White, false) : (Colors.Transparent, true);
         (_delete.Modulate, _delete.Disabled) = slot is { } s && _own[s] != null ? (Colors.White, false) : (Colors.Transparent, true);
         (_sure, _delete.Text) = (false, "刪除");
+        _feat.Visible = settings.Map >= 0;
+        _delete.Visible = !_feat.Visible;
     }
 
     /// <summary>刪了救不回來，要按兩次。</summary>

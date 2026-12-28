@@ -719,7 +719,7 @@ public partial class Main : Node
             if (_view.Praise is { } praise) _hud!.Praise(praise, _view.PraiseColor);
             if (_feat?.Step(now, _match.Events) == true && _session?.Client.Covered != true)
             {
-                (_feat, _learned) = (null, true);
+                (_feat, _learned, _hud!.Feat) = (null, true, "");
                 SoloRecords.KeepFeat(_match.Map.Name);
                 _hud!.Praise("絕活！", Palette.Jade);
                 _audio?.Play(Audio.Sound.Firework);
