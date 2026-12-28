@@ -48,6 +48,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     public event Action<BackendClient, Handoff>? Joined;
     /// <summary>紙牌貼著上緣時底部的位置；沒有顯示則為 0。</summary>
     public static float Bottom { get; private set; }
+    /// <summary>現在有幾個人在找對手，或在開放的房間裡等人；不知道時是 0。</summary>
+    public static int Waiting { get; private set; }
     /// <summary>有新的邀請或好友申請。</summary>
     public event Action? Called;
 
@@ -136,8 +138,11 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         _polling = true;
         try
         {
-            if (!await SignedIn()) { _untilPoll = double.MaxValue; return; }
-            Friend[] friends = (await _backend!.Friends(cancel: _closed.Token)).Friends;
+            if (!await SignedIn()) { (_untilPoll, Waiting) = (double.MaxValue, 0); return; }
+            FriendList list = await _backend!.Friends(cancel: _closed.Token);
+            Friend[] friends = list.Friends;
+            // 自己剛離開的房間還會列著幾秒，不要算進去
+            Waiting = list.Searching + (list.Open ?? []).Where(r => r.Waiting && !(r.Players == 1 && r.Name == _backend?.Profile?.Name)).Sum(r => r.Players);
             if (!playing()) Elsewhere.Sync(_backend, _closed.Token);
             Friend[] hosts = [.. friends.Where(f => f.Room != "")];
             if (!_active || _joining) return;
@@ -177,7 +182,7 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             if (await Overtaken() is { } passed && _host == null) (_notice, _shown) = (passed, 0);
         }
         // 在背後做的事，失敗不打擾玩家，晚點再試
-        catch (Exception e) when (e is BackendException or OperationCanceledException) { (_backend, _untilPoll) = (null, RetrySeconds); }
+        catch (Exception e) when (e is BackendException or OperationCanceledException) { (_backend, _untilPoll, Waiting) = (null, RetrySeconds, 0); }
         finally { _polling = false; }
     }
 
