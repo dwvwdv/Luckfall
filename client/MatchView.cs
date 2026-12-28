@@ -934,7 +934,7 @@ public partial class MatchView : Node2D
     /// <summary>換人當榜首時，皇冠從原本那人頭上劃一道弧飛過來。</summary>
     private void DrawCrown(Vector2 at)
     {
-        // 兩人同機時快照裡是本尊的位置，皇冠飛過去等於指出誰是真的；有分身時兩個都直接戴上
+        // 同一台電腦多人玩時快照裡是本尊的位置，皇冠飛過去等於指出誰是真的；有分身時兩個都直接戴上
         bool still = Couch && Bodies(_leader).Count() > 1;
         float t = (_time - _crowned) / CrownFlight;
         if (t < 1 && !still)
