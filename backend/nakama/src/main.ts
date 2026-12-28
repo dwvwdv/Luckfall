@@ -717,12 +717,15 @@ function rpcRecentPlayers(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: 
   return JSON.stringify({ players: recentPlayers(nk, requireUser(ctx), parse(payload).matchId) });
 }
 
+/** 兩個人都自己打完，沒有中途離開或掛機。 */
+const PLAYED = `NOT coalesce((m->>'left')::boolean, false) AND NOT coalesce((f->>'left')::boolean, false)
+       AND NOT coalesce((m->>'idle')::boolean, false) AND NOT coalesce((f->>'idle')::boolean, false)`;
+
 /** 我（m）和名單上的人（f）同場的對局。只算列入戰績、雙方都打完且未掛機的。 */
 const TOGETHER = `FROM storage s, jsonb_array_elements(s.value->'players') m, jsonb_array_elements(s.value->'players') f
      WHERE s.collection = 'matches' AND s.value @> jsonb_build_object('ranked', true, 'players', jsonb_build_array(jsonb_build_object('userId', $1::text)))
        AND m->>'userId' = $1 AND f->>'userId' IN (SELECT jsonb_array_elements_text($2::jsonb))
-       AND NOT coalesce((m->>'left')::boolean, false) AND NOT coalesce((f->>'left')::boolean, false)
-       AND NOT coalesce((m->>'idle')::boolean, false) AND NOT coalesce((f->>'idle')::boolean, false)`;
+       AND ${PLAYED}`;
 
 /** 和每位好友同場的場數，以及我名次在前的場數。 */
 function rpcFriendRecords(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
@@ -918,7 +921,15 @@ function rpcFriendProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: 
   const recent = nk.sqlQuery(
     `SELECT s.key AS id, (s.value->>'time')::bigint AS time, (s.value->>'map')::int AS map, jsonb_array_length(s.value->'players') AS players, (m->>'rank')::int AS mine, (f->>'rank')::int AS his
      ${TOGETHER} ORDER BY 2 DESC, 1 LIMIT ${VERSUS_KEEP}`, [id, JSON.stringify([target])]);
+  // 朋友之間常玩分隊與特別玩法，不列入戰績的也算；1.0.13 以前的對局沒有記隊伍，不會算成同隊
+  const all = nk.sqlQuery(
+    `SELECT count(*) AS matches, count(*) FILTER (WHERE (m->>'team')::int > 0 AND m->>'team' = f->>'team') AS allied,
+       count(*) FILTER (WHERE (m->>'team')::int > 0 AND m->>'team' = f->>'team' AND s.value->>'side' = m->>'team') AS won
+     FROM storage s, jsonb_array_elements(s.value->'players') m, jsonb_array_elements(s.value->'players') f
+     WHERE s.collection = 'matches' AND s.value @> jsonb_build_object('players', jsonb_build_array(jsonb_build_object('userId', $1::text)))
+       AND m->>'userId' = $1 AND f->>'userId' = $2 AND ${PLAYED}`, [id, target])[0];
   return JSON.stringify({ stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, jobs: jobList(s),
+    together: { matches: Number(all.matches), allied: Number(all.allied), won: Number(all.won) },
     recent: recent.map(function (r) { return { matchId: r.id, time: Number(r.time), map: Number(r.map), players: Number(r.players), mine: Number(r.mine), his: Number(r.his) }; }) });
 }
 
@@ -1132,6 +1143,14 @@ function rpcReportMatch(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
   return JSON.stringify({ duplicate: duplicate, ranked: ranked });
 }
 
+/** 分隊時哪一隊贏，平手或沒有分隊是 0。算法同遊戲的 Teams.Luck：人數不同時比平均。 */
+function winningSide(players: ReportedPlayer[]): number {
+  const sums = [0, 0, 0], counts = [0, 0, 0];
+  players.forEach(function (p) { sums[p.team] += p.luck; counts[p.team]++; });
+  const score = function (team: number): number { return counts[1] === counts[2] || counts[team] === 0 ? sums[team] : Math.round(sums[team] / counts[team]); };
+  return score(1) === score(2) ? 0 : score(1) > score(2) ? 1 : 2;
+}
+
 /** 對局紀錄、戰績與歷史在同一個交易寫入。 @returns 這場是否早已存過。 */
 function saveReport(nk: nkruntime.Nakama, report: Report, members: ReportedPlayer[], memberIds: string[], ranked: boolean): boolean {
   const marker = { collection: "matches", key: report.matchId, userId: SYSTEM_USER };
@@ -1141,7 +1160,7 @@ function saveReport(nk: nkruntime.Nakama, report: Report, members: ReportedPlaye
     const saved = readPlayers(nk, memberIds);
     const writes: nkruntime.StorageWriteRequest[] = [{
       collection: marker.collection, key: marker.key, userId: marker.userId, version: "*", permissionRead: 0, permissionWrite: 0,
-      value: { time: time, map: report.map, seconds: report.seconds, ranked: ranked, why: report.why, players: report.players },
+      value: { time: time, map: report.map, seconds: report.seconds, ranked: ranked, why: report.why, side: winningSide(report.players), players: report.players },
     }];
     members.forEach(function (p) {
       const id = p.userId as string, s = saved[id];
