@@ -177,6 +177,30 @@ public class NetTests(ITestOutputHelper output)
         Assert.Equal(Profession.Commoner, host.Client.Lobby!.Seats[0].Profession);
     }
 
+    [Fact]
+    public void Rotating_room_tells_everyone_the_twist_of_this_match()
+    {
+        var net = new FakeNetwork(new() { ResultTicks = 10, LengthLocked = false, Match = new() { CountdownTicks = 5, MatchTicks = 30 } });
+        var clients = Enumerable.Range(0, 2).Select(i => net.Join($"P{i}")).ToList();
+        net.Tick(5);
+        clients[0].Client.SetRoom(clients[0].Client.Lobby!.Settings with { Twist = Twist.Rotate });
+        net.Tick(5);
+        var played = new List<Twist>();
+        for (int round = 0; round < 5; round++)
+        {
+            foreach (var c in clients) c.Client.SetReady(true);
+            while (net.Host.Sim == null) net.Tick();
+            net.Tick(3);
+            played.Add(clients[0].Client.Twist);
+            Assert.Equal(played[^1], clients[1].Client.Twist);
+            while (net.Host.Sim != null) net.Tick();
+            net.Tick(5);
+            Assert.Equal(Twist.Rotate, clients[1].Client.Lobby!.Settings.Twist);
+        }
+        Assert.Equal(5, played.Distinct().Count());
+        Assert.DoesNotContain(Twist.Rotate, played);
+    }
+
     [Theory]
     [InlineData(1, Twist.Both)] // 其他七個是電腦
     [InlineData(8, Twist.Both)]
