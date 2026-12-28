@@ -157,6 +157,24 @@ public static class Ui
         return b;
     }
 
+    /// <summary>一排分頁按鈕與它們的內容。每頁一樣大，切換時版面才不會跳動。</summary>
+    public static (HBoxContainer Heads, TabContainer Pages) Tabs(params (string Name, Control Page)[] pages)
+    {
+        var stack = new TabContainer { TabsVisible = false, UseHiddenTabsForMinSize = true };
+        stack.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+        var group = new ButtonGroup();
+        var heads = new List<Control>();
+        foreach (var (name, page) in pages)
+        {
+            int at = heads.Count;
+            stack.AddChild(page);
+            Button head = Small(name, () => stack.CurrentTab = at);
+            (head.ToggleMode, head.ButtonGroup, head.ButtonPressed, head.CustomMinimumSize) = (true, group, at == 0, new(160, 0));
+            heads.Add(head);
+        }
+        return (Row([.. heads]), stack);
+    }
+
     /// <summary>文字按鈕。沒有底板，才不會壓到標題的筆畫。</summary>
     public static Button Link(string text, Action pressed)
     {

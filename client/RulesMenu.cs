@@ -24,13 +24,16 @@ public partial class RulesMenu : Panel
             Item(Art.Icon(Trick.Big), "大爆竹：炸得特別遠"),
             Item(Art.Icon(Trick.Rocket), "沖天炮：放下往前射，拋出往上射"),
             Item(Art.Icon(Trick.Scatter), "連珠炮：一次撒出三顆"));
-        VBoxContainer jobs = Column("職業", [.. Enum.GetValues<Profession>().Select(p =>
+        var jobs = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ShrinkCenter, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        jobs.AddThemeConstantOverride("h_separation", 32);
+        jobs.AddThemeConstantOverride("v_separation", 24);
+        foreach (Profession p in Enum.GetValues<Profession>())
         {
             ProfessionInfo job = p.Info();
             // 說明在「；」換行，和選職業的地方一樣
             string[] parts = job.Summary.Split('；');
-            return Item(Ui.SkillTexture(p), $"{job.Name}・{job.Skill}：{parts[0]}", [.. parts.Skip(1)]);
-        })]);
+            jobs.AddChild(Item(Ui.SkillTexture(p), $"{job.Name}・{job.Skill}：{parts[0]}", [.. parts.Skip(1)]));
+        }
         VBoxContainer places = Column("機關",
             Words("大鼓、布棚、染缸會把人彈高，按住跳躍可乘著氣流上樓"),
             Words("滾動的地面與橫風會帶著人和爆竹走，冰面煞不住，雲台會散開"),
@@ -43,12 +46,14 @@ public partial class RulesMenu : Panel
         foreach (VBoxContainer side in (VBoxContainer[])[left, right]) side.AddThemeConstantOverride("separation", 10);
         left.AddChild(rules);
         left.AddChild(bags);
-        left.AddChild(talk);
-        right.AddChild(jobs);
         right.AddChild(places);
+        right.AddChild(talk);
         HBoxContainer body = Ui.Row(left, right);
         body.AddThemeConstantOverride("separation", 32);
-        box.AddChild(body);
+        // 職業多，自己一頁
+        var (heads, pages) = Ui.Tabs(("規則與機關", body), ("職業", jobs));
+        box.AddChild(heads);
+        box.AddChild(pages);
         Button done = Ui.Button("完成", () => _close());
         box.AddChild(Ui.Row(done, Ui.Button("看示範", () => AddChild(new DemoMenu()))));
         done.GrabFocus();

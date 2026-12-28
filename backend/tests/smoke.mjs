@@ -227,7 +227,14 @@ test("掛機的帳號不算真人，不能拿來刷戰績", async () => {
   const [a, b, c] = await Promise.all(["甲", "掛", "丙"].map(login));
   assert.equal((await report(match(player(a.id, 1, 5), player(b.id, 2, 1, { idle: true })))).body.ranked, false);
   assert.equal((await a.rpc("profile")).body.stats.wins, 0);
-  assert.equal((await report(match(player(a.id, 1, 5), player(b.id, 2, 1, { idle: true }), player(c.id, 3, 1)))).body.ranked, true);
+  // 三人場中有兩名真人操作因此列入戰績，但掛機者由電腦代打拿第一與高氣運，只加場數、不算奪運與最高氣運
+  const m = match(player(b.id, 1, 910000, { idle: true }), player(a.id, 2, 5), player(c.id, 3, 1));
+  assert.equal((await report(m)).body.ranked, true);
+  const pb = (await b.rpc("profile")).body;
+  assert.deepEqual(pb.stats, { matches: 1, wins: 0, bestLuck: 0 });
+  assert.deepEqual(pb.jobs, [{ profession: 0, matches: 1, wins: 0 }]);
+  assert.equal((await b.rpc("leaderboard", { board: "week_wins" })).body.own, null);
+  assert.deepEqual((await b.rpc("map_stats")).body.maps, [{ map: m.map, matches: 1, wins: 0, beaten: 2, rivals: 2 }]);
 });
 
 test("各職業分開計算場數與奪運，不列入戰績的不算", async () => {
@@ -453,8 +460,8 @@ test("拒絕過的人暫時不能再送好友申請，自己反悔可以加回�
 test("和好友的同場紀錄只算列入戰績、雙方都打完的對局", async () => {
   const [a, b, c] = await Promise.all(["甲", "乙", "丙"].map(login));
   const records = async u => (await u.rpc("friend_records")).body.records;
-  const play = (ra, rb, more = {}, left = {}) => report({ ...match(player(a.id, ra, 5), player(b.id, rb, 4, left), player(c.id, 3, 1)), ...more });
-  for (const r of [await play(1, 2), await play(2, 1), await play(1, 2), await play(1, 2, { casual: true }), await play(1, 2, {}, { left: true })]) assert.equal(r.status, 200);
+  const play = (ra, rb, more = {}, extraB = {}, extraA = {}) => report({ ...match(player(a.id, ra, 5, extraA), player(b.id, rb, 4, extraB), player(c.id, 3, 1)), ...more });
+  for (const r of [await play(1, 2), await play(2, 1), await play(1, 2), await play(1, 2, { casual: true }), await play(1, 2, {}, { left: true }), await play(1, 2, {}, { idle: true }), await play(1, 2, {}, {}, { idle: true })]) assert.equal(r.status, 200);
   assert.deepEqual(await records(a), [], "還不是好友");
   await a.rpc("friend_add", { code: (await b.rpc("friends")).body.code });
   assert.deepEqual(await records(a), [], "對方還沒答應");

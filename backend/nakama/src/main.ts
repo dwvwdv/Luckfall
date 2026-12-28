@@ -715,11 +715,12 @@ function rpcRecentPlayers(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: 
   return JSON.stringify({ players: recentPlayers(nk, requireUser(ctx), parse(payload).matchId) });
 }
 
-/** 我（m）和名單上的人（f）同場的對局。只算列入戰績、雙方都打完的。 */
+/** 我（m）和名單上的人（f）同場的對局。只算列入戰績、雙方都打完且未掛機的。 */
 const TOGETHER = `FROM storage s, jsonb_array_elements(s.value->'players') m, jsonb_array_elements(s.value->'players') f
      WHERE s.collection = 'matches' AND s.value @> jsonb_build_object('ranked', true, 'players', jsonb_build_array(jsonb_build_object('userId', $1::text)))
        AND m->>'userId' = $1 AND f->>'userId' IN (SELECT jsonb_array_elements_text($2::jsonb))
-       AND NOT coalesce((m->>'left')::boolean, false) AND NOT coalesce((f->>'left')::boolean, false)`;
+       AND NOT coalesce((m->>'left')::boolean, false) AND NOT coalesce((f->>'left')::boolean, false)
+       AND NOT coalesce((m->>'idle')::boolean, false) AND NOT coalesce((f->>'idle')::boolean, false)`;
 
 /** 和每位好友同場的場數，以及我名次在前的場數。 */
 function rpcFriendRecords(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
@@ -892,7 +893,7 @@ function rpcMapStats(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrun
   // 要掃過所有對局
   limit(nk, "maps:" + id, 20, 60);
   const rows = nk.sqlQuery(
-    `SELECT (s.value->>'map')::int AS map, count(*) AS matches, count(*) FILTER (WHERE (m->>'rank')::int = 1 AND NOT coalesce((m->>'left')::boolean, false)) AS wins,
+    `SELECT (s.value->>'map')::int AS map, count(*) AS matches, count(*) FILTER (WHERE (m->>'rank')::int = 1 AND NOT coalesce((m->>'left')::boolean, false) AND NOT coalesce((m->>'idle')::boolean, false)) AS wins,
        sum(jsonb_array_length(s.value->'players') - (m->>'rank')::int) AS beaten, sum(jsonb_array_length(s.value->'players') - 1) AS rivals
      FROM storage s, jsonb_array_elements(s.value->'players') m
      WHERE s.collection = 'matches' AND s.value @> jsonb_build_object('ranked', true, 'players', jsonb_build_array(jsonb_build_object('userId', $1::text)))
@@ -1137,8 +1138,8 @@ function saveReport(nk: nkruntime.Nakama, report: Report, members: ReportedPlaye
     members.forEach(function (p) {
       const id = p.userId as string, s = saved[id];
       if (ranked) {
-        // 中途離開的人由電腦代打，不算他贏，也不計入最高氣運
-        const won = p.rank === 1 && !p.left ? 1 : 0, week = weekOf(time);
+        // 中途離開或掛機的人由電腦代打，不算他贏，也不計入最高氣運
+        const bot = p.left || p.idle, won = p.rank === 1 && !bot ? 1 : 0, week = weekOf(time);
         const jobs = s.stats.jobs || {}, job = jobs[p.profession] || { matches: 0, wins: 0 };
         jobs[p.profession] = { matches: job.matches + 1, wins: job.wins + won };
         const stats: Stats = {
@@ -1146,7 +1147,7 @@ function saveReport(nk: nkruntime.Nakama, report: Report, members: ReportedPlaye
           wins: s.stats.wins + won,
           week: week,
           weekWins: (s.stats.week === week ? s.stats.weekWins || 0 : 0) + won,
-          bestLuck: p.left ? s.stats.bestLuck : Math.max(s.stats.bestLuck, p.luck),
+          bestLuck: bot ? s.stats.bestLuck : Math.max(s.stats.bestLuck, p.luck),
           jobs: jobs,
         };
         writes.push({ collection: "player", key: "stats", userId: id, version: s.statsVersion, permissionRead: 1, permissionWrite: 0, value: stats });

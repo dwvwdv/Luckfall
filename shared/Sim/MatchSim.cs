@@ -16,6 +16,8 @@ public sealed class MatchSim
     private readonly List<ZoneState> _zones = [];
     private readonly List<BagState> _bags = [];
     private readonly List<DecoyState> _decoys = [];
+    private readonly List<TrapState> _traps = [];
+    private readonly List<WorkState> _works = [];
     private readonly List<PlayerState> _bodies = []; // 結算撿取時用，免得每個 tick 都配置
     private readonly List<GameEvent> _events = [];
     private int _nextEntityId = 1;
@@ -25,6 +27,8 @@ public sealed class MatchSim
 
     public MatchConfig Config { get; }
     public ArenaMap Map { get; }
+    /// <summary>此刻的地形：<see cref="Map"/> 加上木匠改過的地方。會撞到、踩到、擋住的都看這一份。</summary>
+    public ArenaMap Ground { get; private set; }
     /// <summary>每面屏風還要幾 tick 才立回來，0 為立著。</summary>
     private readonly int[] _screenDown;
     /// <summary>倒下的屏風，每面一個位元。</summary>
@@ -39,6 +43,8 @@ public sealed class MatchSim
     public IReadOnlyList<ZoneState> Zones => _zones;
     public IReadOnlyList<BagState> Bags => _bags;
     public IReadOnlyList<DecoyState> Decoys => _decoys;
+    public IReadOnlyList<TrapState> Traps => _traps;
+    public IReadOnlyList<WorkState> Works => _works;
     /// <summary>最近一次 Step 產生的事件。</summary>
     public IReadOnlyList<GameEvent> Events => _events;
     /// <summary>已預告、尚未生成的自然氣運位置。預告前不對外公開。</summary>
@@ -53,7 +59,7 @@ public sealed class MatchSim
     {
         if (playerNames.Count is < 1 or > MaxPlayers)
             throw new ArgumentOutOfRangeException(nameof(playerNames), "玩家數必須是 1–8");
-        Map = map;
+        Map = Ground = map;
         _screenDown = new int[map.Screens.Count];
         Config = config ?? new();
         _rng = new(seed);
@@ -118,7 +124,9 @@ public sealed class MatchSim
         StepDecoys();
         StepZones();
         StepScreens();
+        StepWorks();
         StepBombs();
+        StepTraps();
         StepOrbs();
         ResolvePickups();
         StepNatural();
@@ -135,13 +143,14 @@ public sealed class MatchSim
         p.Motion.SpeedPercent = InHostileZone(p) ? Professions.ZoneSpeedPercent : (byte)100;
         int cooling = p.Motion.SkillCooldown;
         bool bombPressed = input.HasFlag(Buttons.Bomb) && !p.Motion.Prev.HasFlag(Buttons.Bomb);
-        PlayerMotion.Step(ref p.Motion, input, Map, Tick);
+        PlayerMotion.Step(ref p.Motion, input, Ground, Tick);
+        Remember(p);
         if (wasStunned && !p.Stunned) p.Protect = Config.ProtectTicks;
         else if (p.Protect > 0) p.Protect--;
         if (p.BombCooldown > 0) p.BombCooldown--;
         if (p.Ward > 0) p.Ward--;
         // 冷卻變長就是 PlayerMotion 裡剛翻滾
-        if (p.Motion.SkillCooldown > cooling || p.Motion.SkillBuffer > 0 && p.Motion.SkillCooldown == 0 && !wasStunned) UseSkill(p);
+        if (p.Motion.SkillCooldown > cooling || p.Motion.SkillBuffer > 0 && p.Motion.SkillCooldown == 0 && !wasStunned) UseSkill(p, input);
         p.BombBuffer = bombPressed ? Config.BombBufferTicks + 1 : Math.Max(0, p.BombBuffer - 1);
         if (bombPressed) p.BombInput = input;
         if (p.BombBuffer > 0 && !wasStunned) TryPlaceBomb(p, p.BombInput);
@@ -150,9 +159,10 @@ public sealed class MatchSim
     private bool InHostileZone(PlayerState p) =>
         _zones.Exists(z => z.OwnerId != p.Id && !Teams.Allied(_players[z.OwnerId], p) && z.Pos.DistanceTo(p.Motion.Center) <= Professions.ZoneRadius);
 
-    private void UseSkill(PlayerState p)
+    private void UseSkill(PlayerState p, Buttons input)
     {
         p.Motion.SkillBuffer = 0;
+        Vec2 from = p.Motion.Center;
         switch (p.Profession)
         {
             case Profession.TalismanAdept:
@@ -174,9 +184,140 @@ public sealed class MatchSim
                 p.Luck -= Professions.DecoyCost;
                 Split(p);
                 break;
+            case Profession.NightWatchman:
+                if (!Rewind(p)) return;
+                break;
+            case Profession.GuWitch:
+                if (_traps.Count(t => t.OwnerId == p.Id) >= Professions.MaxTraps) _traps.Remove(_traps.First(t => t.OwnerId == p.Id));
+                _traps.Add(new()
+                {
+                    Id = _nextEntityId++, OwnerId = p.Id, Growing = Professions.TrapGrowTicks, Life = Professions.TrapLifeTicks,
+                    Body = new() { Pos = p.Motion.Pos - new Vec2(0, TrapState.Radius) },
+                });
+                break;
+            case Profession.Carpenter:
+                if (!Build(p, input)) return;
+                break;
         }
         p.Motion.SkillCooldown = (ushort)p.Profession.Info().CooldownTicks;
-        _events.Add(new(EventKind.SkillUsed, p.Motion.Center, p.Id, -1, (int)p.Profession));
+        // 更夫的是原本站的地方，回到哪裡看他人在哪就知道
+        _events.Add(new(EventKind.SkillUsed, from, p.Id, -1, (int)p.Profession));
+    }
+
+    private static void Remember(PlayerState p)
+    {
+        if (p.Profession != Profession.NightWatchman) return;
+        p.Trail.Enqueue(p.Motion.Pos);
+        if (p.Trail.Count > Professions.RewindTicks + 1) p.Trail.Dequeue();
+    }
+
+    /// <summary>回到幾秒前站的地方。那裡後來立了木牆時，改到之後第一個站得下的位置。</summary>
+    private bool Rewind(PlayerState p)
+    {
+        if (p.Trail.FirstOrDefault(at => PlayerMotion.Fits(at, Ground), p.Motion.Pos) is var back && back.DistanceTo(p.Motion.Pos) < Professions.RewindLeast) return false;
+        p.Motion.Pos = back;
+        p.Motion.Vel = Vec2.Zero;
+        p.Motion.OnGround = false;
+        p.Motion.Coyote = p.Motion.DropThrough = 0;
+        p.Trail.Clear();
+        return true;
+    }
+
+    /// <summary>木匠動工。擋在牆的位置上的人與東西會被推到旁邊，推不開就不蓋。</summary>
+    private bool Build(PlayerState p, Buttons input)
+    {
+        if (WorkSite.Plan(p.Motion, input, Ground) is not { } site) return false;
+        if (site.Kind == WorkKind.Wall && !ClearSite(site)) return false;
+        if (_works.Count(w => w.OwnerId == p.Id) >= Professions.MaxWorks) _works.Remove(_works.First(w => w.OwnerId == p.Id));
+        _works.Add(new() { Id = _nextEntityId++, OwnerId = p.Id, Site = site, TicksLeft = Professions.WorkTicks });
+        Reshape();
+        return true;
+    }
+
+    private void Reshape() => Ground = WorkSite.Apply(Map, _works.Select(w => w.Site));
+
+    private bool ClearSite(WorkSite site)
+    {
+        const float half = PlayerMotion.HalfWidth;
+        ArenaMap after = WorkSite.Apply(Ground, [site]);
+        float left = site.X * ArenaMap.TileSize, right = left + ArenaMap.TileSize;
+        var moves = new List<(PlayerState Who, Vec2 To)>();
+        foreach (PlayerState b in _players.Concat(_decoys.Select(d => d.Body)))
+        {
+            Vec2 at = b.Motion.Pos;
+            if (PlayerMotion.Fits(at, after)) continue;
+            Vec2 near = at with { X = left - half }, far = at with { X = right + half };
+            if (at.X > (left + right) / 2) (near, far) = (far, near);
+            if (!PlayerMotion.Fits(near, after)) near = far;
+            if (!PlayerMotion.Fits(near, after)) return false;
+            moves.Add((b, near));
+        }
+        foreach ((PlayerState who, Vec2 to) in moves) who.Motion.Pos = to;
+        foreach (BombState b in _bombs) Nudge(ref b.Body, BombState.Radius);
+        foreach (LuckOrb o in _orbs) Nudge(ref o.Body, LuckOrb.Radius);
+        foreach (BagState b in _bags) Nudge(ref b.Body, BagState.Radius);
+        foreach (TrapState t in _traps) Nudge(ref t.Body, TrapState.Radius);
+        return true;
+
+        void Nudge(ref Body body, float radius)
+        {
+            Vec2 at = body.Pos;
+            if (at.X + radius <= left || at.X - radius >= right || !site.Tiles().Any(c => c.Y == ArenaMap.ToTile(at.Y))) return;
+            float near = left - radius, far = right + radius;
+            if (at.X > (left + right) / 2) (near, far) = (far, near);
+            // 兩邊都是牆時留在原地，牆倒了就會掉出來
+            foreach (float x in (float[])[near, far])
+                if (!after.SolidAt(x - radius + .01f, at.Y) && !after.SolidAt(x + radius - .01f, at.Y)) { body.Pos = at with { X = x }; return; }
+        }
+    }
+
+    private void StepWorks()
+    {
+        foreach (WorkState w in _works) w.TicksLeft--;
+        if (_works.RemoveAll(w => w.TicksLeft <= 0) > 0) Reshape();
+    }
+
+    /// <summary>爆炸碰得到的木牆與木台會垮掉，所以一面牆只擋得住一次。</summary>
+    private void Smash(IReadOnlyList<BombState> due)
+    {
+        bool any = false;
+        for (int i = _works.Count - 1; i >= 0; i--)
+        {
+            WorkSite site = _works[i].Site;
+            if (site.Kind == WorkKind.Gap) continue;
+            // 看原本的場地：木作自己不算遮蔽，否則永遠炸不到自己
+            BombState? by = due.FirstOrDefault(b => site.Tiles().Any(c => WorkSite.Center(c) is var at && at.DistanceTo(b.Body.Pos) <= Config.Blast(b.Trick) && Map.BlastPasses(b.Body.Pos, at, Fallen)));
+            if (by == null) continue;
+            _events.Add(new(EventKind.WorkBroken, WorkSite.Center(site.At(site.Count / 2)), _works[i].OwnerId, by.OwnerId, (int)site.Kind));
+            _works.RemoveAt(i);
+            any = true;
+        }
+        if (any) Reshape();
+    }
+
+    private void StepTraps()
+    {
+        for (int i = _traps.Count - 1; i >= 0; i--)
+        {
+            TrapState t = _traps[i];
+            t.Body.Step(Ground, TrapState.Radius, 0, tick: Tick);
+            t.Life--;
+            if (t.Growing > 0) t.Growing--;
+            else if (_players.Find(p => Steps(p, t)) is { } victim) Spring(victim, t);
+            // 分身踩到也會中，否則一走過去就知道是假的
+            else if (_decoys.Find(d => Steps(d.Body, t)) is { } decoy) Spring(decoy.Body, t);
+            if (t.Life <= 0) _traps.RemoveAt(i);
+        }
+    }
+
+    private bool Steps(PlayerState p, TrapState t) =>
+        p.Id != t.OwnerId && !Teams.Allied(_players[t.OwnerId], p) && DistanceToBody(p, t.Body.Pos) <= PlayerMotion.HalfWidth + TrapState.Touch;
+
+    private void Spring(PlayerState victim, TrapState t)
+    {
+        victim.Motion.Slow = Professions.TrapSlowTicks;
+        t.Life = 0;
+        _events.Add(new(EventKind.TrapSprung, t.Body.Pos, victim.Id, t.OwnerId));
     }
 
     /// <summary>分身從本尊身上分出來，之後各走各的。</summary>
@@ -215,7 +356,7 @@ public sealed class MatchSim
             body.Luck = _players[d.OwnerId].Luck;
             body.Motion.SpeedPercent = InHostileZone(body) ? Professions.ZoneSpeedPercent : (byte)100;
             // 只會移動：不能放爆竹，也不能再分身
-            PlayerMotion.Step(ref body.Motion, d.Input & ~(Buttons.Bomb | Buttons.Skill), Map, Tick);
+            PlayerMotion.Step(ref body.Motion, d.Input & ~(Buttons.Bomb | Buttons.Skill), Ground, Tick);
             d.TicksLeft--;
         }
         for (int i = _decoys.Count - 1; i >= 0; i--)
@@ -241,7 +382,7 @@ public sealed class MatchSim
             {
                 Vec2 to = z.Pos - o.Body.Pos;
                 float d = to.Length;
-                if (d > Professions.ZoneRadius || d < 4 || !Map.HasLineOfSight(z.Pos, o.Body.Pos)) continue;
+                if (d > Professions.ZoneRadius || d < 4 || !Ground.HasLineOfSight(z.Pos, o.Body.Pos)) continue;
                 // 抵銷這一 tick 的重力，讓氣運浮起來往陣心飄
                 o.Body.Vel = to * (Professions.ZonePull / d) - new Vec2(0, PlayerMotion.Gravity * MatchConfig.Dt);
             }
@@ -261,7 +402,7 @@ public sealed class MatchSim
         p.BombBuffer = 0;
         Trick trick = p.Trick;
         p.Trick = Trick.None;
-        foreach ((Body body, int fuse) in Tricks.Launch(trick, p.Motion, input, Map, Config))
+        foreach ((Body body, int fuse) in Tricks.Launch(trick, p.Motion, input, Ground, Config))
         {
             p.ActiveBombs++;
             _bombs.Add(new() { Id = _nextEntityId++, OwnerId = p.Id, Trick = trick, Fuse = fuse, Body = body });
@@ -273,7 +414,7 @@ public sealed class MatchSim
     {
         foreach (BombState b in _bombs)
         {
-            Tricks.Step(b.Trick, ref b.Body, Map, Tick);
+            Tricks.Step(b.Trick, ref b.Body, Ground, Tick);
             b.Fuse--;
             if (b.Trick == Trick.Rocket && _players.Exists(p => p.Id != b.OwnerId && !Teams.Allied(_players[b.OwnerId], p) && p.CanBeHit && DistanceToBody(p, b.Body.Pos) <= Tricks.RocketTouch)
                 || b.Trick == Trick.Rocket && _decoys.Exists(d => d.OwnerId != b.OwnerId && !Teams.Allied(_players[b.OwnerId], d.Body) && DistanceToBody(d.Body, b.Body.Pos) <= Tricks.RocketTouch)) b.Fuse = 0;
@@ -285,6 +426,7 @@ public sealed class MatchSim
         foreach (BombState b in due) Explode(b);
         // 同一 tick 的爆炸都算完才倒，結果才不會隨結算順序改變
         foreach (BombState b in due) Topple(b.Body.Pos, Config.Blast(b.Trick));
+        Smash(due);
     }
 
     private void Topple(Vec2 at, float radius)
@@ -303,7 +445,7 @@ public sealed class MatchSim
         for (int row = -1; row <= 1; row++)
         {
             Vec2 part = Map.Screens[screen] + new Vec2(0, row * ArenaMap.TileSize);
-            if (part.DistanceTo(at) <= radius && Map.HasLineOfSight(at, part)) return true;
+            if (part.DistanceTo(at) <= radius && Ground.HasLineOfSight(at, part)) return true;
         }
         return false;
     }
@@ -322,7 +464,7 @@ public sealed class MatchSim
         float radius = Config.Blast(b.Trick);
         _events.Add(new(EventKind.Exploded, at, b.OwnerId, -1, (int)b.Trick));
         foreach (BombState other in _bombs)
-            if (other.Body.Pos.DistanceTo(at) <= radius && Map.BlastPasses(at, other.Body.Pos, Fallen))
+            if (other.Body.Pos.DistanceTo(at) <= radius && Ground.BlastPasses(at, other.Body.Pos, Fallen))
                 other.Fuse = Math.Min(other.Fuse, Config.ChainFuseTicks);
         foreach (PlayerState p in _players)
             if (p.CanBeHit && !Teams.Allied(owner, p) && BlastReaches(at, p.Motion.Pos, radius))
@@ -330,10 +472,11 @@ public sealed class MatchSim
         // 分身只是散掉，不算命中，也掉不出氣運。自己的爆竹一樣會炸散自己的分身
         foreach (DecoyState d in _decoys.FindAll(d => !Teams.Allied(owner, _players[d.OwnerId]) && BlastReaches(at, d.Body.Motion.Pos, radius)))
             Vanish(d, b.OwnerId);
+        _traps.RemoveAll(t => t.Body.Pos.DistanceTo(at) <= radius && Ground.BlastPasses(at, t.Body.Pos, Fallen));
     }
 
     /// <summary>爆炸是否碰得到站在 feet 的玩家：碰撞框在半徑內，且頭、胸、腳任一點沒被牆或屏風擋住。</summary>
-    public bool BlastReaches(Vec2 at, Vec2 feet, float radius) => BlastReaches(Map, at, feet, radius, Fallen);
+    public bool BlastReaches(Vec2 at, Vec2 feet, float radius) => BlastReaches(Ground, at, feet, radius, Fallen);
 
     public static bool BlastReaches(ArenaMap map, Vec2 at, Vec2 feet, float radius, byte fallen = 0)
     {
@@ -364,7 +507,7 @@ public sealed class MatchSim
 
         Vec2 center = p.Motion.Center;
         float side = center.X >= from.X ? 1 : -1;
-        p.Motion.Stun = (byte)(p.Profession == Profession.Commoner ? Config.StunTicks * Professions.StunPercentCommoner(Foes(p)) / 100 : Config.StunTicks);
+        p.Motion.Stun = (byte)(Config.StunTicks * Professions.StunPercent(p.Profession, Foes(p)) / 100);
         p.Motion.Vel = new(side * Config.KnockbackSpeed, -Config.KnockbackSpeed * .9f);
         p.Motion.OnGround = false;
         p.Motion.JumpBuffer = p.Motion.Coyote = p.Motion.SkillBuffer = 0;
@@ -389,7 +532,7 @@ public sealed class MatchSim
     {
         foreach (LuckOrb o in _orbs)
         {
-            o.Body.Step(Map, LuckOrb.Radius, .5f, tick: Tick);
+            o.Body.Step(Ground, LuckOrb.Radius, .5f, tick: Tick);
             if (o.PickupDelay > 0) o.PickupDelay--;
             o.Life--;
         }
@@ -428,7 +571,7 @@ public sealed class MatchSim
     private int Foes(PlayerState p) => _players.Count(q => q != p && !Teams.Allied(p, q));
 
     private float PickupRadius(PlayerState p) =>
-        p.Profession == Profession.Commoner ? Config.PickupRadius * Professions.PickupPercentCommoner / 100 : Config.PickupRadius;
+        Config.PickupRadius * Professions.PickupPercent(p.Profession) / 100;
 
     /// <summary>到身體中軸線段的距離，站在旁邊與跳過上方都合理。</summary>
     private static float DistanceToBody(PlayerState p, Vec2 at)
@@ -470,7 +613,7 @@ public sealed class MatchSim
     {
         foreach (BagState b in _bags)
         {
-            b.Body.Step(Map, BagState.Radius, .3f, tick: Tick);
+            b.Body.Step(Ground, BagState.Radius, .3f, tick: Tick);
             if (b.PickupDelay > 0) b.PickupDelay--;
             b.Life--;
             if (b.PickupDelay > 0 || b.Life <= 0) continue;

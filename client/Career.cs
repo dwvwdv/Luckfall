@@ -42,6 +42,10 @@ public static class Career
         return Enum.GetValues<Profession>().Count(p => file.GetValue(Won, $"{p}", 0).AsInt32() + Elsewhere.Sum("career", Won, $"{p}") >= Titles.MasteryWins);
     }
 
+    /// <summary>後來才加的職業，還沒用過。原本就有的不算，免得第一次玩的人看到一整排「新」。</summary>
+    public static bool Untried(Profession p) =>
+        p >= Profession.NightWatchman && Open().GetValue(Played, $"{p}", 0).AsInt32() + Elsewhere.Sum("career", Played, $"{p}") == 0;
+
     /// <summary>最常用的職業，一局都沒打過是 null。</summary>
     public static Profession? Favorite()
     {
@@ -61,8 +65,9 @@ public static class Career
         var card = new VBoxContainer();
         card.AddThemeConstantOverride("separation", 10);
         card.AddChild(Ui.Centered($"打過 {Get(Total, "matches")} 局　奪運 {Get(Total, "wins")} 次　炸中 {Get(Total, "hits")}　被炸 {Get(Total, "taken")}　撿到 {Get(Total, "picked")} 氣運", 24, Palette.Ink));
-        var jobs = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        jobs.AddThemeConstantOverride("separation", 10);
+        var jobs = new GridContainer { Columns = 4, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
+        jobs.AddThemeConstantOverride("h_separation", 24);
+        jobs.AddThemeConstantOverride("v_separation", 16);
         Profession[] all = Enum.GetValues<Profession>();
         int most = all.Max(p => Get(Played, $"{p}"));
         foreach (Profession job in all)
@@ -75,6 +80,7 @@ public static class Career
             words.AddChild(Ui.Text(played == 0 ? "還沒用過" : $"{played} 局 {Get(Won, $"{job}")} 勝", 24, played == 0 ? Palette.InkSoft : Palette.Ink));
             words.AddChild(title(job, Get(Won, $"{job}")));
             HBoxContainer one = Ui.Row(Ui.Picture(Art.Portrait(job), 2), words);
+            one.Alignment = BoxContainer.AlignmentMode.Begin;
             one.AddThemeConstantOverride("separation", 4);
             jobs.AddChild(one);
         }

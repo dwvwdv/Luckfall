@@ -136,6 +136,45 @@ public class DemoTests
         Assert.NotEqual(start, sim.Decoys[0].Body.Motion.Pos);
     }
 
+    [Theory]
+    [InlineData("更夫"), InlineData("蠱師"), InlineData("木匠")]
+    public void Practising_a_trade_over_and_over_keeps_working(string name)
+    {
+        Demo demo = Find(name);
+        MatchSim sim = demo.Begin();
+        int casts = 0, ready = 0;
+        for (int t = 0; t < demo.Length * 12; t++)
+        {
+            // 一直想放：每次冷卻好就再按一次，還左右走動
+            ready = sim.Players[0].Motion.SkillCooldown;
+            Buttons walk = t / 40 % 2 == 0 ? Buttons.Right : Buttons.Left;
+            demo.Step(sim, t, walk | (t % 2 == 0 ? Buttons.Skill : Buttons.None));
+            if (sim.Players[0].Motion.SkillCooldown > ready) casts++;
+            Assert.InRange(sim.Traps.Count, 0, Professions.MaxTraps);
+            Assert.InRange(sim.Works.Count, 0, Professions.MaxWorks);
+            Assert.All(sim.Players, p => Assert.False(sim.Ground.SolidAt(p.Motion.Pos.X, p.Motion.Pos.Y - 2), $"第 {t} 格，{p.Name} 卡在牆裡"));
+        }
+        Assert.InRange(casts, 4, 100);
+    }
+
+    [Fact]
+    public void Practice_does_not_put_the_foe_back_inside_a_new_wall()
+    {
+        Demo demo = Find("木匠");
+        MatchSim sim = demo.Begin();
+        ref MotionState me = ref sim.Players[0].Motion;
+        Vec2 home = new(demo.Starts[1].X * ArenaMap.TileSize, demo.Starts[1].Floor * ArenaMap.TileSize);
+        sim.Players[1].Motion.Pos = home with { X = home.X + 5 * ArenaMap.TileSize };
+        (me.Pos, me.Facing) = (home with { X = home.X - 22 }, 1);
+        demo.Step(sim, 1, Buttons.Skill);
+        Assert.True(sim.Ground.SolidAt(home.X, home.Y - 2));
+        demo.Step(sim, demo.Length, Buttons.None);
+        Assert.False(sim.Ground.SolidAt(sim.Players[1].Motion.Pos.X, sim.Players[1].Motion.Pos.Y - 2));
+        // 牆收走之後的下一輪就會歸位
+        for (int t = demo.Length + 1; t <= demo.Length * 2; t++) demo.Step(sim, t, Buttons.None);
+        Assert.Equal(home.X, sim.Players[1].Motion.Pos.X, 1);
+    }
+
     [Theory, MemberData(nameof(Names))]
     public void Practice_mode_steps_cleanly_for_every_demo(string name)
     {

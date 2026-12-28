@@ -52,6 +52,16 @@ public partial class ArenaView(ArenaMap map) : Node2D
         _animals.Brush(body, velocity);
     }
 
+    /// <summary>木匠拆開了哪些格子：那幾格平台與底下掛的東西先不畫。</summary>
+    public void Gap(IReadOnlySet<(int X, int Y)> open)
+    {
+        _open = open;
+        _hung.Gap(open);
+        QueueRedraw();
+    }
+
+    private IReadOnlySet<(int X, int Y)> _open = new HashSet<(int, int)>();
+
     public override void _Draw()
     {
         // 水豚會動，自己畫
@@ -62,7 +72,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
                 Tile tile = map.At(x, y);
                 if (tile == Tile.Solid) DrawSolid(x, y);
                 // 雲台會動，自己畫
-                else if (tile == Tile.OneWay && !map.CloudAt(x, y))
+                else if (tile == Tile.OneWay && !map.CloudAt(x, y) && !_open.Contains((x, y)))
                 {
                     bool left = map.At(x - 1, y) == Tile.OneWay, right = map.At(x + 1, y) == Tile.OneWay;
                     Blit(x, y, !left ? 5 : !right ? 7 : 6);
@@ -542,7 +552,7 @@ public partial class GustView(ArenaMap map) : Node2D
 }
 
 /// <summary>水：半透明的一整片，水面有起伏的波紋。前後各放一層，人就像泡在水裡。</summary>
-public partial class WaterView(ArenaMap map, float alpha) : Node2D
+public partial class WaterView(ArenaMap map, float alpha, Ripples? ripples = null) : Node2D
 {
     private const int S = ArenaMap.TileSize, Step = 4;
     public static readonly Color Water = new("3f8fa0"), Foam = new("e6f4ee");
@@ -601,9 +611,12 @@ public partial class WaterView(ArenaMap map, float alpha) : Node2D
                     DrawRect(new Rect2(x, from, Step, pool.End.Y - from), new Color(Water, alpha));
                     continue;
                 }
-                float top = pool.Position.Y + Mathf.Round(Mathf.Sin(x * .045f + _time * 1.8f) * 1.5f + Mathf.Sin(x * .11f - _time * 1.1f)) + 2;
+                float top = Top(x);
+                // 水柱與大浪的陡坡整段都是白沫
+                float foam = Mathf.Clamp(Mathf.Max(Top(x - Step), Top(x + Step)) - top, 1, 5);
+                float Top(float at) => pool.Position.Y + Mathf.Round(Mathf.Sin(at * .045f + _time * 1.8f) * 1.5f + Mathf.Sin(at * .11f - _time * 1.1f) + (ripples?.Lift(row, at) ?? 0)) + 2;
                 DrawRect(new Rect2(x, top, Step, pool.End.Y - top), new Color(Water, alpha));
-                DrawRect(new Rect2(x, top, Step, 1), new Color(Foam, Mathf.Min(1, alpha * 2.4f)));
+                DrawRect(new Rect2(x, top, Step, foam), new Color(Foam, Mathf.Min(1, alpha * 2.4f)));
             }
             // 水裡幾道慢慢漂的橫紋
             int lines = (int)(pool.Size.X / (map.Sunken ? 20 : 40));

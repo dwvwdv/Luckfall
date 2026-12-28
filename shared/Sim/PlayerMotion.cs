@@ -26,6 +26,8 @@ public struct MotionState
     public byte Roll;
     /// <summary>早按的技能還留幾格，用掉就歸零。翻滾在這裡用掉，其他職業的由 <see cref="MatchSim"/> 用掉。</summary>
     public byte SkillBuffer;
+    /// <summary>踩到毒菇後還要慢多久。</summary>
+    public byte Slow;
 
     public readonly Vec2 Center => new(Pos.X, Pos.Y - PlayerMotion.Height / 2);
 }
@@ -76,6 +78,8 @@ public static class PlayerMotion
         }
         if (stunned) s.Roll = 0;
         float speedScale = s.SpeedPercent == 0 ? 1f : s.SpeedPercent / 100f;
+        // 同時被陣法拖慢時只算比較慢的那個，不疊加
+        if (s.Slow > 0) { s.Slow--; speedScale = MathF.Min(speedScale, Professions.TrapSpeedPercent / 100f); }
         bool ice = s.OnGround && map.IceAt(ArenaMap.ToTile(s.Pos.X), ArenaMap.ToTile(s.Pos.Y + 1));
         bool water = map.WaterAt(ArenaMap.ToTile(s.Pos.X), ArenaMap.ToTile(s.Pos.Y - Height / 2));
         if (water) speedScale *= WaterRun;
@@ -116,6 +120,15 @@ public static class PlayerMotion
         int belt = map.BeltAt(ArenaMap.ToTile(s.Pos.X), ArenaMap.ToTile(s.Pos.Y + 1));
         if (belt == 0) return;
         Carry(ref s, belt * BeltSpeed * dt, map);
+    }
+
+    /// <summary>站在這裡時，身體有沒有和實心的東西重疊。</summary>
+    public static bool Fits(Vec2 feet, ArenaMap map)
+    {
+        for (int y = ArenaMap.ToTile(feet.Y - Height + .01f); y <= ArenaMap.ToTile(feet.Y - .01f); y++)
+            for (int x = ArenaMap.ToTile(feet.X - HalfWidth + .01f); x <= ArenaMap.ToTile(feet.X + HalfWidth - .01f); x++)
+                if (map.At(x, y) == Tile.Solid) return false;
+        return true;
     }
 
     private static void Carry(ref MotionState s, float dx, ArenaMap map)

@@ -103,7 +103,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 60;
+    public const byte Version = 61;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -466,6 +466,7 @@ public static class Wire
                 w.Write((ushort)v.HitsLanded);
                 w.Write((ushort)v.HitsTaken);
                 w.Write((ushort)Math.Min(v.Collected, ushort.MaxValue));
+                w.Write(v.Slowed);
             }
             w.Write((byte)s.Bombs.Length);
             foreach (BombView b in s.Bombs)
@@ -503,10 +504,20 @@ public static class Wire
             foreach (DecoyView d in s.Decoys)
             {
                 w.Write((ushort)d.Id);
-                w.Write((byte)(d.OwnerId | (d.Facing > 0 ? 16 : 0) | (d.OnGround ? 32 : 0)));
+                w.Write((byte)(d.OwnerId | (d.Facing > 0 ? 16 : 0) | (d.OnGround ? 32 : 0) | (d.Slowed ? 64 : 0)));
                 WritePos(w, d.Pos);
                 WriteVel(w, d.Vel);
                 w.Write((ushort)d.TicksLeft);
+            }
+            w.Write((byte)s.Traps.Length);
+            foreach (TrapView t in s.Traps) { w.Write((ushort)t.Id); w.Write((byte)(t.OwnerId | (t.Armed ? 16 : 0))); WritePos(w, t.Pos); }
+            w.Write((byte)s.Works.Length);
+            foreach (WorkView v in s.Works)
+            {
+                w.Write((ushort)v.Id);
+                w.Write((byte)(v.OwnerId | (int)v.Site.Kind << 4));
+                w.Write((sbyte)v.Site.X); w.Write((sbyte)v.Site.Y); w.Write(v.Site.Cells);
+                w.Write((byte)Math.Clamp(v.TicksLeft, 0, 255));
             }
             w.Write(s.Fallen);
             w.Write(ack);
@@ -514,7 +525,7 @@ public static class Wire
             w.Write(o.Pos.X); w.Write(o.Pos.Y); w.Write(o.Vel.X); w.Write(o.Vel.Y);
             w.Write(o.Facing); w.Write(o.OnGround); w.Write(o.Coyote); w.Write(o.JumpBuffer);
             w.Write(o.DropThrough); w.Write(o.Stun); w.Write((byte)o.Prev);
-            w.Write((byte)o.Profession); w.Write(o.SpeedPercent); w.Write(o.SkillCooldown); w.Write(o.Roll); w.Write(o.SkillBuffer);
+            w.Write((byte)o.Profession); w.Write(o.SpeedPercent); w.Write(o.SkillCooldown); w.Write(o.Roll); w.Write(o.SkillBuffer); w.Write(o.Slow);
         });
     }
 
@@ -532,7 +543,7 @@ public static class Wire
             Vec2 pos = ReadPos(r), vel = ReadVel(r);
             byte f = r.ReadByte();
             players[i] = new(i, cards[i].Name, pos, vel, (sbyte)((f & 1) != 0 ? 1 : -1), (f & 2) != 0, (f & 4) != 0, (f & 8) != 0, (f & 16) != 0, (f & 32) != 0, cards[i].Profession,
-                r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16(), (Trick)(f >> 6), cards[i].Team, cards[i].Away);
+                r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16(), (Trick)(f >> 6), cards[i].Team, cards[i].Away, r.ReadBoolean());
         }
         var bombs = new BombView[r.ReadByte()];
         for (int i = 0; i < bombs.Length; i++)
@@ -561,7 +572,23 @@ public static class Wire
             int id = r.ReadUInt16();
             byte f = r.ReadByte();
             if ((f & 15) >= players.Length) throw new InvalidDataException("分身沒有主人");
-            decoys[i] = new(id, f & 15, ReadPos(r), ReadVel(r), (sbyte)((f & 16) != 0 ? 1 : -1), (f & 32) != 0, r.ReadUInt16());
+            decoys[i] = new(id, f & 15, ReadPos(r), ReadVel(r), (sbyte)((f & 16) != 0 ? 1 : -1), (f & 32) != 0, r.ReadUInt16(), (f & 64) != 0);
+        }
+        var traps = new TrapView[r.ReadByte()];
+        for (int i = 0; i < traps.Length; i++)
+        {
+            int id = r.ReadUInt16();
+            byte f = r.ReadByte();
+            if ((f & 15) >= players.Length) throw new InvalidDataException("毒菇沒有主人");
+            traps[i] = new(id, f & 15, ReadPos(r), (f & 16) != 0);
+        }
+        var works = new WorkView[r.ReadByte()];
+        for (int i = 0; i < works.Length; i++)
+        {
+            int id = r.ReadUInt16();
+            byte f = r.ReadByte();
+            if ((f & 15) >= players.Length || f >> 4 > (int)WorkKind.Gap) throw new InvalidDataException("看不懂的木作");
+            works[i] = new(id, f & 15, new((WorkKind)(f >> 4), r.ReadSByte(), r.ReadSByte(), r.ReadByte()), r.ReadByte());
         }
         byte fallen = r.ReadByte();
         uint ack = r.ReadUInt32();
@@ -571,12 +598,12 @@ public static class Wire
             Pos = new(r.ReadSingle(), r.ReadSingle()), Vel = new(r.ReadSingle(), r.ReadSingle()),
             Facing = r.ReadSByte(), OnGround = r.ReadBoolean(), Coyote = r.ReadByte(), JumpBuffer = r.ReadByte(),
             DropThrough = r.ReadByte(), Stun = r.ReadByte(), Prev = (Buttons)r.ReadByte(),
-            Profession = ReadProfession(r), SpeedPercent = r.ReadByte(), SkillCooldown = r.ReadUInt16(), Roll = r.ReadByte(), SkillBuffer = r.ReadByte(),
+            Profession = ReadProfession(r), SpeedPercent = r.ReadByte(), SkillCooldown = r.ReadUInt16(), Roll = r.ReadByte(), SkillBuffer = r.ReadByte(), Slow = r.ReadByte(),
         };
         return new(new()
         {
             Tick = tick, Phase = phase, CountdownLeft = countdown, TicksLeft = left, PendingNatural = pending,
-            Players = players, Bombs = bombs, Orbs = orbs, Zones = zones, Bags = bags, Decoys = decoys, Fallen = fallen,
+            Players = players, Bombs = bombs, Orbs = orbs, Zones = zones, Bags = bags, Decoys = decoys, Traps = traps, Works = works, Fallen = fallen,
             SkillCooldown = own.SkillCooldown,
         }, ack, own, covered);
     }

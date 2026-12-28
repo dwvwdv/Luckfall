@@ -174,7 +174,7 @@ public partial class DemoMenu(Profession first) : Panel
         _keys.Clear();
         foreach (Buttons what in demo.Uses)
         {
-            string verb = what switch { Buttons.Left => "往左", Buttons.Right => "往右", Buttons.Jump => "跳", Buttons.Bomb => "放爆竹", Buttons.Skill => "技能", _ => "拋出" };
+            string verb = what switch { Buttons.Left => "往左", Buttons.Right => "往右", Buttons.Down => "往下", Buttons.Jump => "跳", Buttons.Bomb => "放爆竹", Buttons.Skill => "技能", _ => "拋出" };
             Label key = Ui.Text(PlayerInput.NameOf(what), 24, Palette.Gold);
             _keys.Add((what, Ui.Plate(PlayerInput.UsingTouch && what is not (Buttons.Left or Buttons.Right) ? key : Ui.Row(key, Ui.Text(verb, 24, Palette.Paper)), "plate_dark", 10)));
         }
@@ -311,7 +311,7 @@ public partial class DemoStage : SubViewportContainer
     {
         if (input == Buttons.None) return;
         if (input.HasFlag(Buttons.Up) && input.HasFlag(Buttons.Bomb)) _flash[PlayerInput.Throw] = FlashSeconds;
-        foreach (Buttons b in (Buttons[])[Buttons.Left, Buttons.Right, Buttons.Jump, Buttons.Bomb, Buttons.Skill])
+        foreach (Buttons b in (Buttons[])[Buttons.Left, Buttons.Right, Buttons.Down, Buttons.Jump, Buttons.Bomb, Buttons.Skill])
             if (input.HasFlag(b) && !(b == Buttons.Bomb && input.HasFlag(Buttons.Up))) _flash[b] = FlashSeconds;
     }
 }
