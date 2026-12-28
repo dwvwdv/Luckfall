@@ -727,7 +727,7 @@ const TOGETHER = `FROM storage s, jsonb_array_elements(s.value->'players') m, js
        AND m->>'userId' = $1 AND f->>'userId' IN (SELECT jsonb_array_elements_text($2::jsonb))
        AND ${PLAYED}`;
 
-/** 和每位好友同場的場數，以及我名次在前的場數。 */
+/** 和每位好友同場的場數、我名次在前的場數，與連同不列入戰績的一共打過幾局。 */
 function rpcFriendRecords(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
   // 要掃過所有對局，只在打開好友頁時讀一次
@@ -735,9 +735,12 @@ function rpcFriendRecords(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: 
   const ids = friendsOf(nk, id).filter(function (f) { return (f.state || 0) === 0 && f.user; }).map(function (f) { return f.user!.userId; });
   if (ids.length === 0) return JSON.stringify({ records: [] });
   const rows = nk.sqlQuery(
-    `SELECT f->>'userId' AS id, count(*) AS matches, count(*) FILTER (WHERE (m->>'rank')::int < (f->>'rank')::int) AS ahead
-     ${TOGETHER} GROUP BY 1`, [id, JSON.stringify(ids)]);
-  return JSON.stringify({ records: rows.map(function (r) { return { id: r.id, matches: Number(r.matches), ahead: Number(r.ahead) }; }) });
+    `SELECT f->>'userId' AS id, count(*) AS played, count(*) FILTER (WHERE (s.value->>'ranked')::boolean) AS matches,
+       count(*) FILTER (WHERE (s.value->>'ranked')::boolean AND (m->>'rank')::int < (f->>'rank')::int) AS ahead
+     FROM storage s, jsonb_array_elements(s.value->'players') m, jsonb_array_elements(s.value->'players') f
+     WHERE s.collection = 'matches' AND s.value @> jsonb_build_object('players', jsonb_build_array(jsonb_build_object('userId', $1::text)))
+       AND m->>'userId' = $1 AND f->>'userId' IN (SELECT jsonb_array_elements_text($2::jsonb)) AND ${PLAYED} GROUP BY 1`, [id, JSON.stringify(ids)]);
+  return JSON.stringify({ records: rows.map(function (r) { return { id: r.id, matches: Number(r.matches), ahead: Number(r.ahead), played: Number(r.played) }; }) });
 }
 
 interface Daily { day: string; best: { [key: string]: number } }

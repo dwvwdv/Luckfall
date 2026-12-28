@@ -476,8 +476,8 @@ test("和好友的同場紀錄只算列入戰績、雙方都打完的對局", as
   await a.rpc("friend_add", { code: (await b.rpc("friends")).body.code });
   assert.deepEqual(await records(a), [], "對方還沒答應");
   await b.rpc("friend_accept", { id: a.id });
-  assert.deepEqual(await records(a), [{ id: b.id, matches: 3, ahead: 2 }]);
-  assert.deepEqual(await records(b), [{ id: a.id, matches: 3, ahead: 1 }]);
+  assert.deepEqual(await records(a), [{ id: b.id, matches: 3, ahead: 2, played: 4 }]);
+  assert.deepEqual(await records(b), [{ id: a.id, matches: 3, ahead: 1, played: 4 }]);
 });
 
 test("今日場地只和好友比，留最高的，換一天或換設定就重新算", async () => {
