@@ -140,7 +140,7 @@ public static class PlayerInput
     public static string HelpText(bool chat)
     {
         string jump = NameOf(Buttons.Jump), bomb = NameOf(Buttons.Bomb), toss = NameOf(Throw), skill = NameOf(Buttons.Skill);
-        if (UsingTouch) return "左邊圓盤走動，按「跳」跳躍；圓盤往下推再按「跳」，會穿下平台";
+        if (UsingTouch) return $"{(TouchPad.Lefty ? "右" : "左")}邊圓盤走動，按「跳」跳躍；圓盤往下推再按「跳」，會穿下平台";
         return UsingPad
             ? $"左類比 移動　{jump} 跳　下+{jump} 下平台　{bomb} 放爆竹　{toss} 拋出　{skill} 技能　右類比 喊話　Start 選單"
             : $"{NameOf(Buttons.Left)}/{NameOf(Buttons.Right)} 移動　{jump} 跳　{NameOf(Buttons.Down)}+{jump} 下平台　{bomb} 放爆竹　{toss} 拋出　{skill} 技能　{ShoutKeyNames()} 喊話　{(chat ? "Enter 聊天　" : "")}Esc 選單";
@@ -156,6 +156,7 @@ public static class PlayerInput
         RumbleOn = settings.Rumble;
         Phrases = settings.Phrases;
         TouchPad.SizeIndex = settings.PadSize;
+        TouchPad.Lefty = settings.Lefty;
         if (settings.OldKeys)
         {
             int toss = Array.FindIndex(Actions, a => a.Button == Throw);
