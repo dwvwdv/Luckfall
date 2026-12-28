@@ -73,6 +73,14 @@ public sealed class Effects
 
     private readonly record struct Ghost(PlayerView Player, float Rolled, float Born);
 
+    /// <summary>大爆竹或連炸命中多人時的擴散震波環。</summary>
+    private sealed class Shock
+    {
+        public Vector2 Pos;
+        public float MaxRadius, Age, Life;
+        public Color Color;
+    }
+
     /// <summary>剛被撿走的東西，跳一下再收進那個人懷裡。</summary>
     private readonly record struct Grab(Art.Item? Item, Vector2 From, int Owner, float Born);
     private const float GrabSeconds = .18f;
@@ -82,6 +90,7 @@ public sealed class Effects
     private readonly List<Clip> _clips = [];
     private readonly List<Number> _numbers = [];
     private readonly List<Ghost> _ghosts = [];
+    private readonly List<Shock> _shocks = [];
     private readonly Dictionary<int, float> _rolls = [];
     private readonly Dictionary<int, Chain> _chains = [];
     private float _time;
@@ -122,6 +131,15 @@ public sealed class Effects
         foreach (GameEvent e in events) Spawn(e, now, localId);
         foreach (GameEvent e in events)
             if (e.Kind == EventKind.PlayerHit && e.OtherId >= 0 && e.OtherId != e.PlayerId) Extend(e, now, localId);
+        if (MatchView.ShakeOn)
+            foreach (IGrouping<int, GameEvent> multi in events.Where(e => e.Kind == EventKind.PlayerHit && e.OtherId >= 0 && e.OtherId != e.PlayerId).GroupBy(e => e.OtherId))
+            {
+                GameEvent[] hits = [.. multi];
+                if (hits.Length < 2) continue;
+                Vector2 center = hits.Aggregate(Vector2.Zero, (sum, h) => sum + V(h.Pos)) / hits.Length;
+                if (Everywhere || Far(center, now, localId) < Nearby)
+                    _shocks.Add(new() { Pos = center, MaxRadius = 62f, Life = .30f, Color = Palette.Cinnabar.Lerp(Palette.Gold, .5f) });
+            }
         for (int i = 0; i < now.Players.Length; i++)
         {
             PlayerView p = now.Players[i];
@@ -323,7 +341,10 @@ public sealed class Effects
                 void Burst(Vector2 pos, float life) => _clips.Add(new() { Sheet = Blast, First = 0, Count = frames, Frames = BlastFrames, Pos = pos, Life = wet ? life * .5f : life, Flip = GD.Randf() < .5f });
                 // 大爆竹往四周多炸一圈，剛好填滿它的範圍
                 if ((Trick)e.Amount == Trick.Big)
+                {
                     for (int i = 0; i < 4; i++) Burst(at + Vector2.FromAngle(Mathf.Pi * (i + .5f) / 2) * 30, .5f + i * .06f);
+                    if (near && MatchView.ShakeOn) _shocks.Add(new() { Pos = at, MaxRadius = 86f, Life = .32f, Color = Palette.Gold });
+                }
                 Burst(at, .56f);
                 if (far < 260) Shake = Mathf.Max(Shake, (far < 120 ? 7 : 4) * ((Trick)e.Amount == Trick.Big ? 1.5f : 1));
                 if (!near) break;
@@ -478,6 +499,7 @@ public sealed class Effects
             }
         }
         foreach (Clip c in _clips) c.Age += delta;
+        foreach (Shock s in _shocks) s.Age += delta;
         foreach (Number n in _numbers)
         {
             n.Age += delta;
@@ -485,14 +507,23 @@ public sealed class Effects
         }
         _bits.RemoveAll(b => b.Age >= b.Life);
         _clips.RemoveAll(c => c.Age >= c.Life);
+        _shocks.RemoveAll(s => s.Age >= s.Life);
         _numbers.RemoveAll(n => n.Age >= n.Life);
         _ghosts.RemoveAll(g => _time - g.Born > .22f);
         _grabs.RemoveAll(g => _time - g.Born >= GrabSeconds);
     }
 
-    /// <summary>角色底下的一層：爆炸、碎屑、翻滾殘影。</summary>
+    /// <summary>角色底下的一層：爆炸、震波環、碎屑、翻滾殘影。</summary>
     public void DrawBelow(CanvasItem c)
     {
+        foreach (Shock s in _shocks)
+        {
+            float t = s.Age / s.Life;
+            float radius = Mathf.Lerp(10, s.MaxRadius, 1 - (1 - t) * (1 - t));
+            float alpha = (1 - t) * .8f;
+            c.DrawArc(s.Pos, radius, 0, Mathf.Tau, 32, new Color(Palette.Ink, alpha * .55f), 3f);
+            c.DrawArc(s.Pos, radius, 0, Mathf.Tau, 32, new Color(s.Color, alpha), 1.5f);
+        }
         foreach (Clip k in _clips) if (!k.Above) DrawClip(c, k);
         foreach (Bit b in _bits) if (b.Kind != BitKind.Talisman) DrawBit(c, b);
         foreach (Ghost g in _ghosts)
@@ -583,27 +614,31 @@ public sealed class Effects
     /// <summary>昏暗場地上朱砂色會沉進背景，改用亮橘紅。</summary>
     private static readonly Color DimReach = new("ff7a58"), HarmlessDim = new("7fd8c0");
 
-    /// <summary>爆炸範圍：引信長時是淡虛線，快爆時變成閃爍的粗線。</summary>
+    /// <summary>爆炸範圍：引信長時是淡虛線，快爆時變成閃爍的粗線；實際炸得到自己時加強脈衝提醒。</summary>
     /// <param name="harmless">隊友放的，炸不到自己。</param>
-    public static void DrawReach(CanvasItem c, Vector2 at, BombView b, float time, bool dim, bool harmless)
+    /// <param name="danger">引信見底且沒被牆或屏風擋住，現在就炸得到自己。</param>
+    public static void DrawReach(CanvasItem c, Vector2 at, BombView b, float time, bool dim, bool harmless, bool danger = false)
     {
         // 沖天炮一直在飛，畫圈反而誤導
         if (b.Trick == Trick.Rocket) return;
         int fuse = b.Fuse;
         float urgency = 1 - Mathf.Clamp(fuse / 48f, 0, 1);
-        bool thick = !harmless && fuse < 15 && fuse % 4 < 2;
+        bool thick = !harmless && (danger ? fuse % 4 < 3 : fuse < 15 && fuse % 4 < 2);
         Texture2D ring = b.Trick == Trick.Big ? BigReach : Reach;
         int frame = thick ? 2 : (int)(time * 6) % 2;
         // 夜景裡燈籠多，線底下墊一層暗影才襯得出來
-        if (dim) Sprite(c, ring, 3, frame, at + new Vector2(1, 1), new Color(Palette.Ink, .6f));
+        if (dim || danger) Sprite(c, ring, 3, frame, at + new Vector2(1, 1), new Color(Palette.Ink, danger ? .75f : .6f));
         // 隊友的爆竹不用躲，淡青色一圈就好，也不跟著閃
         Color color = harmless ? new(dim ? HarmlessDim : Palette.Jade, dim ? .7f : .45f)
+            : danger ? new(dim ? Palette.Gold.Lerp(DimReach, .45f) : Palette.Cinnabar.Lightened(.2f), .95f)
             : new(dim ? DimReach : Palette.Cinnabar, thick ? .9f : dim ? .75f + urgency * .15f : .3f + urgency * .4f);
         Sprite(c, ring, 3, frame, at, color);
     }
 
     /// <param name="heading">沖天炮飛行的方向。</param>
-    public static void DrawBomb(CanvasItem c, Vector2 at, BombView b, Vector2 heading, float time)
+    /// <param name="mine">自己放出的爆竹；以菱形底標呈現形狀差異，紅綠色弱也能與敵我及隊友圈區分。</param>
+    /// <param name="detonateReady">自己是符師且「催符」已就緒，在自己爆竹上方顯示小型金色符紙提示。</param>
+    public static void DrawBomb(CanvasItem c, Vector2 at, BombView b, Vector2 heading, float time, bool mine = false, bool detonateReady = false, bool dim = false)
     {
         int fuse = b.Fuse;
         bool flash = fuse < 15 && fuse % 4 < 2;
@@ -612,17 +647,44 @@ public sealed class Effects
             // 圖本來朝上，尾巴拖一段火光
             Art.DrawTrick(c, Trick.Rocket, at, null, Palette.Paper, heading.Y < 0 ? 0 : heading.X < 0 ? -90 : 90);
             for (int i = 0; i < 3; i++) Sprite(c, Spark, 3, ((int)(time * 16) + i) % 3, at - heading * (11 + i * 6));
-            return;
         }
-        if (b.Trick == Trick.Big)
+        else if (b.Trick == Trick.Big)
         {
             Art.DrawTrick(c, Trick.Big, at + new Vector2(0, -3), flash ? new Color(3, 3, 3) : null, Palette.Paper);
             Sprite(c, Spark, 3, (int)(time * 16) % 3, at + new Vector2(2, -12));
-            return;
         }
-        // 紙白描邊讓深紅的爆竹在暗色場地也看得見
-        Art.DrawItem(c, Art.Item.Firecracker, at + new Vector2(0, -3), flash ? new Color(3, 3, 3) : null, Palette.Paper);
-        Sprite(c, Spark, 3, (int)(time * 16) % 3, at + new Vector2(2, -11));
+        else
+        {
+            // 紙白描邊讓深紅的爆竹在暗色場地也看得見
+            Art.DrawItem(c, Art.Item.Firecracker, at + new Vector2(0, -3), flash ? new Color(3, 3, 3) : null, Palette.Paper);
+            Sprite(c, Spark, 3, (int)(time * 16) % 3, at + new Vector2(2, -11));
+        }
+        if (mine)
+        {
+            // 自己的爆竹底下加一顆墨邊菱形標記（不單靠顏色區分，與隊友的青色圈也不混淆）
+            Vector2 p = at.Round() + new Vector2(0, 6);
+            c.DrawColoredPolygon([p + new Vector2(0, -3), p + new Vector2(4, 0), p + new Vector2(0, 3), p + new Vector2(-4, 0)], Palette.Ink);
+            c.DrawColoredPolygon([p + new Vector2(0, -2), p + new Vector2(3, 0), p + new Vector2(0, 2), p + new Vector2(-3, 0)], Palette.Players[b.OwnerId].Lightened(dim ? .35f : 0));
+            c.DrawRect(new Rect2(p, Vector2.One), Palette.Paper);
+        }
+        if (detonateReady)
+        {
+            // 符師催符就緒時，在自己每一顆活著的爆竹上方飄一張迷你金符
+            Vector2 tag = at.Round() + new Vector2(0, -18 + Mathf.Round(Mathf.Sin(time * 8 + b.Id) * 1.5f));
+            c.DrawRect(new Rect2(tag + new Vector2(-3, -4), 6, 8), Palette.Ink);
+            c.DrawRect(new Rect2(tag + new Vector2(-2, -3), 4, 6), Palette.Gold);
+            c.DrawRect(new Rect2(tag + new Vector2(-1, -2), 2, 4), Palette.Cinnabar);
+        }
+    }
+
+    /// <summary>視覺危險預警：爆竹即將引爆且實際炸得到自己時顯示高對比驚嘆號，離開範圍立刻消失。</summary>
+    public static void DrawDanger(CanvasItem c, Vector2 at, Font font, float time, bool shifted = false)
+    {
+        float bob = Mathf.Round(Mathf.Sin(time * 18) * 1.5f);
+        Vector2 pos = at.Round() + new Vector2(shifted ? 5 : -3, -15 + bob);
+        Color fill = ((int)(time * 12) & 1) == 0 ? Palette.Gold : Palette.Paper;
+        c.DrawStringOutline(font, pos, "!", HorizontalAlignment.Left, -1, 12, 4, Palette.Ink);
+        c.DrawString(font, pos, "!", HorizontalAlignment.Left, -1, 12, fill);
     }
 
     public static void DrawFoot(CanvasItem c, Vector2 feet, Color color) => Sprite(c, Foot, 1, 0, feet, color);

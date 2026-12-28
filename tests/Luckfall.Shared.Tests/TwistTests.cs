@@ -7,12 +7,33 @@ public class TwistTests
     [InlineData(Twist.Bags, 1.05)]
     [InlineData(Twist.Bombs, 1.15)] // 電腦要用到多出來的爆竹，不然和一般玩法一樣
     [InlineData(Twist.Both, 1.25)]
+    [InlineData(Twist.Fireworks, 1.5)]
     public void Twists_make_matches_livelier_and_keep_the_levels_in_order(Twist twist, double livelier)
     {
         var (usual, _) = Play(Twist.None);
         var (hits, luck) = Play(twist);
         Assert.True(hits > usual * livelier, $"命中 {hits}，一般 {usual}");
         Assert.True(luck[0] < luck[1] && luck[1] < luck[2], string.Join("、", luck));
+    }
+
+    [Fact]
+    public void Fireworks_hand_everyone_a_new_trick_soon_after_the_last_one()
+    {
+        MatchConfig rules = Twist.Fireworks.Apply(new());
+        var sim = new MatchSim(Maps.Courtyard, ["甲", "乙"], 5, rules);
+        void Run(int ticks, Buttons first = Buttons.None) { for (int i = 0; i < ticks; i++) sim.Step([first, Buttons.None]); }
+        Run(rules.CountdownTicks + rules.TrickRefillTicks - 1);
+        Assert.All(sim.Players, p => Assert.Equal(Trick.None, p.Trick));
+        Run(1);
+        Assert.All(sim.Players, p => Assert.NotEqual(Trick.None, p.Trick));
+        Run(1, Buttons.Bomb);
+        Assert.Equal(Trick.None, sim.Players[0].Trick);
+        Assert.NotEqual(Trick.None, sim.Bombs[0].Trick);
+        Assert.NotEqual(Trick.None, sim.Players[1].Trick);
+        Run(rules.TrickRefillTicks);
+        Assert.NotEqual(Trick.None, sim.Players[0].Trick);
+        Run(60 * MatchConfig.TickRate);
+        Assert.DoesNotContain(sim.Events, e => e.Kind == EventKind.BagSpawned);
     }
 
     /// <summary>六個電腦、三種難度各兩個，數命中與各難度的氣運。</summary>

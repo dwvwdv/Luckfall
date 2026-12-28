@@ -28,7 +28,7 @@ public partial class ArenaEditor(int slot) : Panel
         ('{', "往左吹", "橫風，推著人和爆竹走"),
         ('~', "冰面", "站在上面煞不住"),
         ('w', "水", "走得慢，但跳得更高；拉出一片會避開平台"),
-        (Stage.Hand, "搬移", Handheld.Is ? "先框一塊，再從框裡拖到新位置" : "先框一塊，再從框裡拖到新位置；按住 Shift 拖曳可複製"),
+        (Stage.Hand, "搬移", "先框一塊，再從框裡拖走\n再按一次改成複製"),
     ];
 
     private static readonly (int Width, int Height, string Name)[] Sizes = [(40, 24, "小"), (52, 26, "中"), (60, 34, "大")];
@@ -73,7 +73,7 @@ public partial class ArenaEditor(int slot) : Panel
         _stage.Copied += (from, to, by) => Change(() => _draft.Copy(from.X, from.Y, to.X, to.Y, by.X, by.Y));
         _stage.Entered += () => Say(PlayerInput.UsingPad
             ? "方向鍵移動，按住 A 拉出一塊，X 擦掉，LB／RB 換工具，Y 復原，按下右搖桿重做，B 回工具列"
-            : "方向鍵移動，按住 Enter 拉出一塊，Delete 擦掉，PageUp／PageDown 換工具，Ctrl+Z 復原，Ctrl+Y 重做，Esc 回工具列");
+            : "方向鍵移動，按住 Enter 拉出一塊，Delete 擦掉，PageUp／Down 換工具，Ctrl+Z／Y 復原重做，Esc 回工具列", wide: true);
         _stage.Sampled += tile => Choose(Array.FindIndex(Tools, t => t.Tile == tile));
         _stage.Left += () => _tools[_tool].GrabFocus();
         HBoxContainer top = Ui.Row(_stage, Side());
@@ -82,7 +82,6 @@ public partial class ArenaEditor(int slot) : Panel
 
         (_status.SizeFlagsHorizontal, _status.TextOverrunBehavior) = (SizeFlags.ExpandFill, TextServer.OverrunBehavior.TrimEllipsis);
         _nextProblem = Ui.Link("下一個問題", NextProblem);
-        _nextProblem.Visible = false;
         var bar = new HBoxContainer { CustomMinimumSize = new(0, 30) };
         bar.AddThemeConstantOverride("separation", 12);
         bar.AddChild(_status);
@@ -129,7 +128,9 @@ public partial class ArenaEditor(int slot) : Panel
             int tool = i;
             Button b = _tools[i] = Ui.Small(Tools[i].Name, () =>
             {
-                Pick(tool);
+                // 已經拿著搬移時再按一次就換成複製，手機與手把沒有 Shift 可按
+                if (tool == _tool && Tools[tool].Tile == Stage.Hand) Twin(!_stage.Twin);
+                else Pick(tool);
                 // 用鍵盤或手把選的，直接到場地上去畫；用滑鼠的自己會移過去
                 if (Input.IsActionJustReleased("ui_accept") || Input.IsActionJustPressed("ui_accept")) _stage.GrabFocus();
             });
@@ -173,7 +174,16 @@ public partial class ArenaEditor(int slot) : Panel
     {
         _tool = tool;
         _stage.Tile = Tools[tool].Tile;
-        _help.Text = Tools[tool].Help;
+        Twin(false);
+    }
+
+    /// <summary>搬移工具改成複製，或改回來；框住的一塊留著。</summary>
+    private void Twin(bool on)
+    {
+        _stage.Twin = on;
+        _tools[Array.FindIndex(Tools, t => t.Tile == Stage.Hand)].Text = on ? "複製" : "搬移";
+        if (on) _help.Text = Handheld.Is ? "先框一塊，再從框裡拖，就多一份" : "先框一塊再拖就多一份，\n搬移時按住 Shift 也行";
+        else _help.Text = Tools[_tool].Help;
     }
 
     /// <summary>所有修改都走這裡：記下原狀、存檔、重畫。</summary>
@@ -253,13 +263,15 @@ public partial class ArenaEditor(int slot) : Panel
 
     private void Copy()
     {
-        Handheld.Give(_draft.ToCode());
-        Say("已複製，貼給朋友，對方按「貼上代碼」就能玩");
+        string text = ArenaGift.Text(_draft);
+        InviteClip.Finish(text);
+        Handheld.Give(text);
+        Say("已複製，貼給朋友，對方複製後打開遊戲就能玩");
     }
 
     private void Paste()
     {
-        if (ArenaDraft.FromCode(DisplayServer.ClipboardGet()) is { } draft) Replace(draft);
+        if (ArenaGift.Parse(DisplayServer.ClipboardGet()) is { } draft) Replace(draft);
         else Say("剪貼簿裡沒有場地代碼", true);
     }
 
@@ -276,10 +288,15 @@ public partial class ArenaEditor(int slot) : Panel
         _trial.Disabled = false;
         string rate = result.Hits < 2.2 ? "很冷清，場地可能太大或太高" : result.Hits < 3 ? "有點冷清" : result.Hits < 5 ? "很熱鬧" : "非常激烈，幾乎沒地方躲";
         _stage.Highlight(result.Empty, Palette.Gold);
-        Say($"四人局每人每分鐘被炸 {result.Hits:F1} 次，{rate}{(result.Empty.Count > 0 ? "。標出來的平台沒什麼人去" : "")}");
+        Say($"四人局每人每分鐘被炸 {result.Hits:F1} 次，{rate}{(result.Empty.Count > 0 ? "。標出來的平台沒什麼人去" : "")}", wide: true);
     }
 
-    private void Say(string text, bool bad = false) => (_status.Text, _status.LabelSettings.FontColor) = (text, bad ? Palette.Cinnabar : Palette.Ink);
+    /// <param name="wide">句子長，先把同一行右邊的東西收起來，下一句再放回去。</param>
+    private void Say(string text, bool bad = false, bool wide = false)
+    {
+        (_status.Text, _status.LabelSettings.FontColor) = (text, bad ? Palette.Cinnabar : Palette.Ink);
+        (_quota.Visible, _nextProblem.Visible) = (!wide, !wide && _problems.Count > 1);
+    }
 
     private void Refresh()
     {
@@ -289,7 +306,6 @@ public partial class ArenaEditor(int slot) : Panel
         _stage.Show(_draft, map);
         IReadOnlyList<(int X, int Y)> lone = _problems.Count == 0 ? ArenaCheck.Unreached(map, nav) : [];
         _quota.Text = $"人 {map.PlayerSpawns.Count}/{MatchSim.MaxPlayers}  運 {map.LuckSpawns.Count}/{ArenaCheck.MinLuck}+  屏 {_draft.ScreenCount()}/{ArenaMap.MaxScreens}";
-        _nextProblem.Visible = _problems.Count > 1;
         if (_problems.Count > 0) ShowProblem();
         else
         {
@@ -418,7 +434,10 @@ public partial class ArenaEditor(int slot) : Panel
         private Vector2 Drawn => new Vector2(_draft!.Width, _draft.Height) * S * _zoom;
         private Vector2 Origin => ((Size - Drawn) / 2 + _shift).Round();
         private char Brush => _erasing ? '.' : Tile;
-        private bool Copying => _tile == Hand && _held is { } h && _from is { } f && Within(h, f) && Input.IsKeyPressed(Key.Shift);
+        /// <summary>搬移工具留下原來的那一份。</summary>
+        public bool Twin { get; set { field = value; Redraw(); } }
+        private bool Duplicates => Twin || Input.IsKeyPressed(Key.Shift);
+        private bool Copying => _tile == Hand && _held is { } h && _from is { } f && Within(h, f) && Duplicates;
 
         private void Redraw()
         {
@@ -636,7 +655,7 @@ public partial class ArenaEditor(int slot) : Panel
             if (tile != Hand) { Painted?.Invoke(from, _at, tile); return; }
             if (_held is { } held && Within(held, from))
             {
-                bool copy = Input.IsKeyPressed(Key.Shift);
+                bool copy = Duplicates;
                 // 放下就不再框著：框裡可能多了原本在那裡的東西，再拖會一起帶走
                 _held = null;
                 Vector2I by = Carry(held, from);

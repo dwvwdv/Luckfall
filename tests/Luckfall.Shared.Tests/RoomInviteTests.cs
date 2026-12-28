@@ -67,4 +67,21 @@ public class RoomInviteTests
     [InlineData("H9RDCE")]
     [InlineData("驗證碼 123456")]
     public void Other_codes_are_not_friend_codes(string text) => Assert.Null(FriendCode.Parse(text));
+
+    [Fact]
+    public void Copied_arena_can_be_pasted_back()
+    {
+        ArenaDraft draft = ArenaDraft.From(0, "小廟");
+        string text = ArenaGift.Text(draft);
+        Assert.Equal(draft.ToCode(), ArenaGift.Parse($"阿福：{text}\n快點")?.ToCode());
+        // 舊版只傳代碼
+        Assert.Equal(draft.ToCode(), ArenaGift.Parse(draft.ToCode())?.ToCode());
+        Assert.False(RoomInvite.IsFromFriend(text));
+        Assert.Null(FriendCode.Parse(text));
+        // 名字寫得像代碼也不會認錯
+        draft.Name = "LF1-abcd";
+        Assert.Equal(draft.ToCode(), ArenaGift.Parse(ArenaGift.Text(draft))?.ToCode());
+        Assert.Null(ArenaGift.Parse("LF1-abcd"));
+        Assert.Null(ArenaGift.Parse(RoomInvite.Text("AB3D", "a.b")));
+    }
 }
