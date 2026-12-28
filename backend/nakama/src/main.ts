@@ -908,10 +908,10 @@ function rpcFriendProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: 
   limit(nk, "versus:" + id, 30, 60);
   const s = readPlayers(nk, [target])[target].stats;
   const recent = nk.sqlQuery(
-    `SELECT (s.value->>'time')::bigint AS time, (s.value->>'map')::int AS map, (m->>'rank')::int AS mine, (f->>'rank')::int AS his
-     ${TOGETHER} ORDER BY 1 DESC LIMIT ${VERSUS_KEEP}`, [id, JSON.stringify([target])]);
+    `SELECT s.key AS id, (s.value->>'time')::bigint AS time, (s.value->>'map')::int AS map, jsonb_array_length(s.value->'players') AS players, (m->>'rank')::int AS mine, (f->>'rank')::int AS his
+     ${TOGETHER} ORDER BY 2 DESC, 1 LIMIT ${VERSUS_KEEP}`, [id, JSON.stringify([target])]);
   return JSON.stringify({ stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, jobs: jobList(s),
-    recent: recent.map(function (r) { return { time: Number(r.time), map: Number(r.map), mine: Number(r.mine), his: Number(r.his) }; }) });
+    recent: recent.map(function (r) { return { matchId: r.id, time: Number(r.time), map: Number(r.map), players: Number(r.players), mine: Number(r.mine), his: Number(r.his) }; }) });
 }
 
 function rpcProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
