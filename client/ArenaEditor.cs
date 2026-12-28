@@ -28,7 +28,7 @@ public partial class ArenaEditor(int slot) : Panel
         ('{', "往左吹", "橫風，推著人和爆竹走"),
         ('~', "冰面", "站在上面煞不住"),
         ('w', "水", "走得慢，但跳得更高；拉出一片會避開平台"),
-        (Stage.Hand, "搬移", Handheld.Is ? "先框一塊，再從框裡拖到新位置" : "先框一塊，再從框裡拖走\n按住 Shift 拖是複製"),
+        (Stage.Hand, "搬移", "先框一塊，再從框裡拖走\n再按一次改成複製"),
     ];
 
     private static readonly (int Width, int Height, string Name)[] Sizes = [(40, 24, "小"), (52, 26, "中"), (60, 34, "大")];
@@ -128,7 +128,9 @@ public partial class ArenaEditor(int slot) : Panel
             int tool = i;
             Button b = _tools[i] = Ui.Small(Tools[i].Name, () =>
             {
-                Pick(tool);
+                // 已經拿著搬移時再按一次就換成複製，手機與手把沒有 Shift 可按
+                if (tool == _tool && Tools[tool].Tile == Stage.Hand) Twin(!_stage.Twin);
+                else Pick(tool);
                 // 用鍵盤或手把選的，直接到場地上去畫；用滑鼠的自己會移過去
                 if (Input.IsActionJustReleased("ui_accept") || Input.IsActionJustPressed("ui_accept")) _stage.GrabFocus();
             });
@@ -172,7 +174,16 @@ public partial class ArenaEditor(int slot) : Panel
     {
         _tool = tool;
         _stage.Tile = Tools[tool].Tile;
-        _help.Text = Tools[tool].Help;
+        Twin(false);
+    }
+
+    /// <summary>搬移工具改成複製，或改回來；框住的一塊留著。</summary>
+    private void Twin(bool on)
+    {
+        _stage.Twin = on;
+        _tools[Array.FindIndex(Tools, t => t.Tile == Stage.Hand)].Text = on ? "複製" : "搬移";
+        if (on) _help.Text = Handheld.Is ? "先框一塊，再從框裡拖，就多一份" : "先框一塊再拖就多一份，\n搬移時按住 Shift 也行";
+        else _help.Text = Tools[_tool].Help;
     }
 
     /// <summary>所有修改都走這裡：記下原狀、存檔、重畫。</summary>
@@ -421,7 +432,10 @@ public partial class ArenaEditor(int slot) : Panel
         private Vector2 Drawn => new Vector2(_draft!.Width, _draft.Height) * S * _zoom;
         private Vector2 Origin => ((Size - Drawn) / 2 + _shift).Round();
         private char Brush => _erasing ? '.' : Tile;
-        private bool Copying => _tile == Hand && _held is { } h && _from is { } f && Within(h, f) && Input.IsKeyPressed(Key.Shift);
+        /// <summary>搬移工具留下原來的那一份。</summary>
+        public bool Twin { get; set { field = value; Redraw(); } }
+        private bool Duplicates => Twin || Input.IsKeyPressed(Key.Shift);
+        private bool Copying => _tile == Hand && _held is { } h && _from is { } f && Within(h, f) && Duplicates;
 
         private void Redraw()
         {
@@ -639,7 +653,7 @@ public partial class ArenaEditor(int slot) : Panel
             if (tile != Hand) { Painted?.Invoke(from, _at, tile); return; }
             if (_held is { } held && Within(held, from))
             {
-                bool copy = Input.IsKeyPressed(Key.Shift);
+                bool copy = Duplicates;
                 // 放下就不再框著：框裡可能多了原本在那裡的東西，再拖會一起帶走
                 _held = null;
                 Vector2I by = Carry(held, from);
