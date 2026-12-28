@@ -61,6 +61,7 @@ public partial class Main : Node
             else if (_settings.Fullscreen) Ui.ApplyFullscreen(_settings);
             Input.SetCustomMouseCursor(Ui.Image("cursor"), Input.CursorShape.Arrow, new(2, 2));
             MatchView.ShakeOn = _settings.Shake;
+            Handheld.SavePower(_settings.Saver);
         }
         // 自動測試不連後端
         if (_dev is { Online: null, Connect: null, Demo: false } && DisplayServer.GetName() != "headless")
