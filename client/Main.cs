@@ -263,11 +263,13 @@ public partial class Main : Node
     /// <param name="rejoin">連上後直接進 settings.Room。</param>
     /// <param name="invite">朋友邀請去的房間，可能在另一台伺服器。</param>
     /// <param name="friend">要加的好友，可能在另一台伺服器。</param>
-    private void ShowMatchmaking(string? notice, bool rejoin, (string Room, string Url)? invite = null, (string Code, string Url)? friend = null)
+    /// <param name="match">直接打開這一場的結果。</param>
+    private void ShowMatchmaking(string? notice, bool rejoin, (string Room, string Url)? invite = null, (string Code, string Url)? friend = null, string? match = null)
     {
         LeaveEverything();
         AccountFile account = _dev.Online != null ? AccountFile.Temporary(_dev.Online) : AccountFile.Load();
-        var menu = new BackendMenu(_settings, account, notice, autoStart: _dev.Online != null && notice == null, rejoin, invite, friend);
+        var menu = new BackendMenu(_settings, account, notice, autoStart: _dev.Online != null && notice == null, rejoin, invite, friend) { Reopen = match };
+        menu.RewatchRequested += (tape, id) => ShowTape(tape, () => ShowMatchmaking(null, false, match: id));
         menu.Matched += EnterRoom;
         menu.Called += Alert;
         menu.ResumeRequested += (backend, r) =>
@@ -449,17 +451,19 @@ public partial class Main : Node
     private MatchTape.Recorder? _tape;
 
     /// <summary>重看以前的一局，看完回到「最近對局」。</summary>
-    private void ShowTape(MatchTape tape)
+    private void ShowTape(MatchTape tape) => ShowTape(tape, () =>
+    {
+        ShowMenu();
+        var book = new TitleBook(_settings);
+        _menu!.AddChild(book);
+        book.AddChild(new Journal());
+    });
+
+    private void ShowTape(MatchTape tape, Action done)
     {
         LeaveEverything();
         var player = new TapePlayer(tape);
-        player.Closed += () =>
-        {
-            ShowMenu();
-            var book = new TitleBook(_settings);
-            _menu!.AddChild(book);
-            book.AddChild(new Journal());
-        };
+        player.Closed += done;
         SetMenu(player);
     }
 

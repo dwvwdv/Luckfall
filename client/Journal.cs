@@ -44,6 +44,11 @@ public partial class Journal : Panel
         return [.. rows.AsGodotArray().Where(r => r.VariantType == Variant.Type.PackedStringArray).Select(r => r.AsStringArray()).Where(r => r.Length is Tape or Tape + 1).Select(r => r.Length == Tape ? [.. r, ""] : r)];
     }
 
+    /// <summary>線上戰績裡的某一場在這台裝置的錄影，沒有就是空字串。兩邊沒有共同的編號，用場地與成績認。</summary>
+    /// <param name="place">場地的名字；自製場地在後端沒有名字，是 null。</param>
+    public static string TapeOf(string? place, PastPlayer me) => Load().FirstOrDefault(r => r[1] == "連線" && (place == null || r[2] == place) && r[3] == ((Profession)me.Profession).Info().Name
+        && r[5] == $"{me.Luck}" && r[6] == $"{me.Hits}" && r[7] == $"{me.Taken}" && r[Tape] != "" && TapeStore.Has(r[Tape]))?[Tape] ?? "";
+
     private static readonly string[] Heads = ["時間", "", "場地", "職業", "結果", "氣運", "炸中", "被炸", "稱號", ""];
     /// <summary>錄影的檔名在第幾欄；有錄影之前的舊紀錄沒有這一欄。</summary>
     private const int Tape = 9;
