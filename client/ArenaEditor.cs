@@ -148,7 +148,7 @@ public partial class ArenaEditor(int slot) : Panel
             if (_draft.Look == look) return false;
             _draft.Look = look;
             return true;
-        }))));
+        })) { Extra = SkyButton() }));
         _look.CustomMinimumSize = new(_sideWidth - small - 6, 0);
         foreach (string state in (string[])["normal", "hover", "pressed"]) _look.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 10, 8));
         HBoxContainer whole = Ui.Row(_look, _size);
@@ -185,6 +185,26 @@ public partial class ArenaEditor(int slot) : Panel
         ArenaDraft copy = ArenaDraft.FromCode(_draft.ToCode())!;
         copy.Look = look;
         return copy.Build();
+    }
+
+    /// <summary>每按一次換下一種這個外觀會有的天候。</summary>
+    private Button SkyButton()
+    {
+        Weather[] skies = [Weather.Usual, .. Skies.Of(_draft.Build())];
+        Button b = null!;
+        string Text() => $"天候：{(_draft.Sky is { } sky ? Skies.NameOf(skies.Contains(sky) ? sky : Weather.Usual) : skies.Length == 1 ? "平常" : "每局不同")}";
+        b = Ui.Button(Text(), () =>
+        {
+            Change(() =>
+            {
+                int next = _draft.Sky is { } sky ? Math.Max(0, Array.IndexOf(skies, sky)) + 1 : 0;
+                _draft.Sky = next < skies.Length ? skies[next] : null;
+                return true;
+            });
+            b.Text = Text();
+        });
+        (b.Disabled, b.CustomMinimumSize) = (skies.Length == 1, new(300, 0));
+        return b;
     }
 
     private void Replace(ArenaDraft draft) => Change(() => { _draft = draft; return true; });
@@ -267,7 +287,8 @@ public partial class ArenaEditor(int slot) : Panel
         _back.Disabled = _undo.Count == 0;
         _again.Disabled = _redo.Count == 0;
         _size.Text = $"{Sizes.Last(s => s.Width <= Math.Max(_draft.Width, Sizes[0].Width)).Name}型";
-        _look.Text = $"外觀：{Maps.All[_draft.Look].Name}";
+        // 指定了天候就寫出來，字數和「外觀：」差不多
+        _look.Text = _draft.Sky != null && Skies.On(_draft.Build()) is var sky && sky != Weather.Usual ? $"{Maps.All[_draft.Look].Name}・{Skies.NameOf(sky)}" : $"外觀：{Maps.All[_draft.Look].Name}";
         if (_name.Text != _draft.Name && !_name.HasFocus()) _name.Text = _draft.Name;
     }
 
@@ -392,7 +413,14 @@ public partial class ArenaEditor(int slot) : Panel
             var backdrop = new Backdrop(map) { ZIndex = -20 };
             _world.AddChild(backdrop);
             backdrop.Follow(new(map.PixelWidth / 2, map.PixelHeight / 2), new(map.PixelWidth, map.PixelHeight));
-            _world.AddChild(new ArenaView(map) { ZIndex = -10 });
+            // 天候只換顏色；最後兩分鐘才有的黃昏不算在內
+            backdrop.Fade(int.MaxValue);
+            Weather sky = Skies.On(map);
+            _world.AddChild(new AirView(map) { ZIndex = -15 });
+            if (sky == Weather.Mist) _world.AddChild(new MistView(map) { ZIndex = -14 });
+            var arena = new ArenaView(map) { ZIndex = -10 };
+            _world.AddChild(arena);
+            if (sky is Weather.Rain or Weather.Snow) _world.AddChild(new SettleView(map, sky) { ZIndex = -9 });
             _world.AddChild(new WindView(map) { ZIndex = -9 });
             _world.AddChild(new BeltView(map) { ZIndex = -9 });
             _world.AddChild(new GustView(map) { ZIndex = -8 });
@@ -401,6 +429,8 @@ public partial class ArenaEditor(int slot) : Panel
             _world.AddChild(new WaterView(map, .5f) { ZIndex = map.Sunken ? -11 : -8 });
             _world.AddChild(new ScreenView(map) { ZIndex = -7 });
             _frame.AddChild(_world);
+            // 放進畫面後擺飾才排好，知道燈在哪裡
+            if (Skies.Dark(map)) _world.AddChild(new GlowView(arena.Decor) { ZIndex = -9 });
             _frame.Size = new(map.PixelWidth, map.PixelHeight);
             Place();
         }
@@ -673,6 +703,8 @@ public partial class ArenaEditor(int slot) : Panel
         public const int Random = -2;
         /// <summary>別台裝置上自己畫的，接在內建場地後面。</summary>
         public ArenaDraft[] Others { get; init; } = [];
+        /// <summary>放在「返回」旁邊的按鈕。</summary>
+        public Button? Extra { get; init; }
         private Action _close = null!;
 
         public TemplatePicker() : this("", 0, 0, i => Maps.All[i], _ => { }) { }
@@ -692,6 +724,7 @@ public partial class ArenaEditor(int slot) : Panel
             for (int i = first; i < Maps.All.Count + Others.Length; i++) grid.AddChild(Card(i));
             box.AddChild(grid);
             HBoxContainer foot = Ui.Row(Ui.Button("返回", _close));
+            if (Extra != null) foot.AddChild(Extra);
             if (tight) foot.AddChild(Ui.Text("綠字是你在別台裝置畫的", 24, Palette.Jade));
             box.AddChild(foot);
             grid.GetChild<Control>(current - first).GetChild<Control>(1).GrabFocus();

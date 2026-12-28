@@ -129,11 +129,12 @@ public static partial class MapCard
             }
             Art.Theme theme = Art.ThemeOf(_map);
             Vector2 art = theme.Backdrop.GetSize();
+            bool night = _map.Sky == Weather.Night && Skies.On(_map) == Weather.Night;
             // 等比裁切遠景填滿畫框
             float height = art.X * Frame.Y / Frame.X;
-            DrawTextureRectRegion(theme.Backdrop, inner, new Rect2(0, art.Y - height, art.X, height));
+            DrawTextureRectRegion(theme.Backdrop, inner, new Rect2(0, art.Y - height, art.X, height), night ? Skies.Tint(Weather.Night) : null);
             // 夜景與室內太暗，墨線畫上去看不清楚，改用紙色
-            Color line = IsDark(theme.Backdrop) ? Palette.PaperShade : Palette.Ink;
+            Color line = night || IsDark(theme.Backdrop) ? Palette.PaperShade : Palette.Ink;
             int hidden = Math.Max(0, _map.Height - Tall), pad = Math.Max(0, Tall - _map.Height), left = (60 - _map.Width) / 2;
             for (int y = hidden; y < _map.Height; y++)
                 for (int x = 0; x < _map.Width; x++)

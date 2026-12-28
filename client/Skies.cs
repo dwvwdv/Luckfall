@@ -3,8 +3,6 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-public enum Weather : byte { Usual, Rain, Mist, Snow, Night }
-
 /// <summary>同一張場地每局的天候。只換遠景的顏色、飄落的東西與環境聲，人物、平台與玩法都不變。</summary>
 public static class Skies
 {
@@ -59,8 +57,8 @@ public static class Skies
         return roll ^ roll >> 15;
     }
 
-    /// <summary>抽到的天候不適合這張場地（例如主頁的示範對局）時，照平常的樣子。</summary>
-    public static Weather On(ArenaMap map) => Of(map).Contains(Today) ? Today : Weather.Usual;
+    /// <summary>抽到的天候不適合這張場地（例如主頁的示範對局）時，照平常的樣子。自己畫的場地指定了天候就用那個。</summary>
+    public static Weather On(ArenaMap map) => (map.Sky ?? Today) is var w && Of(map).Contains(w) ? w : Weather.Usual;
 
     /// <summary>這一局的遠景是暗的：夜晚或室內的場地，或是白天的場地遇上月夜。</summary>
     public static bool Dark(ArenaMap map) => Art.ThemeOf(map).Dim || On(map) == Weather.Night;
