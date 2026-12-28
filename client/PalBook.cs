@@ -49,7 +49,7 @@ public partial class PalBook(Settings settings, Action? changed = null) : Panel
         stamps < FirstStamps ? $"再 {FirstStamps - stamps} 個章，「小風車」就跟著你" : stamps < MoreStamps ? $"再 {MoreStamps - stamps} 個章，「月兔」就跟著你" : null;
 
     /// <summary>上次問過之後才得到的，問完就記下來。</summary>
-    public static string[] Fresh()
+    public static int[] Fresh()
     {
         var file = new ConfigFile();
         file.Load(Path);
@@ -57,7 +57,7 @@ public partial class PalBook(Settings settings, Action? changed = null) : Panel
         if (news.Length == 0) return [];
         foreach (int i in news) file.SetValue(Section, Pals.Names[i], true);
         file.Store(Path);
-        return [.. news.Select(i => Pals.Names[i])];
+        return news;
     }
 
     public override void _Ready()

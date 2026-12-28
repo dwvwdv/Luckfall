@@ -50,7 +50,7 @@ public partial class Hud : CanvasLayer
     /// <summary>這個人帶著的跟班，沒帶是 0。</summary>
     public Func<int, int> PalOf { private get; init; } = _ => 0;
     /// <summary>這一局剛得到的跟班。</summary>
-    public string[] Joined { get; set; } = [];
+    public int[] Joined { get; set; } = [];
     /// <summary>這一局剛做完的今日差事，沒有就是空字串。</summary>
     public string Errand { get; set; } = "";
     private Label? _record;
@@ -740,7 +740,10 @@ public partial class Hud : CanvasLayer
         {
             if (news != "") (fresh.Text, tip.Text) = ($"新稱號：{news}", "到稱號簿戴上看看");
             if (Errand != "") tip.Text = Errand;
-            if (Joined.Length > 0) tip.Text = Joined.Length == 1 ? $"新跟班：{Joined[0]}，稱號簿的「裝扮」" : $"新跟班 {Joined.Length} 隻，稱號簿的「裝扮」";
+            if (Joined.Length == 0) return;
+            // 前面空兩格，畫上牠的樣子
+            tip.Text = Joined.Length == 1 ? $"　　新跟班：{Pals.Names[Joined[0]]}，見「裝扮」" : $"　　新跟班 {Joined.Length} 隻，見「裝扮」";
+            tip.AddChild(new NewPals(Joined));
         }
         Action cheer = () =>
         {
