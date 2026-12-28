@@ -51,8 +51,11 @@ public class ArenaSafetyTests(ITestOutputHelper output)
                     (Vec2 last, int ticks) = still.GetValueOrDefault(o.Id);
                     still[o.Id] = last.DistanceTo(at) < .05f ? (last, ticks + 1) : (at, 0);
                     // 陣法會把氣運吸在半空，散了才算數
-                    if (sim.Zones.Count > 0) still.Remove(o.Id);
-                    if (ticks != 30 || sim.Zones.Count > 0 || !checkedOrbs.Add(o.Id)) continue;
+                    // 停在木匠的牆頂或木台上也一樣，幾秒後木頭收走就掉下來，那時再看
+                    bool propped = sim.Zones.Count > 0 || sim.Works.Any(w => w.Site.Tiles().Any(t =>
+                        t.Y == ArenaMap.ToTile(at.Y + LuckOrb.Radius + 1) && MathF.Abs(WorkSite.Center(t).X - at.X) < ArenaMap.TileSize / 2 + LuckOrb.Radius + .1f));
+                    if (propped) still.Remove(o.Id);
+                    if (ticks != 30 || propped || !checkedOrbs.Add(o.Id)) continue;
                     settled++;
                     // 站在格子中央就要拿得到；格子半寬以內也走得過去
                     Assert.True(stands.Any(s => MathF.Abs(s.X - at.X) <= 8.1f && at.Y <= s.Y + .1f && at.Y >= s.Y - PlayerMotion.Height),
