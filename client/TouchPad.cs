@@ -25,7 +25,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
     public static bool Lefty { get; set; }
     /// <summary>玩家把圓盤與四顆鈕各拖離原位多遠，依 <see cref="Movable"/> 的順序；記的是慣用右手的樣子。</summary>
     public static Vector2[] Moves { get; private set; } = new Vector2[5];
-    private const string Stick = "stick", Bomb = "lf_bomb", Throw = "lf_throw", Skill = "lf_skill";
+    public const string Stick = "stick", Jump = "lf_jump", Bomb = "lf_bomb", Throw = "lf_throw", Skill = "lf_skill";
     private static readonly string[] Movable = [Stick, Jump, Bomb, Throw, Skill];
     /// <summary>設定檔可能被改壞，數目或數字不對就當作沒搬過。</summary>
     public static void Place(Vector2[] moves) => Moves = moves.Length == Movable.Length && moves.All(m => m.IsFinite()) ? moves : new Vector2[Movable.Length];
@@ -50,7 +50,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
     /// <summary>左半邊這個高度以下，手指放哪裡圓盤就出現在哪裡；慣用左手時是右半邊。</summary>
     private const float StickTop = 340, StickSide = .45f;
     private const float PopTop = 108, PopWide = 150, PopTall = 56, PopGap = 10;
-    private const string Left = "lf_left", Right = "lf_right", Down = "lf_down", Jump = "lf_jump";
+    private const string Left = "lf_left", Right = "lf_right", Down = "lf_down";
 
     private enum Mark { None, Menu, Shout, Chat, Prev, Next, Whole }
 
@@ -90,7 +90,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
     /// <summary>圓盤那邊與圓鈕那邊各自的濃淡。</summary>
     private readonly float[] _fade = [1, 1];
     /// <summary>上次畫的時候的樣子。</summary>
-    private (float, float, int, bool, Vector2, Vector2, bool, Trick, int, Vector2, int, bool, string) _look;
+    private (float, float, int, bool, Vector2, Vector2, bool, Trick, int, Vector2, int, bool, string, string?) _look;
     /// <summary>冷卻那一圈分成幾段。</summary>
     private const int RingParts = 40;
     private Rect2 _me;
@@ -98,6 +98,11 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
     private readonly AtlasTexture _skill = Ui.SkillTexture(profession), _firecracker = Art.Icon(Art.Item.Firecracker), _special = Art.Icon(Trick.None);
 
     public event Action? MenuRequested, ChatRequested;
+
+    /// <summary>教學正在教的圓盤或圓鈕，外面一閃一閃地圈起來；沒有就是 null。</summary>
+    public string? Pointed { get; set; }
+    /// <summary>現在這一格要不要畫出圈。</summary>
+    private string? _lit;
 
     /// <summary>正在搬操作鈕：拖動時移動鈕，不送出動作。</summary>
     public bool Arranging { get; init; }
@@ -309,7 +314,8 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
         // 圓與弧每次重畫都要在顯示卡上重建，手機上很花時間，看起來有變才重畫
         int held = 0;
         foreach (string action in _held) held += action.GetHashCode();
-        var look = (_fade[0], _fade[1], held, _stick != null, _disc, _knob, _shouting, _trick, Mathf.CeilToInt(_cooling * RingParts), Size, _size, Lefty, Craft);
+        _lit = Time.GetTicksMsec() % 900 < 600 ? Pointed : null;
+        var look = (_fade[0], _fade[1], held, _stick != null, _disc, _knob, _shouting, _trick, Mathf.CeilToInt(_cooling * RingParts), Size, _size, Lefty, Craft, _lit);
         if (look == _look) return;
         _look = look;
         QueueRedraw();
@@ -327,6 +333,13 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
             Round(disc + push, Knob, _stick != null, .5f, _fade[0]);
         }
         foreach (Pad p in _pads) Paint(p);
+        // 被人擋住而變淡時也照樣亮著
+        if (_lit != null && !watching)
+        {
+            var (at, radius) = _pads.FirstOrDefault(p => p.Action == _lit) is { } pad ? (At(pad), Wide(pad)) : (_stick != null ? _disc : Home, Disc);
+            DrawArc(at, radius + 7, 0, Mathf.Tau, 48, Palette.Ink, 12);
+            DrawArc(at, radius + 7, 0, Mathf.Tau, 48, Palette.Gold, 6);
+        }
         if (!_shouting) return;
         for (int i = 0; i < Shouts.Slots; i++)
         {

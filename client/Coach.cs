@@ -22,6 +22,10 @@ public partial class Coach(Settings settings, Profession profession, int localId
     private bool _done;
     private readonly TextureRect _icon = Ui.Picture(Art.Head(profession), 2);
     private int _step, _shown;
+    /// <summary>用手指玩時，現在這一步要按的圓盤或圓鈕；做到了、還沒出現或不必按時是 null。</summary>
+    public string? Pointing => !Visible || _done || _step >= Pads.Length ? null : Pads[_step];
+    /// <summary>依 <see cref="_steps"/> 的順序；最後一步是撿氣運，沒有鈕要按。</summary>
+    private static readonly string[] Pads = [TouchPad.Stick, TouchPad.Jump, TouchPad.Bomb, TouchPad.Throw, TouchPad.Skill];
     /// <summary>這一步最早可以換句的時間；還沒做到時為 null。</summary>
     private int? _nextAt;
 
