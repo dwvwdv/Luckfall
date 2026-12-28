@@ -10,13 +10,17 @@ public partial class MainMenu(Settings settings) : Panel
     private const int Scroll = 472;
     private const int ButtonWidth = 368;
     private Label _slogan = null!, _about = null!;
-    private Button? _update;
+    private Button? _update, _invite;
+    /// <summary>剪貼簿裡朋友的邀請，整段原文。</summary>
+    private string _clip = "";
     private Button _match = null!;
     private int _waiting = -1;
     /// <summary>上次從這裡進了哪一頁，返回時選取框停在原處。</summary>
     private static int _last;
 
     public event Action? SoloRequested, OnlineRequested, MatchmakingRequested;
+    /// <summary>要去朋友的房間：房號與伺服器網址。</summary>
+    public event Action<string, string>? InviteAccepted;
 
     public MainMenu() : this(new()) { }
 
@@ -76,10 +80,43 @@ public partial class MainMenu(Settings settings) : Panel
         version.Position = new(notch + (News.Latest == null ? 16 : 10), 8);
         AddChild(version);
         pages[_last].GrabFocus();
+        LookAtClip();
+        LookAgain();
         if (settings.Seen == Updater.Version) return;
         if (News.Latest is { } latest && latest.Since(settings.Seen)) AddChild(new NewsMenu(latest));
         settings.Seen = Updater.Version;
         settings.Save();
+    }
+
+    public override void _Notification(int what)
+    {
+        // 切出去複製了邀請再切回來
+        if (what != NotificationWMWindowFocusIn || !IsNodeReady()) return;
+        LookAtClip();
+        LookAgain();
+    }
+
+    /// <summary>安卓只讓正在前面的程式讀剪貼簿，剛打開或剛切回來的瞬間可能還讀不到，稍後再看一次。</summary>
+    private void LookAgain()
+    {
+        if (Handheld.Is) GetTree().CreateTimer(.8).Timeout += LookAtClip;
+    }
+
+    /// <summary>複製了朋友的邀請再打開遊戲，按一下就到他的房間，不必知道要貼在哪裡。</summary>
+    private void LookAtClip()
+    {
+        if (!IsInsideTree() || InviteClip.Look() is not { } text || text == _clip) return;
+        if (RoomInvite.Parse(text) is not { } found || AccountFile.Clean(found.Server) is not { } url) return;
+        _clip = text;
+        _invite?.QueueFree();
+        _invite = Offer($"加入房號 {found.Room}", $"剪貼簿裡有朋友的邀請，在 {AccountFile.Show(url)}", () =>
+        {
+            settings.Save();
+            InviteClip.Finish(_clip);
+            InviteAccepted?.Invoke(found.Room, url);
+        });
+        Ui.Dress(_invite, Ui.Look.Main);
+        Arrange();
     }
 
     /// <summary>有人在等的時候直接寫在按鈕上，不必進去看才知道現在打得成。</summary>
@@ -105,29 +142,42 @@ public partial class MainMenu(Settings settings) : Panel
     public void ShowUpdate(string text, string why, Action pressed)
     {
         ClearUpdate();
-        _update = Ui.Small(text, pressed);
-        (_update.CustomMinimumSize, _update.SizeFlagsHorizontal) = (new(ButtonWidth, 0), SizeFlags.ShrinkCenter);
-        _update.FocusEntered += Explain;
-        _update.MouseEntered += Explain;
-        _slogan.AddSibling(_update);
-        _slogan.Visible = false;
-        // 多了按鈕和一行說明，排緊一點才放得進 720
-        ((VBoxContainer)_slogan.GetParent()).AddThemeConstantOverride("separation", 8);
-        if (why != "") Explain();
-        void Explain() => _about.Text = why == "" ? "下載後會自動重新開啟" : why;
+        _update = Offer(text, why == "" ? "下載後會自動重新開啟" : why, pressed);
+        Arrange();
+        if (why != "" && _invite == null) _about.Text = why;
     }
 
     public void ClearUpdate()
     {
         _update?.QueueFree();
         _update = null;
-        _slogan.Visible = true;
-        ((VBoxContainer)_slogan.GetParent()).AddThemeConstantOverride("separation", 14);
+        Arrange();
+    }
+
+    /// <summary>標題底下的按鈕，選到時說明是什麼。</summary>
+    private Button Offer(string text, string about, Action pressed)
+    {
+        Button b = Entry(Ui.Small(text, pressed), about);
+        _slogan.AddSibling(b);
+        return b;
+    }
+
+    /// <summary>標題底下多了按鈕就拿掉標語、排緊一點，才放得進 720。</summary>
+    private void Arrange()
+    {
+        bool more = _update != null || _invite != null;
+        _slogan.Visible = !more;
+        // 兩個都有時連說明也放不下
+        _about.Visible = _update == null || _invite == null;
+        ((VBoxContainer)_slogan.GetParent()).AddThemeConstantOverride("separation", more ? 8 : 14);
+        if (_invite != null) _about.Text = "剪貼簿裡有朋友的邀請";
     }
 
     private void Go(Action? action)
     {
         settings.Save();
+        // 看到了卻去做別的事，回來時不再提；去「線上配對」還是會先填好
+        if (_clip != "" && action != MatchmakingRequested) InviteClip.Finish(_clip);
         action?.Invoke();
     }
 

@@ -11,7 +11,7 @@ public static partial class RoomInvite
 
     /// <param name="page">這台伺服器有說明頁時的網址，還沒有遊戲的朋友也知道去哪裡下載；沒有就是空白。</param>
     public static string Text(string room, string server, string page = "") =>
-        $"來玩奪運！複製這一行，貼到「線上配對」的房號欄：{room}@{server}{(page == "" ? "" : $"　還沒有遊戲就先到 {Link(room, page)}")}";
+        $"來玩奪運！複製這一行再打開遊戲，按「加入」就能進來：{room}@{server}{(page == "" ? "" : $"　還沒有遊戲就先到 {Link(room, page)}")}";
 
     /// <summary>
     /// 給手機掃的內容：有說明頁就直接打開帶房號的那一頁，沒有就是一行字，複製後打開遊戲一樣會問要不要加入。

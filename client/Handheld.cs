@@ -36,6 +36,19 @@ public static class Handheld
         return held;
     }
 
+    /// <summary>
+    /// 剪貼簿的東西是不是剛複製的。安卓會把「讀了你的剪貼簿」跳出來給人看，複製很久的多半和遊戲無關，就不去讀。
+    /// 看時間不算讀；電腦與查不到時間的舊手機一律當成是。
+    /// </summary>
+    public static bool JustCopied()
+    {
+        const long recent = 10 * 60 * 1000;
+        if (!Engine.HasSingleton("AndroidRuntime")) return true;
+        var clip = Engine.GetSingleton("AndroidRuntime").Call("getApplicationContext").AsGodotObject()?.Call("getSystemService", "clipboard").AsGodotObject();
+        if (clip?.Call("getPrimaryClipDescription").AsGodotObject() is not { } about) return false;
+        return !about.Call("has_java_method", "getTimestamp").AsBool() || DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - about.Call("getTimestamp").AsInt64() < recent;
+    }
+
     /// <summary>「複製」類按鈕上寫的字：手機可以直接交給聊天軟體。</summary>
     public static string GiveLabel(string copy) => Is ? "傳給朋友" : copy;
 

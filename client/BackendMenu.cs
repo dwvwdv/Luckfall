@@ -4,7 +4,7 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>線上配對：登入後端、改名、找對手、好友與同房，以及戰績、排行榜與信箱帳號。</summary>
-public partial class BackendMenu(Settings settings, AccountFile account, string? notice, bool autoStart = false, bool rejoin = false) : Panel
+public partial class BackendMenu(Settings settings, AccountFile account, string? notice, bool autoStart = false, bool rejoin = false, (string Room, string Url)? invite = null) : Panel
 {
     /// <summary>等這麼久還沒湊到人，就進公開房由電腦補位。</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
@@ -19,8 +19,6 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private Label _status = null!;
     /// <summary>目前頁面要的好友名單更新；換頁就清掉。</summary>
     private Action<FriendList>? _watch;
-    /// <summary>剪貼簿裡的邀請已經提過，或是自己複製給別人的，不再提。</summary>
-    internal static string SeenClip = "";
     /// <summary>已經從剪貼簿填過一次的好友代碼，或自己剛複製的。</summary>
     private static string _seenCode = "";
     /// <summary>這一頁怎麼處理剪貼簿裡的邀請；換頁就清掉。</summary>
@@ -55,7 +53,11 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     {
         _box = Ui.Screen(this);
         _box.AddThemeConstantOverride("separation", 12);
-        Connect();
+        // 連不上時留著，可以再按一次
+        _invited = invite;
+        if (invite is not { } i) { Connect(); return; }
+        settings.Room = i.Room;
+        JoinAt(i.Url);
     }
 
     public override void _ExitTree()
@@ -81,10 +83,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     /// <summary>剪貼簿裡有沒有還沒提過的邀請。</summary>
     private static string? NewClip()
     {
-        if (!DisplayServer.HasFeature(DisplayServer.Feature.Clipboard)) return null;
-        string text = DisplayServer.ClipboardGet();
-        if (text == SeenClip || !RoomInvite.IsFromFriend(text)) return null;
-        return SeenClip = text;
+        string? text = InviteClip.Look();
+        if (text != null) InviteClip.See(text);
+        return text;
     }
 
     public override void _Notification(int what)
@@ -138,9 +139,13 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Add(come);
         _paste = () =>
         {
-            if (NewClip() is { } clip && RoomInvite.Parse(clip) is { } i && AccountFile.Clean(i.Server) is { } url) _invited = (i.Room, url);
-            if (_invited is not { } invited || come.Visible) return;
-            Say($"剪貼簿裡有朋友的邀請，在 {Short(invited.Url)}");
+            if (NewClip() is { } clip && RoomInvite.Parse(clip) is { } i && AccountFile.Clean(i.Server) is { } url)
+            {
+                _invited = (i.Room, url);
+                Say($"剪貼簿裡有朋友的邀請，在 {Short(url)}");
+            }
+            // 去過了但連不上的邀請只留按鈕，上面那行要說為什麼連不上
+            if (_invited is not { } invited) return;
             (come.Text, come.Visible) = ($"加入房號 {invited.Room}", true);
             come.GrabFocus();
         };
