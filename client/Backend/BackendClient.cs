@@ -12,7 +12,7 @@ public sealed record PastMatch(string MatchId, long Time, int Map, int Rank, int
 public sealed record PastPage(PastMatch[] Matches, bool More);
 /// <param name="Name">空白表示帳號已經刪除。</param>
 /// <param name="Left">中途離開，由電腦代打到完。</param>
-public sealed record PastPlayer(string Name, int Profession, int Luck, int Rank, int Hits, int Taken, bool Bot, bool Left, bool Me);
+public sealed record PastPlayer(string Name, int Profession, int Luck, int Rank, int Hits, int Taken, bool Bot, bool Left, bool Me, bool Idle = false);
 /// <summary>某個職業列入戰績的場數與奪運次數。</summary>
 public sealed record JobStats(int Profession, int Matches, int Wins);
 
