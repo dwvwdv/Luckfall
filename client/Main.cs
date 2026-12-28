@@ -429,7 +429,8 @@ public partial class Main : Node
         SetMenu(null);
         if (_session != null) Alert();
         Palette.Assign([.. first.Players.Select(p => p.Team)]);
-        Skies.Today = _dev.Weather ?? Skies.Pick(_match!.Map, _session == null ? GD.Randi() : Skies.Roll(_match.Map, first.Tick, DateTimeOffset.UtcNow));
+        bool alone = _session == null && !_couch && _trail == null && !_dev.Demo;
+        Skies.Today = _dev.Weather ?? (alone ? _settings.Sky : null) ?? Skies.Pick(_match!.Map, _session == null ? GD.Randi() : Skies.Roll(_match.Map, first.Tick, DateTimeOffset.UtcNow));
         _view = new()
         {
             Lead = () => _session?.Client.Lead ?? 0,
