@@ -27,11 +27,30 @@ public class FeatTests
     {
         ArenaMap map = Maps.Grotto;
         var feat = new Feat(map, 0);
-        Vec2 left = new(20, 200), right = new(map.PixelWidth - 20, 200), foe = new(400, 200);
+        float mouth = Mouth(map);
+        Vec2 left = new(20, mouth), right = new(map.PixelWidth - 20, mouth), foe = new(400, 200);
         Assert.False(feat.Step(At(map, 0, left, foe), [Hit(1, 0)]));
         for (int t = 1; t < wait; t++) Assert.False(feat.Step(At(map, t, right, foe), []));
         Assert.Equal(counts, feat.Step(At(map, wait, right, foe), [Hit(1, 0)]));
     }
+
+    /// <summary>更夫倒更也是一下子移動很遠，旁邊沒有洞口就不算走過密道。</summary>
+    [Fact]
+    public void Rewinding_is_not_walking_a_passage()
+    {
+        ArenaMap map = Maps.Grotto;
+        var feat = new Feat(map, 0);
+        float mouth = Mouth(map);
+        Vec2 from = new(100, mouth), foe = new(400, 200);
+        feat.Step(At(map, 0, from, foe), []);
+        // 同一層但落在場地中間，以及落在洞口旁但不同層
+        Assert.False(feat.Step(At(map, 1, new(500, mouth), foe), [Hit(1, 0)]));
+        feat.Step(At(map, 20, new(500, mouth - 100), foe), []);
+        Assert.False(feat.Step(At(map, 21, new(20, mouth), foe), [Hit(1, 0)]));
+    }
+
+    /// <summary>最左邊那個洞口的地面高度。</summary>
+    private static float Mouth(ArenaMap map) => (Enumerable.Range(0, map.Height).First(y => map.PassageAt(0, y) && !map.PassageAt(0, y + 1)) + 1) * ArenaMap.TileSize;
 
     [Fact]
     public void Hitting_yourself_or_being_hit_does_not_count()
