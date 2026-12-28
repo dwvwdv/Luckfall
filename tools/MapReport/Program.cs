@@ -1,6 +1,6 @@
 // 用電腦對戰量測場地，改地圖前後用同一版程式各跑一次來比較：
 //   dotnet run --project tools/MapReport -c Release -- 石窟 戲台 /tmp/草稿.txt --matches=160
-// 不給名稱就跑全部地圖；--twist=bags、bombs 或 both 用特別玩法量。文字檔是地圖的左半邊，每列一行，寫法和 Maps.cs 相同，不必先放進遊戲。
+// 不給名稱就跑全部地圖；--twist=bags、bombs、both 或 fireworks 用特別玩法量。文字檔是地圖的左半邊，每列一行，寫法和 Maps.cs 相同，不必先放進遊戲。
 using Luckfall.Shared;
 
 int matches = 160, seconds = 300;
