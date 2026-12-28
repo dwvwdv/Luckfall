@@ -749,7 +749,12 @@ public partial class Main : Node
     {
         if (what == NotificationWMGoBackRequest) Handheld.PressBack();
         // 點朋友的連結切回來時，邀請寫在主頁上
-        else if (what == NotificationWMWindowFocusIn && Handheld.Is) GetTree().CreateTimer(.8).Timeout += () => { if (_session == null && _menu is SoloMenu or OnlineMenu && InviteClip.Linked) ShowMenu(); };
+        else if (what == NotificationWMWindowFocusIn && Handheld.Is) GetTree().CreateTimer(.8).Timeout += () =>
+        {
+            if (!InviteClip.Linked) return;
+            if (_session == null && _menu is SoloMenu or OnlineMenu) ShowMenu();
+            else if (_match != null && _menuOpen) _hud?.ShowPause();
+        };
         // 接電話或切到別的程式時，單機先暫停
         else if (what == NotificationApplicationPaused && _match != null && _session == null && !_menuOpen && !_dev.Demo) ToggleMenu();
     }
@@ -759,7 +764,11 @@ public partial class Main : Node
         if (_dev.Server || _dev.ApplyUpdate != null) return;
         PlayerInput.Observe(e);
         Ui.MindPointer(e);
-        if (Handheld.Is) TapHelp.Aim(e, this);
+        if (Handheld.Is)
+        {
+            Handheld.NoteBackKey(e);
+            TapHelp.Aim(e, this);
+        }
         if (e.IsActionPressed(PlayerInput.Fullscreen)) Ui.ToggleFullscreen(_settings);
     }
 

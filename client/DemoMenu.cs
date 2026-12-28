@@ -152,7 +152,7 @@ public partial class DemoMenu(Profession first) : Panel
     public override void _Process(double delta)
     {
         _step.Text = _trying ? TryHint() : _stage.Words;
-        if (_pad != null) _pad.Refresh(_stage.PlayerTrick, _stage.SkillCooling);
+        if (_pad != null) _pad.Refresh(_stage.PlayerTrick, _stage.SkillCooling, _stage.Standing);
         foreach (var (what, cap) in _keys)
         {
             bool held = _stage.Holding(what);
@@ -232,6 +232,8 @@ public partial class DemoStage : SubViewportContainer
     public float SkillCooling => _demo != null
         ? (float)_sim.Players[0].Motion.SkillCooldown / _sim.Players[0].Profession.Info().CooldownTicks
         : 0;
+
+    public bool Standing => _demo == null || _sim.Players[0].Motion.OnGround;
 
     public bool Holding(Buttons what)
     {
