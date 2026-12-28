@@ -7,7 +7,7 @@ namespace Luckfall.Client;
 public partial class PalBook(Settings settings, Action? changed = null) : Panel
 {
     private const string Path = "user://pals.cfg", Section = "met";
-    private const int Columns = 5;
+    private const int Columns = 4;
 
     public const int FirstStamps = 3, MoreStamps = 10;
 
@@ -24,6 +24,12 @@ public partial class PalBook(Settings settings, Action? changed = null) : Panel
         ("收集 10 個稱號", 10, TitleBook.Count),
         ("差事蓋 3 個章", FirstStamps, () => Career.Count(Errands.Stamps)),
         ("差事蓋 10 個章", MoreStamps, () => Career.Count(Errands.Stamps)),
+        ("用更夫打完 10 局", 10, () => Career.PlayedAs(Profession.NightWatchman)),
+        ("用蠱師打完 10 局", 10, () => Career.PlayedAs(Profession.GuWitch)),
+        ("用木匠打完 10 局", 10, () => Career.PlayedAs(Profession.Carpenter)),
+        ("打完 50 局", 50, () => Career.Count("matches")),
+        ("撿到 10000 氣運", 10000, () => Career.Count("picked")),
+        ("奪運 20 次", 20, () => Career.Count("wins")),
     ];
 
     private readonly List<(int Pal, Label Mark)> _marks = [];
@@ -95,18 +101,24 @@ public partial class PalBook(Settings settings, Action? changed = null) : Panel
     {
         (string how, int need, Func<int> now) = Ways[pal - 1];
         bool has = Has(pal);
-        var words = new VBoxContainer();
-        words.AddThemeConstantOverride("separation", 4);
-        TextureRect picture = PalView.Picture(pal);
+        TextureRect picture = PalView.Picture(pal, 4);
         // 還沒得到的只看得到影子
         if (!has) picture.Modulate = new(Palette.Ink, .35f);
-        words.AddChild(picture);
-        words.AddChild(Ui.Centered(Pals.Names[pal], 24, has ? Palette.Ink : Palette.InkSoft));
-        words.AddChild(Ui.Centered(how, 24, Palette.InkSoft));
-        Label mark = Ui.Centered(has ? "" : $"{Math.Min(now(), need)} / {need}", 24, has ? Palette.Jade : Palette.InkSoft);
-        words.AddChild(mark);
-        PanelContainer card = Ui.Plate(words, "inset", 14);
-        card.CustomMinimumSize = new(224, 0);
+        Label name = Ui.Text(Pals.Names[pal], 24, has ? Palette.Ink : Palette.InkSoft), mark = Ui.Text(has ? "" : $"{Math.Min(now(), need)} / {need}", 24, has ? Palette.Jade : Palette.InkSoft);
+        name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        var top = new HBoxContainer();
+        top.AddChild(name);
+        top.AddChild(mark);
+        var words = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        words.AddThemeConstantOverride("separation", 4);
+        words.AddChild(top);
+        words.AddChild(Ui.Text(how, 24, Palette.InkSoft));
+        var both = new HBoxContainer();
+        both.AddThemeConstantOverride("separation", 12);
+        both.AddChild(picture);
+        both.AddChild(words);
+        PanelContainer card = Ui.Plate(both, "inset", 14);
+        card.CustomMinimumSize = new(292, 0);
         if (!has) return card;
         _marks.Add((pal, mark));
         Ui.Cover(card, () =>
