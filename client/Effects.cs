@@ -678,13 +678,16 @@ public sealed class Effects
     }
 
     /// <summary>視覺危險預警：爆竹即將引爆且實際炸得到自己時顯示高對比驚嘆號，離開範圍立刻消失。</summary>
-    public static void DrawDanger(CanvasItem c, Vector2 at, Font font, float time, bool shifted = false)
+    public static void DrawDanger(CanvasItem c, Vector2 at, float time, bool shifted = false)
     {
-        float bob = Mathf.Round(Mathf.Sin(time * 18) * 1.5f);
-        Vector2 pos = at.Round() + new Vector2(shifted ? 5 : -3, -15 + bob);
+        Vector2 top = at.Round() + new Vector2(shifted ? 5 : -2, -26 + Mathf.Round(Mathf.Sin(time * 18) * 1.5f));
         Color fill = ((int)(time * 12) & 1) == 0 ? Palette.Gold : Palette.Paper;
-        c.DrawStringOutline(font, pos, "!", HorizontalAlignment.Left, -1, 12, 4, Palette.Ink);
-        c.DrawString(font, pos, "!", HorizontalAlignment.Left, -1, 12, fill);
+        // 字型的驚嘆號只有一個像素寬，混戰裡看不到，直接用方塊拼
+        Rect2 stroke = new(top, new(4, 8)), dot = new(top + new Vector2(0, 10), new(4, 3));
+        c.DrawRect(stroke.Grow(1), Palette.Ink);
+        c.DrawRect(dot.Grow(1), Palette.Ink);
+        c.DrawRect(stroke, fill);
+        c.DrawRect(dot, fill);
     }
 
     public static void DrawFoot(CanvasItem c, Vector2 feet, Color color) => Sprite(c, Foot, 1, 0, feet, color);
