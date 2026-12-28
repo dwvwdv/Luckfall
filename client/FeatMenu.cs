@@ -7,7 +7,7 @@ namespace Luckfall.Client;
 public partial class FeatMenu(ArenaMap map) : Panel
 {
     private const int Showings = 2;
-    private readonly SubViewport _port = new() { HandleInputLocally = false, GuiDisableInput = true };
+    private readonly SubViewport _port = new() { HandleInputLocally = false, GuiDisableInput = true, TransparentBg = true };
     private readonly Label _who = Ui.Centered("正在找人使給你看……", 24, Palette.Ink);
     private readonly CancellationTokenSource _stop = new();
     private Action _close = null!;
@@ -35,11 +35,25 @@ public partial class FeatMenu(ArenaMap map) : Panel
         done.GrabFocus();
     }
 
+    /// <summary>幾個執行緒各打各的，誰先碰到就用誰的；留一個給畫面。</summary>
     private void Find()
     {
-        ulong seed = (ulong)Random.Shared.NextInt64();
-        CancellationToken stop = _stop.Token;
-        _next = Task.Run(() => FeatFilm.Shoot(map, seed, stop), stop);
+        int hands = Math.Clamp(System.Environment.ProcessorCount - 1, 1, 4);
+        _next = Search(hands, _stop.Token);
+    }
+
+    private async Task<Highlight?> Search(int hands, CancellationToken stop)
+    {
+        using var found = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        CancellationToken enough = found.Token;
+        Task<Highlight?>[] all = [.. Enumerable.Range(0, hands).Select(_ =>
+        {
+            ulong seed = (ulong)Random.Shared.NextInt64();
+            return Task.Run(() => FeatFilm.Shoot(map, seed, enough), enough);
+        })];
+        Task<Highlight?> first = await Task.WhenAny(all).ConfigureAwait(false);
+        found.Cancel();
+        return await first.ConfigureAwait(false);
     }
 
     public override void _Process(double delta)

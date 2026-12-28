@@ -38,7 +38,7 @@ public partial class Hud : CanvasLayer
     private const double ResultDelay = 1;
 
     /// <summary>這張場地還沒學會的絕活怎麼做；不必提就是空的。</summary>
-    public string Feat { private get; init; } = "";
+    public string Feat { private get; set; } = "";
     /// <summary>連線對局不能暫停或重開，選單只留必要選項。</summary>
     public bool Online { get; init; }
     /// <summary>這場會送到後端，結算時留一行給 <see cref="ShowRecord"/>。</summary>
@@ -129,8 +129,11 @@ public partial class Hud : CanvasLayer
     public event Action<int>? VoteRequested;
     public event Action? RestartRequested, AgainRequested, SetupRequested, MenuRequested, ResumeRequested, ChatRequested;
 
+    private ArenaMap _map = null!;
+
     public void Setup(ArenaMap map, MatchSnapshot first, int localId)
     {
+        _map = map;
         _localId = localId;
         _duel = Couch && first.Players.Length == Crew;
         if (Trail != null) (_stage, _need) = (Trail.Passed + 1, Trail.Now.Need);
@@ -1128,6 +1131,9 @@ public partial class Hud : CanvasLayer
         box.AddChild(Ui.Centered(Online ? "對局仍在進行" : "暫停", 60, Palette.Ink));
         box.AddChild(Ui.OptionsRow(_overlay!, Settings));
         if (KeepButton() is { } keep) box.AddChild(keep);
+        // 連線時對局沒有停，不讓人在裡面看片段看到忘記
+        if (Feat != "") box.AddChild(Online ? Ui.Centered($"絕活：{Feat}", 24, Palette.InkSoft)
+            : Ui.Row(Ui.Text($"絕活：{Feat}", 24, Palette.InkSoft), Ui.Link("▶ 看怎麼使", () => _overlay!.AddChild(new FeatMenu(_map)))));
         if (Trail != null) box.AddChild(Ui.Centered("放棄的話，這一關的香就燒掉了", 24, Palette.InkSoft));
         if (Trail != null) AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("放棄這一關", () => SetupRequested?.Invoke()));
         else if (Online) AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("離開房間", () => MenuRequested?.Invoke()));
