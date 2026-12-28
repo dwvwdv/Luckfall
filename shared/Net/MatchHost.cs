@@ -655,7 +655,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         {
             int team = _settings.Teamed ? Teams.Smaller(cards.Select(c => c.Team)) : Teams.None;
             // 分隊時先看自己這隊缺什麼職業
-            cards.Add(new(bot, Enum.GetValues<Profession>().MinBy(p => (cards.Count(c => c.Profession == p && c.Team == team), cards.Count(c => c.Profession == p))), team));
+            cards.Add(new(bot, Enum.GetValues<Profession>().MinBy(p => (cards.Count(c => c.Profession == p && c.Team == team), cards.Count(c => c.Profession == p))), team, Pal: Pals.OfBot(bot)));
         }
         _cards = [.. cards];
         (_aloneTicks, _cutShort) = (0, false);

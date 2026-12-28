@@ -9,7 +9,7 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
     private readonly List<(Profession Job, Label Name)> _names = [];
     private Label _summary = null!, _skill = null!;
     private TextureRect _icon = null!;
-    private Control? _corner, _link;
+    private Control? _corner;
 
     private readonly ButtonGroup _group = new();
 
@@ -18,6 +18,8 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
     private float _chosen = 1;
 
     public event Action<Profession>? Picked;
+    /// <summary>換了跟班或顏色。</summary>
+    public event Action? Dressed;
     public Button Selected => (Button)_group.GetPressedButton();
 
     public ProfessionPicker() : this(new()) { }
@@ -36,9 +38,9 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
         _summary.CustomMinimumSize = new(572, 68);
         var words = new VBoxContainer();
         words.AddThemeConstantOverride("separation", 0);
-        HBoxContainer head = Ui.Row(_skill, Ui.Link("▶ 看示範", ShowDemo));
+        HBoxContainer head = Ui.Row(_skill, Ui.Link("▶ 看示範", () => Top().AddChild(new DemoMenu(settings.Profession))),
+            Ui.Link("▶ 換裝扮", () => Top().AddChild(new PalBook(settings, () => Dressed?.Invoke()))));
         head.Alignment = BoxContainer.AlignmentMode.Begin;
-        if (_link != null) head.AddChild(_link);
         words.AddChild(head);
         words.AddChild(_summary);
         _icon.SizeFlagsVertical = SizeFlags.ShrinkBegin;
@@ -52,9 +54,6 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
         }
         Describe();
     }
-
-    /// <summary>「看示範」的右邊再放一個連結。</summary>
-    public void AddLink(Control item) => _link = item;
 
     /// <summary>說明第二行的右邊空著，可以放一顆不寬的按鈕。</summary>
     public void AddCorner(Control item) => _corner = item;
@@ -84,12 +83,12 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
     /// <summary>選中的那張牌會動，其他人站著等。</summary>
     public override void _Process(double delta) => Art.AnimatePortrait(_portraits[settings.Profession], _chosen += (float)delta);
 
-    /// <summary>蓋在整頁上，不是排進職業牌底下。</summary>
-    private void ShowDemo()
+    /// <summary>疊在上面的頁面要掛在整頁上，才蓋得住。</summary>
+    private Control Top()
     {
         Control page = this;
         while (page.GetParentOrNull<Control>() is { } above) page = above;
-        page.AddChild(new DemoMenu(settings.Profession));
+        return page;
     }
 
     private void Choose(Profession p)

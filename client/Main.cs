@@ -617,7 +617,7 @@ public partial class Main : Node
 
     private int DyeOf(int id) => _session?.Client.DyeOf(id) ?? (Crew == 1 && !_dev.Demo && id == _match!.LocalId ? _settings.Dye : 0);
 
-    private int PalOf(int id) => _session?.Client.PalOf(id) ?? (id == _match!.LocalId ? _settings.Pal : 0);
+    private int PalOf(int id) => _session?.Client.PalOf(id) ?? (id == _match!.LocalId ? _settings.Pal : Pals.OfBot(_match.Current!.Players[id].Name));
 
     private void PlayBest(Highlight best, Action done)
     {

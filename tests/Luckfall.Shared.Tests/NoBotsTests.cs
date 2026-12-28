@@ -448,7 +448,7 @@ public class NoBotsTests
         Tick(10);
         // 電腦不戴稱號
         Assert.Equal(["", Titles.Bomber, "", ""], Enumerable.Range(0, 4).Select(host.TitleOf));
-        Assert.Equal([0, 3, 0, 0], Enumerable.Range(0, 4).Select(host.PalOf));
+        Assert.Equal([0, 3, 0, 3], Enumerable.Range(0, 4).Select(host.PalOf)); // 後兩個是阿福與錢半仙
         Assert.Equal([0, 5, 0, 0], Enumerable.Range(0, 4).Select(host.DyeOf));
         // 快照名單重送之後還在
         _host.Disconnected(2);
@@ -462,6 +462,14 @@ public class NoBotsTests
     [InlineData(new[] { 3, 3, 0, 1 }, new[] { 2, 1, 3, 0 })]
     public void Everyone_gets_a_different_color_and_the_first_to_ask_gets_the_one_they_want(int[] wishes, int[] given) =>
         Assert.Equal(given, Dyeing.Share(wishes, 4));
+
+    [Fact]
+    public void Some_bots_bring_a_pal()
+    {
+        int[] pals = [.. BotTrait.Cast.Select(b => Pals.OfBot(b.Name))];
+        Assert.Equal(3, pals.Count(p => p > 0));
+        Assert.All(pals, p => Assert.InRange(p, 0, Pals.Names.Count - 1));
+    }
 
     [Fact]
     public void Unknown_pal_is_refused()
