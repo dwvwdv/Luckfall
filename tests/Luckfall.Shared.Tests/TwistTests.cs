@@ -56,6 +56,20 @@ public class TwistTests
     }
 
     [Fact]
+    public void Rotating_twists_go_through_all_of_them_and_never_repeat_back_to_back()
+    {
+        for (ulong seed = 0; seed < 50; seed++)
+        {
+            var order = new TwistOrder(new(seed));
+            Twist[] played = [.. Enumerable.Range(0, 20).Select(_ => order.Next(Twist.Rotate))];
+            Assert.All(played.Chunk(5), five => Assert.Equal(5, five.Distinct().Count()));
+            Assert.All(played.Zip(played.Skip(1)), pair => Assert.NotEqual(pair.First, pair.Second));
+            Assert.DoesNotContain(played, t => t is Twist.None or Twist.Rotate);
+            Assert.Equal(Twist.Bags, order.Next(Twist.Bags));
+        }
+    }
+
+    [Fact]
     public void Lots_ignore_what_everyone_picked()
     {
         var rng = new DetRandom(2);

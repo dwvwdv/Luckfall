@@ -135,6 +135,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private BotBrain[] _bots = [];
     private Puppeteer? _puppeteer;
     private readonly DetRandom _puppetRng = new(seed ^ 0xDEC0), _castRng = new(seed ^ 0xCA57);
+    private readonly TwistOrder _twists = new(new(seed ^ 0x7157));
+    /// <summary>這一局實際的玩法；房間選「每局不同」時由 <see cref="_twists"/> 決定。</summary>
+    private Twist _twist;
     /// <summary>沒有電腦的對局只剩一方在場多久了，以及這場是不是因此提前結束。</summary>
     private int _aloneTicks;
     private bool _cutShort;
@@ -657,7 +660,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             cards.Add(new(bot, default, team, Pal: Pals.OfBot(bot)));
         }
         MatchConfig match = _lengthLocked ? config.Match : config.Match with { MatchTicks = _settings.MatchSeconds * MatchConfig.TickRate };
-        match = _settings.Twist.Apply(match);
+        _twist = _twists.Next(_settings.Twist);
+        match = _twist.Apply(match);
         Profession[] cast = Professions.Cast([.. players.Select(s => s.Profession)], [.. cards.Select(c => c.Team)], _castRng, match.DrawLots);
         _cards = [.. cards.Select((c, i) => c with { Profession = cast[i] })];
         (_aloneTicks, _cutShort) = (0, false);
@@ -681,7 +685,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void SendStart(Seat s)
     {
         if (s.Connection is not { } c) return;
-        if (s.PlayerId >= 0) { Send(c, Wire.MatchStart(new(s.PlayerId, _map, _cards, Arena: _arena?.Code ?? "", Twist: _settings.Twist)), true); return; }
+        if (s.PlayerId >= 0) { Send(c, Wire.MatchStart(new(s.PlayerId, _map, _cards, Arena: _arena?.Code ?? "", Twist: _twist)), true); return; }
         // 晚到的人跟著在場最久的人觀戰；已經在結算就等回大廳
         if (Sim!.Phase == MatchPhase.Finished) return;
         Follow(s, _seats.Find(p => p is { PlayerId: >= 0, Connection: not null })?.PlayerId ?? 0);
@@ -691,7 +695,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     {
         if (s.Connection is not { } c) return;
         s.Watches = player;
-        Send(c, Wire.MatchStart(new(s.Watches, _map, _cards, Watching: true, Arena: _arena?.Code ?? "", Twist: _settings.Twist)), true);
+        Send(c, Wire.MatchStart(new(s.Watches, _map, _cards, Watching: true, Arena: _arena?.Code ?? "", Twist: _twist)), true);
     }
 
     private void TickMatch()
@@ -733,7 +737,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         foreach (Seat s in _seats) s.Vote = -1;
         _againStale = true;
         Log?.Invoke("終局：" + string.Join("、", Sim.Ranking().Select(r => $"{r.Rank}.{r.Name} {r.Luck}")));
-        MatchEnded?.Invoke(new(Guid.NewGuid(), _arena != null ? MatchReport.OwnArena : _map, Sim.Config.MatchTicks / MatchConfig.TickRate, Sim.Config.MatchTicks != config.Match.MatchTicks || _cutShort || _arena != null || _settings.Teamed || _settings.Twist != Twist.None || _cards.Length < MatchSim.MinPlayers, [.. Sim.Ranking().Select(Report)]) { Series = _cutShort ? null : Decided(Series) });
+        MatchEnded?.Invoke(new(Guid.NewGuid(), _arena != null ? MatchReport.OwnArena : _map, Sim.Config.MatchTicks / MatchConfig.TickRate, Sim.Config.MatchTicks != config.Match.MatchTicks || _cutShort || _arena != null || _settings.Teamed || _twist != Twist.None || _cards.Length < MatchSim.MinPlayers, [.. Sim.Ranking().Select(Report)]) { Series = _cutShort ? null : Decided(Series) });
     }
 
     /// <summary>總冠軍出來了而且真的贏過人才值得說，標準和稱號一樣。</summary>

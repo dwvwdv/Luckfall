@@ -1,7 +1,24 @@
 namespace Luckfall.Shared;
 
 /// <summary>一局的特別玩法。順序即網路上的編號。</summary>
-public enum Twist : byte { None, Bags, Bombs, Both, Fireworks, Lots }
+public enum Twist : byte { None, Bags, Bombs, Both, Fireworks, Lots, Rotate }
+
+/// <summary>選了 <see cref="Twist.Rotate"/> 時，每一局實際打哪一種：全部輪過一遍才重複，而且不會連兩局一樣。</summary>
+public sealed class TwistOrder(DetRandom rng)
+{
+    private readonly List<Twist> _left = [];
+    private Twist _last;
+
+    /// <param name="chosen">房間或單機頁選的玩法；不是輪流的話就是它。</param>
+    public Twist Next(Twist chosen)
+    {
+        if (chosen != Twist.Rotate) return chosen;
+        if (_left.Count == 0) _left.AddRange(Enum.GetValues<Twist>().Where(t => t is not (Twist.None or Twist.Rotate)));
+        Twist[] fresh = [.. _left.Where(t => t != _last)];
+        _left.Remove(_last = fresh[rng.Range(0, fresh.Length - 1)]);
+        return _last;
+    }
+}
 
 /// <summary>特別玩法改了哪些數值。只動原型暫定的，設計文件定案的都不動。</summary>
 public static class Twists
@@ -15,6 +32,7 @@ public static class Twists
         ("天翻地覆", "福袋滿天，爆竹也滿手"),
         ("花炮大會", "人人手上都有特殊爆竹，用掉一會兒又有"),
         ("抽籤上陣", "職業用抽的，自己選的不算"),
+        ("每局不同", "每一局換一種特別玩法"),
     ];
 
     public static MatchConfig Apply(this Twist twist, MatchConfig rules)
