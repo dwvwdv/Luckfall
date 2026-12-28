@@ -174,6 +174,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             foreach (Friend f in online) _seen[f.Id] = now;
             // 剛答應的人多半也剛上線，只說這件事就好
             if (Accepted(friends) is { } accepted) { (_notice, _shown) = (accepted, 0); return; }
+            // 先說改名，接著看到新名字上線才知道是誰
+            if (KnownNames.Renamed(friends) is { } renamed) { (_notice, _shown) = (renamed, 0); return; }
             if (back.Length > 0) { (_notice, _shown) = (back.Length <= 3 ? $"{string.Join("、", back)} 在線上" : $"{string.Join("、", back[..3])} 等 {back.Length} 位好友在線上", 0); return; }
             if (_notice != "" && _shown < ShowSeconds) return;
             // 同一個時間只說一次，改了時間才再說
