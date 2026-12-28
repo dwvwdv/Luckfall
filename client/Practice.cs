@@ -50,7 +50,7 @@ public partial class Practice(ArenaMap map, Twist twist, Settings settings, Func
         _port.AddChild(_hud);
         _hud.ResumeRequested += Leave;
         _hud.Setup(map, first, _match.LocalId);
-        if (!settings.TutorialDone) _hud.StartCoach(settings.Profession);
+        if (!settings.TutorialDone) _hud.StartCoach(first.Players[_match.LocalId].Profession);
     }
 
     public override void _Process(double delta)

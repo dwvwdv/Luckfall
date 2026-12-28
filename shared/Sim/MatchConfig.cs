@@ -45,6 +45,8 @@ public sealed record MatchConfig
     public int MaxBags { get; init; } = 3;
     /// <summary>特殊爆竹用掉或被炸掉多久後，手上自己多一個；0 為不會。</summary>
     public int TrickRefillTicks { get; init; }
+    /// <summary>每個人的職業都用抽的，見 <see cref="Professions.Cast"/>。</summary>
+    public bool DrawLots { get; init; }
     /// <summary>屏風倒下多久後自己立回來。</summary>
     public int ScreenDownTicks { get; init; } = 10 * TickRate;
     public float PickupRadius { get; init; } = 14f;

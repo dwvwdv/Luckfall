@@ -15,7 +15,7 @@ public sealed record News(string Version, string[] Maps, (string Title, string[]
         new("1.0.13", [],
         [
             ("三個新職業", ["更夫：回到三秒前站的地方，炸到之前就溜了", "蠱師：種下對手看不到的毒菇，踩中會慢 3 秒", "木匠：立牆、搭台、拆平台，自己改地形"]),
-            ("還有", ["「看示範」裡按「自己試試」，每一招都能親手練", "線上戰績能一直往前翻，每一場都看得到"]),
+            ("還有", ["新玩法「抽籤上陣」：每局抽一個職業，沒人知道會是誰", "電腦的職業每局都不一樣，不再總是同一批對手", "「看示範」裡按「自己試試」，每一招都能親手練"]),
         ]) { Jobs = [Profession.NightWatchman, Profession.GuWitch, Profession.Carpenter] },
         new("1.0.12", [],
         [

@@ -24,6 +24,7 @@ public partial class MatchView : Node2D
     private readonly Dictionary<int, Vector2> _bombPrev = [], _orbPrev = [], _bagPrev = [];
     private readonly Dictionary<int, DecoyView> _decoyPrev = [];
     private readonly List<Vector2> _splashes = [];
+    private Ripples _ripples = null!;
     private readonly Dictionary<int, float> _gusted = [];
     /// <summary>每人最近一次出手的動作與開始時間。</summary>
     private readonly Dictionary<int, (Art.Pose Pose, float Since)> _poses = [];
@@ -125,6 +126,7 @@ public partial class MatchView : Node2D
         if (weather == Weather.Mist) AddChild(new MistView(map) { ZIndex = -14 });
         AddChild(_arena = new ArenaView(map) { ZIndex = -10 });
         if (CritterView.Lives(map)) AddChild(_critters = new(map) { ZIndex = -8 });
+        AddChild(_cracks = new CrackView(map) { ZIndex = -9 });
         if (weather is Weather.Rain or Weather.Snow) AddChild(_settled = new SettleView(map, weather) { ZIndex = -9 });
         if (audio != null)
         {
@@ -152,9 +154,9 @@ public partial class MatchView : Node2D
         AddChild(_timber = new TimberView { ZIndex = -7 });
         // 整張泡在水裡時，水色幾乎都放在人後面：總濃度不變，人物、名字與氣運才不會跟著發藍而認不出來
         // 平台與擺飾也在水色前面，站得上去的地方才一眼看得出來
-        AddChild(new WaterView(map, map.Sunken ? .45f : .34f) { ZIndex = map.Sunken ? -11 : -8 });
+        AddChild(new WaterView(map, map.Sunken ? .45f : .34f, _ripples = new(map)) { ZIndex = map.Sunken ? -11 : -8 });
         // 人的前面再蓋一層薄的，看起來才像泡在水裡
-        AddChild(new WaterView(map, map.Sunken ? .05f : .2f) { ZIndex = 1 });
+        AddChild(new WaterView(map, map.Sunken ? .05f : .2f, _ripples) { ZIndex = 1 });
         AddChild(_hint = new GimmickHint(map) { ZIndex = 2, Remember = Playing, NameOf = Couch ? new CouchPilot(0).NameOf : PlayerInput.NameOf });
         // 觀戰換人看時會重開畫面，維持原本的遠近，不要每次重新拉遠
         _away = Whole ? 1 : 0;
@@ -213,6 +215,7 @@ public partial class MatchView : Node2D
     private ScrapView _scraps = null!;
     private MothView? _moths;
     private SettleView? _settled;
+    private CrackView _cracks = null!;
     private GlowView? _glow;
 
     /// <summary>重播結束後把鏡頭拿回來。</summary>
@@ -237,7 +240,7 @@ public partial class MatchView : Node2D
             _arena.Gap(_timber.Open);
             _settled?.Gap(_timber.Open);
         }
-        if (!next.Works.Select(w => w.Site).SequenceEqual(_prev.Works.Select(w => w.Site))) _ground = next.Ground(_map);
+        if (!next.Works.Select(w => w.Site).SequenceEqual(_prev.Works.Select(w => w.Site))) _ripples.Ground = _ground = next.Ground(_map);
         KeepTrails(events);
         _hint.Visible = !Teaching();
         _hint.Lift = _time < _introduced && TitleOf(_localId) != "" ? NameSize : 0;
@@ -259,6 +262,8 @@ public partial class MatchView : Node2D
             _critters?.Shake(V(e.Pos), big ? 1.5f : 1);
             _moths?.Shake(V(e.Pos), big ? 1.5f : 1);
             _scraps.Scatter(V(e.Pos), big);
+            if (_settled?.Blow(_ground, V(e.Pos), big) is { Count: > 0 } snow) _fx.Kick(V(e.Pos), snow, true);
+            if (_cracks.Burst(_ground, V(e.Pos), big) is { Count: > 0 } ice) _fx.Kick(V(e.Pos), ice, false);
             // 關掉畫面震動的人多半也不想看到閃光
             if (ShakeOn) _glow?.Burst(V(e.Pos), big ? 1.5f : 1);
         }
@@ -309,6 +314,7 @@ public partial class MatchView : Node2D
             else if (b.Trick == Trick.Scatter && from.DistanceTo(V(b.Pos)) > 2) _fx.Trail(V(b.Pos));
         }
         FindSplashes();
+        foreach (GameEvent e in events) if (e.Kind == EventKind.Exploded) Churn(e);
         foreach (Vector2 at in _screens.JustFell) _fx.Drum(at);
         if (!Staged && !Watching) Rumble(events);
         if (Couch)
@@ -736,7 +742,17 @@ public partial class MatchView : Node2D
             var surface = new Vector2(to.X, row * ArenaMap.TileSize + 2);
             _splashes.Add(surface);
             _fx.Splash(surface, drops);
+            _ripples.Stir(new(surface.X, surface.Y), drops / 3f);
         }
+    }
+
+    /// <summary>在水裡或水邊炸開，水面噴起水柱，浪往兩邊傳。</summary>
+    private void Churn(GameEvent blast)
+    {
+        if (_map.Sunken || _ripples.Blast(blast.Pos) is not { } hit) return;
+        float force = hit.Force * ((Trick)blast.Amount == Trick.Big ? 1.4f : 1);
+        _ripples.Stir(hit.Surface, 12 * force, force);
+        if (Whole || V(blast.Pos).DistanceTo(_camera.Position) < 420) _fx.Spout(V(hit.Surface), force);
     }
 
     /// <summary>整張在水底時，氣泡柱裡也算。</summary>
@@ -750,6 +766,7 @@ public partial class MatchView : Node2D
         _time += delta;
         _hurt = Mathf.Max(0, _hurt - delta * 2.2f);
         _fx.Update(delta);
+        _ripples.Update(delta);
         // 估計值會隨線路抖動，慢慢跟上，水柱才不會忽前忽後
         _lead = Mathf.Lerp(_lead, Lead(), Math.Min(1, delta * 2));
         _clouds.Tick = _geysers.Tick = _prev.Tick + (_now.Tick - _prev.Tick) * _alpha + _lead;
