@@ -49,7 +49,7 @@ jobs:
       - name: 每個選單頁都放得進畫面
         run: |
           for kind in "" --handheld; do
-            XDG_DATA_HOME="$RUNNER_TEMP/menus$kind" timeout 150 godot --headless -s tests/menus.gd -- $kind 2>&1 | tee menus.log
+            XDG_DATA_HOME="$RUNNER_TEMP/menus$kind" timeout 200 godot --headless -s tests/menus.gd -- --match-seconds=6 $kind 2>&1 | tee menus.log
             grep -q MENUS_OK menus.log
             ! grep Exception menus.log
           done

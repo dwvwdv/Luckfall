@@ -14,6 +14,8 @@ public static class Handheld
         int width = DisplayServer.WindowGetSize().X;
         if (!Is || width <= 0) return default;
         Rect2I safe = DisplayServer.GetDisplaySafeArea();
+        // 有的系統問不到（沒有畫面時也是），當作沒有瀏海
+        if (safe.Size.X <= 0) return default;
         float scale = view.GetVisibleRect().Size.X / width;
         return (Mathf.Max(0, safe.Position.X * scale), Mathf.Max(0, (width - safe.End.X) * scale));
     }
