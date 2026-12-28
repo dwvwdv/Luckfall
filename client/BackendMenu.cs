@@ -509,7 +509,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Add(Ui.Text("你的代碼", 24, Palette.InkSoft), Ui.Text(now.Code, 32, Palette.Cinnabar),
             Small(Handheld.GiveLabel("複製"), () =>
             {
-                string text = FriendCode.Text(_seenCode = now.Code, AccountFile.Show(account.Url));
+                string text = FriendCode.Text(_seenCode = now.Code, AccountFile.Show(account.Url), _backend.PageUrl);
                 InviteClip.Finish(text);
                 Handheld.Give(text);
                 Say("代碼已複製，傳給朋友就能加你");

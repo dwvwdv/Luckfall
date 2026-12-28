@@ -110,6 +110,8 @@ public sealed class BackendClient
     public Profile? Profile { get; private set; }
     public ServerCard Server => (Profile?.Server ?? new("", "")).Clean();
     public string Url { get; }
+    /// <summary>說明頁的網址，可以附在給朋友的邀請裡；這台沒有就是空白。</summary>
+    public string PageUrl => Server.Page && Url.StartsWith("https://") ? Url : "";
 
     public BackendClient(string url)
     {
