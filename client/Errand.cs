@@ -18,6 +18,13 @@ public sealed record Errand(string Text, int Need, Func<Outing, int> Gain)
     public static Errand[] On(DateOnly day)
     {
         int n = day.DayNumber;
+        // 過節那天就去那張場地
+        if (Festival.On(day) is { } feast) return [.. Usual(n)[..2], Skill(feast.Map) with { Text = $"{feast.Name}：在{feast.Map.Name}使出絕活" }];
+        return Usual(n);
+    }
+
+    private static Errand[] Usual(int n)
+    {
         var job = (Profession)(n % Professions.All.Count);
         // 數量每輪錯開一格，才不會每次都配同一個職業；名次與打法天天換
         return [Amounts[(n + n / Professions.All.Count) % Amounts.Length], new($"用{job.Info().Name}打完一局", 1, o => o.Me.Profession == job ? 1 : 0) { Job = job }, n % (Results.Length + 1) is var at && at < Results.Length ? Results[at] : Skill(Maps.All[n / (Results.Length + 1) % Maps.All.Count])];

@@ -26,6 +26,7 @@ public partial class SoloMenu(Settings settings) : Panel
     private readonly HashSet<string> _feats = SoloRecords.Feats();
     /// <summary>今日差事要去使出絕活的場地。</summary>
     private readonly ArenaMap? _wanted = Errands.WantedPlace();
+    private readonly Festival? _feast = Festival.On(DateOnly.FromDateTime(DateTime.Now));
     private readonly MapCard.Thumb[] _cells = new MapCard.Thumb[ArenaStore.Slots], _places = new MapCard.Thumb[Maps.All.Count];
 
     public event Action? StartRequested, TrailRequested, CouchRequested, BackRequested;
@@ -161,7 +162,7 @@ public partial class SoloMenu(Settings settings) : Panel
 
     private Button MapButton(int index, ButtonGroup group)
     {
-        var thumb = new MapCard.Thumb(2, 26) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", ArenaStore.Daily => "今", < -1 => "+", _ => "?" }, Seal = Seal(index), Skilled = index >= 0 && _feats.Contains(Maps.All[index].Name), Wanted = index >= 0 && Maps.All[index] == _wanted };
+        var thumb = new MapCard.Thumb(2, 26) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", ArenaStore.Daily => "今", < -1 => "+", _ => "?" }, Seal = Seal(index), Skilled = index >= 0 && _feats.Contains(Maps.All[index].Name), Call = index < 0 ? "" : Maps.All[index] == _feast?.Map ? _feast.Name : Maps.All[index] == _wanted ? "差事" : "" };
         thumb.Show(index >= 0 ? Maps.All[index] : ArenaStore.Slot(index) is { } slot ? _own[slot]?.Build() : null);
         if (ArenaStore.Slot(index) is { } own) _cells[own] = thumb;
         if (index == ArenaStore.Daily) _todayCell = thumb;

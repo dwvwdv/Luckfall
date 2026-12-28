@@ -12,13 +12,14 @@ public class ErrandTests
     public void Everyday_has_three_errands_and_every_profession_gets_its_turn()
     {
         HashSet<string> seen = [];
-        for (int i = 0; i < 180; i++)
+        for (int i = 0; i < 360; i++)
         {
             Errand[] list = Errand.On(Start.AddDays(i));
             Assert.Equal(Errand.PerDay, list.Length);
             Assert.All(list, e => Assert.True(e.Need > 0));
             Assert.Equal(list.Select(e => e.Text), Errand.On(Start.AddDays(i)).Select(e => e.Text));
-            seen.UnionWith(list.Select(e => e.Text));
+            // 節日那天多寫節日名，另外測
+            if (Festival.On(Start.AddDays(i)) == null) seen.UnionWith(list.Select(e => e.Text));
         }
         Assert.All(Professions.All, p => Assert.Contains(seen, t => t.Contains(p.Name)));
         // 5 種數量、每種職業、6 種打法，以及每張場地的絕活都輪得到
@@ -28,7 +29,7 @@ public class ErrandTests
     [Fact]
     public void A_feat_only_counts_in_the_arena_of_the_day()
     {
-        Errand[] feats = [.. Enumerable.Range(0, 180).Select(i => Errand.On(Start.AddDays(i))[2]).Where(e => e.Place != null)];
+        Errand[] feats = [.. Enumerable.Range(0, 360).Select(i => Errand.On(Start.AddDays(i))[2]).Where(e => e.Place != null)];
         Assert.Equal(Maps.All.Count, feats.Select(e => e.Place).Distinct().Count());
         foreach (Errand e in feats)
         {
