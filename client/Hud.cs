@@ -1167,6 +1167,9 @@ public partial class Hud : CanvasLayer
         // 連線時對局沒有停，不讓人在裡面看片段看到忘記
         if (Feat != "") box.AddChild(Online ? Ui.Centered($"絕活：{Feat}", 24, Palette.InkSoft)
             : Ui.Row(Ui.Text($"絕活：{Feat}", 24, Palette.InkSoft), Ui.Link("▶ 看怎麼使", () => _overlay!.AddChild(new FeatMenu(_map)))));
+        // 打到一半點了朋友的連結切過來；中途離開會有損失的，只說之後去哪裡找
+        if (InviteClip.Linked) box.AddChild(Online || Trail != null || Drafting ? Ui.Centered("你點了朋友的連結，打完回主選單就看得到", 24, Palette.Jade)
+            : Ui.Row(Ui.Text("你點了朋友的連結", 24, Palette.Jade), Ui.Link("▶ 不打了，去看看", () => MenuRequested?.Invoke())));
         if (Trail != null) box.AddChild(Ui.Centered("放棄的話，這一關的香就燒掉了", 24, Palette.InkSoft));
         if (LeaveNote() is { Length: > 0 } note) box.AddChild(Ui.Centered(note, 24, Palette.InkSoft));
         if (Trail != null) AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("放棄這一關", () => SetupRequested?.Invoke()));
