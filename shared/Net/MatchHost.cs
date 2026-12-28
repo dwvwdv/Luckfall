@@ -316,9 +316,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 SendLobby();
                 break;
             case MessageKind.Deal when seat != null && Sim == null:
-                Seat[] dealt = [.. Players];
-                if (!_settings.Teamed || seat != _seats[HostSeat] || dealt.Length < Teams.DealFrom) break;
-                foreach (var (who, to) in dealt.Zip(Teams.Deal([.. dealt.Select(s => s.Team)], _dealRng))) (who.Team, who.Ready) = (to, false);
+                if (!_settings.Teamed || seat != _seats[HostSeat] || Players.Count() < Teams.DealFrom) break;
+                DealSides();
+                foreach (Seat s in Players) s.Ready = false;
                 SendLobby();
                 break;
             case MessageKind.Room when seat != null && Sim == null:
@@ -431,13 +431,20 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (wanted.MapIndex != _settings.MapIndex) (_arena, _checking) = (null, null);
         // 個人和分隊的算法不同，分數不能混在一起；換場地、時間或玩法則接著算
         if (wanted.Series != _settings.Series || wanted.Teamed != _settings.Teamed) RestartSeries();
-        bool sameGame = wanted == _settings with { Open = wanted.Open };
+        bool sameGame = wanted == _settings with { Open = wanted.Open, Redeal = wanted.Redeal };
         _settings = wanted;
         _map = wanted.MapIndex ?? _map;
         FitMap();
-        // 先前的準備是對舊設定的同意，不能沿用；只是開放加入的話，這局怎麼打沒有變
+        // 先前的準備是對舊設定的同意，不能沿用；只是開放加入或打完要不要重新分隊的話，這局怎麼打沒有變
         if (!sameGame) foreach (Seat s in _seats) s.Ready = false;
         SendLobby();
+    }
+
+    /// <summary>把下場的人重新抽成兩隊；人太少時不變。</summary>
+    private void DealSides()
+    {
+        Seat[] dealt = [.. Players];
+        foreach (var (who, to) in dealt.Zip(Teams.Deal([.. dealt.Select(s => s.Team)], _dealRng))) who.Team = to;
     }
 
     private void RestartSeries()
@@ -837,6 +844,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         foreach (Seat s in _seats.Where(s => s.Connection == null).ToArray()) SetAside(s);
         // 結算時按過「再來一局」的人維持準備
         foreach (Seat s in _seats) s.PlayerId = s.Watches = -1;
+        if (_settings is { Teamed: true, Redeal: true }) DealSides();
         // 結算時人數變了，選中的可能不再適合，由 SendLobby 換掉
         _map = _settings.MapIndex ?? (Ballot.Winner(Votes) is { } chosen ? _ballot[chosen] : _order.Next(_map, HeadCount()));
         _timer = config.LobbyTicks;

@@ -36,7 +36,8 @@ public readonly record struct HelloInfo(byte Version, ulong Token, Profession Pr
 /// <param name="Teamed">分隊對戰，見 <see cref="Teams"/>。</param>
 /// <param name="Open">朋友房也讓線上配對的陌生人加入。</param>
 /// <param name="Series">系列賽打幾局，見 <see cref="SeriesLengths"/>；0 是不開。</param>
-public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int MatchSeconds, int FillTo = MatchSim.MaxPlayers, bool Teamed = false, bool Bots = true, bool Open = false, Twist Twist = Twist.None, int Series = 0)
+/// <param name="Redeal">分隊時，每打完一局就重新分隊。</param>
+public readonly record struct RoomSettings(int? MapIndex, BotLevel BotLevel, int MatchSeconds, int FillTo = MatchSim.MaxPlayers, bool Teamed = false, bool Bots = true, bool Open = false, Twist Twist = Twist.None, int Series = 0, bool Redeal = false)
 {
     /// <summary>可選的對局秒數，預設見 <see cref="MatchConfig.MatchTicks"/>。</summary>
     public static readonly IReadOnlyList<int> Lengths = [3 * 60, 5 * 60, 8 * 60, 10 * 60];
@@ -103,7 +104,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 66;
+    public const byte Version = 67;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -252,13 +253,14 @@ public static class Wire
         w.Write(s.Open);
         w.Write((byte)s.Twist);
         w.Write((byte)s.Series);
+        w.Write(s.Redeal);
     }
 
     private static RoomSettings ReadSettings(BinaryReader r)
     {
         byte map = r.ReadByte(), level = r.ReadByte();
         if (map != RotateMaps && map >= Maps.All.Count || level >= BotTuning.All.Count) throw new InvalidDataException("房間設定不合法");
-        return new(map == RotateMaps ? null : map, (BotLevel)level, r.ReadUInt16(), r.ReadByte(), r.ReadBoolean(), r.ReadBoolean(), r.ReadBoolean(), ReadTwist(r), ReadSeries(r));
+        return new(map == RotateMaps ? null : map, (BotLevel)level, r.ReadUInt16(), r.ReadByte(), r.ReadBoolean(), r.ReadBoolean(), r.ReadBoolean(), ReadTwist(r), ReadSeries(r), r.ReadBoolean());
     }
 
     private static int ReadSeries(BinaryReader r) => r.ReadByte() is var games && RoomSettings.SeriesLengths.Contains(games) ? games : throw new InvalidDataException($"系列賽不能打 {games} 局");
