@@ -52,6 +52,16 @@ public partial class ArenaView(ArenaMap map) : Node2D
         _animals.Brush(body, velocity);
     }
 
+    /// <summary>木匠拆開了哪些格子：那幾格平台與底下掛的東西先不畫。</summary>
+    public void Gap(IReadOnlySet<(int X, int Y)> open)
+    {
+        _open = open;
+        _hung.Gap(open);
+        QueueRedraw();
+    }
+
+    private IReadOnlySet<(int X, int Y)> _open = new HashSet<(int, int)>();
+
     public override void _Draw()
     {
         // 水豚會動，自己畫
@@ -62,7 +72,7 @@ public partial class ArenaView(ArenaMap map) : Node2D
                 Tile tile = map.At(x, y);
                 if (tile == Tile.Solid) DrawSolid(x, y);
                 // 雲台會動，自己畫
-                else if (tile == Tile.OneWay && !map.CloudAt(x, y))
+                else if (tile == Tile.OneWay && !map.CloudAt(x, y) && !_open.Contains((x, y)))
                 {
                     bool left = map.At(x - 1, y) == Tile.OneWay, right = map.At(x + 1, y) == Tile.OneWay;
                     Blit(x, y, !left ? 5 : !right ? 7 : 6);

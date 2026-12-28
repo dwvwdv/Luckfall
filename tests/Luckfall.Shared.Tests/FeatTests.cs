@@ -85,7 +85,7 @@ public class FeatTests
         MatchSnapshot s = MatchSnapshot.Capture(new(map, ["我", "他"], 1), 0);
         return new()
         {
-            Tick = tick, Phase = MatchPhase.Playing, CountdownLeft = 0, TicksLeft = 100, PendingNatural = null, Orbs = [], Zones = [], Bags = [], Decoys = [], Bombs = [], Fallen = 0, SkillCooldown = 0,
+            Tick = tick, Phase = MatchPhase.Playing, CountdownLeft = 0, TicksLeft = 100, PendingNatural = null, Orbs = [], Zones = [], Bags = [], Decoys = [], Traps = [], Works = [], Bombs = [], Fallen = 0, SkillCooldown = 0,
             Players = [s.Players[0] with { Pos = me, OnGround = true }, s.Players[1] with { Pos = foe, OnGround = true }],
         };
     }
