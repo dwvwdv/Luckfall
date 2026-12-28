@@ -14,10 +14,10 @@ public sealed record News(string Version, string[] Maps, (string Title, string[]
     [
         new("1.0.14", [],
         [
-            ("裝扮", ["六隻新跟班：貓頭鷹、金龜子、木鵲、小醒獅、金蟾、小鳳凰", "用更夫、蠱師、木匠各打完 10 局，就有一隻跟著你"]),
+            ("跟班與動作", ["六隻新跟班：用更夫、蠱師、木匠各打完 10 局就有一隻", "開打前、時辰到時互相作揖；喊「恭喜發財」也會拱手"]),
             ("和朋友玩", ["分隊時房主按「重新分隊」，一鍵把大家重新抽成兩隊", "打開「每局換隊友」，每打完一局就自動換組"]),
             ("聽聽看", ["市集、戲台這些熱鬧的場地，換上嗩吶與鑼鼓的新曲子"]),
-        ]),
+        ]) { Pals = [11, 12, 13, 14, 15, 16] },
         new("1.0.13", [],
         [
             ("三個新職業", ["更夫：回到三秒前站的地方，炸到之前就溜了", "蠱師：種下對手看不到的毒菇，踩中會慢 3 秒", "木匠：立牆、搭台、拆平台，自己改地形"]),
@@ -47,6 +47,9 @@ public sealed record News(string Version, string[] Maps, (string Title, string[]
     ];
 
     /// <summary>目前版本裡最新的一筆；還沒出版的不算，都沒有就是空的。</summary>
+    /// <summary>新跟班的編號，畫成一排。</summary>
+    public int[] Pals { get; init; } = [];
+
     public static News? Latest { get; } = All.FirstOrDefault(n => !Newer(n.Version, Updater.Version));
 
     /// <summary>上次開遊戲之後才有的。</summary>
@@ -62,6 +65,7 @@ public partial class NewsMenu(News news) : Panel
 {
     private Action _close = null!;
     private readonly List<AtlasTexture> _portraits = [];
+    private readonly List<(TextureRect Picture, int Pal)> _pals = [];
     private float _time;
     /// <summary>新職業輪流做一次勝利動作，每人幾秒。</summary>
     private const float Turn = 1.6f;
@@ -79,6 +83,12 @@ public partial class NewsMenu(News news) : Panel
             HBoxContainer cast = Ui.Row([.. news.Jobs.Select(Star)]);
             cast.AddThemeConstantOverride("separation", 48);
             box.AddChild(cast);
+        }
+        if (news.Pals.Length > 0)
+        {
+            HBoxContainer flock = Ui.Row([.. news.Pals.Select(Pet)]);
+            flock.AddThemeConstantOverride("separation", 24);
+            box.AddChild(flock);
         }
         HBoxContainer body = Ui.Row();
         body.AddThemeConstantOverride("separation", 32);
@@ -123,10 +133,21 @@ public partial class NewsMenu(News news) : Panel
         return star;
     }
 
+    private VBoxContainer Pet(int pal)
+    {
+        TextureRect picture = PalView.Picture(pal, 4);
+        _pals.Add((picture, pal));
+        var pet = new VBoxContainer();
+        pet.AddThemeConstantOverride("separation", 2);
+        pet.AddChild(Ui.Row(picture));
+        pet.AddChild(Ui.Centered(Shared.Pals.Names[pal], 24, Palette.Ink));
+        return pet;
+    }
+
     public override void _Process(double delta)
     {
-        if (_portraits.Count == 0) return;
         _time += (float)delta;
+        foreach (var (picture, pal) in _pals) PalView.Animate(picture, pal, _time);
         // 還沒輪到的人站著等
         for (int i = 0; i < _portraits.Count; i++) Art.AnimatePortrait(_portraits[i], Mathf.PosMod(_time - i * Turn, _portraits.Count * Turn));
     }
