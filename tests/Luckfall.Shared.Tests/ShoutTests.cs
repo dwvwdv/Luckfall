@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Luckfall.Client;
 using Luckfall.Shared;
 
@@ -119,7 +120,7 @@ public class ShoutTests
     }
 
     [Fact]
-    public void Every_line_reaches_the_others_and_has_a_voice()
+    public void Every_line_reaches_the_others()
     {
         var room = new Room();
         for (int line = 0; line < Shouts.Lines.Count; line++)
@@ -127,8 +128,16 @@ public class ShoutTests
             room.Players[0].Client.Say(line);
             room.Run(Shouts.GapTicks + 1);
             Assert.Contains(new(0, line), room.HeardBy(1));
-            Assert.InRange(Shouts.Voice(line), 0, 3);
         }
+    }
+
+    /// <summary>加了新的一句卻忘了配聲音，喊出來就會當掉。</summary>
+    [Fact]
+    public void Every_line_has_its_own_sound()
+    {
+        string audio = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Here())!, "..", "..", "assets", "audio"));
+        Assert.Equal(Shouts.Lines.Count, Directory.GetFiles(audio, "shout_*.wav").Length);
+        static string Here([CallerFilePath] string path = "") => path;
     }
 
     [Fact]

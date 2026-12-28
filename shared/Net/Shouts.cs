@@ -14,14 +14,10 @@ public static class Shouts
         "漂亮", "抱歉", "等等我", "救命啊",
         "哈哈哈", "不會吧", "饒了我吧", "再來一局",
     ];
-    /// <summary>每句用前四句裡哪一句的聲音。</summary>
-    private static readonly int[] Voices = [0, 1, 2, 3, 2, 1, 0, 2, 0, 3, 3, 1, 0, 1, 3, 0];
-    public const int GoodFortune = 0, GiveItBack = 1, CloseCall = 2, Thanks = 3, CatchMe = 4, DontRun = 5, Haha = 12, NoWay = 13, SpareMe = 14;
+    public const int GoodFortune = 0, GiveItBack = 1, CloseCall = 2, Thanks = 3, CatchMe = 4, DontRun = 5, Together = 6, Nice = 8, Haha = 12, NoWay = 13, SpareMe = 14, Again = 15;
 
     /// <summary>每個人能放在按鍵上的句數。</summary>
     public const int Slots = 4;
-
-    public static int Voice(int line) => Voices[line];
 
     /// <summary>讀設定檔用：剛好四句、不重複、都存在才算數，否則用預設。</summary>
     public static int[] Pick(IReadOnlyList<int> lines) =>

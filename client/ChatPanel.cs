@@ -203,7 +203,7 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<bool
             label.Pop();
             Heard?.Invoke(line);
             // 場上的人喊話有自己的聲音，只補大廳、結算與觀戰的人喊的
-            if ((area != null || aside) && Shouts.Lines.ToList().IndexOf(line.Text) is >= 0 and var known) Audio.Instance?.Play(Audio.Sound.ShoutFortune + Shouts.Voice(known));
+            if ((area != null || aside) && Shouts.Lines.ToList().IndexOf(line.Text) is >= 0 and var known) Audio.Instance?.Shout(known);
         }
         bool any = false;
         for (int i = 0; i < _lines.Count; i++)

@@ -54,7 +54,7 @@ public partial class ShoutMenu(Settings settings) : Panel
     private void Pick(int line)
     {
         settings.Phrases = Shouts.Put(settings.Phrases, _slot, line);
-        Audio.Instance?.Play(Audio.Sound.ShoutFortune + Shouts.Voice(line));
+        Audio.Instance?.Shout(line);
         Keep();
     }
 

@@ -9,12 +9,14 @@ public enum Tune { Day, Night, Stream }
 /// <summary>音效與背景音樂。音檔由 tools/make_audio.py 合成。</summary>
 public partial class Audio(Settings settings) : Node
 {
-    // SkillTalisman 起的五項順序必須與 Profession 相同，ShoutFortune 起的四項見 Shouts.Voice
-    public enum Sound { Jump, Place, Explode, Hit, Coin, Natural, SkillTalisman, SkillFormation, SkillFortune, SkillRoll, SkillShadow, Ward, Tick, Start, Finish, Click, Drum, Bag, Rocket, Splash, Whoosh, Passage, Topple, ShoutFortune, ShoutGiveBack, ShoutClose, ShoutThanks, Step, Land, Victory, Settled, Ready, Fuse, Move, Score, Chime, Firework, Simmer, Geyser, ExplodeSharp, ExplodeCrackle, ExplodeWet, ExplodeFar, Fray, StepWet, StepSnow, Stamp }
+    // SkillTalisman 起的五項順序必須與 Profession 相同，ShoutFortune 起的四項與 ShoutCatchMe 起的各項必須與 Shouts.Lines 相同
+    public enum Sound { Jump, Place, Explode, Hit, Coin, Natural, SkillTalisman, SkillFormation, SkillFortune, SkillRoll, SkillShadow, Ward, Tick, Start, Finish, Click, Drum, Bag, Rocket, Splash, Whoosh, Passage, Topple, ShoutFortune, ShoutGiveBack, ShoutClose, ShoutThanks, Step, Land, Victory, Settled, Ready, Fuse, Move, Score, Chime, Firework, Simmer, Geyser, ExplodeSharp, ExplodeCrackle, ExplodeWet, ExplodeFar, Fray, StepWet, StepSnow, Stamp,
+        ShoutCatchMe, ShoutDontRun, ShoutTogether, ShoutRetreat, ShoutPretty, ShoutSorry, ShoutWait, ShoutHelp, ShoutHaha, ShoutNoWay, ShoutSpareMe, ShoutAgain }
 
     private static readonly string[] Files =
         ["jump", "place", "explode", "hit", "coin", "natural", "skill_talisman", "skill_formation", "skill_fortune", "skill_roll", "skill_shadow", "ward", "tick", "start", "finish", "click", "drum", "bag", "rocket", "splash", "whoosh", "passage", "topple",
-         "shout_fortune", "shout_giveback", "shout_close", "shout_thanks", "step", "land", "victory", "settled", "ready", "fuse", "move", "score", "chime", "firework", "simmer", "geyser", "explode_sharp", "explode_crackle", "explode_wet", "explode_far", "fray", "step_wet", "step_snow", "stamp"];
+         "shout_fortune", "shout_giveback", "shout_close", "shout_thanks", "step", "land", "victory", "settled", "ready", "fuse", "move", "score", "chime", "firework", "simmer", "geyser", "explode_sharp", "explode_crackle", "explode_wet", "explode_far", "fray", "step_wet", "step_snow", "stamp",
+         "shout_catchme", "shout_dontrun", "shout_together", "shout_retreat", "shout_pretty", "shout_sorry", "shout_wait", "shout_help", "shout_haha", "shout_noway", "shout_spareme", "shout_again"];
     private const int Voices = 16;
     /// <summary>超過這個距離（像素）就聽不見。</summary>
     private const float Range = 620;
@@ -200,6 +202,11 @@ public partial class Audio(Settings settings) : Node
         voice.PitchScale = pitch * (float)GD.RandRange(.96, 1.04);
         voice.Play();
     }
+
+    /// <summary>喊話各有自己的短句，不看畫面也聽得出喊了什麼。</summary>
+    /// <param name="line"><see cref="Shouts.Lines"/> 的編號。</param>
+    public void Shout(int line, Vector2 offset = default) =>
+        Play(line <= Shouts.Thanks ? Sound.ShoutFortune + line : Sound.ShoutCatchMe + (line - Shouts.CatchMe), offset);
 
     /// <summary>八個人混戰時一直在響，近處的輪流換，不連著用同一種；遠處與水裡的只剩悶響，聽得出離自己多遠。</summary>
     public void Explode(Vector2 offset, bool big, bool wet)

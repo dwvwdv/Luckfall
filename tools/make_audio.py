@@ -555,6 +555,32 @@ def stamp():
     save("stamp", mix(.4, (0, .35, paper), (.05, 1, sweep(.3, 210, 95, 30) * env(.3, 16)), (.05, .5, sweep(.08, 900, 520, 60) * env(.08, 55)), (.05, .3, paper)), .6)
 
 
+def more_shouts():
+    """後來加的十二句喊話，順序同 Shouts.Lines。旋律跟著語氣走：逗人的跳著走、撤退往下跑、求救一高一低。用自己的亂數。"""
+    own = np.random.default_rng(71)
+    env = lambda n, k: np.exp(-seconds(n) * k)
+    # 每個音是（起始秒, 音階）；ring 是每個音留多長，短的聽起來急
+    phrase = lambda length, ring, *notes: mix(length, *[(at, 1, pluck(note(d), min(ring, length - at), .8, own)[:int(ring * RATE)] * env(min(ring, length - at), 1.2 / ring)) for at, d in notes])
+    knock = sweep(.12, 520, 190, 40) * env(.12, 34)
+    drum = sweep(.3, 190, 82, 22) * env(.3, 11)
+    # 笑聲與哀嚎用滑音，帶一點泛音才不像電子錶
+    voice = lambda length, start, end, decay: sweep(length, start, end, decay) + .35 * sweep(length, start * 2, end * 2, decay)
+    swell = lambda n: np.sin(np.linspace(0, np.pi, int(n * RATE))) ** .7
+
+    save("shout_catchme", phrase(.75, .3, (0, 8), (.1, 6), (.2, 8), (.3, 6), (.42, 10)), .4)
+    save("shout_dontrun", mix(.5, (0, .7, knock), (.13, .7, knock), (0, 1, phrase(.5, .35, (0, 3), (.13, 3)))), .45)
+    save("shout_together", mix(.75, (0, .8, drum), (.15, .8, drum), (.3, 1, drum), (0, .8, phrase(.75, .45, (0, 2), (.15, 4), (.3, 7)))), .5)
+    save("shout_retreat", phrase(.6, .25, (0, 9), (.06, 8), (.12, 7), (.18, 6), (.24, 5), (.3, 4)), .52)
+    save("shout_pretty", mix(.8, (0, 1, phrase(.8, .6, (0, 9), (.12, 12))), (.12, .3, bell(.6, 2093, CHIME, 7)), (.22, .22, bell(.5, 2637, CHIME, 8))), .52)
+    save("shout_sorry", phrase(.9, .7, (0, 5), (.26, 3)), .38)
+    save("shout_wait", phrase(.75, .3, (0, 6), (.17, 6), (.34, 6), (.44, 7)), .5)
+    save("shout_help", mix(.75, *[(i * .18, 1, voice(.17, *((620, 930) if i % 2 == 0 else (930, 620)), 12) * swell(.17)) for i in range(4)]), .24)
+    save("shout_haha", mix(.6, *[(i * .15, 1 - i * .12, voice(.13, 760 - i * 90, 430 - i * 60, 16) * swell(.13)) for i in range(3)]), .28)
+    save("shout_noway", mix(.85, (0, .8, voice(.2, 500, 440, 10) * swell(.2)), (.24, 1, voice(.55, 440, 190, 5) * swell(.55))), .26)
+    save("shout_spareme", phrase(.85, .22, (0, 5), (.08, 5), (.16, 5), (.24, 5), (.32, 5), (.44, 2)), .4)
+    save("shout_again", mix(.85, (0, 1, phrase(.85, .4, (0, 5), (.12, 7), (.24, 5), (.36, 7), (.5, 10))), (.5, .5, drum)), .45)
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     effects()
@@ -579,4 +605,5 @@ if __name__ == "__main__":
     shadow()
     cloud()
     stamp()
+    more_shouts()
     blasts()
