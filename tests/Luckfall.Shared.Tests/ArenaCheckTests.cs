@@ -131,10 +131,14 @@ public class ArenaCheckTests(ITestOutputHelper output)
             ArenaTrial trial = ArenaTrial.Run(map);
             output.WriteLine($"{map.Name} 每人每分鐘 {trial.Hits:F2}，沒人去的平台 {string.Join(" ", trial.Empty)}，{clock.ElapsedMilliseconds} ms");
             Assert.InRange(trial.Hits, 2.5, 5.5);
-            // 戲台正中央下層那一座確實少有人去
-            if (map == Maps.Stage) Assert.Equal([.. Enumerable.Range(16, 8).Select(x => (x, 18))], trial.Empty);
-            else Assert.Empty(trial.Empty);
+            Assert.Empty(trial.Empty);
         }
+        // 戲台還沒開活板、氣運也不在台下平台時，那一座確實少有人去
+        string[] sealedStage = [.. Maps.Stage.Rows];
+        sealedStage[14] = sealedStage[14].Replace("####====####", new string('#', 12));
+        sealedStage[16] = sealedStage[16][..17] + "......" + sealedStage[16][23..];
+        sealedStage[20] = sealedStage[20][..17] + "L....L" + sealedStage[20][23..];
+        Assert.Equal([.. Enumerable.Range(16, 8).Select(x => (x, 18))], ArenaTrial.Run(new ArenaMap("舊戲台", sealedStage)).Empty);
         ArenaTrial blank = ArenaTrial.Run(ArenaDraft.Blank("空").Build());
         output.WriteLine($"空場地 {blank.Hits:F2}");
     }
