@@ -108,9 +108,8 @@ public partial class DemoMenu(Profession first) : Panel
         _stage.GrabFocus();
         if (Handheld.Is)
         {
-            // 手機左側圓盤會疊到課程清單，練習時先停用清單避免誤觸
-            _lists.Modulate = new(1, 1, 1, .45f);
-            SetListDisabled(true);
+            // 收起課程清單，場景移到中間，左右的操作鈕才不會蓋住它，也不會誤觸清單
+            _lists.Visible = false;
             AddChild(_pad = new(_current.Job, false, false, bare: true));
         }
         _stage.Try(_current);
@@ -133,18 +132,11 @@ public partial class DemoMenu(Profession first) : Panel
         _try.Text = "自己試試";
         Ui.Dress(_try, Ui.Look.Main);
         _reset.Visible = false;
-        _lists.Modulate = Colors.White;
-        SetListDisabled(false);
+        _lists.Visible = true;
         _box.FocusBehaviorRecursive = FocusBehaviorRecursiveEnum.Enabled;
         _stage.FocusMode = FocusModeEnum.None;
         _stage.StopTry(restart);
         if (restoreFocus && IsInstanceValid(_try) && _try.IsInsideTree()) _try.GrabFocus();
-    }
-
-    private void SetListDisabled(bool disabled)
-    {
-        foreach (GridContainer list in _lists.GetChildren().OfType<GridContainer>())
-            foreach (Button b in list.GetChildren().OfType<Button>()) b.Disabled = disabled;
     }
 
     public override void _ExitTree() => StopTry(false, false);
@@ -152,7 +144,12 @@ public partial class DemoMenu(Profession first) : Panel
     public override void _Process(double delta)
     {
         _step.Text = _trying ? TryHint() : _stage.Words;
-        if (_pad != null) _pad.Refresh(_stage.PlayerTrick, _stage.SkillCooling, _stage.Standing);
+        if (_pad != null)
+        {
+            _pad.Refresh(_stage.PlayerTrick, _stage.SkillCooling, _stage.Standing);
+            var (me, others) = _stage.OnScreen();
+            _pad.MakeRoom(me, others);
+        }
         foreach (var (what, cap) in _keys)
         {
             bool held = _stage.Holding(what);
@@ -234,6 +231,13 @@ public partial class DemoStage : SubViewportContainer
         : 0;
 
     public bool Standing => _demo == null || _sim.Players[0].Motion.OnGround;
+
+    /// <summary>自己與其他人在整個畫面上的位置。</summary>
+    public (Rect2 Me, IReadOnlyList<Rect2> Others) OnScreen()
+    {
+        Rect2 Out(Rect2 r) => new(r.Position + GlobalPosition, r.Size);
+        return (Out(_view.LocalOnScreen), [.. _view.OnScreen().Select(Out)]);
+    }
 
     public bool Holding(Buttons what)
     {
