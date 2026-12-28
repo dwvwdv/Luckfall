@@ -27,7 +27,8 @@ func _run() -> void:
 	_check("主頁")
 	if "--pages=online" in OS.get_cmdline_user_args():
 		await _online()
-		_finish()
+		print("MENUS_FAILED" if _failed else "MENUS_OK")
+		quit(1 if _failed else 0)
 		return
 
 	await _open("玩法", "玩法說明")
@@ -68,68 +69,8 @@ func _run() -> void:
 	await _back(1)
 	await _open("線上配對", "線上配對")
 
-	_finish()
-
-
-func _finish() -> void:
 	print("MENUS_FAILED" if _failed else "MENUS_OK")
 	quit(1 if _failed else 0)
-
-
-func _online() -> void:
-	await _open("線上配對", "線上配對")
-	await _until("開始配對")
-	# 好友與開放的房間讀回來之後，這一頁會多出按鈕
-	await _until("開放的房間（")
-	await _until("加入 ")
-	_check("線上配對，有人邀請時")
-	await _open("開放的房間", "開放的房間")
-	await _back(1)
-
-	await _open("排行榜", "排行榜")
-	for tab: String in ["累計奪運", "最高氣運", "只看好友", "本週奪運"]: await _open(tab, "排行榜・" + tab)
-	await _back(1)
-
-	await _open("好友", "好友")
-	await _open("戰績", "和好友比戰績")
-	await _open("", "從好友頁打開的對局")
-	await _back(2)
-	await _open("你 ", "約時間")
-	await _back(2)
-
-	await _open("戰績", "戰績")
-	await _open("", "分隊對局的詳情")
-	await _back(1)
-	await _open("更早的", "戰績第二頁")
-	await _open("", "中途離開對局的詳情")
-	await _back(2)
-	await _open("戰績", "戰績")
-	await _open("各場地", "各場地戰績")
-	await _back(2)
-
-	await _open("帳號", "帳號")
-	await _open("登出其他裝置", "帳號，問要不要登出其他裝置")
-	await _open("刪除帳號", "帳號，問要不要刪除")
-	await _open("用代碼登入", "用代碼登入")
-	await _open("顯示這台的代碼", "用代碼登入，顯示代碼")
-	await _back(2)
-	await _open("伺服器：", "選擇伺服器")
-	await _back(1)
-	await _open("開始配對", "配對中")
-	await _open("取消", "取消配對")
-	await _back(1)
-	await _until("單機對戰")
-	# 主頁也會讀好友名單，邀請的紙牌要一下子才出現
-	await _wait(6)
-	_check("主頁，有人邀請時")
-
-
-## 等後端回覆；最多十秒。
-func _until(text: String) -> void:
-	for i: int in 40:
-		if _find(text): return
-		await _wait(.25)
-	_fail("「%s」等不到「%s」" % [_page, text])
 
 
 ## 打過幾局才有「各職業成績」；數字寫大一點，看欄位放不放得下。
@@ -208,3 +149,59 @@ func _measure(node: Node, screen: Rect2) -> void:
 func _fail(why: String) -> void:
 	_failed = true
 	print("MENU: ", why)
+
+
+func _online() -> void:
+	await _open("線上配對", "線上配對")
+	await _until("開始配對")
+	# 好友與開放的房間讀回來之後，這一頁會多出按鈕
+	await _until("開放的房間（")
+	await _until("加入 ")
+	_check("線上配對，有人邀請時")
+	await _open("開放的房間", "開放的房間")
+	await _back(1)
+
+	await _open("排行榜", "排行榜")
+	for tab: String in ["累計奪運", "最高氣運", "只看好友", "本週奪運"]: await _open(tab, "排行榜・" + tab)
+	await _back(1)
+
+	await _open("好友", "好友")
+	await _open("戰績", "和好友比戰績")
+	await _open("", "從好友頁打開的對局")
+	await _back(2)
+	await _open("你 ", "約時間")
+	await _back(2)
+
+	await _open("戰績", "戰績")
+	await _open("", "分隊對局的詳情")
+	await _back(1)
+	await _open("更早的", "戰績第二頁")
+	await _open("", "中途離開對局的詳情")
+	await _back(2)
+	await _open("戰績", "戰績")
+	await _open("各場地", "各場地戰績")
+	await _back(2)
+
+	await _open("帳號", "帳號")
+	await _open("登出其他裝置", "帳號，問要不要登出其他裝置")
+	await _open("刪除帳號", "帳號，問要不要刪除")
+	await _open("用代碼登入", "用代碼登入")
+	await _open("顯示這台的代碼", "用代碼登入，顯示代碼")
+	await _back(2)
+	await _open("伺服器：", "選擇伺服器")
+	await _back(1)
+	await _open("開始配對", "配對中")
+	await _open("取消", "取消配對")
+	await _back(1)
+	await _until("單機對戰")
+	# 主頁也會讀好友名單，邀請的紙牌要一下子才出現
+	await _wait(6)
+	_check("主頁，有人邀請時")
+
+
+## 等後端回覆；最多十秒。
+func _until(text: String) -> void:
+	for i: int in 40:
+		if _find(text): return
+		await _wait(.25)
+	_fail("「%s」等不到「%s」" % [_page, text])
