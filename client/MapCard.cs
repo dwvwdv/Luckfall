@@ -9,7 +9,7 @@ public static partial class MapCard
     // 順序與 Maps.All 相同
     private static readonly string[] Blurbs =
     [
-        "平台分布平均，中央香煙可直上頂層",
+        "三道香煙帶你上樓，中央那道直上頂層",
         "地面與屋簷會滾，把爆竹送進人堆，踩布棚上樓",
         "八層高塔，乘風直上，山頂還有橫風",
         "岩壁密道相通，底層是暗河，順著洞風能上頂",

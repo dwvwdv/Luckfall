@@ -1,15 +1,18 @@
 // 用電腦對戰量測場地，改地圖前後用同一版程式各跑一次來比較：
 //   dotnet run --project tools/MapReport -c Release -- 石窟 戲台 /tmp/草稿.txt --matches=160
+// 加 --table 只印 docs/02_maps.md「場地大小與人數」那張表：兩、三、四、八個普通電腦每人每分鐘命中幾次。
 // 不給名稱就跑全部地圖；--twist=bags、bombs、both 或 fireworks 用特別玩法量。文字檔是地圖的左半邊，每列一行，寫法和 Maps.cs 相同，不必先放進遊戲。
 using Luckfall.Shared;
 
 int matches = 160, seconds = 300;
 var twist = Twist.None;
+bool table = false;
 var maps = new List<ArenaMap>();
 foreach (string arg in args)
 {
     if (arg.StartsWith("--matches=")) matches = int.Parse(arg[10..]);
     else if (arg.StartsWith("--seconds=")) seconds = int.Parse(arg[10..]);
+    else if (arg == "--table") table = true;
     else if (arg.StartsWith("--twist=")) twist = Enum.Parse<Twist>(arg[8..], true);
     else if (Maps.All.Find(m => m.Name == arg) is { } known) maps.Add(known);
     else if (File.Exists(arg)) maps.Add(ArenaMap.Mirrored(Path.GetFileNameWithoutExtension(arg), [.. File.ReadLines(arg).Where(l => l != "")]));
@@ -17,11 +20,18 @@ foreach (string arg in args)
 }
 if (maps.Count == 0) maps = Maps.All;
 
+int[] crowds = [2, 3, 4, 8];
+if (table) Console.WriteLine($"| 場地 | {string.Join(" | ", crowds)} |\n|---|---|---|---|---|");
 foreach (ArenaMap map in maps)
 {
     var nav = new NavGraph(map);
     // 路徑是用到才算，先算完才能多執行緒共用
     for (int n = 0; n < nav.Count; n++) nav.CostTo(0, n);
+    if (table)
+    {
+        Console.WriteLine($"| {map.Name} | {string.Join(" | ", crowds.Select(n => Run(map, nav, n, _ => BotLevel.Normal)).Select(t => $"{HitRate(t):F2}"))} |");
+        continue;
+    }
     Console.WriteLine($"\n## {map.Name}（{map.Width}×{map.Height}，每組 {matches} 場、每場 {seconds} 秒{(twist == Twist.None ? "" : $"、{Twists.All[(int)twist].Name}")}）");
     foreach ((int players, BotLevel level) in new[] { (4, BotLevel.Normal), (8, BotLevel.Normal), (8, BotLevel.Hard) })
         Report($"{players} 人{BotTuning.All[(int)level].Name}", Run(map, nav, players, _ => level));
@@ -39,8 +49,10 @@ foreach (ArenaMap map in maps)
 return 0;
 
 void Report(string title, Tally t) => Console.WriteLine(
-    $"- {title}：每人每分鐘命中 {t.Hits / (t.PlayerTicks / 1800.0):F2}（自炸 {t.SelfHits / (double)Math.Max(1, t.Hits):P0}），每場換榜首 {t.LeadChanges / matches} 次，勝率 "
+    $"- {title}：每人每分鐘命中 {HitRate(t):F2}（自炸 {t.SelfHits / (double)Math.Max(1, t.Hits):P0}），每場換榜首 {t.LeadChanges / matches} 次，勝率 "
     + string.Join("、", Professions.All.Select((p, i) => $"{p.Name} {t.Wins[i] / (double)matches:P0}")));
+
+static double HitRate(Tally t) => t.Hits / (t.PlayerTicks / 1800.0);
 
 // 左右對稱，折到左半邊一起算
 static (int X, int Y) Fold(ArenaMap map, Vec2 p) =>

@@ -182,8 +182,8 @@ clean
 
 # 結算存成圖片，再按一次把圖片與動圖傳給朋友
 picture() {
-# 有人一次炸到兩個人才有動圖。這個種子有五次，改了職業或電腦的打法多半還在；變成沒有動圖時要換一個
-launch "--,--demo,--seed=305,--speed=20,--match-seconds=60"
+# 有人一次炸到兩個人才有動圖；這時是廟埕四人局，約一半的種子沒有。這個種子有一次炸到三人，改了職業、電腦或廟埕的地形後可能要換一個
+launch "--,--demo,--seed=309,--speed=20,--match-seconds=60"
 sleep 75
 shot 13-result
 adb shell input tap $(at $((view / 2 + 441)) 595)
