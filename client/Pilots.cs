@@ -23,10 +23,11 @@ public sealed class SolePilot : IPilot
 }
 
 /// <summary>
-/// 兩個人用同一台電腦時的其中一個。接了手把就是一人鍵盤、一人手把；接了兩支時，1P 也可以拿另一支。
-/// 沒有手把時鍵盤分左右兩邊。中途插拔手把會馬上跟著換。
+/// 幾個人用同一台電腦時的其中一個。兩個人時接了手把就是一人鍵盤、一人手把；接了兩支時，1P 也可以拿另一支。
+/// 沒有手把可用時鍵盤分左右兩邊。中途插拔手把會馬上跟著換。
+/// 手把按 Start 可以單獨當 3P、4P，剩下的手把才照上面分給 1P 與 2P：一支手把就能三個人玩。
 /// </summary>
-/// <param name="seat">0 是 1P，1 是 2P。</param>
+/// <param name="seat">0 是 1P，依此類推。</param>
 public sealed class CouchPilot(int seat) : IPilot
 {
     // 順序同 PlayerInput.Actions：左、右、下、跳、放、拋、技能
@@ -41,16 +42,37 @@ public sealed class CouchPilot(int seat) : IPilot
     private bool[] _was = Read(seat), _now = Read(seat);
     private ulong _frame = Engine.GetProcessFrames();
 
+    public const int Most = 4;
+    public static Godot.Collections.Array<int> Pads() => Input.GetConnectedJoypads();
+    /// <summary>自己加入當 3P、4P 的手把，照加入的順序。</summary>
+    private static readonly List<int> Joined = [];
+    /// <summary>現在幾個人。</summary>
+    public static int Crew => 2 + Joined.Count;
+    public static string People(int count) => $"{"一兩三四"[count - 1]}人";
+
+    /// <summary>這支手把加入，已經加入的就退出。回傳人數有沒有變。</summary>
+    public static bool Toggle(int pad)
+    {
+        if (Joined.Remove(pad)) return true;
+        if (Crew == Most) return false;
+        Joined.Add(pad);
+        return true;
+    }
+
+    /// <summary>拔掉的手把不再占位子。回傳人數有沒有變。</summary>
+    public static bool DropMissing() => Joined.RemoveAll(p => !Pads().Contains(p)) > 0;
+
     /// <summary>這個人用的手把，沒有則為 -1。</summary>
     public static int PadOf(int seat)
     {
-        Godot.Collections.Array<int> pads = Input.GetConnectedJoypads();
+        if (seat >= 2) return seat - 2 < Joined.Count && Pads().Contains(Joined[seat - 2]) ? Joined[seat - 2] : -1;
+        int[] pads = [.. Pads().Where(p => !Joined.Contains(p))];
         // 第一支給 2P，1P 本來就有鍵盤
         int i = seat == 1 ? 0 : 1;
-        return i < pads.Count ? pads[i] : -1;
+        return i < pads.Length ? pads[i] : -1;
     }
 
-    /// <summary>沒有手把，兩個人擠同一個鍵盤。</summary>
+    /// <summary>沒有手把給 2P，和 1P 擠同一個鍵盤。</summary>
     public static bool Sharing => PadOf(1) < 0;
 
     private static bool[] Read(int seat)
@@ -60,7 +82,8 @@ public sealed class CouchPilot(int seat) : IPilot
         bool sharing = Sharing;
         for (int i = 0; i < Count; i++)
         {
-            if (sharing) down[i] = Sides[seat][i].Keys.Any(k => Input.IsPhysicalKeyPressed(k));
+            if (seat >= 2) { }
+            else if (sharing) down[i] = Sides[seat][i].Keys.Any(k => Input.IsPhysicalKeyPressed(k));
             else if (seat == 0) down[i] = PlayerInput.Keys[i].Any(k => Input.IsPhysicalKeyPressed((Key)k));
             if (pad >= 0) down[i] |= PlayerInput.Pad[i].Any(b => Input.IsJoyButtonPressed(pad, (JoyButton)b)) || i < 3 && Leaning(pad, i);
         }
@@ -102,13 +125,14 @@ public sealed class CouchPilot(int seat) : IPilot
     public string NameOf(Buttons button)
     {
         int i = Array.FindIndex(PlayerInput.Actions, a => a.Button == button);
-        return Sharing ? Sides[seat][i].Name : PlayerInput.NameOf(button, pad: seat == 1);
+        return Sharing && seat < 2 ? Sides[seat][i].Name : PlayerInput.NameOf(button, pad: seat > 0);
     }
 
     /// <summary>右類比喊話是誰推的；鍵盤上的數字鍵算 1P。</summary>
     public static int Shouter()
     {
-        int pad = PadOf(1);
-        return pad >= 0 && new Vector2(Input.GetJoyAxis(pad, JoyAxis.RightX), Input.GetJoyAxis(pad, JoyAxis.RightY)).Length() > .6f ? 1 : 0;
+        for (int seat = 1; seat < Crew; seat++)
+            if (PadOf(seat) is >= 0 and var pad && new Vector2(Input.GetJoyAxis(pad, JoyAxis.RightX), Input.GetJoyAxis(pad, JoyAxis.RightY)).Length() > .6f) return seat;
+        return 0;
     }
 }

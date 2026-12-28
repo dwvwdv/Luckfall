@@ -3,8 +3,9 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>兩人同機時每個人的狀態牌：1P 在時鐘左邊，2P 在右邊。</summary>
-public partial class CouchPlate(int id, Profession job) : PanelContainer
+/// <summary>多人同機時每個人的狀態牌，分在時鐘兩邊。</summary>
+/// <param name="small">三個人以上時排得下的大小：不放半身像與名次。</param>
+public partial class CouchPlate(int id, Profession job, bool small) : PanelContainer
 {
     private readonly Label _luck = Ui.Text("", 36, Palette.Cinnabar), _place = Ui.Text("", 24, Palette.InkSoft), _skill = Ui.Text("", 24, Palette.Jade);
     private readonly TextureRect _icon = Ui.SkillIcon(job), _trick = Ui.Picture(Art.Icon(Trick.None), 2);
@@ -13,7 +14,7 @@ public partial class CouchPlate(int id, Profession job) : PanelContainer
     private bool _dazed;
     private int _landed;
 
-    public CouchPlate() : this(0, default) { }
+    public CouchPlate() : this(0, default, false) { }
 
     public override void _Ready()
     {
@@ -21,7 +22,8 @@ public partial class CouchPlate(int id, Profession job) : PanelContainer
         AddThemeStyleboxOverride("panel", Ui.Skin("plate", 9));
         _luck.CustomMinimumSize = new(54, 0);
         _place.CustomMinimumSize = new(90, 0);
-        _skill.CustomMinimumSize = new(126, 0);
+        _skill.CustomMinimumSize = new(small ? 54 : 126, 0);
+        _place.Visible = !small;
         _place.SizeFlagsVertical = SizeFlags.ShrinkEnd;
         var lines = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         lines.AddThemeConstantOverride("separation", 4);
@@ -30,6 +32,11 @@ public partial class CouchPlate(int id, Profession job) : PanelContainer
             (row.Alignment, row.MouseFilter) = (BoxContainer.AlignmentMode.Begin, MouseFilterEnum.Ignore);
             row.AddThemeConstantOverride("separation", 8);
             lines.AddChild(row);
+        }
+        if (small)
+        {
+            AddChild(lines);
+            return;
         }
         HBoxContainer all = Ui.Row(Ui.Plate(Ui.Picture(_portrait, 2), "inset", 8), lines);
         all.MouseFilter = MouseFilterEnum.Ignore;
@@ -46,8 +53,8 @@ public partial class CouchPlate(int id, Profession job) : PanelContainer
         _landed = p.HitsLanded;
         _luck.Text = $"{p.Luck}";
         _place.Text = $"第 {s.Ranking().First(r => r.PlayerId == id).Rank} 名";
-        string name = p.Profession.Info().Skill;
-        _skill.Text = left == 0 ? $"{name} 可用" : $"{name} {(left - 1) / MatchConfig.TickRate + 1} 秒";
+        string name = small ? "" : $"{p.Profession.Info().Skill} ";
+        _skill.Text = left == 0 ? $"{name}可用" : $"{name}{(left - 1) / MatchConfig.TickRate + 1} 秒";
         _skill.LabelSettings.FontColor = left == 0 ? Palette.Jade : Palette.InkSoft;
         _icon.Modulate = left == 0 ? Colors.White : new(.5f, .48f, .5f);
         ((AtlasTexture)_trick.Texture).Region = Art.Icon(p.Trick).Region;
