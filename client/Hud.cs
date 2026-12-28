@@ -564,6 +564,7 @@ public partial class Hud : CanvasLayer
         if (!IsInstanceValid(_coach)) return;
         _coach!.Advance(input, now);
         HideCoachBehindText();
+        _touch.Pointed = _coach.Pointing;
     }
 
     /// <summary>畫面中央的臨時訊息，下一次 Refresh 會蓋掉。</summary>
