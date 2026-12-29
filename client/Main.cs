@@ -575,6 +575,7 @@ public partial class Main : Node
             Rivals = Crew > 1 ? null : () => _view?.Rivals ?? default,
             Dodges = () => _view?.Dodges ?? 0,
             Fooled = () => _view?.Fooled ?? 0,
+            Spots = () => _view?.Spots ?? [],
         };
         AddChild(_hud);
         _hud.Setup(_match!.Map, first, _match.LocalId);

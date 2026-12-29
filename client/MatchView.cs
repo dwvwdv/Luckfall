@@ -538,6 +538,10 @@ public partial class MatchView : Node2D
 
     private static (int, int)? Most(int[] hits) => hits.Max() is var top and > 1 ? (Array.IndexOf(hits, top), top) : null;
 
+    private readonly List<(Vec2 Pos, int By, int On)> _spots = [];
+    /// <summary>這一局每次命中的位置，結算的「炸點」用。</summary>
+    public IReadOnlyList<(Vec2 Pos, int By, int On)> Spots => _spots;
+
     private void KeepGrudge(IReadOnlyList<GameEvent> events)
     {
         _avenged = false;
@@ -546,6 +550,7 @@ public partial class MatchView : Node2D
         {
             if (e.Kind == EventKind.DecoyGone && e.PlayerId == _localId && e.OtherId >= 0 && e.OtherId != _localId
                 && (!_now.Teamed || _now.Players[_localId].Team != _now.Players[e.OtherId].Team)) Fooled++;
+            if (e.Kind == EventKind.PlayerHit) _spots.Add((e.Pos, e.OtherId, e.PlayerId));
             if (e.Kind != EventKind.PlayerHit || e.OtherId < 0 || e.OtherId == e.PlayerId) continue;
             _blows[e.OtherId, e.PlayerId]++;
             if (e.PlayerId == _localId) _hitBy[e.OtherId]++;
