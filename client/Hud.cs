@@ -743,7 +743,7 @@ public partial class Hud : CanvasLayer
         var chart = new LuckChart(_trace, (_traceFrom - s.TicksLeft) / MatchConfig.TickRate,
             s.Teamed ? [("紅隊", Palette.Team(Teams.Red)), ("藍隊", Palette.Team(Teams.Blue))] : [.. s.Players.Select(p => (p.Name, Palette.Players[p.Id]))],
             Watching ? -1 : me) { Visible = false };
-        var spots = new BlastChart(_map, Spots(), Watching ? [] : Couch ? Us : [_localId]) { Visible = false };
+        var spots = new BlastChart(_map, Spots(), Watching ? [] : Couch ? [.. Us.Select((id, seat) => (id, $"{seat + 1}P"))] : [(_localId, "")]) { Visible = false };
         HBoxContainer board = Ui.Row(rivals, table, chart, spots);
         board.AddThemeConstantOverride("separation", 36);
         box.AddChild(board);
