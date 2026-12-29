@@ -272,10 +272,6 @@ public sealed class ArenaDraft
         catch (Exception e) when (e is FormatException or InvalidDataException or IndexOutOfRangeException or ArgumentException) { return null; }
     }
 
-    private static string CleanName(string name)
-    {
-        string clean = new([.. name.Where(c => !char.IsControl(c) && !char.IsSurrogate(c))]);
-        clean = clean.Trim();
-        return clean.Length > MaxName ? clean[..MaxName] : clean;
-    }
+    /// <summary>場地名字會跟著房間送到別人的畫面，看不見的字與倒寫控制和玩家名字一樣不收；表情符號照舊不收。</summary>
+    private static string CleanName(string name) => Wire.CleanText(new([.. name.Where(c => !char.IsSurrogate(c))]), MaxName);
 }

@@ -125,6 +125,17 @@ public class AbuseTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Arena_names_and_chat_drop_invisible_letters_too()
+    {
+        ArenaDraft draft = ArenaDraft.Blank("\u3164");
+        Assert.Equal("", draft.Name);
+        draft.Name = "\u202e高\u2028\u3164台\u2e3b";
+        Assert.Equal("高台", draft.Name);
+        Assert.Equal("", Luckfall.Shared.Chat.Clean("\u3164\u2800"));
+        Assert.Equal("來 一局", Luckfall.Shared.Chat.Clean("來\u2e3b 一局"));
+    }
+
+    [Fact]
     public void One_ipv6_network_counts_as_one_address()
     {
         var guard = new ConnectionGuard(new());

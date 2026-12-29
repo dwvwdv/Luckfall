@@ -148,7 +148,7 @@ public static class Wire
     }
 
     /// <summary>算是文字、畫出來卻一片空白的字，和一個字占三格的破折號；前者讓人沒有名字，後者會把名單撐出畫面。</summary>
-    private static bool Blank(int rune) => rune is 0x115F or 0x1160 or 0x2800 or 0x2E3A or 0x2E3B or 0x3164 or 0xFFA0;
+    internal static bool Blank(int rune) => rune is 0x115F or 0x1160 or 0x2800 or 0x2E3A or 0x2E3B or 0x3164 or 0xFFA0;
 
     /// <summary>房號只留文字與數字，不分大小寫。</summary>
     public static string CleanRoom(string? room) =>
