@@ -1,50 +1,37 @@
-"""從 tools/icon_art.png（64x64 的爆竹怪抱元寶，透明底）做出遊戲、網頁與安卓的圖示。"""
-import math
+"""從 tools/icon_art.png（256x256 的滿版畫面）做出遊戲、網頁與安卓的圖示。"""
 from pathlib import Path
-from PIL import Image, ImageColor, ImageFilter
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).parent.parent
-RED, ORANGE, INK, PAPER = "#d8342b", "#ef5a35", "#1d1b22", "#fff3d6"
-ANDROID, CELL = 432, 4  # 安卓規定的大小；手機露出中間 288 像素，一格 4 像素最有份量，裁成圓形時只切到火花的尖端
-
-
-def rays(size, center, scale=1):
-    """紅橘相間的放射底。"""
-    image = Image.new("RGBA", (size, size), RED)
-    for y in range(size):
-        for x in range(size):
-            turn = math.atan2(y + 0.5 - center[1], x + 0.5 - center[0]) / math.tau * 16 + 0.25
-            if math.floor(turn) % 2 == 0:
-                image.putpixel((x, y), ImageColor.getcolor(ORANGE, "RGBA"))
-    return image.resize((size * scale,) * 2, Image.NEAREST)
+INK = "#1d1b22"
+LEFT, TOP, SIDE = 27, 3, 212  # 圖示取用的範圍
+ANDROID, SEEN = 432, 288  # 安卓規定的大小；手機露出中間 288 像素，再依機種裁成圓形或圓角
+ROOM = 232  # 裁成圓形會少掉四角，安卓取大一點的範圍
 
 
 def rounded(size, inset, radius):
-    mask = Image.new("L", (size, size))
-    for y in range(size):
-        for x in range(size):
-            dx = max(inset + radius - x - 0.5, x + 0.5 - (size - inset - radius), 0)
-            dy = max(inset + radius - y - 0.5, y + 0.5 - (size - inset - radius), 0)
-            if dx * dx + dy * dy <= radius * radius:
-                mask.putpixel((x, y), 255)
-    return mask
+    mask = Image.new("L", (size * 4, size * 4))
+    ImageDraw.Draw(mask).rounded_rectangle((inset * 4, inset * 4, (size - inset) * 4 - 1, (size - inset) * 4 - 1), radius * 4, fill=255)
+    return mask.resize((size, size), Image.BOX)
+
+
+def scaled(image, size):
+    """放大非整數倍：先整數放大再縮，像素邊緣才不會糊掉也不會粗細不一。"""
+    return image.resize((image.width * 6, image.height * 6), Image.NEAREST).resize((size, size), Image.BOX)
 
 
 art = Image.open(ROOT / "tools/icon_art.png").convert("RGBA")
-solid = art.getchannel("A").point(lambda a: 255 if a > 127 else 0)
-hero = Image.new("RGBA", art.size)
-hero.paste(PAPER, (0, 0), solid.filter(ImageFilter.MaxFilter(3)))  # 紙白外框，縮小後黑色身體才不會糊進底色
-hero.paste(art, (0, 0), solid)
-
-icon = Image.new("RGBA", (64, 64))
-icon.paste(INK, (0, 0), rounded(64, 0, 13))
-icon.paste(rays(64, (32, 34)), (0, 0), rounded(64, 3, 10))
-icon.alpha_composite(hero)
-icon = icon.resize((256, 256), Image.NEAREST)
+icon = Image.new("RGBA", (256, 256))
+icon.paste(INK, (0, 0), rounded(256, 0, 52))
+icon.paste(scaled(art.crop((LEFT, TOP, LEFT + SIDE, TOP + SIDE)), 256), (0, 0), rounded(256, 6, 46))
 icon.save(ROOT / "assets/icon.png")
 icon.save(ROOT / "backend/site/icon.png")
 
-front = Image.new("RGBA", (ANDROID, ANDROID))
-front.paste(hero.resize((64 * CELL,) * 2, Image.NEAREST), ((ANDROID - 64 * CELL) // 2,) * 2)
-front.save(ROOT / "assets/android/icon_front.png")
-rays(ANDROID // CELL, (54, 56), CELL).save(ROOT / "assets/android/icon_back.png")
+# 整張畫面放在背景層，原圖以外用最邊的顏色延伸；前景層留空，手機晃動圖示時才不會錯開
+room = ROOM * ANDROID // SEEN
+x0, y0 = LEFT + (SIDE - room) // 2, TOP + (SIDE - room) // 2
+back = Image.new("RGBA", (room, room))
+back.putdata([art.getpixel((min(max(x0 + x, 0), art.width - 1), min(max(y0 + y, 0), art.height - 1)))
+              for y in range(room) for x in range(room)])
+scaled(back, ANDROID).save(ROOT / "assets/android/icon_back.png")
+Image.new("RGBA", (ANDROID, ANDROID)).save(ROOT / "assets/android/icon_front.png")
