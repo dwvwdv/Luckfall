@@ -420,6 +420,21 @@ public partial class Hud : CanvasLayer
         return string.Join(tight ? "　　" : "　　　", parts);
     }
 
+    /// <summary>快轉用：只記走勢與時間。</summary>
+    public void Skim(MatchSnapshot s)
+    {
+        _ticksLeft = s.TicksLeft;
+        string clock = Clock(s);
+        if (clock == _timer.Text && _trace.Count > 0) return;
+        if (s.Phase == MatchPhase.Playing) Trace(s);
+        _timer.Text = clock;
+    }
+
+    private static int Seconds(MatchSnapshot s) => (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
+    /// <summary>最後十秒直接在時鐘牌上放大倒數，不擋住場上的人。</summary>
+    private static bool Closing(MatchSnapshot s) => s.Phase == MatchPhase.Playing && Seconds(s) <= 10;
+    private static string Clock(MatchSnapshot s) => Closing(s) ? $"{Seconds(s)}" : $"{Seconds(s) / 60}:{Seconds(s) % 60:00}";
+
     public void Refresh(MatchSnapshot s)
     {
         string help = Help();
@@ -427,10 +442,9 @@ public partial class Hud : CanvasLayer
         if (_help.Text != help) { _help.Text = help; _strip.ResetSize(); }
         _strip.Visible = !Rewatching && (_overlay != null || Watching || News != null || ++_refreshes < HelpTicks && !PlayerInput.UsingTouch);
         _over = s.Phase == MatchPhase.Finished;
-        int seconds = (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
-        // 最後十秒直接在時鐘牌上放大倒數，不擋住場上的人
-        bool closing = s.Phase == MatchPhase.Playing && seconds <= 10;
-        string clock = closing ? $"{seconds}" : $"{seconds / 60}:{seconds % 60:00}";
+        int seconds = Seconds(s);
+        bool closing = Closing(s);
+        string clock = Clock(s);
         if (closing && clock != _timer.Text) _tick = 1;
         if (s.Phase == MatchPhase.Playing && (clock != _timer.Text || _trace.Count == 0)) Trace(s);
         if (s.Phase == MatchPhase.Playing && seconds == RushSeconds && _timer.Text == "0:31") Praise("最後三十秒！");
@@ -1242,6 +1256,9 @@ public partial class Hud : CanvasLayer
     }
 
     /// <param name="why">不是自己按的暫停，說明原因。</param>
+    /// <summary>正在快轉回上次打到的地方，這時沒有什麼可按。</summary>
+    public void ShowCatchUp() => OpenOverlay().AddChild(Ui.Centered("接回剛才那一局…", 48, Palette.Ink));
+
     public void ShowPause(string why = "")
     {
         VBoxContainer box = OpenOverlay();
