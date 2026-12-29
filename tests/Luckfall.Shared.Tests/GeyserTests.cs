@@ -115,4 +115,21 @@ public class GeyserTests(ITestOutputHelper output)
         Assert.True(rides > 200, $"沒什麼人被沖上去：{rides}");
         Assert.True(off / (double)samples <= limit, $"{off}/{samples}");
     }
+
+    /// <summary>水底場地的泉口上方平常也是水；沒在噴的時候走進去，不會像掉進看不見的空洞。</summary>
+    [Fact]
+    public void Quiet_geysers_under_water_are_water()
+    {
+        var map = new ArenaMap("水底", ["#######", .. Enumerable.Repeat("#ww!ww#", 12), "#######"]);
+        Assert.True(map.Sunken);
+        MotionState Fall(int column)
+        {
+            MotionState s = new() { Pos = new((column + .5f) * ArenaMap.TileSize, 4 * ArenaMap.TileSize) };
+            for (int i = 0; i < 40; i++) PlayerMotion.Step(ref s, Buttons.None, map, i);
+            return s;
+        }
+        Assert.Equal(Fall(2).Pos.Y, Fall(3).Pos.Y);
+        // 露天的場地不受影響
+        Assert.False(new ArenaMap("池子", ["#######", "#.....#", .. Enumerable.Repeat("#ww!ww#", 12), "#######"]).WaterAt(3, 5));
+    }
 }

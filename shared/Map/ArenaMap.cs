@@ -115,6 +115,8 @@ public sealed class ArenaMap
         for (int i = Width; i < _tiles.Length; i++) _geyser[i] |= _water[i] && _geyser[i - Width];
         if (screens.Count > MaxScreens) throw new ArgumentException($"{name} 有 {screens.Count} 面屏風，最多 {MaxScreens} 面");
         Sunken = _water.Contains(true) && !rows.Any(r => r.AsSpan().ContainsAny('.', '}', '{'));
+        // 整張泡在水裡時，泉口上方平常也是水；不然沒在噴的時候，走進去會像掉進看不見的空洞
+        if (Sunken) for (int i = 0; i < _tiles.Length; i++) _water[i] |= _geyser[i];
         Screens = screens;
         PlayerSpawns = players;
         LuckSpawns = luck;
