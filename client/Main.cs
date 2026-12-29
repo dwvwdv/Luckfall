@@ -38,6 +38,8 @@ public partial class Main : Node
     private Action<string?> _leaveRoom = null!;
     /// <summary>用房號做出邀請好友的畫面；沒有經過後端的房間為 null。</summary>
     private Func<string, InvitePanel>? _invite;
+    /// <summary>進房時用的房號；打到一半才進來的人沒看過大廳。</summary>
+    private string _room = "";
     /// <summary>大廳裡告訴房主怎麼找朋友進來；不是房主時為空。</summary>
     private Func<string> _hint = () => "";
 
@@ -436,7 +438,7 @@ public partial class Main : Node
             (_menu as LobbyMenu)?.Say(line);
         };
         _leaveRoom = ShowOnline;
-        _invite = invite;
+        (_invite, _room) = (invite, room);
         _shownMatch = 0;
         _hint = () => "";
         ShowLobby();
@@ -549,6 +551,7 @@ public partial class Main : Node
             Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map,
             Watching = _session?.Client.Watching == true,
             Online = _session != null,
+            Invite = _invite is { } invite && (_session?.Client.Lobby?.Room ?? _room) is { Length: > 0 } code ? () => invite(code) : null,
             LeaveNote = () => _server != null ? "你是房主，離開後這間房就會關掉" : _session?.Stranded != null ? "不想等房主的話，離開後可以接手開房" : "",
             Recorded = _backend != null,
             Settings = _settings,

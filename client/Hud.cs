@@ -42,6 +42,8 @@ public partial class Hud : CanvasLayer
     /// <summary>連線對局不能暫停或重開，選單只留必要選項。</summary>
     public bool Online { get; init; }
     /// <summary>離開前該知道的事，沒有就是空字串。</summary>
+    /// <summary>打開邀請好友的那一頁；沒有好友可邀的對局是 null。</summary>
+    public Func<InvitePanel>? Invite { private get; init; }
     public Func<string> LeaveNote { private get; init; } = () => "";
     /// <summary>這場會送到後端，結算時留一行給 <see cref="ShowRecord"/>。</summary>
     public bool Recorded { private get; init; }
@@ -1247,6 +1249,8 @@ public partial class Hud : CanvasLayer
         else AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("重新開始", () => RestartRequested?.Invoke()),
             Drafting ? ("繼續改場地", () => SetupRequested?.Invoke()) : ("回主選單", () => MenuRequested?.Invoke()));
         HBoxContainer more = Ui.Row(Ui.Small("設定", () => _overlay!.AddChild(new OptionsMenu(Settings))), Ui.Small("玩法說明", () => _overlay!.AddChild(new RulesMenu())));
+        // 晚到的朋友接手電腦就能一起玩，不必等回大廳
+        if (Invite is { } invite) more.AddChild(Ui.Small("邀請好友", () => _overlay!.AddChild(invite())));
         foreach (Button button in more.GetChildren().Cast<Button>()) button.CustomMinimumSize = new(200, 0);
         box.AddChild(more);
     }
