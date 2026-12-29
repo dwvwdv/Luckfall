@@ -656,7 +656,7 @@ public partial class Hud : CanvasLayer
             int first = s.TeamLuck(Teams.Blue) > s.TeamLuck(Teams.Red) ? Teams.Blue : Teams.Red;
             ranking = [.. ranking.OrderBy(r => s.Players[r.PlayerId].Team != first)];
         }
-        Label title = Ui.Centered(verdict, 60, s.Teamed && Lead(s) != 0 ? Palette.Team(won ? side : Teams.Other(side)) : Palette.Cinnabar);
+        Label title = _verdict = Ui.Centered(verdict, 60, s.Teamed && Lead(s) != 0 ? Palette.Team(won ? side : Teams.Other(side)) : Palette.Cinnabar);
         // 比數各用各隊的顏色，才看得出哪邊是哪隊；揭曉後才出現
         Label Score(int team) => Ui.Text($"{s.TeamLuck(team)}", 60, Palette.Team(team));
         HBoxContainer tally = Ui.Row(Score(Teams.Red), Ui.Text("：", 60, Palette.InkSoft), Score(Teams.Blue));
@@ -685,6 +685,9 @@ public partial class Hud : CanvasLayer
             PanelContainer line = Line([$"{r.Rank}", p.Name, p.Profession.Info().Name, $"{r.Luck}", $"{p.HitsLanded}", $"{p.HitsTaken}", $"{p.Collected}", $" {titles[p.Id]}", .. Online ? [""] : (string[])[]],
                 Palette.Written(p.Id), Ours(p.Id) && !Watching, p.Team);
             table.AddChild(line);
+            // 沒上台的人也找得到是誰在說話
+            Label name = line.GetChild(0).GetChild<Label>(1);
+            _onStage.Add((name, said => { if (said.Seat == p.Id && said.Name == p.Name) Ui.Hop(name); }));
             if (Online) again.Add((p, line.GetChild(0).GetChild<Label>(-1)));
         }
         // 放在頒獎台底下的空位，整張紙牌不會變高
@@ -965,13 +968,25 @@ public partial class Hud : CanvasLayer
         show.TweenCallback(Callable.From(() => { title.Text = verdict; revealed(); }));
     }
 
+    /// <summary>結算時說話會有反應的：頒獎台上的人做動作，成績表的名字跳一下。</summary>
+    private readonly List<(Control Who, Action<ChatLine> Say)> _onStage = [];
+
+    /// <summary>結算時有人說話。</summary>
+    public void Say(ChatLine line)
+    {
+        _onStage.RemoveAll(w => !IsInstanceValid(w.Who));
+        foreach (var (_, say) in _onStage) say(line);
+    }
+
     /// <summary>頒獎台的一階：名次越前面站得越高。</summary>
     private VBoxContainer Step(PlayerView p, int rank)
     {
         var step = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
         step.AddThemeConstantOverride("separation", 0);
         if (rank == 1) step.AddChild(Ui.Picture(Ui.Image("crown"), 2));
-        step.AddChild(new Winner(p, PalOf(p.Id), rank));
+        var winner = new Winner(p, PalOf(p.Id), rank);
+        _onStage.Add((winner, winner.Say));
+        step.AddChild(winner);
         Label number = Ui.Centered($"{rank}", 48, rank == 1 ? new("f0c860") : Palette.Paper);
         number.VerticalAlignment = VerticalAlignment.Center;
         PanelContainer block = Ui.Plate(number, rank == 1 ? "main" : "button", 8);
@@ -986,7 +1001,9 @@ public partial class Hud : CanvasLayer
     {
         var stage = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
         stage.AddThemeConstantOverride("separation", 0);
-        stage.AddChild(new Squad(members, PalOf));
+        var squad = new Squad(members, PalOf);
+        _onStage.Add((squad, squad.Say));
+        stage.AddChild(squad);
         Label name = Ui.Centered(Teams.Names[members[0].Team], 48, Palette.Paper);
         name.VerticalAlignment = VerticalAlignment.Center;
         PanelContainer block = Ui.Plate(name, "button", 8);
@@ -1005,6 +1022,12 @@ public partial class Hud : CanvasLayer
         public const int Width = 348;
         private const int Scaling = 3, Body = 32, Tall = 52;
         private float _time;
+        private readonly (Art.Pose Pose, float Since)[] _acts = new (Art.Pose, float)[members.Length];
+
+        public void Say(ChatLine line)
+        {
+            if (Array.FindIndex(members, m => m.Id == line.Seat && m.Name == line.Name) is >= 0 and var i && Shouts.Of(line.Text) is { } said) _acts[i] = (Art.Feeling(said), _time);
+        }
 
         public Squad() : this([], _ => 0) { }
 
@@ -1025,7 +1048,9 @@ public partial class Hud : CanvasLayer
             {
                 float x = (float)Width / Scaling / 2 + (i % 2 == 0 ? -i / 2 : (i + 1) / 2) * gap - (members.Length % 2 == 0 ? gap / 2 : 0);
                 PalView.Stand(this, _pals[i], new(x, Tall), _time);
-                Art.DrawPlayer(this, members[i], new(x, Tall), _time, Colors.White, Art.Pose.Victory);
+                var (pose, since) = _acts[i];
+                bool acting = Art.Busy(pose, _time - since);
+                Art.DrawPlayer(this, members[i] with { OnGround = true, Vel = default, Stunned = false, Rolling = false }, new(x, Tall), _time, Colors.White, acting ? pose : Art.Pose.Victory, _time - since);
                 if (i == 0) Effects.DrawCrown(this, new(x, 9));
             }
         }
@@ -1035,7 +1060,13 @@ public partial class Hud : CanvasLayer
     private partial class Winner(PlayerView player, int pal, int rank) : Control
     {
         private const int Scaling = 3;
-        private float _time;
+        private float _time, _since;
+        private Art.Pose _pose;
+
+        public void Say(ChatLine line)
+        {
+            if (line.Seat == player.Id && line.Name == player.Name && Shouts.Of(line.Text) is { } said) (_pose, _since) = (Art.Feeling(said), _time);
+        }
 
         public Winner() : this(default, 0, 1) { }
 
@@ -1058,7 +1089,8 @@ public partial class Hud : CanvasLayer
             PalView.Stand(this, pal, new(16, 34), _time);
             // 時辰到的時候可能還在半空或暈著，上台就站好；左右兩邊的人都看向中間
             PlayerView standing = player with { Facing = rank switch { 2 => 1, 3 => -1, _ => player.Facing }, OnGround = true, Vel = default, Stunned = false, Rolling = false };
-            Art.DrawPlayer(this, standing, new(16, 34), _time, Colors.White, rank switch { 1 => Art.Pose.Victory, 2 => Art.Pose.Salute, _ => Art.Pose.Auto }, _time % 4, still: rank > 2 ? _time + 2 : 0);
+            if (Art.Busy(_pose, _time - _since)) Art.DrawPlayer(this, standing, new(16, 34), _time, Colors.White, _pose, _time - _since);
+            else Art.DrawPlayer(this, standing, new(16, 34), _time, Colors.White, rank switch { 1 => Art.Pose.Victory, 2 => Art.Pose.Salute, _ => Art.Pose.Auto }, _time % 4, still: rank > 2 ? _time + 2 : 0);
         }
     }
 
@@ -1215,8 +1247,17 @@ public partial class Hud : CanvasLayer
         box.AddChild(more);
     }
 
-    /// <summary>結算時聊天放在頒獎台上方的空白，冠軍的皇冠要露出來。</summary>
-    public Rect2 ChatArea => new((_root.Size - new Vector2(1160, 720)) / 2 + new Vector2(0, 14), new(400, 146));
+    /// <summary>結算時聊天放在頒獎台上方的空白，冠軍的皇冠要露出來；標題長的時候（分隊會寫比分）縮窄，不蓋住字。</summary>
+    public Rect2 ChatArea
+    {
+        get
+        {
+            Vector2 at = (_root.Size - new Vector2(1160, 720)) / 2 + new Vector2(0, 14);
+            float words = _verdict is { } v && IsInstanceValid(v) ? v.GetGlobalRect().GetCenter().X - v.GetMinimumSize().X / 2 : float.MaxValue;
+            return new(at, new(Mathf.Clamp(words - 20 - at.X, 260, 400), 146));
+        }
+    }
+    private Label? _verdict;
 
     public void CloseOverlay() { _overlay?.QueueFree(); (_overlay, _refreshAgain) = (null, null); }
 

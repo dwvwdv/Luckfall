@@ -137,6 +137,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     /// <summary>聊天疊在座位表下半；人多時那裡坐滿了，改疊在職業說明上，才看得到誰準備好了。</summary>
     public Rect2 ChatArea => (Lobby?.Seats.Length > RoomyTable ? _picker : (Control)_table).GetGlobalRect();
     private const int RoomyTable = 4;
+
+    /// <summary>說話的人頭像跳一下，人多時才找得到是誰。</summary>
+    public void Say(ChatLine line) => _seats.FirstOrDefault(s => s.Visible && s.Who == line.Name)?.Hop();
     private ProfessionPicker _picker = null!;
     private PanelContainer _table = null!;
     private Label _status = null!, _place = null!, _tip = null!;
@@ -554,6 +557,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         private bool _armed;
         private bool _mine;
         private int _team;
+        private TextureRect _face = null!;
+        public string Who => _name.Text;
+
+        public void Hop() => Ui.Hop(_face);
 
         public Seat() : this(_ => { }) { }
 
@@ -584,7 +591,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             AddThemeConstantOverride("separation", Gap);
             _title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             _badge.SizeFlagsVertical = _pal.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            foreach (Control c in (Control[])[Ui.Picture(_head, 2), _name, _badge, _pal, _title, _state, _evict]) AddChild(c);
+            _face = Ui.Picture(_head, 2);
+            foreach (Control c in (Control[])[_face, _name, _badge, _pal, _title, _state, _evict]) AddChild(c);
         }
 
         public override void _Draw()

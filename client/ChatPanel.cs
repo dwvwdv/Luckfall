@@ -203,12 +203,15 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<bool
             label.Pop();
             Heard?.Invoke(line);
             // 場上的人喊話有自己的聲音，只補大廳、結算與觀戰的人喊的
-            if ((area != null || aside) && Shouts.Lines.ToList().IndexOf(line.Text) is >= 0 and var known) Audio.Instance?.Shout(known);
+            if ((area != null || aside) && Shouts.Of(line.Text) is { } known) Audio.Instance?.Shout(known);
         }
         bool any = false;
+        // 地方窄的時候字要提早換行，不然會把整塊撐回原來的寬度
+        var wide = new Vector2(Mathf.Min(PanelWidth, area?.Size.X ?? PanelWidth) - 24, 0);
         for (int i = 0; i < _lines.Count; i++)
         {
             var (label, since, _) = _lines[i];
+            if (label.CustomMinimumSize != wide) label.CustomMinimumSize = wide;
             float left = since + Stay - _time;
             int fromEnd = _lines.Count - i;
             label.Visible = Typing ? fromEnd <= OpenLines : fromEnd <= RecentLines && left > 0;

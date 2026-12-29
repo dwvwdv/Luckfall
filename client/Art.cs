@@ -311,6 +311,9 @@ public static class Art
         };
     }
 
+    /// <summary>這個站著做的動作還沒播完。</summary>
+    public static bool Busy(Pose pose, float time) => Acting(pose, time) != null;
+
     /// <summary>喊這一句時做什麼動作。高興的歡呼，道賀、道謝與賠不是就作揖，得意的大笑，喊救命的跪下，其餘不做動作：揮手的樣子會被當成放爆竹或施法。</summary>
     public static Pose Feeling(int line) => line switch
     {
