@@ -613,7 +613,7 @@ public partial class MatchView : Node2D
             else if (_decoyPrev.TryGetValue(d.Id, out DecoyView old) && Riding(Mimic(d)) && !Riding(Mimic(old))) Gust(d.OwnerId, V(d.Pos) - ear, 1);
         PlayerView was = _prev.Players[_localId], me = _now.Players[_localId];
         if (was.OnGround && !me.OnGround && me.Vel.Y < -150 && !me.Stunned && !Bounced(_localId)) audio.Play(Audio.Sound.Jump);
-        if (!was.OnGround && me.OnGround && was.Vel.Y >= 150) audio.Play(Audio.Sound.Land, default, 1.25f - Mathf.Min(was.Vel.Y / 1600, .4f));
+        if (!was.OnGround && me.OnGround && was.Vel.Y >= 150) audio.Play(OnBoards(me) ? Audio.Sound.LandWood : Audio.Sound.Land, default, 1.25f - Mathf.Min(was.Vel.Y / 1600, .4f));
         // 每跑一步的距離響一次；離地就從頭算，落地聲之後才不會馬上又一步
         _stride = me.OnGround && !me.Stunned && Mathf.Abs(me.Vel.X) > 20 ? _stride + Mathf.Abs(me.Vel.X) / MatchConfig.TickRate : 0;
         if (_stride >= StepLength)
@@ -627,11 +627,21 @@ public partial class MatchView : Node2D
             audio.Play(Audio.Sound.Tick);
     }
 
-    /// <summary>踩在什麼上面，腳步聲就不同：雨天的濕地、雪天與寒江的雪地，其他都是一般的。</summary>
+    /// <summary>踩在什麼上面，腳步聲就不同：雨天的濕地、雪天與寒江的雪地、木板平台，其他都是一般的。</summary>
     private Audio.Sound Footing(PlayerView p)
     {
         if (_map.Look == Maps.FrozenRiver) return _map.IceAt(ArenaMap.ToTile(p.Pos.X), ArenaMap.ToTile(p.Pos.Y + 1)) ? Audio.Sound.Step : Audio.Sound.StepSnow;
-        return _settled?.Covers(V(p.Pos)) != true ? Audio.Sound.Step : _settled.Snowy ? Audio.Sound.StepSnow : Audio.Sound.StepWet;
+        return _settled?.Covers(V(p.Pos)) != true ? OnBoards(p) ? Audio.Sound.StepWood : Audio.Sound.Step : _settled.Snowy ? Audio.Sound.StepSnow : Audio.Sound.StepWet;
+    }
+
+    /// <summary>平台不是木板也不是竹排的場地：岩石、珊瑚與雲。</summary>
+    private static readonly ArenaMap[] Boardless = [Maps.Cliff, Maps.Grotto, Maps.FrozenRiver, Maps.DragonPalace, Maps.CloudSea];
+
+    /// <summary>踩在可以從底下跳上去的平台上，腳步聲是空心的；身體寬，站在平台邊緣也算。</summary>
+    private bool OnBoards(PlayerView p)
+    {
+        int y = ArenaMap.ToTile(p.Pos.Y + 1);
+        return !Boardless.Contains(_map.Look) && ((float[])[0, -PlayerMotion.HalfWidth + 1, PlayerMotion.HalfWidth - 1]).Select(x => _ground.At(ArenaMap.ToTile(p.Pos.X + x), y)).FirstOrDefault(t => t != Tile.Empty) == Tile.OneWay;
     }
 
     private static readonly MatchConfig Rules = new();

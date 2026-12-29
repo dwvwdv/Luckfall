@@ -178,6 +178,16 @@ def footsteps():
     save("land", mix(.2, (0, 1, sweep(.2, 150, 65, 30) * env(.2, 24)), (0, .9, sole(.12, 1600) * env(.12, 40))), .32)
 
 
+def wooden_steps():
+    """踩在木板與竹排上的腳步與落地，比踩在地上多一聲空心的回響。用自己的亂數，單獨重做時結果也一樣。"""
+    own = np.random.default_rng(113)
+    env = lambda n, k: np.exp(-seconds(n) * k)
+    sole = lambda n, cutoff: lowpass(own.uniform(-1, 1, int(n * RATE)), cutoff)
+    ring = lambda n, pitch, k: np.sin(2 * np.pi * pitch * seconds(n)) * env(n, k)
+    save("step_wood", mix(.12, (0, .9, ring(.11, 310, 48)), (0, .45, ring(.08, 745, 80)), (0, .5, sole(.03, 3200) * env(.03, 160))), .13)
+    save("land_wood", mix(.24, (0, 1, ring(.22, 172, 22)), (0, .5, ring(.14, 415, 40)), (0, .6, sole(.06, 2400) * env(.06, 80)), (.07, .22, ring(.1, 230, 45))), .32)
+
+
 def weather_steps():
     """踩在濕地與雪地上的腳步，和一般腳步一樣輕。用自己的亂數，單獨重做時結果也一樣。"""
     own = np.random.default_rng(97)
@@ -710,6 +720,7 @@ if __name__ == "__main__":
     deep()
     footsteps()
     weather_steps()
+    wooden_steps()
     topple()
     verdicts()
     cues()
