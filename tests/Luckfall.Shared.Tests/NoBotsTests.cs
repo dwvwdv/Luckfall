@@ -432,16 +432,18 @@ public class NoBotsTests
     {
         NetClient host = Join();
         int bomber = Titles.Worn.ToList().IndexOf(Titles.Bomber);
-        var friend = new NetClient("客2", 0, Profession.Commoner, title: bomber, pal: 3, dye: 5) { Send = (p, _) => _host.Receive(2, p) };
+        var friend = new NetClient("客2", 0, Profession.Commoner, title: bomber, pal: 3, dye: 5, suits: 8) { Send = (p, _) => _host.Receive(2, p) };
         _clients[2] = friend;
         _host.Connected(2);
         friend.Connected();
         Assert.Equal([0, bomber], host.Lobby!.Seats.Select(s => s.Title));
         Assert.Equal([(0, 0), (5, 3)], host.Lobby.Seats.Select(s => (s.Dye, s.Pal)));
+        Assert.Equal([0, 8], host.Lobby.Seats.Select(s => s.Suits));
         // 進房之後還能換
-        friend.Dress(bomber, 7, 2);
+        friend.Dress(bomber, 7, 2, 0);
+        Assert.Equal(0, host.Lobby.Seats[1].Suits);
         Assert.Equal((bomber, 7, 2), (host.Lobby.Seats[1].Title, host.Lobby.Seats[1].Pal, host.Lobby.Seats[1].Dye));
-        friend.Dress(bomber, 3, 5);
+        friend.Dress(bomber, 3, 5, 9);
         host.SetRoom(host.Lobby.Settings with { FillTo = 4 });
         host.SetReady(true);
         friend.SetReady(true);
@@ -450,6 +452,7 @@ public class NoBotsTests
         Assert.Equal(["", Titles.Bomber, "", ""], Enumerable.Range(0, 4).Select(host.TitleOf));
         Assert.Equal([0, 3, 0, 3], Enumerable.Range(0, 4).Select(host.PalOf)); // 後兩個是阿福與錢半仙
         Assert.Equal([0, 5, 0, 0], Enumerable.Range(0, 4).Select(host.DyeOf));
+        Assert.Equal([0, 9, 0, 0], host.Suits);
         // 快照名單重送之後還在
         _host.Disconnected(2);
         Tick(5);

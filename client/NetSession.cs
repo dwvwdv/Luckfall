@@ -43,7 +43,7 @@ public partial class NetSession(string host, int port, Settings settings, string
     /// <summary>在大廳換了裝扮，告訴同房的人。</summary>
     public void Dress(Settings settings)
     {
-        if (Client.State == NetState.Lobby) Client.Dress(TitleId(settings), settings.Pal, settings.Dye);
+        if (Client.State == NetState.Lobby) Client.Dress(TitleId(settings), settings.Pal, settings.Dye, Career.Suits(settings));
     }
 
     public NetClient Client => _client;
@@ -97,7 +97,7 @@ public partial class NetSession(string host, int port, Settings settings, string
         _timer = 0;
         _silence = new();
         _peer = new();
-        _client = new(nameOverride ?? settings.PlayerName, token, settings.Profession, room, ticket, TitleId(settings), settings.Pal, settings.Dye) { Send = Send, Clock = () => Time.GetTicksUsec() / 1000.0 };
+        _client = new(nameOverride ?? settings.PlayerName, token, settings.Profession, room, ticket, TitleId(settings), settings.Pal, settings.Dye, Career.Suits(settings)) { Send = Send, Clock = () => Time.GetTicksUsec() / 1000.0 };
         if (_peer.CreateClient(Resolve(host), port) != Error.Ok) { Failure = "找不到這個位址，請檢查有沒有打錯"; return; }
         if (cert == "") return;
         var trusted = new X509Certificate();

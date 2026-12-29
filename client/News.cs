@@ -10,8 +10,16 @@ public sealed record News(string Version, string[] Maps, (string Title, string[]
     /// <summary>新的職業，會站出來亮相，還能直接看示範。</summary>
     public Profession[] Jobs { get; init; } = [];
 
+    /// <summary>八個職業穿著名家裝一起亮相。</summary>
+    public bool Suits { get; init; }
+
     private static readonly News[] All =
     [
+        new("1.0.15", [],
+        [
+            ("名家裝", ["每個職業多一套衣服，用它奪運 10 次、練到專精就能穿", "還沒練成也能到「裝扮」試穿；連線時朋友看得到"]),
+            ("還有", ["今日場地每天有一招絕活，連線大廳也能選今日場地", "戲台中央多了活板，可以跳到台下", "設定分成四類，暫停時也能改；踩木板的聲音不一樣了"]),
+        ]) { Suits = true },
         new("1.0.14", [],
         [
             ("跟班與動作", ["六隻新跟班：用更夫、蠱師、木匠各打完 10 局就有一隻", "開打前、時辰到時互相作揖；喊「恭喜發財」也會拱手"]),
@@ -81,8 +89,14 @@ public partial class NewsMenu(News news) : Panel
         box.AddChild(Ui.Centered($"{news.Version} 的新東西", 48, Palette.Cinnabar));
         if (news.Jobs.Length > 0)
         {
-            HBoxContainer cast = Ui.Row([.. news.Jobs.Select(Star)]);
+            HBoxContainer cast = Ui.Row([.. news.Jobs.Select(p => Star(p, false))]);
             cast.AddThemeConstantOverride("separation", 48);
+            box.AddChild(cast);
+        }
+        if (news.Suits)
+        {
+            HBoxContainer cast = Ui.Row([.. Enum.GetValues<Profession>().Select(p => Star(p, true))]);
+            cast.AddThemeConstantOverride("separation", 10);
             box.AddChild(cast);
         }
         if (news.Pals.Length > 0)
@@ -127,9 +141,9 @@ public partial class NewsMenu(News news) : Panel
         done.GrabFocus();
     }
 
-    private VBoxContainer Star(Profession job)
+    private VBoxContainer Star(Profession job, bool suit)
     {
-        AtlasTexture portrait = Art.Portrait(job);
+        AtlasTexture portrait = Art.Portrait(job, suit: suit);
         _portraits.Add(portrait);
         var star = new VBoxContainer();
         star.AddThemeConstantOverride("separation", 4);

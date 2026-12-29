@@ -4,6 +4,7 @@
 用法：python3 tools/pack_characters.py 來源資料夾
 來源放 <角色>/<動作>.png，每格 48x48 橫排、透明底、未調色的原圖。
 沒提供的動作保留圖集裡現有的那一列。每一列都會重新對齊腳底，重跑結果不變。
+名家裝放在 <角色>_master，十個動作要一起給；顏色會併成少數幾種，衣服才列得完、染得了。
 """
 import sys
 from pathlib import Path
@@ -37,6 +38,13 @@ def settle(art, atlas):
     art[solid, :3] = np.array(nearest, np.uint8)[at.reshape(-1)]
 
 
+def simplify(atlas, colors=40):
+    """整張併成少數幾種顏色。"""
+    solid = atlas[..., 3] > 0
+    strip = Image.fromarray(atlas[solid][:, :3].reshape(1, -1, 3))
+    atlas[solid, :3] = np.array(strip.quantize(colors, Image.Quantize.MAXCOVERAGE, dither=Image.Dither.NONE).convert("RGB"))[0]
+
+
 def drop_specks(cell, smallest=5):
     """清掉和身體不相連的零星雜點。"""
     solid = cell[..., 3] > 0
@@ -68,7 +76,7 @@ def align(row):
 
 
 def main(source):
-    for skin in SKINS:
+    for skin in SKINS + [f"{s}_master" for s in SKINS]:
         path = ATLAS / f"{skin}.png"
         atlas = np.zeros((CELL * len(ROWS), CELL * COLUMNS, 4), np.uint8)
         if path.exists():
@@ -79,7 +87,7 @@ def main(source):
             strip = source / skin / f"{name}.png"
             if strip.exists():
                 art = np.array(grade(Image.open(strip).convert("RGBA")))
-                if name in ("rest", "swim", "salute"):
+                if name in ("rest", "swim", "salute") and not skin.endswith("_master"):
                     settle(art, atlas[: i * CELL])
                 row[:] = 0
                 row[:, : art.shape[1]] = art
@@ -88,6 +96,8 @@ def main(source):
             if row[..., 3].any():
                 row[:] = align(row)
         atlas[atlas[..., 3] == 0] = 0
+        if skin.endswith("_master") and (source / skin).exists():
+            simplify(atlas)
         Image.fromarray(atlas).save(path)
 
 

@@ -739,7 +739,7 @@ public partial class Hud : CanvasLayer
         bool shown = false, crowned = false;
         void ShowNews()
         {
-            if (news != "") (fresh.Text, tip.Text) = ($"新稱號：{news}", "到稱號簿戴上看看");
+            if (news != "") (fresh.Text, tip.Text) = ($"新稱號：{news}", Titles.Mastery.Contains(news) ? "名家裝也到手了，下一局就穿上" : "到稱號簿戴上看看");
             if (Errand != "") tip.Text = Errand;
             if (Joined.Length == 0) return;
             // 前面空兩格，畫上牠的樣子
@@ -1128,7 +1128,6 @@ public partial class Hud : CanvasLayer
         private static readonly StyleBoxFlat MineSolid = Solid(Mine), OtherSolid = Solid(Other);
         private readonly Label _rank = Ui.Text("", 24, Palette.InkSoft), _name = Ui.Text("", 24, Palette.Ink), _luck = Ui.Text("", 24, Palette.Ink);
         private readonly AtlasTexture _head = Art.Head(Profession.Commoner);
-        private (Profession, int)? _shown;
         /// <summary>氣運剛變動，1 漸漸退到 0。</summary>
         private float _pulse;
         private int _slot = -1, _held;
@@ -1169,7 +1168,7 @@ public partial class Hud : CanvasLayer
             if (slot != _slot) ZIndex = slot < _slot ? 1 : 0;
             _slot = slot;
             if (r.Luck != _held) (_gained, _pulse, _held) = (r.Luck > _held, 1, r.Luck);
-            if (_shown != (job, r.PlayerId)) (_shown, _head.Atlas) = ((job, r.PlayerId), Art.Sheet(job, r.PlayerId));
+            _head.Atlas = Art.Sheet(job, r.PlayerId);
             (_rank.Text, _name.Text, _luck.Text) = ($"{r.Rank}", r.Name, $"{r.Luck}");
             _name.LabelSettings.FontColor = _own = Palette.Written(r.PlayerId);
             if (_pulse <= 0) _luck.LabelSettings.FontColor = _own;
