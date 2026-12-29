@@ -22,6 +22,23 @@ public sealed class PalView
         if (time - _cheers.GetValueOrDefault(owner, -Loop) >= Loop) _cheers[owner] = time;
     }
 
+    /// <summary>爆竹在附近炸開時嚇得彈開多遠、多久才飛回來。</summary>
+    private const float Leap = 22, Calm = .8f;
+    private readonly Dictionary<int, (Vector2 Away, float Time)> _frights = [];
+
+    /// <summary>附近有東西炸開，跟班往反方向彈開，再飛回主人旁邊。</summary>
+    public void Startle(Vector2 at, float reach, float time)
+    {
+        foreach (var (key, pal) in _pals)
+        {
+            Vector2 from = pal.At - at;
+            // 很久沒畫的是已經散掉的分身，或躲在暗處的人
+            if (time - pal.Time > .2f || from.Length() >= reach) continue;
+            // 越近彈得越遠；正好在上面就往上逃
+            _frights[key] = ((from.Length() < 1 ? Vector2.Up : from.Normalized()) * Leap * (1.4f - .7f * from.Length() / reach), time);
+        }
+    }
+
     private static Rect2 Region(int pal, int frame) => new(((pal - 1) * Frames + frame) * Size, 0, Size, Size);
 
     public static TextureRect Picture(int pal, int scale = 5)
@@ -55,7 +72,9 @@ public sealed class PalView
     public void Rename((int From, int To)[] keys)
     {
         var moved = keys.Where(k => _pals.ContainsKey(k.From)).Select(k => (k.To, Pal: _pals[k.From])).ToArray();
+        var scared = keys.Select(k => (k.To, Fright: _frights.GetValueOrDefault(k.From, (Vector2.Zero, -Calm)))).ToArray();
         foreach (var (to, pal) in moved) _pals[to] = pal;
+        foreach (var (to, fright) in scared) _frights[to] = fright;
     }
 
     /// <param name="key">分身要和本尊分開記。</param>
@@ -77,9 +96,17 @@ public sealed class PalView
             float angle = Mathf.SmoothStep(0, 1, turn / Loop) * Mathf.Tau;
             at += new Vector2((1 - Mathf.Cos(angle)) * (left ? 7 : -7), -Mathf.Sin(angle) * 7);
         }
+        float beat = 5;
+        if (!owner.Stunned && _frights.TryGetValue(key, out var fright) && time - fright.Time is >= 0 and < Calm and var since)
+        {
+            // 一下就彈開，慢慢飛回來
+            float t = since / Calm, far = t < .15f ? t / .15f : 1 - Mathf.SmoothStep(.15f, 1, t);
+            at += fright.Away * far;
+            beat = 14;
+        }
         if (Glowing.Contains(Pals.Names[pal])) c.DrawCircle(at.Round(), 11, new Color(1, .85f, .4f, .16f * alpha));
         var box = new Rect2((at - Vector2.One * Size / 2).Round(), Vector2.One * Size);
         if (left) box.Size = new(-Size, Size);
-        c.DrawTextureRectRegion(Sheet, box, Region(pal, (int)(time * 5 + Mathf.Abs(key)) % Frames), new Color(1, 1, 1, alpha));
+        c.DrawTextureRectRegion(Sheet, box, Region(pal, (int)(time * beat + Mathf.Abs(key)) % Frames), new Color(1, 1, 1, alpha));
     }
 }
