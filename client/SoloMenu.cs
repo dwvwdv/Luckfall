@@ -50,7 +50,13 @@ public partial class SoloMenu(Settings settings) : Panel
         left.AddThemeConstantOverride("separation", 6);
         left.AddChild(Ui.Text("職業", 24, Palette.Cinnabar));
         left.AddChild(_picker = new ProfessionPicker(settings));
-        Button twist = Cycle(() => $"玩法：{Twists.All[(int)settings.Twist].Name}", () => settings.Twist = (Twist)(((int)settings.Twist + 1) % Twists.All.Count));
+        string Played() => $"玩法：{Twists.All[(int)settings.Twist].Name}";
+        Button twist = null!;
+        twist = Ui.Small(Played(), () => AddChild(new TwistMenu(settings.Twist, chosen =>
+        {
+            (_grown, settings.Twist, twist.Text) = (false, chosen, $"玩法：{Twists.All[(int)chosen].Name}");
+            Recall();
+        })));
         _sky = Cycle(SkyText, () => settings.Sky = NextSky());
         // 三欄等寬，和上面的職業牌左右對齊
         Control[] rules = [Ui.Text("對局", 24, Palette.Cinnabar), _sky, twist,

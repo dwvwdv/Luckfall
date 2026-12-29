@@ -5,6 +5,7 @@ extends SceneTree
 
 const DESKTOP := Vector2i(1280, 720)
 const PHONE := Vector2i(1600, 720)
+const TWISTS: Array[String] = ["福袋滿天", "爆竹滿手", "天翻地覆", "花炮大會", "抽籤上陣", "每局不同", "夜黑風高", "聚寶盆", "一般"]
 
 var _failed := false
 var _page := ""
@@ -57,9 +58,10 @@ func _run() -> void:
 	await _back(1)
 
 	# 每種玩法都要離開再進來一次：頁面打開時就已經選著它，和當場換過去走的是不同的路
-	for i: int in 7:
-		await _open("單機對戰", "單機對戰，第 %d 種玩法" % i)
-		await _open("玩法：", "單機對戰，換成第 %d 種玩法" % ((i + 1) % 7))
+	for twist: String in TWISTS:
+		await _open("單機對戰", "單機對戰")
+		await _open("玩法：", "選玩法")
+		await _open(twist, "單機對戰，換成" + twist)
 		await _back(1)
 	await _open("單機對戰", "單機對戰")
 	for entry: String in ["闖關", "看絕活"] if phone else ["闖關", "看絕活", "多人同機"]:
@@ -87,7 +89,9 @@ func _run() -> void:
 
 	await _open("連線對戰", "連線對戰")
 	await _open("開房間", "大廳")
-	for i: int in 7: await _open("玩法：", "大廳，換成第 %d 種玩法" % ((i + 1) % 7))
+	for twist: String in TWISTS:
+		await _open("玩法：", "大廳，選玩法")
+		await _open(twist, "大廳，換成" + twist)
 	await _open("離開", "連線對戰")
 	await _back(1)
 	await _open("線上配對", "線上配對")
