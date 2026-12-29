@@ -5,7 +5,8 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>「夜黑風高」的夜色：整張場地蓋上一層暗色，自己與隊友身邊、火光、皇冠與寶物四周留出亮處。誰看得到誰由 <see cref="Night"/> 決定，這裡只管畫。</summary>
-public sealed partial class NightView(ArenaMap map, bool already) : Node2D
+/// <param name="decor">場地的擺飾，燈籠與火盆在暗處還是亮的。</param>
+public sealed partial class NightView(ArenaMap map, IEnumerable<(Art.Prop Prop, Vector2 Center)> decor, bool already) : Node2D
 {
     /// <summary>一格暗色有幾個像素寬。</summary>
     private const int Cell = 2;
@@ -21,13 +22,17 @@ public sealed partial class NightView(ArenaMap map, bool already) : Node2D
     /// <summary>天黑了多少。中途加入與重播一開始就是黑的，不必再看一次天黑。</summary>
     private float _fallen = already ? 1 : 0;
 
-    public NightView() : this(Maps.Courtyard, false) { }
+    /// <summary>暗色上面的一圈圈微光，只是看得出燈在哪裡；沒有照亮四周，免得以為燈下看得到人。</summary>
+    private readonly GlowView _lamps = new(decor);
+
+    public NightView() : this(Maps.Courtyard, [], false) { }
 
     public override void _Ready()
     {
         _dark = new byte[_wide * _tall * 2];
         _image = Image.CreateFromData(_wide, _tall, false, Image.Format.La8, _dark);
         _texture = ImageTexture.CreateFromImage(_image);
+        AddChild(_lamps);
     }
 
     /// <summary>爆炸的火光，很快暗下去。</summary>
@@ -39,6 +44,7 @@ public sealed partial class NightView(ArenaMap map, bool already) : Node2D
     {
         _fallen = Mathf.MoveToward(_fallen, fall ? 1 : 0, delta / FallSeconds);
         Visible = _fallen > 0;
+        _lamps.Modulate = new(1, 1, 1, _fallen);
         for (int i = _flashes.Count - 1; i >= 0; i--)
         {
             _flashes[i] = (_flashes[i].At, _flashes[i].Left - delta / FlashSeconds);
