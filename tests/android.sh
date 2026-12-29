@@ -22,6 +22,8 @@ wait_for() { # 字樣 秒數
   echo "等不到「$1」"; log | tail -80
   echo "系統紀錄"; adb logcat -d -v time | grep -iE "luckfall|godot|ActivityManager|ActivityTaskManager|WindowManager|lowmemory|libc |vulkan|EGL" | tail -150; adb exec-out screencap -p > "$shots/failed.png"; return 1
 }
+# 打開遊戲，等主頁真的畫出來才往下。剛開機時一格可能卡十幾秒，那時點的兩下會擠在同一格，後一下就不見了
+home() { launch; wait_for MENU_SHOWN 90; sleep "${1:-3}"; }
 # 模擬器的軟體繪圖裝不下 Godot 的 3D 著色器，這個 2D 遊戲用不到，不算錯
 # 別的程式當掉也會寫進紀錄，只看遊戲自己的
 clean() { ! log | awk 'NR==FNR { if ($6 ~ /^godot/) mine[$3]; next } $6 !~ /^AndroidRuntime/ || $3 in mine' <(log) - | grep -v "SceneShaderGLES3: Program linking failed\|ERROR: Method/function failed" | grep -E "ERROR|Exception|FATAL|檢查更新"; }
@@ -85,8 +87,7 @@ cat matched.log
 }
 
 fingers() {
-launch
-sleep 15
+home
 shot 1-menu
 adb shell input tap $(at 236 385); sleep 4
 shot 2-solo
@@ -123,8 +124,7 @@ clean
 # 用手勢導覽的手機，從螢幕左緣推圓盤會被系統當成返回；不可以因此暫停，從沒有操作鈕的地方滑才算
 edges() {
 adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural; sleep 5
-launch
-sleep 20
+home
 adb shell input tap $(at 236 385); sleep 4
 adb shell input tap $(at $((view / 2 + 150)) 665)
 wait_for EDGES_KEPT 90; sleep 12
@@ -198,8 +198,7 @@ done
 tap_text "just once" || { shot failed-copy; return 1; }
 sleep 4
 shot 20-copied
-launch
-sleep 20
+home 8
 shot 20-invited
 adb shell input tap $(at 236 314); sleep 20
 shot 21-joined
