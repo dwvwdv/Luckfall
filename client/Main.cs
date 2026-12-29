@@ -31,6 +31,7 @@ public partial class Main : Node
     /// <summary>目前的房間是從後端進來的才有。</summary>
     private BackendClient? _backend;
     private int _shownMatch;
+    private string _mateTrouble = "";
     /// <summary>單機打完按「再來一局」與「換職業或場地」時做什麼；從編輯器試玩的要回到編輯器。</summary>
     private Action? _again, _setup;
     private bool _drafting;
@@ -543,7 +544,9 @@ public partial class Main : Node
         };
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
-        _tape = Counts ? StartTape(first) : null;
+        // 2P 中途下場只是換個畫面，錄影接著錄
+        _tape = !Counts ? null : _joining ? _tape ?? StartTape(first) : StartTape(first);
+        _joining = false;
         _audio?.Battle(Art.ThemeOf(_match.Map), Skies.On(_match.Map));
         _hud = new()
         {
@@ -561,6 +564,7 @@ public partial class Main : Node
             Watching = _session?.Client.Watching == true,
             Online = _session != null,
             Invite = _invite is { } invite && (_session?.Client.Lobby?.Room ?? _room) is { Length: > 0 } code ? () => invite(code) : null,
+            Bring = () => _session is { Mate: null, Client: { Watching: false, Lobby: null or { FillLocked: false, Settings.Bots: true } } } && !Handheld.Is ? BringMate : null,
             LeaveNote = () => _server != null ? "你是房主，離開後這間房就會關掉" : _session?.Stranded != null ? "不想等房主的話，離開後可以接手開房" : "",
             Recorded = _backend != null,
             Settings = _settings,
@@ -590,6 +594,16 @@ public partial class Main : Node
         _hud.ResumeRequested += ToggleMenu;
         // 等這次觸控處理完再開，否則聊天欄會把同一次觸控當成點到別處而馬上關掉
         _hud.ChatRequested += () => Callable.From(() => { _chat?.Open(); }).CallDeferred();
+    }
+
+    /// <summary>2P 中途下場，正要換成兩個人的畫面。</summary>
+    private bool _joining;
+
+    /// <summary>身邊的人現在就下場，接手一個電腦，不必等這局打完。</summary>
+    private void BringMate()
+    {
+        ToggleMenu();
+        _session!.Bring(_settings.Guests[0]);
     }
 
     private int Cooldown(int id) => _session?.Cooldown(id) ?? (_match as LocalMatch)?.Cooldown(id) ?? 0;
@@ -760,7 +774,7 @@ public partial class Main : Node
         _view?.QueueFree();
         _hud?.QueueFree();
         (_view, _hud) = (null, null);
-        (_menuOpen, _finished, _accumulator) = (false, false, 0);
+        (_menuOpen, _finished, _joining, _accumulator) = (false, false, false, 0);
         _keys.Clear();
         foreach (InputLatch g in _guests) g.Clear();
     }
@@ -923,6 +937,13 @@ public partial class Main : Node
             _shownMatch = client.MatchNumber;
             if (_view != null) CloseMatchView();
         }
+        // 2P 中途下場，或是連線慢、開局後才到
+        if (_view != null && !_finished && client.State == NetState.Playing && _session.Us.Length > _us.Length)
+        {
+            CloseMatchView();
+            _joining = true;
+        }
+        if (_mateTrouble != _session.MateTrouble && (_mateTrouble = _session.MateTrouble) != "") _hud?.Praise("這間房加不了 2P", Palette.Cinnabar);
         if (client.State == NetState.Lobby && _dev.Mate && _session.Mate == null && _session.MateTrouble == "") _session.Bring(_settings.Guests[0]);
         if (client.State == NetState.Lobby && _dev.Demo && client.Lobby!.Seats.Length >= _dev.ReadyAt && !client.Lobby.Seats[client.Lobby.LocalSeat].Ready) client.SetReady(true);
         return client.State == NetState.Playing;

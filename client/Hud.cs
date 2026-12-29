@@ -44,6 +44,8 @@ public partial class Hud : CanvasLayer
     /// <summary>離開前該知道的事，沒有就是空字串。</summary>
     /// <summary>打開邀請好友的那一頁；沒有好友可邀的對局是 null。</summary>
     public Func<InvitePanel>? Invite { private get; init; }
+    /// <summary>身邊的人也下場，接手一個電腦；現在不能加時是 null。</summary>
+    public Func<Action?>? Bring { private get; init; }
     public Func<string> LeaveNote { private get; init; } = () => "";
     /// <summary>這場會送到後端，結算時留一行給 <see cref="ShowRecord"/>。</summary>
     public bool Recorded { private get; init; }
@@ -1262,6 +1264,7 @@ public partial class Hud : CanvasLayer
         HBoxContainer more = Ui.Row(Ui.Small("設定", () => _overlay!.AddChild(new OptionsMenu(Settings))), Ui.Small("玩法說明", () => _overlay!.AddChild(new RulesMenu())));
         // 晚到的朋友接手電腦就能一起玩，不必等回大廳
         if (Invite is { } invite) more.AddChild(Ui.Small("邀請好友", () => _overlay!.AddChild(invite())));
+        if (Bring?.Invoke() is { } bring) more.AddChild(Ui.Small("加入 2P", bring));
         foreach (Button button in more.GetChildren().Cast<Button>()) button.CustomMinimumSize = new(200, 0);
         box.AddChild(more);
     }
