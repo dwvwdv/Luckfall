@@ -139,13 +139,16 @@ public static class Wire
         int count = 0;
         foreach (Rune rune in (text ?? "").Trim().EnumerateRunes())
         {
-            if (Rune.IsControl(rune) || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator) continue;
+            if (Rune.IsControl(rune) || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator || Blank(rune.Value)) continue;
             clean.Append(rune);
             if (++count == max) break;
         }
         // 去掉看不見的字元後，頭尾可能又露出空白
         return clean.ToString().Trim();
     }
+
+    /// <summary>算是文字、畫出來卻一片空白的字，和一個字占三格的破折號；前者讓人沒有名字，後者會把名單撐出畫面。</summary>
+    private static bool Blank(int rune) => rune is 0x115F or 0x1160 or 0x2800 or 0x2E3A or 0x2E3B or 0x3164 or 0xFFA0;
 
     /// <summary>房號只留文字與數字，不分大小寫。</summary>
     public static string CleanRoom(string? room) =>

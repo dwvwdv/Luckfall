@@ -89,6 +89,9 @@ test("改名會清理內容，資料可讀回", async () => {
   assert.equal((await u.rpc("profile")).body.name, "");
   assert.equal((await u.rpc("rename", { name: "  阿\u0007福\u202e一二三四五六七八 " })).body.name, "阿福一二三四五六");
   assert.equal((await u.rpc("rename", { name: "😀".repeat(9) })).body.name, "😀".repeat(8));
+  // 遊戲端 AbuseTests 有同樣的例子：看不見的字、占三格的破折號、分行字元
+  assert.equal((await u.rpc("rename", { name: "\u3164\u2800\uffa0" })).body.name, "無名氏");
+  assert.equal((await u.rpc("rename", { name: "小\u2028\u2e3b明\u{e0041}" })).body.name, "小明");
   assert.equal((await u.rpc("rename", { name: 5 })).body.name, "無名氏");
   const p = (await u.rpc("profile")).body;
   assert.deepEqual([p.name, p.stats, p.history], ["無名氏", { matches: 0, wins: 0, bestLuck: 0 }, []]);

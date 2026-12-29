@@ -138,6 +138,9 @@ public class AbuseTests(ITestOutputHelper output)
     [Theory]
     [InlineData("\u200b \u200b", "無名氏")]
     [InlineData("小\u2028明\u2029", "小明")]
+    [InlineData("\u3164\u2800\uffa0", "無名氏")]
+    [InlineData("長\u2e3b\u2e3b名", "長名")]
+    [InlineData("\U000e0041小\U000e0042明", "小明")]
     [InlineData("一二三四五六七 八", "一二三四五六七")]
     public void Names_cannot_be_blank_or_break_lines(string raw, string expected) => Assert.Equal(expected, Wire.CleanName(raw));
 

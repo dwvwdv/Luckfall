@@ -181,16 +181,18 @@ function parse(payload: string): any {
   return value;
 }
 
-/** 規則和遊戲端的 Wire.CleanName 一致：去掉控制與格式字元，最多 8 個字。 */
+/** 規則和遊戲端的 Wire.CleanName 一致：去掉控制與格式字元、看不見的字與特別寬的破折號，最多 8 個字。 */
 function cleanName(raw: any): string { return cleanText(raw, MAX_NAME) || DEFAULT_NAME; }
 
 function cleanText(raw: any, max: number): string {
   if (typeof raw !== "string") return "";
-  const text = raw.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g, "").trim();
+  const text = raw.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u2800\u2e3a\u2e3b\u3164\ufeff\uffa0\ufff9-\ufffb]/g, "").trim();
   let result = "", count = 0;
   for (let i = 0; i < text.length && count < max; count++) {
     const code = text.charCodeAt(i);
     const next = text.charCodeAt(i + 1);
+    // 看不見的標籤字元（U+E0000 起）；Nakama 的正規表示式認不得拆成兩半的字
+    if (code === 0xdb40 && next >= 0xdc00 && next <= 0xdc7f) { i += 2; count--; continue; }
     if (code >= 0xd800 && code <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) { result += text.substr(i, 2); i += 2; continue; }
     // 落單的代理字元無法編碼成 UTF-8
     if (code < 0xd800 || code > 0xdfff) result += text.charAt(i);
