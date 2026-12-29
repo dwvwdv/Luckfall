@@ -12,12 +12,30 @@ public class FeatTests
         Assert.Equal(all.Length, all.Distinct().Count());
     }
 
-    [Fact]
-    public void Arenas_players_drew_have_none()
+    /// <summary>今日場地沒有自己的絕活，依機關借一招；兩種都有時借比較做得到的。</summary>
+    [Theory]
+    [InlineData("^", "上升氣流")]
+    [InlineData("^@", "密道")]
+    [InlineData("O|", "屏風")]
+    [InlineData("O", "大鼓")]
+    [InlineData("", "接連炸到")]
+    public void Other_arenas_borrow_a_feat_that_suits_their_gimmicks(string gimmicks, string about)
     {
-        var copy = new ArenaMap("廟埕", Maps.Courtyard.Rows);
-        Assert.Equal("", Feat.How(copy));
-        Assert.False(new Feat(copy, 0).Step(At(copy, 0, default, default), [Hit(1, 0)]));
+        string[] rows = [.. ArenaDraft.Blank("空").Build().Rows];
+        rows[5] = "#" + gimmicks.PadRight(rows[5].Length - 2, '.') + "#";
+        var map = new ArenaMap("空", rows);
+        Assert.Contains(about, Feat.How(map));
+        Assert.InRange(Feat.Mastery(map), 2, 5);
+    }
+
+    [Fact]
+    public void Being_in_the_water_is_no_feat_when_everywhere_is_water()
+    {
+        ArenaDraft draft = ArenaDraft.Blank("水");
+        draft.Paint(1, 1, draft.Width - 2, draft.Height - 3, 'w');
+        ArenaMap map = draft.Build();
+        Assert.True(map.Sunken);
+        Assert.DoesNotContain("水", Feat.How(map));
     }
 
     [Theory]

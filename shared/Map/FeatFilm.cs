@@ -14,11 +14,9 @@ public static class FeatFilm
 
     /// <summary>
     /// 一局接一局打到有人使出來為止；一局只要幾毫秒，多數場地不到半秒就有，最久的龍宮與擂台約一秒。
-    /// 不是內建的場地沒有絕活，回傳 null。
     /// </summary>
     public static Highlight? Shoot(ArenaMap map, ulong seed, CancellationToken stop = default)
     {
-        if (Feat.How(map) == "") return null;
         var nav = new NavGraph(map);
         for (int game = 0; ; game++)
             if (Play(map, nav, game < Duels ? 2 : 4, seed + (ulong)game, stop) is { } film) return film;

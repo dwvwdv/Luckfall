@@ -47,6 +47,14 @@ public static class SoloRecords
         return [.. Maps.All.Where(m => Math.Max(file.GetValue(Learned, m.Name, 0).AsInt32(), Elsewhere.Most("solo", Learned, m.Name)) >= Feat.Mastery(m)).Select(m => m.Name)];
     }
 
+    /// <summary>這張場地的絕活單局最多使出過幾次，還沒學會是 0。</summary>
+    public static int FeatTimes(string place)
+    {
+        var file = new ConfigFile();
+        file.Load(Path);
+        return Math.Max(file.GetValue(Learned, place, 0).AsInt32(), Elsewhere.Most("solo", Learned, place));
+    }
+
     /// <summary>記下這一局第幾次使出這張場地的絕活，留最多的一局。一使出就存，中途離開也算；連線時使出的也記在這裡。</summary>
     public static void KeepFeat(string place, int times)
     {

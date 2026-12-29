@@ -108,7 +108,7 @@ public partial class SoloMenu(Settings settings) : Panel
         heading.AddChild(_edit = Ui.Small("編輯", Edit));
         heading.AddChild(_delete = Ui.Small("刪除", Delete));
         // 內建的場地不能刪，同一個位置改放絕活的示範
-        heading.AddChild(_feat = Ui.Small("看絕活", () => AddChild(new FeatMenu(Maps.All[settings.Map]))));
+        heading.AddChild(_feat = Ui.Small("看絕活", () => AddChild(new FeatMenu(settings.Map == ArenaStore.Daily ? _today!.Build() : Maps.All[settings.Map]))));
         heading.AddChild(_skip = Ui.Small("", Skip));
         heading.MoveChild(_skip, _edit.GetIndex());
         _skip.CustomMinimumSize = _edit.CustomMinimumSize = _delete.CustomMinimumSize = _feat.CustomMinimumSize = new(96, 0);
@@ -164,8 +164,12 @@ public partial class SoloMenu(Settings settings) : Panel
         // 今日場地在背景排，排好了才畫得出縮圖
         if (_today != null || FreshArena.Today() is not { IsCompletedSuccessfully: true, Result: { } draft }) return;
         _today = draft;
-        _todayCell.Show(draft.Build());
+        ArenaMap map = draft.Build();
+        int known = SoloRecords.FeatTimes(SoloRecords.Today);
+        (_todayCell.Skilled, _todayCell.Expert) = (known > 0, known >= Feat.Mastery(map));
+        _todayCell.Show(map);
         ShowSky();
+        ShowEdit();
         if (_shown == ArenaStore.Daily) Describe(_shown);
     }
 
@@ -215,7 +219,8 @@ public partial class SoloMenu(Settings settings) : Panel
         (_edit.Modulate, _edit.Disabled) = slot != null || Blank >= 0 ? (Colors.White, false) : (Colors.Transparent, true);
         (_delete.Modulate, _delete.Disabled) = slot is { } s && _own[s] != null ? (Colors.White, false) : (Colors.Transparent, true);
         (_sure, _delete.Text) = (false, "刪除");
-        _feat.Visible = settings.Map >= 0;
+        _feat.Visible = settings.Map >= 0 || settings.Map == ArenaStore.Daily;
+        _feat.Disabled = settings.Map == ArenaStore.Daily && _today == null;
         _delete.Visible = !_feat.Visible;
         _skip.Visible = settings.Map >= 0;
         if (_skip.Visible) _skip.Text = settings.Skipped.Contains(Maps.All[settings.Map].Name) ? "要抽" : "不抽";
@@ -263,8 +268,10 @@ public partial class SoloMenu(Settings settings) : Panel
         }
         if (map == ArenaStore.Daily)
         {
-            const string About = "每天一張，大家拿到的都一樣，和朋友比誰拿得多";
-            (_place.Text, _blurb.Text) = _today is { } d ? ($"今日場地「{d.Name}」", $"{About}\n{MapCard.Gimmicks(d.Build())}") : ("今日場地", About);
+            (_place.Text, _blurb.Text) = ("今日場地", "每天一張，大家拿到的都一樣，和朋友比誰拿得多");
+            if (_today is not { } d) return;
+            ArenaMap today = d.Build();
+            (_place.Text, _blurb.Text) = ($"今日場地「{d.Name}」", $"每天一張，{MapCard.Gimmicks(today)}\n絕活：{Feat.How(today)}");
             return;
         }
         _place.Text = map < 0 ? "隨機" : Maps.All[map].Name;
