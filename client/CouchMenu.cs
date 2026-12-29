@@ -24,8 +24,11 @@ public partial class CouchMenu(Settings settings) : Panel
     private Button _mapButton = null!, _twistButton = null!, _lengthButton = null!, _botButton = null!;
     private ArenaDraft? _today;
     private LobbyMenu.ArenaPicker? _picker;
+    private TwistMenu? _twistMenu;
     private float _wait;
     private int _pads = -1;
+
+    private bool Covering => _picker != null || _twistMenu != null;
 
     public event Action? StartRequested, BackRequested, RosterChanged;
 
@@ -73,7 +76,7 @@ public partial class CouchMenu(Settings settings) : Panel
         box.AddChild(_twistNote);
         box.AddChild(_wiring);
         _mapButton = NoFocus("", OpenPicker, 160);
-        _twistButton = NoFocus("", NextTwist, 196);
+        _twistButton = NoFocus("", OpenTwist, 196);
         _lengthButton = NoFocus("", NextLength, 116);
         _botButton = NoFocus("", NextBot, 156);
         Button back = NoFocus("返回（Esc）", Leave, 156);
@@ -118,8 +121,8 @@ public partial class CouchMenu(Settings settings) : Panel
             _today = draft;
             if (settings.Map == ArenaStore.Daily) Describe();
         }
-        // 選場地視窗開著時停掉選職業與準備，也不倒數開局
-        if (_picker != null) { _wait = 0; return; }
+        // 選場地或選玩法視窗開著時停掉選職業與準備，也不倒數開局
+        if (Covering) { _wait = 0; return; }
         if (CouchPilot.DropMissing()) Seat(true);
         int pads = CouchPilot.Pads().Count;
         if (pads != _pads) { _pads = pads; Describe(); }
@@ -180,7 +183,7 @@ public partial class CouchMenu(Settings settings) : Panel
 
     private void OpenPicker()
     {
-        if (_picker != null || settings.Couch == CouchMode.Trail) return;
+        if (Covering || settings.Couch == CouchMode.Trail) return;
         _wait = 0;
         int skipped = Maps.All.Count(m => settings.Skipped.Contains(m.Name));
         string randomAbout = skipped > 0
@@ -203,21 +206,37 @@ public partial class CouchMenu(Settings settings) : Panel
         _picker.Closed += () =>
         {
             _picker = null;
+            _wait = 0;
             // 剛關掉視窗時手把 A / B 或鍵盤可能還按著，不能算成選職業或準備
             foreach (CouchPilot p in _pilots) p.Forget();
         };
         AddChild(_picker);
     }
 
-    /// <summary>手把 Back 沒有被自訂給其他動作時，用來切換特別玩法。</summary>
+    /// <summary>手把 Back 沒有被自訂給其他動作時，用來開啟選玩法視窗。</summary>
     private static bool BackFree => PlayerInput.Pad.ActionFor((int)JoyButton.Back) < 0;
 
-    private void NextTwist()
+    private void OpenTwist()
     {
-        if (_picker != null || settings.Couch == CouchMode.Trail || settings.Map == ArenaStore.Daily) return;
-        settings.Twist = (Twist)(((int)settings.Twist + 1) % Twists.All.Count);
-        // 換了特別玩法就取消所有人的準備，免得在 0.7 秒倒數中突然換掉規則
+        if (Covering || settings.Couch == CouchMode.Trail || settings.Map == ArenaStore.Daily) return;
         _wait = 0;
+        _twistMenu = new(settings.Twist, PickTwist);
+        _twistMenu.Closed += () =>
+        {
+            _twistMenu = null;
+            _wait = 0;
+            // 剛關掉視窗時手把 A / B 或鍵盤可能還按著，不能算成選職業或準備
+            foreach (CouchPilot p in _pilots) p.Forget();
+        };
+        AddChild(_twistMenu);
+    }
+
+    private void PickTwist(Twist chosen)
+    {
+        _wait = 0;
+        if (chosen == settings.Twist) return;
+        settings.Twist = chosen;
+        // 換了特別玩法就取消所有人的準備，免得在 0.7 秒倒數中突然換掉規則
         foreach (Side side in _sides) side.Ready = false;
         Audio.Instance?.Play(Audio.Sound.Move);
         Describe();
@@ -225,7 +244,7 @@ public partial class CouchMenu(Settings settings) : Panel
 
     private void NextLength()
     {
-        if (_picker != null || settings.Couch == CouchMode.Trail) return;
+        if (Covering || settings.Couch == CouchMode.Trail) return;
         settings.MatchSeconds = RoomSettings.NextLength(settings.MatchSeconds);
         Audio.Instance?.Play(Audio.Sound.Move);
         Describe();
@@ -233,7 +252,7 @@ public partial class CouchMenu(Settings settings) : Panel
 
     private void NextBot()
     {
-        if (_picker != null || settings.Couch is CouchMode.Duel or CouchMode.Trail) return;
+        if (Covering || settings.Couch is CouchMode.Duel or CouchMode.Trail) return;
         settings.BotLevel = (BotLevel)(((int)settings.BotLevel + 1) % BotTuning.All.Count);
         Audio.Instance?.Play(Audio.Sound.Move);
         Describe();
@@ -282,7 +301,7 @@ public partial class CouchMenu(Settings settings) : Panel
         int players = Players(settings);
         _mode.Text = settings.Couch switch { CouchMode.Duel => players == 2 ? "兩人單挑" : $"只有{CouchPilot.People(players)}，沒有電腦", CouchMode.Melee => $"{players} 人混戰", CouchMode.Rivals => RivalText(CouchPilot.Crew, players), _ => $"同隊打電腦（{players / 2} 對 {players / 2}）" };
         string twistKey = BackFree && CouchPilot.Pads().Count > 0 ? "Enter／Back" : "Enter";
-        string twistHint = daily ? "" : $"　{twistKey} 換特別玩法";
+        string twistHint = daily ? "" : $"　{twistKey} 選特別玩法";
         _rules.Text = (settings.Couch == CouchMode.Duel ? "按「拋」換場地　「放」換時間" : "按「拋」換場地　「放」換時間　「技能」換電腦") + twistHint;
         if (daily && settings.Twist != Twist.None)
         {
@@ -303,7 +322,7 @@ public partial class CouchMenu(Settings settings) : Panel
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (_picker != null) return;
+        if (Covering) return;
         if (e is InputEventJoypadButton { ButtonIndex: JoyButton.Start } start)
         {
             GetViewport().SetInputAsHandled();
@@ -315,14 +334,14 @@ public partial class CouchMenu(Settings settings) : Panel
         if (e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.Back } back && !back.IsEcho() && BackFree)
         {
             GetViewport().SetInputAsHandled();
-            NextTwist();
+            OpenTwist();
             return;
         }
-        // Enter 不可被玩家自訂給任何動作，也不會與分鍵盤衝突，給沒有滑鼠或手把的玩家切特別玩法
+        // Enter 不可被玩家自訂給任何動作，也不會與分鍵盤衝突，給沒有滑鼠或手把的玩家開選玩法視窗
         if (e is InputEventKey { Pressed: true, PhysicalKeycode: Key.Enter or Key.KpEnter } enter && !enter.IsEcho() && !enter.CtrlPressed && !enter.AltPressed && !enter.MetaPressed)
         {
             GetViewport().SetInputAsHandled();
-            NextTwist();
+            OpenTwist();
             return;
         }
         // 手把的 B 在這裡是技能鍵，不能當成返回
@@ -333,6 +352,7 @@ public partial class CouchMenu(Settings settings) : Panel
 
     private void Leave()
     {
+        if (Covering) return;
         settings.Save();
         BackRequested?.Invoke();
     }

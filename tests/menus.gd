@@ -75,8 +75,15 @@ func _run() -> void:
 		await _open(twist, "單機對戰，換成" + twist)
 		await _back(1)
 	await _open("單機對戰", "單機對戰")
-	for entry: String in ["闖關", "看絕活"] if phone else ["闖關", "看絕活", "多人同機"]:
+	for entry: String in ["闖關", "看絕活"]:
 		await _open(entry, entry)
+		await _back(1)
+	if not phone:
+		await _open("多人同機", "多人同機")
+		await _open("特別玩法：", "多人同機，選玩法")
+		await _open("抽籤上陣", "多人同機，換成抽籤上陣")
+		await _open("特別玩法：", "多人同機，再選玩法")
+		await _open("一般", "多人同機，換回一般")
 		await _back(1)
 	# 結算頁的內容最多；換成分隊再打一局
 	for kind: String in ["", "，分隊"]:
