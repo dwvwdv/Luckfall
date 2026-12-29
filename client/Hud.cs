@@ -1051,8 +1051,9 @@ public partial class Hud : CanvasLayer
             for (int i = members.Length - 1; i >= 0; i--)
             {
                 float x = (float)Width / Scaling / 2 + (i % 2 == 0 ? -i / 2 : (i + 1) / 2) * gap - (members.Length % 2 == 0 ? gap / 2 : 0);
-                PalView.Stand(this, _pals[i], new(x, Tall), _time);
                 var (pose, since) = _acts[i];
+                // 一隻接一隻翻圈；主人大笑或歡呼時也翻
+                PalView.Stand(this, _pals[i], new(x, Tall), _time, pose is Art.Pose.Laugh or Art.Pose.Cheer && _time - since < 1 ? _time - since : (_time + 4 - i * .25f) % 4);
                 bool acting = Art.Busy(pose, _time - since);
                 Art.DrawPlayer(this, members[i] with { OnGround = true, Vel = default, Stunned = false, Rolling = false }, new(x, Tall), _time, Colors.White, acting ? pose : Art.Pose.Victory, _time - since);
                 if (i == 0) Effects.DrawCrown(this, new(x, 9));
@@ -1090,7 +1091,8 @@ public partial class Hud : CanvasLayer
         public override void _Draw()
         {
             DrawSetTransform(Vector2.Zero, 0, Vector2.One * Scaling);
-            PalView.Stand(this, pal, new(16, 34), _time);
+            // 冠軍的跟班每四秒翻一圈；主人大笑或歡呼時也翻
+            PalView.Stand(this, pal, new(16, 34), _time, _pose is Art.Pose.Laugh or Art.Pose.Cheer && _time - _since < 1 ? _time - _since : rank == 1 ? _time % 4 : 1);
             // 時辰到的時候可能還在半空或暈著，上台就站好；左右兩邊的人都看向中間
             PlayerView standing = player with { Facing = rank switch { 2 => 1, 3 => -1, _ => player.Facing }, OnGround = true, Vel = default, Stunned = false, Rolling = false };
             if (Art.Busy(_pose, _time - _since)) Art.DrawPlayer(this, standing, new(16, 34), _time, Colors.White, _pose, _time - _since);
