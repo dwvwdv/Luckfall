@@ -182,7 +182,11 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         title.AddChild(heading);
         foreach (Label l in (Label[])[_status = Ui.Text("連線中……", 24, Palette.Ink), _place = Ui.Text("", 24, Palette.InkSoft)]) title.AddChild(l);
         // 設定那一排已經滿了，玩法和系列賽放在標題右邊
-        _twist = Setting("玩法", s => s with { Twist = (Twist)(((int)s.Twist + 1) % Twists.All.Count) });
+        _twist = Setting("玩法", null);
+        _twist.Pressed += () =>
+        {
+            if (Lobby is { } l && !IsInstanceValid(_twistMenu)) AddChild(_twistMenu = new(l.Settings.Twist, twist => { if (Lobby is { } then) Decide(then.Settings with { Twist = twist }, then); }));
+        };
         _series = Setting("系列賽", s => s with { Series = RoomSettings.NextSeries(s.Series) });
         var rules = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkBegin };
         // 緊貼著排才和左邊的場地圖差不多高
@@ -294,6 +298,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     /// <summary>想換成新排的場地，還沒排好。</summary>
     private bool _wantFresh;
     private ArenaPicker? _arenaPicker;
+    private TwistMenu? _twistMenu;
 
     /// <summary>開起縮圖選場地視窗，一次挑好再送給伺服器，避免中途反覆取消大家的準備。</summary>
     private void OpenArenaPicker()
@@ -351,6 +356,12 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     {
         if (IsInstanceValid(_arenaPicker)) _arenaPicker!.Close();
         _arenaPicker = null;
+    }
+
+    private void CloseTwistMenu()
+    {
+        if (IsInstanceValid(_twistMenu)) _twistMenu!.Close();
+        _twistMenu = null;
     }
 
     private void Ask(string code)
@@ -426,12 +437,14 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         if (lobby == null)
         {
             CloseArenaPicker();
+            CloseTwistMenu();
             (_wantFresh, _pendingArena, _asked) = (false, "", "");
             _status.Text = session.Reconnecting ? session.RetryingInFull
                 : session.Waiting ? "已經進房，大家正在看結算，馬上就能一起玩" : "連線中……";
             _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = _open.Disabled = _twist.Disabled = _series.Disabled = _rest.Disabled = true;
             return;
         }
+        if (!lobby.IsHost) CloseTwistMenu();
         if (!lobby.IsHost || lobby.MapLocked)
         {
             CloseArenaPicker();
