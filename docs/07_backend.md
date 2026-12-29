@@ -17,11 +17,11 @@ node --test tests/smoke.mjs      # 選用，端到端檢查，需要 Node 22
 
 ## 在遊戲裡使用
 
-主選單的「線上配對」會自動建立帳號並登入，帳號只存在這台電腦；打到第 5 場還沒綁定信箱會提醒一次，之後場數變成四倍才再提醒。預設連本機的後端。
+主選單的「線上配對」會自動建立帳號並登入，帳號只存在這台電腦；打到第 5 場還沒綁定信箱會提醒一次，之後場數變成四倍才再提醒。發布的遊戲預設連官方伺服器 `luckfall.lazyrhythm.com`（`client/Backend/AccountFile.cs` 的 `Official`），已經選過別台的人不受影響；從原始碼執行時預設連本機的後端，開發與自動測試才不會在官方伺服器留下帳號。
 
 - 主頁的「伺服器：」按鈕可以新增、選擇與移除伺服器，只填網域就好。登入成功過的會記住，下次自動連最後用的那台；打錯或連不上的網址不會取代它。清單上會寫每一台現在能不能玩、有幾人在線、來回要幾毫秒，數字越小越順。
 - 每台伺服器的帳號、好友與戰績分開，登入用的裝置編號也各用一組，不會把這台的登入資料送到別台。換回來時原本的帳號還在。
-- 移除一台會連那裡的登入資料一起丟掉，沒綁信箱的帳號就登不回去，所以要按兩次。`server.cfg` 指定的那台會一直在清單上。
+- 移除一台會連那裡的登入資料一起丟掉，沒綁信箱的帳號就登不回去，所以要按兩次。官方的與 `server.cfg` 指定的會一直在清單上。
 - 清單會標出其他伺服器現在連不連得上、版本合不合；正在用的那台可以複製網址傳給朋友。`http://` 開頭的會標「沒有加密」。
 - 遊戲自動更新以現在選用的這台為準：它還沒換版就先不更新。更新後，清單上還沒換版的其他伺服器會暫時連不進場，等它們換版就好。
 
@@ -154,6 +154,17 @@ url="https://play.example.com"
 `.env` 已經存在時 `setup.sh` 不會覆寫（換掉密鑰會讓資料庫連不上），請自行加上或修改：`GAME_HOST=網域`、`BIND_ADDRESS=0.0.0.0`、`PROXY_COUNT=1`、`API_BIND=127.0.0.1`、`DOMAIN=網域`、`COMPOSE_PROFILES=public`。
 
 內建的 HTTPS 只在本機以 `localhost` 的自簽憑證測過，還沒有在真正的網域上跑過。
+
+### 官方伺服器 luckfall.lazyrhythm.com
+
+1.0.16 起，沒選過伺服器的玩家都會連到這裡，所以要先架好並更新到 1.0.16，再讓玩家更新。
+
+1. DNS：在 lazyrhythm.com 加一筆 A 記錄 `luckfall`，指到 VPS 的 IP。用 Cloudflare 的話選「僅限 DNS」（灰色雲），因為遊戲走 UDP 7777，橘色雲不會轉送。
+2. 防火牆與雲端安全群組開放 TCP 80、TCP 443、UDP 7777。
+3. 第一次架：`./setup.sh luckfall.lazyrhythm.com`。80、443 已經有別的網站，或要用 Cloudflare Tunnel：`./setup.sh luckfall.lazyrhythm.com --behind VPS的IP`，再把 `https://luckfall.lazyrhythm.com` 轉送到 `http://127.0.0.1:8080`；遊戲的 UDP 直接連 IP，不經過 Tunnel。
+4. 已經架好、只是換成這個網域：照上面「`.env` 已經存在時」那段改 `.env`，`GAME_HOST` 與 `DOMAIN` 都填 `luckfall.lazyrhythm.com`（用 `--behind` 的作法時 `GAME_HOST` 填 IP）。不要刪掉 `.env` 重來，密鑰換掉後資料庫會連不上。
+5. `docker compose pull && docker compose up -d --no-build`，再執行 `./check.sh`。
+6. 用瀏覽器打開 `https://luckfall.lazyrhythm.com`，看得到下載頁就對了；再進遊戲按「開始配對」，進得了房表示 UDP 也通。
 
 ### 有多少人在玩
 
