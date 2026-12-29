@@ -129,7 +129,7 @@ public partial class TapePlayer(MatchTape tape) : Panel
         _hud?.QueueFree();
         MatchTape.Frame now = tape.Frames[_at];
         PlayerCard[] cards = now.Cards;
-        Palette.Assign([.. cards.Select(c => c.Team)], [.. cards.Select(c => c.Dye)]);
+        Palette.Assign([.. cards.Select(c => c.Team)], [.. cards.Select(c => c.Dye)], cards.Select(c => c.Suits));
         _view = new() { Watching = true, Teaching = () => true, Whole = _whole, TitleOf = id => Titles.Worn[cards[id].Title], PalOf = id => cards[id].Pal };
         _port.AddChild(_view);
         _view.Setup(_map, now.State, _watched, Audio.Instance);
@@ -222,7 +222,8 @@ public partial class TapePlayer(MatchTape tape) : Panel
 
     private void AdvanceOne()
     {
-        var (now, events, said, _) = tape.Frames[++_at];
+        var (now, events, said, cards) = tape.Frames[++_at];
+        Palette.Dress(cards.Select(c => c.Suits));
         _view.Advance(now, events);
         _view.Say(said);
         if (_view.Praise is { } praise) _hud.Praise(praise, _view.PraiseColor);

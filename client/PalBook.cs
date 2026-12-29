@@ -35,7 +35,8 @@ public partial class PalBook(Settings settings, Action? changed = null) : Panel
     private readonly List<(int Pal, Label Mark)> _marks = [];
     private readonly List<PanelContainer> _chips = [];
     private readonly Figure _me = new(settings, 2);
-    private Button _keep = null!;
+    private Button _keep = null!, _suit = null!;
+    private readonly int _wins = Career.WonAs(settings.Profession);
     /// <summary>存好的名片；換了裝扮就要重存。</summary>
     private string? _kept;
     private Action _close = null!;
@@ -76,9 +77,25 @@ public partial class PalBook(Settings settings, Action? changed = null) : Panel
         dyes.AddThemeConstantOverride("separation", 4);
         for (int i = 1; i <= Palette.Dyes.Count; i++) dyes.AddChild(Swatch(i));
         _keep = Ui.Small("", Keep);
-        box.AddChild(Ui.Row(_me, dyes, _keep, done));
+        _suit = Ui.Small("", Suit);
+        box.AddChild(Ui.Row(_me, _suit, dyes, _keep, done));
         Refresh();
         done.GrabFocus();
+    }
+
+    /// <summary>練成了就換穿，還沒練成只在這一頁試穿。</summary>
+    private void Suit()
+    {
+        if (_wins < Titles.MasteryWins)
+        {
+            _me.Trying = !_me.Trying;
+            Refresh();
+            return;
+        }
+        settings.Suit = !settings.Suit;
+        settings.Save();
+        Refresh();
+        changed?.Invoke();
     }
 
     /// <summary>再按一次就不指定。</summary>
@@ -135,6 +152,7 @@ public partial class PalBook(Settings settings, Action? changed = null) : Panel
     {
         foreach (var (pal, mark) in _marks) mark.Text = settings.Pal == pal ? "帶著" : "帶上";
         for (int i = 0; i < _chips.Count; i++) _chips[i].SelfModulate = settings.Dye == i + 1 ? Palette.Gold * 1.6f : Colors.White;
+        _suit.Text = _wins < Titles.MasteryWins ? $"名家裝 {_wins}/{Titles.MasteryWins} 勝" : settings.Suit ? "換回便服" : "穿名家裝";
         _me.Cheer();
         (_kept, _keep.Text) = (null, "存成名片");
     }

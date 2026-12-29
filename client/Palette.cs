@@ -25,6 +25,12 @@ public static class Palette
 
     /// <summary>這一局每個人的顏色，索引即玩家編號或大廳座位。</summary>
     public static IReadOnlyList<Color> Players => Now;
+    private static int[] _suits = [];
+    /// <summary>這個人用這個職業時是不是穿著名家裝。</summary>
+    public static bool Suited(int player, Profession job) => (SuitsOf(player) >> (int)job & 1) != 0;
+    public static int SuitsOf(int player) => player < _suits.Length ? _suits[player] : 0;
+    /// <summary>每個人練成了、要穿名家裝的職業，見 <see cref="PlayerCard.Suits"/>。中途有人下場時會變。</summary>
+    public static void Dress(IEnumerable<int> suits) => _suits = [.. suits];
     /// <summary>寫在紙上的字用的顏色：太亮的壓暗，才讀得清楚。</summary>
     public static Color Written(int player)
     {
@@ -38,8 +44,10 @@ public static class Palette
 
     /// <summary>進大廳與開局時重新分配顏色：分隊看隊伍，個人戰先給有指定的人，撞色時排前面的先拿。</summary>
     /// <param name="wishes">每個人想要第幾色，0 是都可以；沒列到的人也算都可以。</param>
-    public static void Assign(IReadOnlyList<int> teams, IReadOnlyList<int>? wishes = null)
+    /// <param name="suits">每個人要穿名家裝的職業；沒給就都穿原本的衣服。</param>
+    public static void Assign(IReadOnlyList<int> teams, IReadOnlyList<int>? wishes = null, IEnumerable<int>? suits = null)
     {
+        Dress(suits ?? []);
         int[] dyes = Dyeing.Share(wishes ?? [], Solo.Length);
         for (int i = 0; i < Now.Length; i++)
         {

@@ -36,11 +36,21 @@ public static class Career
     public static int Count(string key) => Open().GetValue(Total, key, 0).AsInt32() + Elsewhere.Sum("career", Total, key);
 
     /// <summary>練成了幾種職業。</summary>
-    public static int Mastered()
+    public static int Mastered() => Masters().Count();
+
+    /// <summary>練成了哪些職業。</summary>
+    private static IEnumerable<Profession> Masters()
     {
         ConfigFile file = Open();
-        return Enum.GetValues<Profession>().Count(p => file.GetValue(Won, $"{p}", 0).AsInt32() + Elsewhere.Sum("career", Won, $"{p}") >= Titles.MasteryWins);
+        return Enum.GetValues<Profession>().Where(p => WonAs(file, p) >= Titles.MasteryWins);
     }
+
+    private static int WonAs(ConfigFile file, Profession p) => file.GetValue(Won, $"{p}", 0).AsInt32() + Elsewhere.Sum("career", Won, $"{p}");
+    /// <summary>用這個職業奪運幾次。</summary>
+    public static int WonAs(Profession p) => WonAs(Open(), p);
+
+    /// <summary>自己要穿名家裝的職業，見 <see cref="PlayerCard.Suits"/>。要讀檔，不要每一格都問。</summary>
+    public static int Suits(Settings settings) => settings.Suit ? Masters().Sum(p => 1 << (int)p) : 0;
 
     /// <summary>後來才加的職業，還沒用過。原本就有的不算，免得第一次玩的人看到一整排「新」。</summary>
     public static bool Untried(Profession p) =>
@@ -60,7 +70,8 @@ public static class Career
 
     /// <summary>總成績一行，下面是每種職業各打過幾局；一局都沒打過就回傳 null。</summary>
     /// <param name="title">依職業與奪運次數，做出專屬稱號那一行。</param>
-    public static Control? Card(Func<Profession, int, Control> title)
+    /// <param name="suits">穿著名家裝的職業。</param>
+    public static Control? Card(Func<Profession, int, Control> title, int suits)
     {
         ConfigFile file = Open();
         int Get(string section, string key) => file.GetValue(section, key, 0).AsInt32() + Elsewhere.Sum("career", section, key);
@@ -82,7 +93,7 @@ public static class Career
             words.AddChild(Ui.Text(job.Info().Name, 24, played == most && most > 0 ? Palette.Cinnabar : Palette.InkSoft));
             words.AddChild(Ui.Text(played == 0 ? "還沒用過" : $"{played} 局 {Get(Won, $"{job}")} 勝", 24, played == 0 ? Palette.InkSoft : Palette.Ink));
             words.AddChild(title(job, Get(Won, $"{job}")));
-            HBoxContainer one = Ui.Row(Ui.Picture(Art.Portrait(job), 2), words);
+            HBoxContainer one = Ui.Row(Ui.Picture(Art.Portrait(job, suit: (suits >> (int)job & 1) != 0), 2), words);
             one.Alignment = BoxContainer.AlignmentMode.Begin;
             one.AddThemeConstantOverride("separation", 4);
             jobs.AddChild(one);

@@ -63,7 +63,7 @@ public partial class TitleBook(Settings settings) : Panel
         table.AddThemeConstantOverride("v_separation", 0);
         int have = 0;
         // 先做成績那頁，練成的專屬稱號才算得進總數
-        Control? career = Career.Card(Master);
+        Control? career = Career.Card(Master, Career.Suits(settings));
         foreach ((string name, string how) in All)
         {
             int times = file.GetValue(Section, name, 0).AsInt32() + Elsewhere.Sum("titles", Section, name);

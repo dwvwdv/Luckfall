@@ -278,4 +278,35 @@ public class MapAndBotTests(ITestOutputHelper output)
         ArenaMap map = Maps.Courtyard;
         Assert.Equal(Play(map, Navs[map.Name], 7).log, Play(map, Navs[map.Name], 7).log);
     }
+
+    /// <summary>平台邊緣正上方是磚角，橫風又一直把人推離起跳點：每次都差一點點撞頭，以前會在原地跳上二十幾秒。</summary>
+    [Fact]
+    public void Wind_at_the_take_off_spot_does_not_trap_bots()
+    {
+        ArenaMap map = ArenaDraft.FromCode("LF1-e7Zy9ctFK7gMTbmUcQIuZT1cgO5SPsgiPshSAbh02YIBhGcLBT5EOQNuvi0cENCFrBDFjVh0BaB6GYtltnjtggM9wnbp4bALYRtQqro6oBorQPYXVMgHLlWNC6DFF8lhSF6y8cEmFUAwDDHTPE4AAA")!.Build();
+        var nav = new NavGraph(map);
+        int stuck = 0;
+        for (int match = 0; match < 12; match++)
+        {
+            const int players = 8;
+            var sim = new MatchSim(map, [.. Enumerable.Range(0, players).Select(i => $"{i}")], (ulong)match + 70, new() { MatchTicks = 180 * MatchConfig.TickRate });
+            BotBrain[] bots = [.. Enumerable.Range(0, players).Select(i => new BotBrain(i, nav, (ulong)(match * 9 + i), BotLevel.Hard))];
+            var inputs = new Buttons[players];
+            var at = new Vec2[players];
+            var since = new int[players];
+            while (sim.Phase != MatchPhase.Finished)
+            {
+                for (int i = 0; i < players; i++) inputs[i] = bots[i].Think(sim);
+                sim.Step(inputs);
+                for (int i = 0; i < players; i++)
+                {
+                    Vec2 pos = sim.Players[i].Motion.Pos;
+                    if (sim.Phase == MatchPhase.Playing && pos.DistanceTo(at[i]) <= 40) continue;
+                    if (sim.Phase == MatchPhase.Playing && sim.Tick - since[i] > 8 * MatchConfig.TickRate) stuck++;
+                    (at[i], since[i]) = (pos, sim.Tick);
+                }
+            }
+        }
+        Assert.InRange(stuck, 0, 3);
+    }
 }

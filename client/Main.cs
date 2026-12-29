@@ -491,7 +491,7 @@ public partial class Main : Node
         return new(new(_match.LocalId, Math.Max(0, index), CardsOf(first), Arena: index < 0 ? ArenaDraft.From(map).ToCode() : "", Twist: _session?.Client.Twist ?? _rules.Twist), Skies.On(map));
     }
 
-    private PlayerCard[] CardsOf(MatchSnapshot s) => [.. s.Players.Select(p => new PlayerCard(p.Name, p.Profession, p.Team, p.Away, Math.Max(0, Titles.Worn.ToList().IndexOf(TitleOf(p.Id))), PalOf(p.Id), DyeOf(p.Id)))];
+    private PlayerCard[] CardsOf(MatchSnapshot s) => [.. s.Players.Select(p => new PlayerCard(p.Name, p.Profession, p.Team, p.Away, Math.Max(0, Titles.Worn.ToList().IndexOf(TitleOf(p.Id))), PalOf(p.Id), DyeOf(p.Id), Palette.SuitsOf(p.Id)))];
 
     /// <summary>自己認真打的一局，才算進生涯與最近對局。</summary>
     private bool Counts => !_dev.Demo && !_drafting && Crew == 1 && _session?.Client.Watching != true;
@@ -508,7 +508,7 @@ public partial class Main : Node
         (_feat, _learned, _skilled) = (feat == "" ? null : new(_match!.Map, _match.LocalId), "", false);
         SetMenu(null);
         if (_session != null) Alert();
-        Palette.Assign([.. first.Players.Select(p => p.Team)], [.. first.Players.Select(p => DyeOf(p.Id))]);
+        Palette.Assign([.. first.Players.Select(p => p.Team)], [.. first.Players.Select(p => DyeOf(p.Id))], SuitsNow());
         bool alone = _session == null && !_couch && _trail == null && !_dev.Demo;
         Skies.Today = _dev.Weather ?? (_daily != null ? Skies.Daily(_match!.Map) : alone ? _settings.Sky : null) ?? Skies.Pick(_match!.Map, _session == null ? GD.Randi() : Skies.Roll(_match.Map, first.Tick, DateTimeOffset.UtcNow));
         _view = new()
@@ -704,6 +704,10 @@ public partial class Main : Node
 
     private int DyeOf(int id) => _session?.Client.DyeOf(id) ?? (Crew == 1 && !_dev.Demo && id == _match!.LocalId ? _settings.Dye : 0);
 
+    /// <summary>每個人要穿名家裝的職業；單機時只有自己有。</summary>
+    private IEnumerable<int> SuitsNow() => _session?.Client.Suits
+        ?? _match!.Current!.Players.Select(p => Crew == 1 && !_dev.Demo && p.Id == _match.LocalId ? Career.Suits(_settings) : 0);
+
     private int PalOf(int id) => _session?.Client.PalOf(id) ?? (id == _match!.LocalId ? _settings.Pal : Pals.OfBot(_match.Current!.Players[id].Name));
 
     private void PlayBest(Highlight best, Action done)
@@ -812,6 +816,8 @@ public partial class Main : Node
             _match.Step(input);
             if (_match.Current is not { } now) continue;
             if (_view == null) OpenMatchView(now);
+            // 中途有人下場就換成他的衣服
+            if (_session != null) Palette.Dress(_session.Client.Suits);
             _view!.Advance(now, _match.Events);
             _highlight!.Advance(now, _match.Events);
             _view.Say(_match.Said);

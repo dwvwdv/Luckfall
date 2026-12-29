@@ -17,7 +17,9 @@ public static class Art
     /// <summary>腰線在格子內的 y，上下半身分開畫時從這裡切。</summary>
     private const int WaistY = 31;
     private static readonly string[] SkinNames = ["talisman_adept", "formation_master", "fortune_teller", "commoner", "shadow_puppeteer", "night_watchman", "gu_witch", "carpenter"];
-    private static readonly Texture2D[] Skins = [.. SkinNames.Select(n => Load($"characters/{n}"))];
+    /// <summary>先是各職業原本的衣服，接著是同樣順序的名家裝；第幾張見 <see cref="Look"/>。</summary>
+    private static readonly Texture2D[] Skins = [.. SkinNames.Concat(SkinNames.Select(n => n + "_master")).Select(n => Load($"characters/{n}"))];
+    private static int Look(Profession job, bool suit) => (int)job + (suit ? SkinNames.Length : 0);
     /// <summary>角色外緣一像素的白色描邊，格子與 <see cref="Skins"/> 相同，由遊戲以玩家顏色著色。</summary>
     private static readonly Texture2D[] Rims = [.. Skins.Select(s => Rim(s, Cell))];
     /// <summary>圖集裡屬於衣服（與凡人的斗笠）的顏色，順序與 <see cref="Skins"/> 相同。重畫角色圖後要跟著更新。</summary>
@@ -27,11 +29,15 @@ public static class Art
         "5e454c 906d7e 755664 805f72 b689aa 8e5084 9f6d92 684f55 9c7e85 d4aec9", "f3aa56 d1864f e2944f b9754e ffb951 a36060",
         "6770ca 494d8a 585baa 52589d 6064bb 4d508f 515596 3b3f62", "425880 547aa3 6896bf 6d9ac1 5b86ae 577fa8 4e698f",
         "7de136 49af49 50ac4d 62ca3b 57bc46 51b44b 5ac240 63a163 97cf64", "e1331f c82a22 b32823 a6241f 924b38 b43f2b 8a3130",
+        "6d3284 893d98 5c2a64 a1498e bf2872", "00c6ff 00a8ff 2cb7ff 1e98f9 1385e3 3889de 2272c9 4f9cd2 4784b9 2d6bb2 5676a5 344e7c 46ebff",
+        "3e336d 4b3c87 6c5692 574270 3d2f9b 5070bf", "f8a64f e1914c d38750 ca7b45 a15e5e",
+        "ed0102 ff1e2d ff3200 dc312a bc0410 93202b", "3a774c 275035 758d67",
+        "ff1dd5 ff0092 d81ca2 c10080 7b1951 e460b7 bb3887 ff43a4 943964 ff72d9", "00b6ff 3172d8 1e72f6 214fb8 3c4ca3 2f98ee 5074bd 51648f",
     ];
     /// <summary>符師的深色外袍和頭髮同色，只有格子內 <see cref="RobeY"/> 以下的才是衣服。</summary>
     private const string Robe = "554648 594b4d 5e5052 4f4044 7c6d6d";
     private const int RobeY = 24;
-    private static readonly Dictionary<(Profession, Color), Texture2D> Dyed = [];
+    private static readonly Dictionary<(int Look, Color Dye), Texture2D> Dyed = [];
 
     /// <summary>站著不動多久開始休息，之後每隔多久再做一次。</summary>
     private const float RestAfter = 5, RestEvery = 8;
@@ -41,6 +47,9 @@ public static class Art
         [0, 1, 2, 3, 4, 5, 6, 4, 5, 6, 7], [0, 1, 2, 3, 4, 5, 6, 7], [0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4, 5, 6, 7],
         [1, 2, 3, 4, 5, 6, 3, 4, 5, 6, 7], [0, 1, 2, 3, 4, 5, 6, 7, 4, 5, 6, 7],
         [0, 1, 2, 3, 4, 4, 5, 6, 7, 8], [0, 1, 2, 3, 4, 5, 4, 5, 6, 7, 8], [0, 1, 2, 3, 3, 4, 5, 6, 5, 6, 7, 8],
+        [1, 2, 3, 4, 5, 6, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 5, 4, 5, 6, 7, 8], [1, 1, 2, 2, 3, 3, 4, 4, 4, 5, 5, 6, 7, 8],
+        [1, 2, 3, 4, 5, 6, 7, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 5, 6, 7, 8],
+        [1, 2, 3, 4, 5, 6, 6, 7, 8], [1, 2, 3, 4, 5, 6, 5, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8],
     ];
     /// <summary>作揖的影格順序：彎下腰停一會兒再直起來。</summary>
     private static readonly int[] Bow = [1, 2, 3, 4, 5, 4, 5, 6, 7];
@@ -49,6 +58,8 @@ public static class Art
     [
         [3, 4, 5, 6, 7, 8], [3, 4, 5, 6, 7], [3, 4, 5, 6, 7, 8, 7, 6, 5, 4], [3, 4, 5, 6, 7], [2, 3, 4, 5, 6, 7],
         [4, 5, 6, 7, 8], [4, 5, 6, 7, 8, 7, 6, 5], [4, 5, 6, 7, 8],
+        [4, 5, 6, 7, 8, 7, 6, 5], [3, 4, 5, 6, 7, 8], [3, 4, 5, 6, 7, 6, 5, 4], [3, 4, 5, 6, 7, 8], [3, 4, 5, 6, 7, 8],
+        [3, 4, 5, 6, 7, 8], [2, 3, 4, 5, 6, 7, 8], [3, 4, 5, 6, 7, 8],
     ];
     public static readonly Texture2D Scenery = Load("props/scenery"), Items = Load("props/items"), Drum = Load("tiles/drum"), Awning = Load("tiles/awning"), Screen = Load("tiles/screen"), Vat = Load("tiles/vat"), BambooSpring = Load("tiles/bamboo_spring");
     /// <summary>曬著的染布，三色各一格，每格和 <see cref="Screen"/> 一樣大。</summary>
@@ -168,22 +179,23 @@ public static class Art
     private static Texture2D Load(string path) => GD.Load<Texture2D>($"res://assets/{path}.png");
 
     /// <summary>這名玩家的角色圖集：衣服換成他在氣運榜上的顏色，同職業的人也分得出來。</summary>
-    public static Texture2D Sheet(Profession job, int player) => Sheet(job, Palette.Players[player]);
+    public static Texture2D Sheet(Profession job, int player) => Sheet(job, Palette.Suited(player, job), Palette.Players[player]);
 
-    public static Texture2D Sheet(Profession job, Color dye)
+    private static Texture2D Sheet(Profession job, bool suit, Color dye)
     {
-        if (Dyed.TryGetValue((job, dye), out Texture2D? done)) return done;
-        Image from = Pixels(Skins[(int)job]);
+        int look = Look(job, suit);
+        if (Dyed.TryGetValue((look, dye), out Texture2D? done)) return done;
+        Image from = Pixels(Skins[look]);
         int w = from.GetWidth(), h = from.GetHeight();
         byte[] data = from.GetData();
-        Dictionary<int, Color> cloth = Swatches(Cloth[(int)job]), robe = job == Profession.TalismanAdept ? Swatches(Robe) : [];
+        Dictionary<int, Color> cloth = Swatches(Cloth[look]), robe = look == (int)Profession.TalismanAdept ? Swatches(Robe) : [];
         for (int i = 0; i < data.Length; i += 4)
         {
             int key = data[i] << 16 | data[i + 1] << 8 | data[i + 2];
             if (data[i + 3] == 0 || !cloth.TryGetValue(key, out Color c) && !(i / 4 / w % Cell >= RobeY && robe.TryGetValue(key, out c))) continue;
             (data[i], data[i + 1], data[i + 2]) = ((byte)c.R8, (byte)c.G8, (byte)c.B8);
         }
-        return Dyed[(job, dye)] = ImageTexture.CreateFromImage(Image.CreateFromData(w, h, false, Image.Format.Rgba8, data));
+        return Dyed[(look, dye)] = ImageTexture.CreateFromImage(Image.CreateFromData(w, h, false, Image.Format.Rgba8, data));
 
         Dictionary<int, Color> Swatches(string hex) => hex.Split(' ').ToDictionary(s => Convert.ToInt32(s, 16), s => Dye(new(s), dye));
     }
@@ -240,6 +252,7 @@ public static class Art
     /// <param name="wet">身體在水裡，離地時改成游泳。</param>
     public static void DrawPlayer(CanvasItem c, PlayerView p, Vector2 feet, float time, Color tint, Pose pose = Pose.Auto, float poseTime = 0, Color? rim = null, float? walked = null, float still = 0, bool wet = false)
     {
+        int look = Look(p.Profession, Palette.Suited(p.Id, p.Profession));
         // 每人錯開相位，站在一起時才不會整齊劃一地呼吸
         float t = time + p.Id * .37f;
         // 爆竹一按就出手，所以動作跳過前兩格預備姿勢
@@ -256,12 +269,12 @@ public static class Art
             { Stunned: true } => (3, 2 + (int)(t * 8) % 3),
             _ when pose == Pose.Throw && step < (running ? 4 : 6) => (4, step),
             _ when pose == Pose.Cast && step < 7 => (5, Math.Min(step, 5)),
-            { OnGround: false } when wet => (8, Swims[(int)p.Profession][(int)(t * 8) % Swims[(int)p.Profession].Length]),
+            { OnGround: false } when wet => (8, Swims[look][(int)(t * 8) % Swims[look].Length]),
             { OnGround: false } => (2, p.Vel.Y < -120 ? 3 : p.Vel.Y < 120 ? 4 : 5),
             _ when running => (1, stride),
             _ when pose == Pose.Cheer && poseTime * 9 < 7 => (6, (int)(poseTime * 9)),
             _ when pose == Pose.Salute && poseTime * 9 < Bow.Length => (9, Bow[(int)(poseTime * 9)]),
-            _ => Resting(p.Profession, still) ?? (0, (int)(t * 4) % 4),
+            _ => Resting(look, still) ?? (0, (int)(t * 4) % 4),
         };
         // 寬度給負值即水平翻轉
         var at = new Rect2(Mathf.Round(feet.X) - Cell / 2, Mathf.Round(feet.Y) - FootY, p.Facing < 0 ? -Cell : Cell, Cell);
@@ -277,30 +290,31 @@ public static class Art
         {
             var to = new Rect2(at.Position + new Vector2(0, top), at.Size.X, height);
             var from = new Rect2(frame * Cell, row * Cell + top, Cell, height);
-            if (rim is { } color) c.DrawTextureRectRegion(Rims[(int)p.Profession], to, from, color);
+            if (rim is { } color) c.DrawTextureRectRegion(Rims[look], to, from, color);
             c.DrawTextureRectRegion(Sheet(p.Profession, p.Id), to, from, tint);
         }
     }
 
     /// <summary>站了 <paramref name="still"/> 秒時該畫休息的哪一格，還沒到時間就是 null。</summary>
-    private static (int Row, int Frame)? Resting(Profession job, float still)
+    private static (int Row, int Frame)? Resting(int look, float still)
     {
         int step = still < RestAfter ? -1 : (int)((still - RestAfter) % RestEvery * 6);
-        return step >= 0 && step < Rests[(int)job].Length ? (7, Rests[(int)job][step]) : null;
+        return step >= 0 && step < Rests[look].Length ? (7, Rests[look][step]) : null;
     }
 
     /// <summary>不在對局裡的角色：剛換裝扮時做一次勝利動作，再回到待機。</summary>
     /// <param name="dye">沒指定就是職業原本的衣服。</param>
-    public static void DrawFigure(CanvasItem c, Profession job, Color? dye, Vector2 feet, float since)
+    /// <param name="suit">穿名家裝。</param>
+    public static void DrawFigure(CanvasItem c, Profession job, bool suit, Color? dye, Vector2 feet, float since)
     {
         int step = (int)(since * 9);
-        (int row, int frame) = step < 7 ? (6, step) : Resting(job, since) ?? (0, (int)(since * 4) % 4);
-        c.DrawTextureRectRegion(dye is { } color ? Sheet(job, color) : Skins[(int)job], new(feet - new Vector2(Cell / 2, FootY), Cell, Cell), new(frame * Cell, row * Cell, Cell, Cell));
+        (int row, int frame) = step < 7 ? (6, step) : Resting(Look(job, suit), since) ?? (0, (int)(since * 4) % 4);
+        c.DrawTextureRectRegion(dye is { } color ? Sheet(job, suit, color) : Skins[Look(job, suit)], new(feet - new Vector2(Cell / 2, FootY), Cell, Cell), new(frame * Cell, row * Cell, Cell, Cell));
     }
 
     /// <summary>選職業用的半身像，取待機第一格。</summary>
     /// <param name="player">對局中的玩家編號，衣服會換成他的顏色。</param>
-    public static AtlasTexture Portrait(Profession p, int? player = null) => new() { Atlas = player is { } id ? Sheet(p, id) : Skins[(int)p], Region = new(8, 4, 32, 36) };
+    public static AtlasTexture Portrait(Profession p, int? player = null, bool suit = false) => new() { Atlas = player is { } id ? Sheet(p, id) : Skins[Look(p, suit)], Region = new(8, 4, 32, 36) };
 
     public static AtlasTexture Icon(Item item) => new() { Atlas = Items, Region = new((int)item * 16, 0, 16, 16) };
 
@@ -309,10 +323,10 @@ public static class Art
 
     /// <summary>讓半身像動起來：<paramref name="cheer"/> 是選定後過了幾秒，先做一次勝利動作，再回到待機呼吸；<paramref name="dazed"/> 則是被炸暈。</summary>
     /// <param name="job">給了職業，久了就會做那個職業的休息動作。</param>
-    public static void AnimatePortrait(AtlasTexture portrait, float cheer, bool dazed = false, Profession? job = null)
+    public static void AnimatePortrait(AtlasTexture portrait, float cheer, bool dazed = false, Profession? job = null, bool suit = false)
     {
         int step = (int)(cheer * 9);
-        (int row, int frame) = dazed ? (3, 2 + (int)(cheer * 8) % 3) : step < 7 ? (6, step) : (job is { } own ? Resting(own, cheer) : null) ?? (0, (int)(cheer * 4) % 4);
+        (int row, int frame) = dazed ? (3, 2 + (int)(cheer * 8) % 3) : step < 7 ? (6, step) : (job is { } own ? Resting(Look(own, suit), cheer) : null) ?? (0, (int)(cheer * 4) % 4);
         portrait.Region = new(8 + frame * Cell, 4 + row * Cell, 32, 36);
     }
 

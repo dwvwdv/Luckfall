@@ -51,6 +51,8 @@ public sealed class Settings
     public int Pal { get; set; }
     /// <summary>想要的顏色，<see cref="Palette.Dyes"/> 的第幾個；0 是都可以。</summary>
     public int Dye { get; set; }
+    /// <summary>練到專精的職業穿名家裝；關掉就穿原本的衣服。</summary>
+    public bool Suit { get; set; } = true;
 
     /// <summary>還在學的人先在最單純的場地和四個人打，一進場就被七個電腦圍著炸會來不及看教學。</summary>
     public bool Eased => _easing && Map == 0 && PlayerCount == EasyCount;
@@ -124,6 +126,7 @@ public sealed class Settings
         s.Title = file.GetValue("player", "title", "").AsString();
         s.Pal = Math.Clamp(file.GetValue("player", "pal", 0).AsInt32(), 0, Pals.Names.Count - 1);
         s.Dye = Math.Clamp(file.GetValue("player", "dye", 0).AsInt32(), 0, Palette.Dyes.Count);
+        s.Suit = file.GetValue("player", "suit", true).AsBool();
         s.Seen = file.GetValue("player", "seen", "").AsString();
         s.TutorialDone = file.GetValue("player", "tutorial_done", false).AsBool();
         s.TutorialStep = file.GetValue("player", "tutorial_step", 0).AsInt32();
@@ -166,6 +169,7 @@ public sealed class Settings
         file.SetValue("player", "title", Title);
         file.SetValue("player", "pal", Pal);
         file.SetValue("player", "dye", Dye);
+        file.SetValue("player", "suit", Suit);
         file.SetValue("net", "address", Address);
         file.SetValue("net", "room", Room);
         file.SetValue("net", "internet", OpenToInternet);

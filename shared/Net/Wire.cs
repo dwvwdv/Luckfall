@@ -20,15 +20,16 @@ public enum RejectReason : byte
 
 /// <param name="Away">離線了而且沒有電腦代打，角色會站在原地。</param>
 /// <param name="Title">戴著的稱號，見 <see cref="Titles.Worn"/>。</param>
-public readonly record struct PlayerCard(string Name, Profession Profession, int Team = Teams.None, bool Away = false, int Title = 0, int Pal = 0, int Dye = 0);
+/// <param name="Suits">用哪些職業時要穿名家裝，由低位起一個職業一個位元；和稱號一樣不查。</param>
+public readonly record struct PlayerCard(string Name, Profession Profession, int Team = Teams.None, bool Away = false, int Title = 0, int Pal = 0, int Dye = 0, int Suits = 0);
 /// <param name="Wins">在這間房贏過幾局。</param>
 /// <param name="Title">戴著的稱號，見 <see cref="Titles.Worn"/>。</param>
 /// <param name="Rest">這局先觀戰，開局不必等他。</param>
-public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready, int Team = Teams.None, int Wins = 0, int Title = 0, bool Rest = false, int Dye = 0, int Pal = 0);
+public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready, int Team = Teams.None, int Wins = 0, int Title = 0, bool Rest = false, int Dye = 0, int Pal = 0, int Suits = 0);
 /// <param name="Room">房號；空字串為快速配對。</param>
 /// <param name="Ticket">後端簽發的票證；沒有後端時為空字串。</param>
 /// <param name="Title">戴著的稱號。只是好看，伺服器不查有沒有得過。</param>
-public readonly record struct HelloInfo(byte Version, ulong Token, Profession Profession, string Name, string Room, string Ticket, int Title = 0, int Pal = 0, int Dye = 0);
+public readonly record struct HelloInfo(byte Version, ulong Token, Profession Profession, string Name, string Room, string Ticket, int Title = 0, int Pal = 0, int Dye = 0, int Suits = 0);
 /// <summary>房主可以改的對局設定。</summary>
 /// <param name="MapIndex">固定的地圖；null 為每局輪替。</param>
 /// <param name="FillTo">開局時用電腦補到這個人數；真人比這個多時就不補。</param>
@@ -104,7 +105,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 68;
+    public const byte Version = 69;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -173,7 +174,7 @@ public static class Wire
 
     // ---- Client → Server ----
 
-    public static byte[] Hello(string name, ulong token, Profession profession, string room = "", string ticket = "", int title = 0, int pal = 0, int dye = 0) => Write(MessageKind.Hello, w =>
+    public static byte[] Hello(string name, ulong token, Profession profession, string room = "", string ticket = "", int title = 0, int pal = 0, int dye = 0, int suits = 0) => Write(MessageKind.Hello, w =>
     {
         w.Write(Version);
         w.Write(token);
@@ -181,6 +182,7 @@ public static class Wire
         w.Write((byte)title);
         w.Write((byte)pal);
         w.Write((byte)dye);
+        w.Write((byte)suits);
         WriteText(w, name);
         WriteText(w, CleanRoom(room));
         WriteText(w, ticket);
@@ -193,8 +195,8 @@ public static class Wire
         if (version != Version) return new(version, 0, default, "", "", "");
         ulong token = r.ReadUInt64();
         Profession profession = ReadProfession(r);
-        int title = ReadTitle(r), pal = ReadPal(r), dye = ReadDye(r);
-        return new(version, token, profession, CleanName(ReadText(r)), CleanRoom(ReadText(r)), ReadText(r), title, pal, dye);
+        int title = ReadTitle(r), pal = ReadPal(r), dye = ReadDye(r), suits = r.ReadByte();
+        return new(version, token, profession, CleanName(ReadText(r)), CleanRoom(ReadText(r)), ReadText(r), title, pal, dye, suits);
     }
 
     private static int ReadTitle(BinaryReader r) => ReadCount(r, Titles.Worn.Count - 1);
@@ -280,9 +282,9 @@ public static class Wire
     /// <summary>在大廳選擇先觀戰或改回下場；按準備或「再來一局」也會改回下場。</summary>
     public static byte[] Rest(bool rest) => Write(MessageKind.Rest, w => w.Write(rest));
 
-    /// <summary>在大廳換裝扮：稱號、跟班與想要的顏色，編號同 <see cref="Hello"/>。</summary>
-    public static byte[] Attire(int title, int pal, int dye) => Write(MessageKind.Attire, w => { w.Write((byte)title); w.Write((byte)pal); w.Write((byte)dye); });
-    public static (int Title, int Pal, int Dye) ReadAttire(BinaryReader r) => (ReadTitle(r), ReadPal(r), ReadDye(r));
+    /// <summary>在大廳換裝扮：稱號、跟班、想要的顏色與名家裝，編號同 <see cref="Hello"/>。</summary>
+    public static byte[] Attire(int title, int pal, int dye, int suits) => Write(MessageKind.Attire, w => { w.Write((byte)title); w.Write((byte)pal); w.Write((byte)dye); w.Write((byte)suits); });
+    public static (int Title, int Pal, int Dye, int Suits) ReadAttire(BinaryReader r) => (ReadTitle(r), ReadPal(r), ReadDye(r), r.ReadByte());
 
     /// <summary>結算時投票選下一張場地，內容是第幾個候選。</summary>
     public static byte[] Vote(int choice) => Write(MessageKind.Vote, w => w.Write((byte)choice));
@@ -351,7 +353,7 @@ public static class Wire
         w.Write((byte)info.HostSeat);
         w.Write((byte)info.LocalSeat);
         w.Write((byte)info.Seats.Length);
-        foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write((byte)s.Profession); w.Write(s.Ready); w.Write((byte)s.Team); w.Write((byte)s.Wins); w.Write((byte)s.Title); w.Write(s.Rest); w.Write((byte)s.Dye); w.Write((byte)s.Pal); }
+        foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write((byte)s.Profession); w.Write(s.Ready); w.Write((byte)s.Team); w.Write((byte)s.Wins); w.Write((byte)s.Title); w.Write(s.Rest); w.Write((byte)s.Dye); w.Write((byte)s.Pal); w.Write((byte)s.Suits); }
         WriteSeriesInfo(w, info.Series ?? SeriesInfo.None);
     });
 
@@ -365,7 +367,7 @@ public static class Wire
         string arena = ReadCode(r);
         int host = r.ReadByte(), local = r.ReadByte();
         var seats = new LobbySeat[ReadCount(r, MatchSim.MaxPlayers)];
-        for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean(), ReadTeam(r), r.ReadByte(), ReadTitle(r), r.ReadBoolean(), ReadDye(r), ReadPal(r));
+        for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean(), ReadTeam(r), r.ReadByte(), ReadTitle(r), r.ReadBoolean(), ReadDye(r), ReadPal(r), r.ReadByte());
         if (host >= seats.Length || local >= seats.Length) throw new InvalidDataException("座位不合法");
         return new(seats, seconds, map, room, settings, host, local, mapLocked, lengthLocked, fillLocked, canEvict, canOpen, arena, ReadSeriesInfo(r));
     }
@@ -439,13 +441,13 @@ public static class Wire
     private static void WriteCards(BinaryWriter w, PlayerCard[] cards)
     {
         w.Write((byte)cards.Length);
-        foreach (PlayerCard c in cards) { WriteText(w, c.Name); w.Write((byte)c.Profession); w.Write((byte)c.Team); w.Write(c.Away); w.Write((byte)c.Title); w.Write((byte)c.Pal); w.Write((byte)c.Dye); }
+        foreach (PlayerCard c in cards) { WriteText(w, c.Name); w.Write((byte)c.Profession); w.Write((byte)c.Team); w.Write(c.Away); w.Write((byte)c.Title); w.Write((byte)c.Pal); w.Write((byte)c.Dye); w.Write((byte)c.Suits); }
     }
 
     public static PlayerCard[] ReadRoster(BinaryReader r)
     {
         var cards = new PlayerCard[ReadCount(r, MatchSim.MaxPlayers)];
-        for (int i = 0; i < cards.Length; i++) cards[i] = new(ReadText(r), ReadProfession(r), ReadTeam(r), r.ReadBoolean(), ReadTitle(r), ReadPal(r), ReadDye(r));
+        for (int i = 0; i < cards.Length; i++) cards[i] = new(ReadText(r), ReadProfession(r), ReadTeam(r), r.ReadBoolean(), ReadTitle(r), ReadPal(r), ReadDye(r), r.ReadByte());
         return cards;
     }
 
