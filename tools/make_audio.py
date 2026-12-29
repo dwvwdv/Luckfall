@@ -692,7 +692,7 @@ def trades():
     # 兩下撥土，再冒三個泡
     dig = lambda n: (lowpass(noise(n), 1500) - lowpass(noise(n), 250)) * np.sin(np.linspace(0, np.pi, int(n * RATE))) ** 1.5
     bubble = lambda f: sweep(.09, f, f * 1.9, 18) * np.sin(np.linspace(0, np.pi, int(.09 * RATE)))
-    save("skill_bury", mix(.62, (0, 1, dig(.13)), (.15, .8, dig(.12)), (.3, .45, bubble(320)), (.39, .4, bubble(430)), (.49, .35, bubble(560))), .45)
+    save("skill_bury", mix(.62, (0, 1, dig(.13)), (.15, .8, dig(.12)), (.3, .45, bubble(320)), (.39, .4, bubble(430)), (.49, .35, bubble(560))), .28)
     # 木槌兩下，第二下較重
     knock = lambda f, n=.2: mix(n, (0, 1, sweep(n, f * 1.5, f, 45) * env(n, 26)), (0, .5, sweep(n, f * 2.7, f * 2.5, 45) * env(n, 45)), (0, .5, lowpass(noise(.03), 3500) * env(.03, 110)))
     save("skill_build", mix(.42, (0, .75, knock(330)), (.17, 1, knock(262, .24))), .55)
