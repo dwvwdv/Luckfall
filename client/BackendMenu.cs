@@ -1044,7 +1044,10 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private void Connect(Action? then)
     {
         Page("線上配對");
-        Add(Ui.Button("返回", Back));
+        Button back = Ui.Button("返回", Back);
+        Add(back);
+        // 連不上的伺服器要等上好幾秒，這段時間鍵盤與手把也要能返回
+        back.GrabFocus();
         Run($"連線到 {(account.Unconfigured ? "伺服器" : Short(account.Url))}……", async () =>
         {
             _backend = new(account.Url);

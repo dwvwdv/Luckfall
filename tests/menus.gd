@@ -117,11 +117,16 @@ func _open(text: String, page: String) -> void:
 	if button.toggle_mode: button.button_pressed = true
 	else: button.pressed.emit()
 	await _wait(.5)
-	# 線上的頁面要等後端回覆，主機忙的時候不只半秒
+	await _loaded(page)
+	_check(page)
+
+
+## 線上的頁面要等後端回覆；等的時候也要有選著的按鈕，才能反悔。
+func _loaded(page: String) -> void:
+	if _loading(root): _focus("%s，等回覆時" % page)
 	for i: int in 40:
 		if not _loading(root): break
 		await _wait(.25)
-	_check(page)
 
 
 ## 等對局打完、名次揭曉完；中間每隔一會兒也量一次。
@@ -145,6 +150,8 @@ func _back(times: int) -> void:
 			Input.parse_input_event(key)
 			await _wait(.05)
 		await _wait(.4)
+		await _loaded("%s，按返回之後" % _page)
+		_focus("%s，按返回之後" % _page)
 
 
 ## 疊在最上面的那一頁優先，所以從後面找起。
@@ -162,7 +169,7 @@ func _find(text: String) -> Button:
 
 
 func _loading(node: Node) -> bool:
-	if node is Label and node.is_visible_in_tree() and node.text.ends_with("中……"): return true
+	if node is Label and node.is_visible_in_tree() and node.text.ends_with("……"): return true
 	return node.get_children().any(_loading)
 
 
@@ -175,6 +182,28 @@ func _check(page: String) -> void:
 	_page = page
 	if root.get_visible_rect().size.y != DESKTOP.y: _fail("視窗大小不對：%s" % root.get_visible_rect().size)
 	_measure(root, root.get_visible_rect().grow(1))
+	_focus(page)
+
+
+## 只用方向鍵或手把，要選得到這一頁的每一顆按鈕。對局與多人同機的按鈕本來就不給選，各有自己的按鍵。
+func _focus(page: String) -> void:
+	var buttons: Array[Button] = []
+	_buttons(root, buttons)
+	buttons = buttons.filter(func(b: Button) -> bool: return b.get_focus_mode_with_override() == Control.FOCUS_ALL)
+	if buttons.is_empty(): return
+	var start := root.gui_get_focus_owner()
+	if start == null:
+		_fail("「%s」沒有選著的按鈕" % page)
+		return
+	var seen: Array[Control] = [start]
+	var next := 0
+	while next < seen.size():
+		for side: Side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			var to := seen[next].find_valid_focus_neighbor(side)
+			if to != null and not to in seen: seen.append(to)
+		next += 1
+	var lost: Array = buttons.filter(func(b: Button) -> bool: return not b in seen).map(func(b: Button) -> String: return b.text)
+	if not lost.is_empty(): _fail("「%s」用方向鍵選不到：%s" % [page, "、".join(lost)])
 
 
 func _measure(node: Node, screen: Rect2) -> void:

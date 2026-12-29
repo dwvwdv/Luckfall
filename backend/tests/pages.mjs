@@ -1,6 +1,7 @@
 // 把線上的每一頁都填滿再打開一次，字或按鈕超出畫面就失敗：node tests/pages.mjs（讀 ../.env）。
 // 需要 godot 在 PATH、專案已建置並匯入，而且 nakama 已啟動。每次都用新帳號，不影響既有資料。
 import { spawn } from "node:child_process";
+import { connect, createServer } from "node:net";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -76,12 +77,20 @@ await beat();
 await inviter.rpc("friend_invite", { id: me.id, room: "ROOM88" });
 const beating = setInterval(() => beat().catch(e => console.log(e.message)), 5000);
 
+// 遊戲走這條慢 0.7 秒的路，等回覆的樣子每一頁都會量到
+const slow = createServer(game => {
+  const nakama = connect(7350, "127.0.0.1");
+  game.on("data", d => setTimeout(() => nakama.writable && nakama.write(d), 700)).on("close", () => nakama.destroy()).on("error", () => nakama.destroy());
+  nakama.on("data", d => game.write(d)).on("close", () => game.destroy()).on("error", () => game.destroy());
+}).listen(0, "127.0.0.1");
+await new Promise(ready => slow.once("listening", ready));
+
 const walk = kind => new Promise(done => {
   const home = mkdtempSync(join(tmpdir(), "pages")), data = join(home, "godot/app_userdata/奪運 Luckfall");
   mkdirSync(data, { recursive: true });
-  writeFileSync(join(data, "account.cfg"), `[backend]\n\nurl="${base}"\ndevice="${me.device}"\n`);
+  writeFileSync(join(data, "account.cfg"), `[backend]\n\nurl="http://127.0.0.1:${slow.address().port}"\ndevice="${me.device}"\n`);
   const args = ["--headless", "--path", fileURLToPath(new URL("../..", import.meta.url)), "-s", "tests/menus.gd", "--", "--pages=online", ...kind];
-  const run = spawn("godot", args, { env: { ...process.env, XDG_DATA_HOME: home }, timeout: 150000 });
+  const run = spawn("godot", args, { env: { ...process.env, XDG_DATA_HOME: home }, timeout: 240000 });
   let log = "";
   for (const out of [run.stdout, run.stderr]) out.on("data", d => { log += d; process.stdout.write(d); });
   run.on("close", () => done(log.includes("MENUS_OK") && !/Exception|SCRIPT ERROR/.test(log)));
@@ -90,5 +99,6 @@ let good = true;
 for (const kind of [[], ["--handheld"]]) good = await walk(kind) && good;
 
 clearInterval(beating);
+slow.close();
 await beat(0);
 process.exitCode = good ? 0 : 1;
