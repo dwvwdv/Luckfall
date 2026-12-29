@@ -1,4 +1,5 @@
 using Godot;
+using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
@@ -13,7 +14,10 @@ public partial class InvitePanel(BackendClient backend, string room, string host
     private Button _back = null!, _all = null!;
     private Action _close = null!;
     private double _untilPoll;
-    private bool _busy, _polling;
+    private bool _busy, _polling, _full;
+
+    /// <summary>房間坐滿了沒；這時發邀請，朋友按了加入也只會被擋下。</summary>
+    public Func<bool> Full { get; set; } = () => false;
 
     public InvitePanel() : this(null!, "", "", 0) { }
 
@@ -51,6 +55,8 @@ public partial class InvitePanel(BackendClient backend, string room, string host
 
     public override void _Process(double delta)
     {
+        // 開著這一頁時最後一個位子可能剛被坐走，或又空了出來
+        if (_shown != null && _full != Full()) Fill(_shown);
         if (_polling || (_untilPoll -= delta) > 0) return;
         _untilPoll = 5;
         Poll();
@@ -73,13 +79,16 @@ public partial class InvitePanel(BackendClient backend, string room, string host
     {
         Friend[] friends = [.. BackendMenu.Sorted(all).Where(f => f.State == "friend")];
         // 沒有變化就不重畫，才不會打斷正在操作的人
-        if (_shown != null && friends.SequenceEqual(_shown)) return;
+        bool full = Full(), turned = full != _full;
+        if (_shown != null && !turned && friends.SequenceEqual(_shown)) return;
+        _full = full;
         bool anyone = friends.Any(CanInvite);
         // 只在有沒有人可以邀請改變時換說明，才不會蓋掉剛按下的結果
-        if (_shown == null || anyone != _shown.Any(CanInvite))
+        if (full) Say($"房間已經坐滿 {MatchSim.MaxPlayers} 個人，有人離開才能再邀請", true);
+        else if (_shown == null || turned || anyone != _shown.Any(CanInvite))
             Say(anyone ? $"按「邀請」，好友按「加入」就會到房號 {room}" : $"現在沒有能邀請的好友，按「{Handheld.GiveLabel("複製邀請")}」{(Handheld.Is ? "" : "傳給朋友")}也可以");
         _shown = friends;
-        bool many = friends.Count(CanInvite) > 1;
+        bool many = !full && friends.Count(CanInvite) > 1;
         if (!many && _all.HasFocus()) _back.GrabFocus();
         _all.Visible = many;
         string? focused = GetViewport().GuiGetFocusOwner() is { } f && _rows.IsAncestorOf(f) ? f.Name : null;
@@ -119,7 +128,7 @@ public partial class InvitePanel(BackendClient backend, string room, string host
             if (IsInstanceValid(invite)) invite.Text = "再邀一次";
             Say($"已邀請 {f.Name}，三分鐘內有效");
         });
-        invite.Visible = CanInvite(f);
+        invite.Visible = !_full && CanInvite(f);
         return BackendMenu.Line(false, BackendMenu.Cell(f.Name, 226), BackendMenu.Cell(text, 200, color), new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new(0, 56) }, invite);
     }
 

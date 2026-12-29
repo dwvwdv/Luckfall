@@ -837,15 +837,28 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         static double Share(MapStats m) => m.Rivals == 0 ? 0 : (double)m.Beaten / m.Rivals;
     });
 
-    /// <summary>最近打得如何，只看列入戰績的；不到三場看不出什麼，回傳 null。</summary>
+    /// <summary>最近打得如何，列入戰績的與分隊的分開看；都不到三場就看不出什麼，回傳 null。</summary>
     internal static string? Form(PastMatch[] history)
+    {
+        string[] parts = [.. new[] { Solo(history), Squad(history) }.OfType<string>()];
+        return parts.Length == 0 ? null : "最近 " + string.Join("；", parts);
+    }
+
+    /// <summary>分隊的輸贏；常常只和朋友分隊玩的人，列入戰績的那些看不出什麼。</summary>
+    private static string? Squad(PastMatch[] history)
+    {
+        PastMatch[] squad = [.. history.Where(m => m.Team != Teams.None)];
+        return squad.Length < 3 ? null : $"分隊 {squad.Length} 場贏 {squad.Count(m => m.Side == m.Team)} 場";
+    }
+
+    private static string? Solo(PastMatch[] history)
     {
         PastMatch[] ranked = [.. history.Where(m => m.Ranked && m.Players > 1)];
         if (ranked.Length < 3) return null;
         // 人數不同時名次不能直接比，換成贏過多少比例的對手
         var best = ranked.GroupBy(m => MapName(m.Map)).Where(g => g.Count() > 1)
             .Select(g => (Map: g.Key, Beaten: g.Average(m => (double)(m.Players - m.Rank) / (m.Players - 1)))).OrderByDescending(g => g.Beaten).FirstOrDefault();
-        return $"最近 {ranked.Length} 場奪運 {ranked.Count(m => m.Rank == 1)} 次，平均第 {ranked.Average(m => m.Rank):0.#} 名" + (best.Beaten >= .6 ? $"，最拿手的場地是「{best.Map}」" : "");
+        return $"{ranked.Length} 場奪運 {ranked.Count(m => m.Rank == 1)} 次，平均第 {ranked.Average(m => m.Rank):0.#} 名" + (best.Beaten >= .6 ? $"，最拿手的場地是「{best.Map}」" : "");
     }
 
     /// <param name="leave">返回時去哪裡，沒有就回到戰績的第一頁。</param>

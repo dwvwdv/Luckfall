@@ -37,7 +37,7 @@ public partial class Main : Node
     /// <summary>離開目前這間房後回到哪一頁。</summary>
     private Action<string?> _leaveRoom = null!;
     /// <summary>用房號做出邀請好友的畫面；沒有經過後端的房間為 null。</summary>
-    private Func<string, Control>? _invite;
+    private Func<string, InvitePanel>? _invite;
     /// <summary>大廳裡告訴房主怎麼找朋友進來；不是房主時為空。</summary>
     private Func<string> _hint = () => "";
 
@@ -420,7 +420,7 @@ public partial class Main : Node
         Connect(address, room, port);
     }
 
-    private void Connect(string address, string room = "", int? port = null, string? ticket = null, string cert = "", ulong seat = 0, Func<string, Control>? invite = null, string home = "", LobbyInfo? inherited = null)
+    private void Connect(string address, string room = "", int? port = null, string? ticket = null, string cert = "", ulong seat = 0, Func<string, InvitePanel>? invite = null, string home = "", LobbyInfo? inherited = null)
     {
         _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert) { Seat = seat, RememberSeat = _server == null && _dev.Online == null, Home = home, Inherited = inherited };
         AddChild(_session);
