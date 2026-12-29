@@ -704,6 +704,21 @@ def trades():
     save("splinter", mix(.6, (0, 1, knock(150, .25)), (0, .7, lowpass(noise(.09), 6000) * env(.09, 45)), *chips), .6)
 
 
+def bowl():
+    """聚寶盆：搶到時銅盆一響、錢嘩啦啦落進去；掉到地上時盆子轉著圈越轉越快才停。"""
+    own = np.random.default_rng(97)
+    metal = [(1, 1), (2.32, .5), (3.9, .3), (5.6, .15)]
+    coins = [(.05 + i * .045 + own.uniform(0, .015), .34 * .9 ** i, bell(.25, own.uniform(2400, 3900), [(1, 1), (1.47, .6)], 26)) for i in range(11)]
+    save("bowl", mix(.9, (0, 1, bell(.9, 392, metal, 5)), (.12, .5, bell(.7, 587, metal, 6)), *coins), .5)
+    # 每次碰地的間隔越來越短，聲音也越來越輕
+    at, gap, knocks = 0, .16, []
+    for i in range(12):
+        knocks.append((at, .85 ** i, bell(.3, 330 * (1 + .04 * (i % 2)), metal, 20)))
+        at += gap
+        gap *= .8
+    save("bowl_drop", mix(1, *knocks), .45)
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     effects()
@@ -735,3 +750,4 @@ if __name__ == "__main__":
     more_shouts()
     feast()
     blasts()
+    bowl()

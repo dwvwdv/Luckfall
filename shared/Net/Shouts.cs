@@ -14,7 +14,7 @@ public static class Shouts
         "漂亮", "抱歉", "等等我", "救命啊",
         "哈哈哈", "不會吧", "饒了我吧", "再來一局",
     ];
-    public const int GoodFortune = 0, GiveItBack = 1, CloseCall = 2, Thanks = 3, CatchMe = 4, DontRun = 5, Together = 6, Nice = 8, Sorry = 9, Help = 11, Haha = 12, NoWay = 13, SpareMe = 14, Again = 15;
+    public const int GoodFortune = 0, GiveItBack = 1, CloseCall = 2, Thanks = 3, CatchMe = 4, DontRun = 5, Together = 6, Retreat = 7, Nice = 8, Sorry = 9, WaitForMe = 10, Help = 11, Haha = 12, NoWay = 13, SpareMe = 14, Again = 15;
 
     /// <summary>聊天裡這行字是不是某一句喊話；大廳與結算的喊話是當成聊天送的。</summary>
     public static int? Of(string text) => Lines.ToList().IndexOf(text) is >= 0 and var line ? line : null;

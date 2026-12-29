@@ -291,7 +291,9 @@ public partial class MatchView : Node2D
         }
         int keeper = next.Bowl?.HolderId ?? -1;
         _seized = keeper == _localId && _prev.Bowl?.HolderId != _localId;
-        if (keeper >= 0 && keeper != (_prev.Bowl?.HolderId ?? -1)) _audio?.Play(Audio.Sound.Bag, V(next.Players[keeper].Pos) - Ear);
+        int before = _prev.Bowl?.HolderId ?? -1;
+        if (keeper >= 0 && keeper != before) _audio?.Play(Audio.Sound.Bowl, V(next.Players[keeper].Pos) - Ear);
+        else if (keeper < 0 && before >= 0 && next.Bowl is { } fallen) _audio?.Play(Audio.Sound.BowlDrop, V(fallen.Pos) - Ear);
         FindMoves();
         KeepPals();
         FindLeader();
