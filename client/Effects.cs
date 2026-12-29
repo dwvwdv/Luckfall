@@ -102,7 +102,7 @@ public sealed class Effects
     /// <summary>這個人戴著的稱號，決定他的爆竹炸出什麼花樣。</summary>
     public Func<int, string> TitleOf { get; set; } = _ => "";
     /// <summary>花樣飛出去多快停住；初速除以它就是飛多遠。</summary>
-    private const float FlourishDrag = 8;
+    private const float FlourishDrag = 8, BloomReach = 64;
     /// <summary>水裡的人平均每個 tick 吐泡的機會，約兩秒一次。</summary>
     private const float Breath = 1f / 60;
 
@@ -481,14 +481,19 @@ public sealed class Effects
     /// <summary>花樣像煙火一樣在爆炸外緣排成一道拱，停一下再淡掉。不往下掉，才不會和地上的氣運混在一起。</summary>
     private void Bloom(Vector2 at, int frame, bool big)
     {
-        int count = big ? 11 : 7;
+        int count = big ? 11 : BloomCount;
         for (int i = 0; i < count; i++)
-        {
-            // 只排在上半邊，貼著地面炸開時才看得到整道
-            float angle = -Mathf.Pi / 2 + Mathf.DegToRad(170) * ((float)i / (count - 1) - .5f);
-            Add(new() { Kind = BitKind.Flourish, Pos = at, Vel = Vector2.FromAngle(angle) * (big ? 100 : 64) * FlourishDrag, Life = .95f, Color = Colors.White, Frame = frame });
-        }
+            Add(new() { Kind = BitKind.Flourish, Pos = at, Vel = BloomAim(i, count) * (big ? 100 : BloomReach) * FlourishDrag, Life = .95f, Color = Colors.White, Frame = frame });
     }
+
+    /// <summary>平常的爆竹排出幾個花樣。</summary>
+    public const int BloomCount = 7;
+
+    /// <summary>只排在上半邊，貼著地面炸開時才看得到整道。</summary>
+    private static Vector2 BloomAim(int i, int count) => Vector2.FromAngle(-Mathf.Pi / 2 + Mathf.DegToRad(170) * ((float)i / (count - 1) - .5f));
+
+    /// <summary>平常的爆竹炸開 <paramref name="age"/> 秒後，第 <paramref name="i"/> 個花樣離中心多遠。</summary>
+    public static Vector2 BloomOffset(int i, int count, float age) => BloomAim(i, count) * BloomReach * (1 - Mathf.Exp(-FlourishDrag * age));
 
     private void Dust(Vector2 feet, float speed)
     {
