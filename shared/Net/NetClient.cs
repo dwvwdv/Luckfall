@@ -6,7 +6,7 @@ public enum NetState { Joining, Lobby, Playing, Rejected }
 /// 連線端邏輯：自己的角色與剛放的爆竹立刻預測、收到權威狀態後修正；其他東西稍微延後播放並內插。
 /// 同樣不碰傳輸層。
 /// </summary>
-public sealed class NetClient(string name, ulong token = 0, Profession profession = Profession.Commoner, string room = "", string ticket = "", int title = 0, int pal = 0, int dye = 0)
+public sealed class NetClient(string name, ulong token = 0, Profession profession = Profession.Commoner, string room = "", string ticket = "", int title = 0, int pal = 0, int dye = 0, int suits = 0)
 {
     /// <summary>播放緩衝的上限（tick）、縮回速度，以及平時多留的一點餘裕。</summary>
     /// <summary>比畫面舊這麼多的事件不再播放；要比掉包重送的時間長。</summary>
@@ -50,6 +50,8 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     public int PalOf(int id) => id < _cards.Length ? _cards[id].Pal : 0;
     /// <summary>這個人想要的顏色，0 是都可以；實際的顏色由畫面分配，撞色時編號小的先拿。</summary>
     public int DyeOf(int id) => id < _cards.Length ? _cards[id].Dye : 0;
+    /// <summary>每個人要穿名家裝的職業，見 <see cref="PlayerCard.Suits"/>。</summary>
+    public IEnumerable<int> Suits => _cards.Select(c => c.Suits);
     /// <summary>這一局的特別玩法。</summary>
     public Twist Twist { get; private set; }
     private readonly BombPrediction _bombs = new();
@@ -111,16 +113,16 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
 
     private double Now => Clock?.Invoke() ?? _steps * 1000.0 / MatchConfig.TickRate;
 
-    public void Connected() => Send(Wire.Hello(name, Token, profession, room, ticket, title, pal, dye), true);
+    public void Connected() => Send(Wire.Hello(name, Token, profession, room, ticket, title, pal, dye, suits), true);
     public void Pick(Profession p) => Send(Wire.Pick(p), true);
     public void SetReady(bool ready) => Send(Wire.Ready(ready), true);
 
     /// <summary>結算時投給 <see cref="NextMaps"/> 裡的第幾張，可以改投。</summary>
     /// <summary>在大廳換裝扮。斷線後重連也送新的。</summary>
-    public void Dress(int newTitle, int newPal, int newDye)
+    public void Dress(int newTitle, int newPal, int newDye, int newSuits)
     {
-        (title, pal, dye) = (newTitle, newPal, newDye);
-        Send(Wire.Attire(title, pal, dye), true);
+        (title, pal, dye, suits) = (newTitle, newPal, newDye, newSuits);
+        Send(Wire.Attire(title, pal, dye, suits), true);
     }
     public void Rest(bool rest) => Send(Wire.Rest(rest), true);
     public void Vote(int choice) => Send(Wire.Vote(choice), true);

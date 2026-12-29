@@ -496,7 +496,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         // 開打後的位置：先觀戰的人不下場，排在最後
         int[] lineup = [.. Enumerable.Range(0, lobby.Seats.Length).OrderBy(i => lobby.Seats[i].Rest)];
         // 練習中的顏色由那一局決定
-        if (!IsInstanceValid(_playing)) Palette.Assign([.. lineup.Select(i => lobby.Seats[i].Team)], [.. lineup.Select(i => lobby.Seats[i].Dye)]);
+        if (!IsInstanceValid(_playing)) Palette.Assign([.. lineup.Select(i => lobby.Seats[i].Team)], [.. lineup.Select(i => lobby.Seats[i].Dye)], lineup.Select(i => lobby.Seats[i].Suits));
         // 兩隊人數不同時，電腦會補到一樣多
         int total = !room.Bots ? 0 : Math.Max(room.Teamed ? Teams.Total([.. playing.Select(s => s.Team)], room.FillTo) : room.FillTo, playing.Length);
         _fill.Disabled = !lobby.IsHost || lobby.FillLocked;

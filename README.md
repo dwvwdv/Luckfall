@@ -156,7 +156,7 @@ godot --path . -- --demo --seed=5 --speed=60 --shots=/tmp/shots --shot-ticks=420
 | `server/` | ENet 伺服器節點，可 headless 執行，也可由客戶端開房時內嵌 |
 | `client/` | 畫面、介面、輸入。只讀 `MatchSnapshot`，不改規則 |
 | `tools/` | 產生素材的腳本 |
-| `assets/` | 圖片、字型與聲音。角色圖每格 48x48，七列依序為待機、跑、跳、受擊、放爆竹、施法、勝利，以 `tools/pack_characters.py` 組成 |
+| `assets/` | 圖片、字型與聲音。角色圖每格 48x48，十列依序為待機、跑、跳、受擊、放爆竹、施法、勝利、休息、游泳、作揖，`_master` 是名家裝，以 `tools/pack_characters.py` 組成 |
 | `backend/` | Nakama 後端與本機 Docker 設定 |
 | `tests/` | 規則與完整 Bot 對局測試 |
 

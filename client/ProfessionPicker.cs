@@ -19,6 +19,7 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
     /// <summary>選定目前職業後過了幾秒；一開始直接待機。</summary>
     private float _chosen = 1;
 
+    private int _suits = Career.Suits(settings);
     private bool _drawn;
     /// <summary>玩法是「抽籤上陣」，這裡選的不算：牌子變淡，說明也跟著改。</summary>
     public bool Drawn
@@ -56,7 +57,7 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
         var words = new VBoxContainer();
         words.AddThemeConstantOverride("separation", 0);
         HBoxContainer head = Ui.Row(_skill, Ui.Link("▶ 看示範", () => Top().AddChild(new DemoMenu(settings.Profession))),
-            Ui.Link("▶ 換裝扮", () => Top().AddChild(new PalBook(settings, () => Dressed?.Invoke()))));
+            Ui.Link("▶ 換裝扮", () => Top().AddChild(new PalBook(settings, Redress))));
         head.Alignment = BoxContainer.AlignmentMode.Begin;
         words.AddChild(head);
         words.AddChild(_summary);
@@ -75,7 +76,7 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
         card.AddThemeStyleboxOverride("pressed", Ui.Skin("card_on", 8));
         card.AddThemeStyleboxOverride("hover_pressed", Ui.Skin("card_on", 8));
 
-        AtlasTexture frames = Art.Portrait(p);
+        AtlasTexture frames = Art.Portrait(p, suit: Suited(p));
         _portraits[p] = frames;
         TextureRect portrait = Ui.Picture(frames, 2);
         portrait.Position = new(4, 6);
@@ -103,7 +104,16 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
     }
 
     /// <summary>選中的那張牌會動，其他人站著等。</summary>
-    public override void _Process(double delta) => Art.AnimatePortrait(_portraits[settings.Profession], _chosen += (float)delta, job: settings.Profession);
+    public override void _Process(double delta) => Art.AnimatePortrait(_portraits[settings.Profession], _chosen += (float)delta, job: settings.Profession, suit: Suited(settings.Profession));
+
+    private bool Suited(Profession p) => (_suits >> (int)p & 1) != 0;
+
+    private void Redress()
+    {
+        _suits = Career.Suits(settings);
+        foreach (var (job, frames) in _portraits) frames.Atlas = Art.Portrait(job, suit: Suited(job)).Atlas;
+        Dressed?.Invoke();
+    }
 
     /// <summary>疊在上面的頁面要掛在整頁上，才蓋得住。</summary>
     private Control Top()
