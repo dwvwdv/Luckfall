@@ -45,7 +45,8 @@ public partial class CouchMenu(Settings settings) : Panel
         // 空的或還沒通過檢查的自訂場地不能開打，退回隨機
         if (ArenaStore.Slot(settings.Map) is { } slot && _own[slot] == null || settings.Map >= Maps.All.Count) settings.Map = -1;
         if (FreshArena.Today() is { IsCompletedSuccessfully: true, Result: { } draft }) _today = draft;
-        Palette.Assign([.. Enumerable.Repeat(Teams.None, CouchPilot.Most)]);
+        // 名家裝是這台電腦的主人練成的，只有 1P 穿
+        Palette.Assign([.. Enumerable.Repeat(Teams.None, CouchPilot.Most)], suits: [Career.Suits(settings)]);
         VBoxContainer box = Ui.Screen(this);
         // 兩人同機加上特別玩法說明列時，稍微收斂上下留白才不會貼齊 720 邊緣
         ((PanelContainer)box.GetParent()).AddThemeStyleboxOverride("panel", Ui.Skin("plate", 24, 14));
@@ -239,6 +240,7 @@ public partial class CouchMenu(Settings settings) : Panel
         bool trail = settings.Couch == CouchMode.Trail, daily = settings.Map == ArenaStore.Daily;
         // 今日場地固定一般玩法，但保留玩家原本選的 settings.Twist 不清掉
         Twist shown = daily ? Twist.None : settings.Twist;
+        foreach (Side side in _sides) side.Drawn = !trail && shown == Twist.Lots;
         _mapButton.Visible = _twistButton.Visible = _lengthButton.Visible = !trail;
         _botButton.Visible = !trail && settings.Couch != CouchMode.Duel;
         _mapButton.Text = $"場地：{MapName()}";
@@ -324,7 +326,7 @@ public partial class CouchMenu(Settings settings) : Panel
         private TextureRect _portrait = null!;
         private AtlasTexture _frames = null!;
         private float _since = 1;
-        private bool _ready;
+        private bool _ready, _drawn;
 
         public Side() : this(0, default, 0) { }
 
@@ -336,6 +338,18 @@ public partial class CouchMenu(Settings settings) : Panel
         {
             get => _ready;
             set => (_ready, _since) = (value, value ? 0 : _since);
+        }
+
+        /// <summary>玩法是「抽籤上陣」，這裡選的不算：人像變淡，說明也跟著改。</summary>
+        public bool Drawn
+        {
+            set
+            {
+                if (_drawn == value) return;
+                _drawn = value;
+                // 還沒排好就設定時，排好後自己會寫
+                if (IsNodeReady()) Describe();
+            }
         }
 
         public override void _Ready()
@@ -358,12 +372,19 @@ public partial class CouchMenu(Settings settings) : Panel
 
         public void Choose(Profession job)
         {
-            ProfessionInfo info = (Job = job).Info();
+            Job = job;
             _portrait.Texture = _frames = Art.Portrait(job, seat);
             _since = 0;
-            _name.Text = info.Name;
-            _skill.Text = $"{info.Skill}　冷卻 {info.CooldownTicks / MatchConfig.TickRate} 秒";
-            _about.Text = info.Summary.Replace("；", "；\n");
+            Describe();
+        }
+
+        private void Describe()
+        {
+            ProfessionInfo info = Job.Info();
+            _portrait.Modulate = new(1, 1, 1, _drawn ? .35f : 1);
+            _name.Text = _drawn ? "抽籤上陣" : info.Name;
+            _skill.Text = _drawn ? "開打時才抽職業" : $"{info.Skill}　冷卻 {info.CooldownTicks / MatchConfig.TickRate} 秒";
+            _about.Text = _drawn ? "這裡選的這一局不算，換回別種玩法再用" : info.Summary.Replace("；", "；\n");
         }
 
         public void Show(CouchPilot pilot)
@@ -374,6 +395,6 @@ public partial class CouchMenu(Settings settings) : Panel
             _state.LabelSettings.FontColor = Ready ? Palette.Jade : Palette.InkSoft;
         }
 
-        public override void _Process(double delta) => Art.AnimatePortrait(_frames, _since += (float)delta, job: Job);
+        public override void _Process(double delta) => Art.AnimatePortrait(_frames, _since += (float)delta, job: Job, suit: Palette.Suited(seat, Job));
     }
 }

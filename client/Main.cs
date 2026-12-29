@@ -716,7 +716,7 @@ public partial class Main : Node
 
     /// <summary>每個人要穿名家裝的職業；單機時只有自己有。</summary>
     private IEnumerable<int> SuitsNow() => _session?.Client.Suits
-        ?? _match!.Current!.Players.Select(p => Crew == 1 && !_dev.Demo && p.Id == _match.LocalId ? Career.Suits(_settings) : 0);
+        ?? _match!.Current!.Players.Select(p => !_dev.Demo && p.Id == _match.LocalId ? Career.Suits(_settings) : 0);
 
     private int PalOf(int id) => _session?.Client.PalOf(id) ?? (id == _match!.LocalId ? _settings.Pal : Pals.OfBot(_match.Current!.Players[id].Name));
 
