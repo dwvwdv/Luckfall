@@ -343,6 +343,10 @@ public static class Art
         c.DrawTextureRectRegion(dye is { } color ? Sheet(job, suit, color) : Skins[Look(job, suit)], new(feet - new Vector2(Cell / 2, FootY), Cell, Cell), new(frame * Cell, row * Cell, Cell, Cell));
     }
 
+    /// <summary>放大兩倍的影子，給戲台的皮影戲用。腳底對準 <paramref name="feet"/>。</summary>
+    public static void DrawShade(CanvasItem c, Profession job, int row, int frame, Vector2 feet, bool left, Color ink) =>
+        c.DrawTextureRectRegion(Skins[(int)job], new(feet.Round() - new Vector2(Cell, FootY * 2), left ? -Cell * 2 : Cell * 2, Cell * 2), new(frame * Cell, row * Cell, Cell, Cell), ink);
+
     /// <summary>選職業用的半身像，取待機第一格。</summary>
     /// <param name="player">對局中的玩家編號，衣服會換成他的顏色。</param>
     public static AtlasTexture Portrait(Profession p, int? player = null, bool suit = false) => new() { Atlas = player is { } id ? Sheet(p, id) : Skins[Look(p, suit)], Region = new(8, 4, 32, 36) };
