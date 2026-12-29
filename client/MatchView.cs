@@ -1131,6 +1131,17 @@ public partial class MatchView : Node2D
     }
 
     /// <summary>名字畫在所有角色之上。自己的先占位，擠在一起時其他人依高低往上疊，不互相蓋住。</summary>
+    /// <summary>時鐘、狀態牌與氣運榜在畫面上的範圍。底牌變淡時，疊在後面的名字也要淡，兩邊的字才分得開。</summary>
+    public IReadOnlyList<Rect2> Plates { private get; set; } = [];
+    private const float BehindPlate = .25f;
+
+    /// <summary>有一半以上在牌子後面。</summary>
+    private bool Behind(Rect2 box)
+    {
+        var on = new Rect2(ToScreen(box.Position), ToScreen(box.End) - ToScreen(box.Position));
+        return Plates.Any(p => p.Intersection(on).Area > on.Area / 2);
+    }
+
     private void DrawNames()
     {
         if (_now.Phase == MatchPhase.Countdown) _introduced = _time + 4;
@@ -1171,21 +1182,23 @@ public partial class MatchView : Node2D
             _names.Add(box);
             if (!decoy) _bubbles.Avoid(p.Id, box);
             Vector2 at = new(box.Position.X + stamp + pin + inset, box.End.Y - 1);
+            float seen = Mine(p.Id) || !Behind(box) ? 1 : BehindPlate;
+            Color Ghost(Color c) => new(c, c.A * seen);
             if (title != "")
             {
                 Vector2 over = new(box.Position.X + stamp + Mathf.Round((size.X + pin - wide) / 2), at.Y - above);
-                DrawStringOutline(_font, over, title, HorizontalAlignment.Left, -1, font, 4, Palette.Ink);
-                DrawString(_font, over, title, HorizontalAlignment.Left, -1, font, Palette.Gold);
+                DrawStringOutline(_font, over, title, HorizontalAlignment.Left, -1, font, 4, Ghost(Palette.Ink));
+                DrawString(_font, over, title, HorizontalAlignment.Left, -1, font, Ghost(Palette.Gold));
             }
-            DrawStringOutline(_font, at, name, HorizontalAlignment.Left, -1, font, 4, Palette.Paper);
-            DrawString(_font, at, name, HorizontalAlignment.Left, -1, font, ink);
-            if (badge is { } frame) Flourish.Draw(this, frame, new(at.X - 1 - pin / 2f, at.Y - 4), 1);
+            DrawStringOutline(_font, at, name, HorizontalAlignment.Left, -1, font, 4, Ghost(Palette.Paper));
+            DrawString(_font, at, name, HorizontalAlignment.Left, -1, font, Ghost(ink));
+            if (badge is { } frame) Flourish.Draw(this, frame, new(at.X - 1 - pin / 2f, at.Y - 4), seen);
             if (stamp > 0)
             {
                 at.X -= pin;
-                DrawRect(new Rect2(at.X - 16, at.Y - 11, 14, 14), Palette.Ink);
-                DrawRect(new Rect2(at.X - 15, at.Y - 10, 12, 12), foe ? Palette.Cinnabar : Palette.Gold);
-                DrawString(_font, new(at.X - 15, at.Y), foe ? "仇" : "友", HorizontalAlignment.Left, -1, font, foe ? Palette.Paper : Palette.Ink);
+                DrawRect(new Rect2(at.X - 16, at.Y - 11, 14, 14), Ghost(Palette.Ink));
+                DrawRect(new Rect2(at.X - 15, at.Y - 10, 12, 12), Ghost(foe ? Palette.Cinnabar : Palette.Gold));
+                DrawString(_font, new(at.X - 15, at.Y), foe ? "仇" : "友", HorizontalAlignment.Left, -1, font, Ghost(foe ? Palette.Paper : Palette.Ink));
             }
             // 名字用氣運榜的顏色；自己另有箭頭，當上榜首時換成皇冠
             if (Mine(p.Id) && p.Id != _leader && !Showcase) Effects.DrawMarker(this, new(feet.X, at.Y - font - 1 - above), Palette.Players[p.Id]);
