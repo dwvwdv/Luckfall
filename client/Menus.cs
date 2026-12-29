@@ -279,6 +279,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     /// <summary>房裡正在用的自訂場地，代碼變了才重做。</summary>
     private (string Code, ArenaMap? Map) _arena = ("", null);
 
+    /// <summary>今日場地；在背景排，還沒排好時是空的。</summary>
+    private (string Code, ArenaMap? Map) _today = ("", null);
+
     /// <summary>想換成新排的場地，還沒排好。</summary>
     private bool _wantFresh;
     private ArenaPicker? _arenaPicker;
@@ -294,13 +297,17 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
                 l.Arena == "" && l.Settings.MapIndex == null && !_wantFresh && _pendingArena == "", () => ChooseBuiltIn(null)),
             .. l.CanEvict ? (ArenaPicker.Entry[])[
                 new("全新", "新", null, "每局現排一張全新的場地，朋友不必先下載", Palette.Ink, fresh || _wantFresh, ChooseFresh),
-                .. _own.Select(o => new ArenaPicker.Entry(o.Map.Name, "", o.Map, MapCard.Gimmicks(o.Map), Palette.Jade,
-                    _pendingArena == o.Code || (_pendingArena == "" && !_wantFresh && l.Arena == o.Code), () => ChooseCustom(o.Code))),
+                .. _today.Map is { } today ? (ArenaPicker.Entry[])[
+                    new("今日場地", "今", today, $"「{today.Name}」，每天一張。{MapCard.Gimmicks(today)}", Palette.Ink, Using(_today.Code), () => ChooseCustom(_today.Code)),
+                ] : [],
+                .. _own.Select(o => new ArenaPicker.Entry(o.Map.Name, "", o.Map, MapCard.Gimmicks(o.Map), Palette.Jade, Using(o.Code), () => ChooseCustom(o.Code))),
             ] : [],
             .. Enumerable.Range(0, Maps.All.Count).Select(i => new ArenaPicker.Entry(Maps.All[i].Name, "", Maps.All[i], MapCard.Blurb(i), Palette.Ink,
                 l.Arena == "" && l.Settings.MapIndex == i && !_wantFresh && _pendingArena == "", () => ChooseBuiltIn(i))),
         ];
         AddChild(_arenaPicker = new(entries));
+
+        bool Using(string code) => _pendingArena == code || (_pendingArena == "" && !_wantFresh && l.Arena == code);
     }
 
     private void ChooseBuiltIn(int? target)
@@ -450,12 +457,14 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             }
         }
         if (_arena.Code != lobby.Arena) _arena = (lobby.Arena, ArenaDraft.FromCode(lobby.Arena)?.Build());
+        if (_today.Map == null && FreshArena.Today() is { IsCompletedSuccessfully: true, Result: { } daily }) _today = (daily.ToCode(), daily.Build());
+        bool today = _today.Map != null && lobby.Arena == _today.Code;
         // 場地送到時會取消所有人的準備，這時按了也是白按
         bool preparing = _wantFresh || _pendingArena != "" || _sinceArena < ArenaWait && _asked != lobby.Arena;
         _ready.Disabled = preparing;
         _ready.Text = preparing ? "場地準備中" : ready ? "取消準備" : "準備";
         _map.Text = preparing ? "場地：準備中"
-            : $"場地：{(fresh ? "全新" : _arena.Map != null ? _arena.Map.Name : room.MapIndex is { } m ? Maps.All[m].Name : "輪替")}";
+            : $"場地：{(fresh ? "全新" : today ? "今日場地" : _arena.Map != null ? _arena.Map.Name : room.MapIndex is { } m ? Maps.All[m].Name : "輪替")}";
         _level.Text = room.Bots ? $"電腦：{BotTuning.All[(int)room.BotLevel].Name}" : "電腦：不加入";
         _length.Text = Ui.LengthText(room.MatchSeconds);
         _twist.Text = $"玩法：{Twists.All[(int)room.Twist].Name}";
@@ -500,7 +509,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _status.Text = $"房號 {lobby.Room}，{start}{(playing.Length < total ? $"，電腦補 {total - playing.Length} 人" : uneven ? "，兩隊人數不同就比平均氣運" : "，沒有電腦")}";
         ArenaMap map = _arena.Map ?? Maps.All[lobby.MapIndex];
         string misfit = lobby.Settings.MapIndex != null && !lobby.MapLocked ? MapCard.Misfit(map, Math.Max(total, playing.Length), "輪替") : "";
-        _place.Text = $"場地「{map.Name}」：{(_arena.Map != null ? $"房主準備的，{MapCard.Gimmicks(_arena.Map)}" : misfit != "" ? misfit : MapCard.Blurb(lobby.MapIndex))}";
+        _place.Text = $"{(today ? "今日場地" : "場地")}「{map.Name}」：{(today ? $"每天一張，{MapCard.Gimmicks(map)}" : _arena.Map != null ? $"房主準備的，{MapCard.Gimmicks(_arena.Map)}" : misfit != "" ? misfit : MapCard.Blurb(lobby.MapIndex))}";
         _thumb.Show(map);
         Control? focus = GetViewport().GuiGetFocusOwner();
         // 分隊時同隊的排在一起，紅隊在上；平常照進房順序
