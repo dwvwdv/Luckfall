@@ -31,6 +31,9 @@ public static class SoloRecords
         return Maps.All.Select(m => (m.Name, Level: BeatenIn(file, m.Name))).Where(m => m.Level >= 0).ToDictionary(m => m.Name, m => (BotLevel)Math.Min(m.Level, BotTuning.All.Count - 1));
     }
 
+    /// <summary>給好友比的單機成績，別台裝置的也算。</summary>
+    public static SoloMarks Marks() => new(new Trail().Best, TitleBook.Count(), Feats().Count);
+
     /// <summary>使出過絕活（<see cref="Feat"/>）的場地。</summary>
     public static HashSet<string> Feats() => [.. FeatCounts().Where(p => p.Value > 0).Select(p => p.Key)];
 
