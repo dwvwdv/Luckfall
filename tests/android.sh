@@ -120,6 +120,25 @@ adb shell pidof $app
 clean
 }
 
+# 用手勢導覽的手機，從螢幕左緣推圓盤會被系統當成返回；不可以因此暫停，從沒有操作鈕的地方滑才算
+edges() {
+adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural; sleep 5
+launch
+sleep 15
+adb shell input tap $(at 236 385); sleep 4
+adb shell input tap $(at $((view / 2 + 150)) 665); sleep 25
+for _ in 1 2 3; do adb shell input swipe 2 $((560 * tall / 720)) $(at 260 560) 250; sleep 1; done
+sleep 1
+shot 26-edge-stick
+ignored=$(log | grep -c BACK_IGNORED || true)
+[ "$ignored" -gt 0 ] || { echo "從邊緣推圓盤被當成返回"; log | tail -40; return 1; }
+for _ in 1 2 3; do adb shell input swipe 2 $((300 * tall / 720)) $(at 260 300) 250; sleep 1; done
+sleep 1
+shot 27-edge-back
+[ "$(log | grep -c BACK_IGNORED)" = "$ignored" ] || { echo "從沒有操作鈕的地方滑也被擋掉"; return 1; }
+clean
+}
+
 # 好友頁的「傳給朋友」要打開系統的分享清單
 share() {
 launch "--,--online=http://10.0.2.2:7350,--name=Phone"
@@ -162,6 +181,8 @@ clean
 
 # 在別的程式複製朋友的邀請，再打開遊戲，主頁就有「加入房號」；按了要換到那台伺服器並進房
 invited() {
+# 遊戲還開著的話，分享清單會橫著蓋在上面，要捲動才看得到
+adb shell input keyevent HOME; sleep 3
 adb shell "am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '來玩奪運！複製這一行再打開遊戲，按「加入」就能進來：AB3D@http://10.0.2.2:7350'"
 sleep 5
 # 模擬器附的 Drive 可以把收到的文字放進剪貼簿
@@ -314,6 +335,7 @@ clean
 }
 
 part "用手指操作" fingers
+[ "$sdk" -lt 34 ] || { part "從螢幕邊緣推圓盤" edges; adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton; }
 part "結算圖片存起來並分享" picture
 part "自動打完一場" demo
 [ "$sdk" -lt 30 ] || part "移除重裝後找回資料" backup
