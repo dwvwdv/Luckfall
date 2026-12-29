@@ -46,7 +46,8 @@ public sealed class Trail
     public ArenaMap Map => MapAt(Passed);
 
     /// <summary>讀出上次的進度，沒闖過或闖完了就是新的一輪。</summary>
-    public Trail(bool pair = false)
+    /// <param name="unfinished">上一關打到一半被系統關掉，先把點掉的那炷香還回來。</param>
+    public Trail(bool pair = false, bool unfinished = false)
     {
         Pair = pair;
         var file = new ConfigFile();
@@ -54,9 +55,10 @@ public sealed class Trail
         file.Load(Path);
         (Best, _clears) = (Math.Max(file.GetValue(Total, "best", 0).AsInt32(), pair ? 0 : Elsewhere.Most("trail", Total, "best")), file.GetValue(Total, "clears", 0).AsInt32());
         Passed = Math.Clamp(file.GetValue(Run, "passed", 0).AsInt32(), 0, Stages.Length);
-        Incense = Math.Clamp(file.GetValue(Run, "incense", 0).AsInt32(), 0, Sticks);
+        Incense = Math.Clamp(file.GetValue(Run, "incense", 0).AsInt32() + (unfinished ? 1 : 0), 0, Sticks);
         _places = file.GetValue(Run, "places", System.Array.Empty<string>()).AsStringArray();
         if (Over || _places.Length != Stages.Length) Restart();
+        else if (unfinished) Save();
     }
 
     /// <summary>從第一關重來，重新抽九張場地。</summary>

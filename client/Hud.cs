@@ -44,6 +44,8 @@ public partial class Hud : CanvasLayer
     /// <summary>離開前該知道的事，沒有就是空字串。</summary>
     /// <summary>打開邀請好友的那一頁；沒有好友可邀的對局是 null。</summary>
     public Func<InvitePanel>? Invite { private get; init; }
+    /// <summary>身邊的人也下場，接手一個電腦；現在不能加時是 null。</summary>
+    public Func<Action?>? Bring { private get; init; }
     public Func<string> LeaveNote { private get; init; } = () => "";
     /// <summary>這場會送到後端，結算時留一行給 <see cref="ShowRecord"/>。</summary>
     public bool Recorded { private get; init; }
@@ -418,6 +420,21 @@ public partial class Hud : CanvasLayer
         return string.Join(tight ? "　　" : "　　　", parts);
     }
 
+    /// <summary>快轉用：只記走勢與時間。</summary>
+    public void Skim(MatchSnapshot s)
+    {
+        _ticksLeft = s.TicksLeft;
+        string clock = Clock(s);
+        if (clock == _timer.Text && _trace.Count > 0) return;
+        if (s.Phase == MatchPhase.Playing) Trace(s);
+        _timer.Text = clock;
+    }
+
+    private static int Seconds(MatchSnapshot s) => (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
+    /// <summary>最後十秒直接在時鐘牌上放大倒數，不擋住場上的人。</summary>
+    private static bool Closing(MatchSnapshot s) => s.Phase == MatchPhase.Playing && Seconds(s) <= 10;
+    private static string Clock(MatchSnapshot s) => Closing(s) ? $"{Seconds(s)}" : $"{Seconds(s) / 60}:{Seconds(s) % 60:00}";
+
     public void Refresh(MatchSnapshot s)
     {
         string help = Help();
@@ -425,10 +442,9 @@ public partial class Hud : CanvasLayer
         if (_help.Text != help) { _help.Text = help; _strip.ResetSize(); }
         _strip.Visible = !Rewatching && (_overlay != null || Watching || News != null || ++_refreshes < HelpTicks && !PlayerInput.UsingTouch);
         _over = s.Phase == MatchPhase.Finished;
-        int seconds = (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
-        // 最後十秒直接在時鐘牌上放大倒數，不擋住場上的人
-        bool closing = s.Phase == MatchPhase.Playing && seconds <= 10;
-        string clock = closing ? $"{seconds}" : $"{seconds / 60}:{seconds % 60:00}";
+        int seconds = Seconds(s);
+        bool closing = Closing(s);
+        string clock = Clock(s);
         if (closing && clock != _timer.Text) _tick = 1;
         if (s.Phase == MatchPhase.Playing && (clock != _timer.Text || _trace.Count == 0)) Trace(s);
         if (s.Phase == MatchPhase.Playing && seconds == RushSeconds && _timer.Text == "0:31") Praise("最後三十秒！");
@@ -1252,6 +1268,9 @@ public partial class Hud : CanvasLayer
     }
 
     /// <param name="why">不是自己按的暫停，說明原因。</param>
+    /// <summary>正在快轉回上次打到的地方，這時沒有什麼可按。</summary>
+    public void ShowCatchUp() => OpenOverlay().AddChild(Ui.Centered("接回剛才那一局…", 48, Palette.Ink));
+
     public void ShowPause(string why = "")
     {
         VBoxContainer box = OpenOverlay();
@@ -1274,6 +1293,7 @@ public partial class Hud : CanvasLayer
         HBoxContainer more = Ui.Row(Ui.Small("設定", () => _overlay!.AddChild(new OptionsMenu(Settings))), Ui.Small("玩法說明", () => _overlay!.AddChild(new RulesMenu())));
         // 晚到的朋友接手電腦就能一起玩，不必等回大廳
         if (Invite is { } invite) more.AddChild(Ui.Small("邀請好友", () => _overlay!.AddChild(invite())));
+        if (Bring?.Invoke() is { } bring) more.AddChild(Ui.Small("加入 2P", bring));
         foreach (Button button in more.GetChildren().Cast<Button>()) button.CustomMinimumSize = new(200, 0);
         box.AddChild(more);
     }
