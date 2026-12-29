@@ -53,13 +53,13 @@ public partial class Audio(Settings settings) : Node
     private int _next, _combo;
     private float _lastCoin = -1;
 
+    /// <summary>場地裡的聲音與配樂都經過這裡，自己潛進水裡時一起變悶。要寫在 <see cref="PanBuses"/> 前面，靜態欄位是照順序給值的。</summary>
+    private static readonly StringName World = "World";
     /// <summary>左右各分幾段聲像（加上正中央共 7 段）；最大只偏到 0.75，耳機才不會單耳無聲。</summary>
     private const int PanSteps = 3;
     private const float MaxPan = .75f, PanRange = 360f;
     private static readonly StringName[] PanBuses =
         [.. Enumerable.Range(-PanSteps, PanSteps * 2 + 1).Select(i => i == 0 ? World : (StringName)(i < 0 ? $"PanL{-i}" : $"PanR{i}"))];
-    /// <summary>場地裡的聲音與配樂都經過這裡，自己潛進水裡時一起變悶。</summary>
-    private static readonly StringName World = "World";
     /// <summary>提醒與介面的聲音不經過 <see cref="World"/>，在水裡也要聽得清楚。</summary>
     private static readonly HashSet<Sound> Clear = [Sound.Tick, Sound.Start, Sound.Finish, Sound.Click, Sound.Move, Sound.Ready, Sound.Fuse, Sound.Score, Sound.Drum, Sound.Victory, Sound.Settled, Sound.Stamp, Sound.Lots];
     /// <summary>濾掉多高的聲音（Hz）：岸上等於不濾，水裡只剩低的。</summary>
