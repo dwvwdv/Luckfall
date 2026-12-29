@@ -195,6 +195,8 @@ public static class Handheld
             all.Call("add", rect.Call("Rect", wide - side, top, wide, tall));
         }
         view.Call("setSystemGestureExclusionRects", all);
+        // 自動測試看得到這一行才開始滑
+        if (on) GD.Print("EDGES_KEPT");
     }
 
     public static void StopHearing(GodotObject? held) => held?.Call("release");
