@@ -101,6 +101,7 @@ func _run() -> void:
 			await _open("繼續", "對局")
 		await _settled("結算" + kind)
 		await _open("走勢", "走勢" + kind)
+		await _open("炸點", "炸點" + kind)
 		await _open("名次", "結算" + kind)
 		await _open("換職業或場地", "單機對戰")
 	await _back(1)

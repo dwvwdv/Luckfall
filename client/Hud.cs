@@ -95,6 +95,8 @@ public partial class Hud : CanvasLayer
     public bool Instant { get; init; }
     /// <summary>這一局的最佳一炸，與播放它的方法；播完才翻結算。</summary>
     public Highlight? Highlight { get; init; }
+    /// <summary>這一局每次命中的位置，誰炸誰。</summary>
+    public Func<IReadOnlyList<(Vec2 Pos, int By, int On)>> Spots { private get; init; } = () => [];
     /// <summary>這局最常炸自己與最常被自己炸的人。</summary>
     public Func<((int Id, int Times)? By, (int Id, int Times)? On)>? Rivals { get; init; }
     /// <summary>這局驚險閃過幾次；太少就不值得寫。</summary>
@@ -741,7 +743,8 @@ public partial class Hud : CanvasLayer
         var chart = new LuckChart(_trace, (_traceFrom - s.TicksLeft) / MatchConfig.TickRate,
             s.Teamed ? [("紅隊", Palette.Team(Teams.Red)), ("藍隊", Palette.Team(Teams.Blue))] : [.. s.Players.Select(p => (p.Name, Palette.Players[p.Id]))],
             Watching ? -1 : me) { Visible = false };
-        HBoxContainer board = Ui.Row(rivals, table, chart);
+        var spots = new BlastChart(_map, Spots(), Watching ? [] : Couch ? Us : [_localId]) { Visible = false };
+        HBoxContainer board = Ui.Row(rivals, table, chart, spots);
         board.AddThemeConstantOverride("separation", 36);
         box.AddChild(board);
         // 自己或自己這隊贏了才灑，和其他名次的結算分得開
@@ -776,10 +779,11 @@ public partial class Hud : CanvasLayer
         {
             // 還在揭曉時先不給看，免得說出輸贏
             if (!shown) return;
-            // 兩頁一樣大，紙牌才不會跳動
-            if (table.Visible) chart.CustomMinimumSize = table.Size;
-            (table.Visible, chart.Visible) = (!table.Visible, !chart.Visible);
-            flip.Text = chart.Visible ? "名次" : "走勢";
+            // 三頁一樣大，紙牌才不會跳動
+            if (table.Visible) chart.CustomMinimumSize = spots.CustomMinimumSize = table.Size;
+            // 名次、走勢、炸點輪流；按鈕寫的是下一頁
+            (table.Visible, chart.Visible, spots.Visible) = (spots.Visible, table.Visible, chart.Visible);
+            flip.Text = table.Visible ? "走勢" : chart.Visible ? "炸點" : "名次";
         });
         // 五顆按鈕並排，字少的這顆縮窄才放得進紙牌
         flip.CustomMinimumSize = new(130, 0);
