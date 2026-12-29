@@ -6,12 +6,12 @@ namespace Luckfall.Client;
 /// <summary>同一張場地每局的天候。只換遠景的顏色、飄落的東西與環境聲，人物、平台與玩法都不變。</summary>
 public static class Skies
 {
-    private static readonly string[] Names = ["平常", "細雨", "薄霧", "飄雪", "月夜", "流星", "鯨影", "皮影戲"];
+    private static readonly string[] Names = ["平常", "細雨", "薄霧", "飄雪", "月夜", "流星", "鯨影", "皮影戲", "飛天", "祥龍"];
 
     /// <summary>這一局抽到的天候；重播與存成圖片時沿用同一個。</summary>
     public static Weather Today { get; set; }
 
-    /// <summary>這張場地除了平常的樣子還會有什麼天候；石窟、茶樓與除夕沒有，水底只有鯨影，戲台只有皮影戲。</summary>
+    /// <summary>這張場地除了平常的樣子還會有什麼天候；茶樓沒有，水底、戲台、石窟與除夕各只有自己的一種。</summary>
     public static Weather[] Of(ArenaMap map)
     {
         if (map.Sunken) return [Weather.Whale];
@@ -26,6 +26,8 @@ public static class Skies
         if (look == Maps.Ferry) return [Weather.Mist];
         if (look == Maps.CloudSea) return [Weather.Meteor];
         if (look == Maps.Stage) return [Weather.ShadowPlay];
+        if (look == Maps.Grotto) return [Weather.Apsara];
+        if (look == Maps.NewYearEve) return [Weather.Dragon];
         return [];
     }
 
@@ -394,12 +396,28 @@ public sealed partial class MeteorView : Node2D
     }
 }
 
-/// <summary>鯨影：水底的場地，遠處偶爾有一條大鯨魚慢慢游過，有時帶著一條小的。畫在平台與人物後面，顏色和水色相近，不會搶眼。</summary>
-public sealed partial class WhaleView : Node2D
+/// <summary>偶爾從遠處經過的東西：水底的鯨魚、石窟壁畫上的飛天、除夕夜裡的龍。畫在平台與人物後面，半透明，不會搶眼。</summary>
+/// <param name="art">頭朝右的圖。</param>
+/// <param name="every">幾秒來一次，多半的時間都在畫面上。</param>
+/// <param name="top">最高從哪裡經過，往下最多再低 46。</param>
+/// <param name="sway">頭與尾巴各上下擺多少。</param>
+/// <param name="bend">身體彎幾道浪，越大彎越多。</param>
+public sealed partial class PasserView(Texture2D art, float every, float speed, float top, (float Head, float Tail) sway, float bend, float beat, Color tint, Color? mate) : Node2D
 {
-    /// <summary>每隔幾秒來一條，多半的時間都在游。</summary>
-    private const float Every = 38, Speed = 27, Slice = 3;
+    private const float Slice = 3;
     private float _time;
+
+    public PasserView() : this(Art.Whale, 38, 27, 26, (1, 9), .035f, 1.7f, Colors.White, null) { }
+
+    /// <summary>這種天候有沒有東西經過。</summary>
+    public static PasserView? For(Weather weather) => weather switch
+    {
+        // 有時帶著一條小的
+        Weather.Whale => new(Art.Whale, 38, 27, 26, (1, 9), .035f, 1.7f, new(1, 1, 1, .62f), new(1, 1, 1, .62f)),
+        Weather.Apsara => new(Art.Apsara, 34, 28, 24, (1.5f, 9), .05f, 2.2f, new(1, 1, 1, .52f), new(.72f, .95f, .9f, .5f)),
+        Weather.Dragon => new(Art.Dragon, 24, 52, 30, (7, 9), .045f, 3.4f, new(.95f, .85f, .85f, .5f), null),
+        _ => null,
+    };
 
     public override void _Process(double delta)
     {
@@ -409,26 +427,26 @@ public sealed partial class WhaleView : Node2D
 
     public override void _Draw()
     {
-        int turn = (int)(_time / Every);
+        int turn = (int)(_time / every);
         uint roll = (uint)(turn + 1) * 2654435769;
         roll ^= roll >> 15;
         bool left = roll % 2 == 0;
-        float gone = (_time - turn * Every) * Speed, high = 26 + roll / 2 % 46;
+        float gone = (_time - turn * every) * speed, high = top + roll / 2 % 46;
         // 遠景鏡射鋪開，最多只看得到第一張再多一點
         const float Wide = 760;
-        Swim(new(left ? Wide - gone : gone - Art.Whale.GetWidth(), high), 1, left);
-        if (roll / 128 % 2 == 0) Swim(new(left ? Wide - gone + 150 : gone - Art.Whale.GetWidth() - 60, high + 34), .5f, left);
+        Pass(new(left ? Wide - gone : gone - art.GetWidth(), high), 1, left, tint);
+        if (mate is { } second && roll / 128 % 2 == 0) Pass(new(left ? Wide - gone + art.GetWidth() * .93f : gone - art.GetWidth() * 1.4f, high + 34), .5f, left, second);
     }
 
-    /// <summary>一條一條往下切開，越靠尾巴上下擺得越大，看起來就在游。</summary>
-    private void Swim(Vector2 at, float size, bool left)
+    /// <summary>一條一條往下切開，各自上下擺，看起來就在游。</summary>
+    private void Pass(Vector2 at, float size, bool left, Color color)
     {
-        float wide = Art.Whale.GetWidth(), tall = Art.Whale.GetHeight();
+        float wide = art.GetWidth(), tall = art.GetHeight();
         for (float x = 0; x < wide; x += Slice)
         {
-            float tail = 1 - x / wide, sway = MathF.Sin(_time * 1.7f / size + x * .035f) * (1 + tail * tail * 8) * size;
+            float tail = 1 - x / wide, lift = MathF.Sin(_time * beat / size + x * bend) * Mathf.Lerp(sway.Head, sway.Tail, tail * tail) * size;
             float w = Math.Min(Slice, wide - x), along = left ? wide - x - w : x;
-            DrawTextureRectRegion(Art.Whale, new Rect2(at.X + along * size, MathF.Round(at.Y + sway), (left ? -w : w) * size, tall * size), new Rect2(x, 0, w, tall), new Color(1, 1, 1, .62f));
+            DrawTextureRectRegion(art, new Rect2(at.X + along * size, MathF.Round(at.Y + lift), (left ? -w : w) * size, tall * size), new Rect2(x, 0, w, tall), color);
         }
     }
 }

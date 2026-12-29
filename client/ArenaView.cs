@@ -676,10 +676,10 @@ public partial class Backdrop(ArenaMap map) : Node2D
             AddChild(_sky);
             _sky.AddChild(new MeteorView(map));
         }
-        if (_weather == Weather.Whale)
+        if (PasserView.For(_weather) is { } passer)
         {
             AddChild(_sky);
-            _sky.AddChild(new WhaleView());
+            _sky.AddChild(passer);
         }
         if (_weather == Weather.ShadowPlay)
         {

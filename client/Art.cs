@@ -71,8 +71,8 @@ public static class Art
     private static readonly Texture2D ItemRims = Rim(Items, 16);
     /// <summary>第一格是福袋，其後依 <see cref="Trick"/> 的順序。</summary>
     private static readonly Texture2D Bowl = Load("props/bowl");
-    /// <summary>遠處游過的鯨魚，頭朝右。</summary>
-    public static readonly Texture2D Whale = Load("fx/whale");
+    /// <summary>從遠處經過的鯨魚、飛天與龍，頭都朝右。</summary>
+    public static readonly Texture2D Whale = Load("fx/whale"), Apsara = Load("fx/apsara"), Dragon = Load("fx/dragon");
     private static readonly Texture2D Tricks = Load("fx/tricks"), TrickRims = Rim(Tricks, 16);
 
     /// <summary>快照看不出來、要由呼叫端依事件指定的動作。Victory 會一直歡呼；其餘播完一次就回到 Auto，Cheer、Salute（作揖）、Laugh（大笑）與 Beg（跪地求饒）只有站著才做。</summary>
