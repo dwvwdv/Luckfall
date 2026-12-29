@@ -790,7 +790,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
                 Cell(MapName(m.Map), 84),
                 Cell($"第 {m.Rank} 名／{m.Players} 人", 168, m.Rank == 1 ? Palette.Cinnabar : Palette.Ink),
                 Cell($"氣運 {m.Luck}", 130, Palette.Ink, true),
-                Cell(m.Ranked ? "列入戰績" : "不列入", 110, m.Ranked ? Palette.Jade : Palette.InkSoft, true));
+                Outcome(m));
             Button open = Ui.Cover(line, () => ShowMatch(m, () => ShowHistory(m, page, older)));
             if (m == focus) target = open;
             return line;
@@ -807,6 +807,15 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         // 連續往前翻時不必每頁都重新移過去
         (target ?? (page > 0 ? turned : null) ?? back).GrabFocus();
     }
+
+    private static Label Outcome(PastMatch m) => m switch
+    {
+        { Ranked: true } => Cell("列入戰績", 110, Palette.Jade, true),
+        { Team: Teams.None } => Cell("不列入", 110, Palette.InkSoft, true),
+        // 分隊看的是隊伍的輸贏，不是自己第幾名
+        { Side: Teams.None } => Cell("分隊平手", 110, Palette.InkSoft, true),
+        _ => Cell(m.Side == m.Team ? "分隊獲勝" : "分隊落敗", 110, m.Side == m.Team ? Palette.Cinnabar : Palette.InkSoft, true),
+    };
 
     private void ShowMaps() => Run("讀取中……", async () =>
     {

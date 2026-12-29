@@ -385,6 +385,10 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
   for (const [ours, theirs, team, left] of [[[9, 1], 4, 1], [[9, 1], 6, 1], [[9, 1], 5, 2], [[9, 1], 5, 1, true]])
     await report({ ...match(player(a.id, 1, ours[0], { team: 1 }), player(b.id, 3, ours[1], { team, left: !!left }), player(null, 2, theirs, { name: "電腦", team: 2 })), casual: true });
   assert.deepEqual((await a.rpc("friend_profile", { id: b.id })).body.together, { matches: 4, allied: 2, won: 1 });
+  // 自己的隊伍與哪一隊贏，0 是平手；不是分隊的沒有這兩項
+  const sides = matches => matches.map(h => [h.team, h.side]), mine = (await b.rpc("profile")).body.history;
+  assert.deepEqual(sides(mine), [[1, 0], [2, 1], [1, 2], [1, 1], [undefined, undefined]]);
+  assert.deepEqual(sides((await b.rpc("history", { skip: 0 })).body.matches).sort(), sides(mine).sort());
   assert.equal((await a.rpc("match_detail", { matchId: his.recent[0].matchId })).body.players.length, his.recent[0].players, "同場的那一局點得開");
   assert.equal((await a.rpc("friend_profile", { id: c.id })).status, 403, "不是好友看不到");
   assert.equal((await b.rpc("friend_remove", { id: a.id })).status, 200);
