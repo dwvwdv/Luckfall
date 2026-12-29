@@ -112,8 +112,8 @@ public sealed class Effects
     private static Texture2D Load(string name) => GD.Load<Texture2D>($"res://assets/fx/{name}.png");
 
     /// <summary>幾個人看著這個畫面；不只一個時，編號從 0 起都是。</summary>
-    public int Crew { private get; set; } = 1;
-    private bool Ours(int id, int localId) => id == localId || Crew > 1 && id >= 0 && id < Crew;
+    public int[] Us { private get; set; } = [];
+    private bool Ours(int id, int localId) => id == localId || Us.Contains(id);
     /// <summary>正在看全場，離得再遠的也要畫。</summary>
     public bool Everywhere { private get; set; }
 
@@ -121,7 +121,7 @@ public sealed class Effects
     private float Far(Vector2 at, MatchSnapshot now, int localId)
     {
         float far = at.DistanceTo(V(now.Players[localId].Pos));
-        for (int i = 1; i < Crew; i++) far = Mathf.Min(far, at.DistanceTo(V(now.Players[i].Pos)));
+        foreach (int i in Us) far = Mathf.Min(far, at.DistanceTo(V(now.Players[i].Pos)));
         return far;
     }
 
@@ -412,7 +412,7 @@ public sealed class Effects
                 for (int i = 0; i < 3; i++) Scatter(BitKind.Spark, at, 70, .3f, Palette.Gold);
                 // 從名字與皇冠上面開始往上飄，才不會和名字疊在一起
                 // 共用畫面時寫在撿到的地方：分身替本尊撿的寫在本尊頭上，對面就看出誰是真的
-                if (own) Count(e.PlayerId, e.Amount, (Crew == 1 ? V(now.Players[e.PlayerId].Pos) : at) + new Vector2(0, -56), 12, GainColor, .7f);
+                if (own) Count(e.PlayerId, e.Amount, (Us.Length <= 1 ? V(now.Players[e.PlayerId].Pos) : at) + new Vector2(0, -56), 12, GainColor, .7f);
                 break;
             case EventKind.BagPicked when near:
                 _grabs.Add(new(null, at + new Vector2(0, -3), e.PlayerId, _time));

@@ -12,6 +12,11 @@ public static class Teams
 
     public static int Other(int team) => team == Red ? Blue : Red;
 
+    /// <summary>前一半一隊，後一半一隊。</summary>
+    public static int[] Halves(int players) => [.. Enumerable.Range(0, players).Select(i => i * 2 < players ? Red : Blue)];
+    /// <summary>輪流分到兩隊。</summary>
+    public static int[] Alternate(int players) => [.. Enumerable.Range(0, players).Select(i => i % 2 == 0 ? Red : Blue)];
+
     /// <summary>不同人而且同隊。</summary>
     public static bool Allied(PlayerState a, PlayerState b) => a.Team != None && a.Team == b.Team && a != b;
 

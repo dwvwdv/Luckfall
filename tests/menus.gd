@@ -91,6 +91,11 @@ func _run() -> void:
 
 	await _open("連線對戰", "連線對戰")
 	await _open("開房間", "大廳")
+	if not phone:
+		await _open("加入 2P", "大廳，2P")
+		await _back(1)
+		await _open("2P：", "大廳，2P 已加入")
+		await _open("2P 離開", "大廳")
 	for twist: String in TWISTS:
 		await _open("玩法：", "大廳，選玩法")
 		await _open(twist, "大廳，換成" + twist)

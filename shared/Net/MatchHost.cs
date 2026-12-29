@@ -73,6 +73,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         public required ulong Token;
         /// <summary>後端帳號；沒有後端時為 null。</summary>
         public Guid? UserId;
+        /// <summary>坐在同一台電腦前帶他進來的人的憑證，見 <see cref="Mates"/>；自己進來的是 0。</summary>
+        public ulong Leader;
         public int? Connection;
         /// <summary>第幾個進房的；離線的人回來時排回原位，房主才還是房主。</summary>
         public int Order;
@@ -265,9 +267,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     /// <summary>其他人都準備好，只等房主多久了；房主一有動靜就重算。</summary>
     private int _held;
 
-    /// <summary>只差房主沒準備。</summary>
+    /// <summary>只差房主沒準備；坐在他旁邊的 2P 跟著他，不另外算。</summary>
     private bool OnlyHostLeft => config.Start == LobbyStart.HostReady && HostSeat >= 0 && _seats[HostSeat] is { Ready: false, Rest: false } host
-        && Players.Count() > 1 && Players.All(s => s.Ready || s == host);
+        && Players.Any(s => s.Ready) && Players.All(s => s.Ready || s == host || s.Leader == host.Token);
 
     private void HostStirred()
     {
@@ -396,16 +398,33 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             Evicted?.Invoke(c, target.Token, target.GivenName);
             Refuse(c, RejectReason.Evicted);
         }
+        EvictMates(target.Token);
         SendLobby();
+    }
+
+    /// <summary>帶他們進來的人不在了，同一台電腦的人也一起離開。</summary>
+    private void EvictMates(ulong leader)
+    {
+        foreach (Seat mate in _seats.Where(s => s.Leader == leader).ToArray())
+        {
+            // 打到一半時座位留著給電腦代打
+            if (Sim == null) _seats.Remove(mate);
+            mate.Token = NewToken();
+            if (mate.Connection is not { } c) continue;
+            if (Sim != null) Disconnected(c);
+            Refuse(c, RejectReason.Evicted);
+        }
     }
 
     /// <summary>請這個帳號離開，打到一半就由電腦接手，也不能再用原本的憑證重連。不在這間房就沒事。</summary>
     public void Remove(Guid user)
     {
         if (_seats.Find(s => s.UserId == user && s.Connection != null) is not { Connection: { } c } seat) return;
+        ulong token = seat.Token;
         seat.Token = _rng.NextULong();
         Disconnected(c);
         Refuse(c, RejectReason.Evicted);
+        EvictMates(token);
     }
 
     /// <summary>內容是陌生人給的，而且最壞要算 0.1 秒，所以放到背景檢查，別間房才不會跟著頓。</summary>
@@ -486,7 +505,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private SeriesInfo Series => _settings.Series == 0 ? SeriesInfo.None : new(_rounds, _settings.Series, _final ?? Standings());
 
     /// <param name="user">已驗證的後端帳號。</param>
-    public void Join(int connection, HelloInfo hello, Guid? user = null)
+    /// <param name="leader">和誰坐在同一台電腦前，見 <see cref="Mates"/>；自己來的是 0。</param>
+    public void Join(int connection, HelloInfo hello, Guid? user = null, ulong leader = 0)
     {
         if (hello.Version != Wire.Version) { Refuse(connection, RejectReason.WrongVersion); return; }
         Seat? seat = hello.Token == 0 ? null : _seats.Find(s => s.Token == hello.Token);
@@ -504,6 +524,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             (seat.AckSeq, seat.Last, seat.Idle) = (0, Buttons.None, 0);
         }
         else if (!CanJoin) { Refuse(connection, RejectReason.Full); return; }
+        // 陌生人配對的房間一人一個位子
+        else if (leader != 0 && (config.LengthLocked || !_seats.Exists(s => s.Token == leader && s.Leader == 0 && s.Connection != null) || _seats.Count(s => s.Leader == leader) >= Mates.Most)) { Refuse(connection, RejectReason.Full); return; }
         else
         {
             seat = Return(hello.Token, user);
@@ -511,6 +533,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             {
                 seat = new() { Name = UniqueName(hello.Name), GivenName = hello.Name, Token = NewToken(), UserId = user, Order = _joined++ };
                 (seat.Profession, seat.Title, seat.Pal, seat.Dye, seat.Suits, seat.Team) = (hello.Profession, hello.Title, hello.Pal, hello.Dye, hello.Suits, Teams.Smaller(_seats.Select(s => s.Team)));
+                // 坐在一起的人多半想同一隊，要對打再自己換
+                if (leader != 0) (seat.Leader, seat.Team) = (leader, _seats.Find(s => s.Token == leader)!.Team);
             }
             int at = _seats.FindIndex(s => s.Order > seat.Order);
             _seats.Insert(at < 0 ? _seats.Count : at, seat);

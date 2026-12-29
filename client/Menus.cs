@@ -147,7 +147,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     private readonly MapCard.Thumb _thumb = new();
     private Seat[] _seats = [];
     private Label _vacant = null!;
-    private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!, _side = null!, _open = null!, _deal = null!, _redeal = null!, _twist = null!, _series = null!, _rest = null!;
+    private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!, _side = null!, _open = null!, _deal = null!, _redeal = null!, _twist = null!, _series = null!, _rest = null!, _mate = null!;
 
     public event Action? LeaveRequested, ChatRequested;
     /// <summary>我在大廳等的時候有人進來。</summary>
@@ -181,12 +181,13 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _rest = Ui.Small("", () => { if (Lobby is { } l) session.Client.Rest(!l.Seats[l.LocalSeat].Rest); });
         _deal = Ui.Small("重新分隊", session.Client.DealSides);
         _redeal = Setting("每局換隊友", s => s with { Redeal = !s.Redeal });
-        foreach (Button b in (Button[])[_rest, _deal, _redeal])
+        _mate = Ui.Small("", OpenMate);
+        foreach (Button b in (Button[])[_rest, _mate, _deal, _redeal])
         {
             (b.CustomMinimumSize, b.Visible, b.SizeFlagsVertical) = (new(124, 0), false, SizeFlags.ShrinkCenter);
             foreach (string state in (string[])["normal", "hover", "pressed"]) b.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 16, 7));
         }
-        HBoxContainer heading = Ui.Row(Ui.Text("大廳", 48, Palette.Cinnabar), _rest, _deal, _redeal);
+        HBoxContainer heading = Ui.Row(Ui.Text("大廳", 48, Palette.Cinnabar), _rest, _mate, _deal, _redeal);
         (heading.Alignment, heading.SizeFlagsHorizontal) = (BoxContainer.AlignmentMode.Begin, SizeFlags.Fill);
         heading.AddThemeConstantOverride("separation", 16);
         title.AddChild(heading);
@@ -368,6 +369,16 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _arenaPicker = null;
     }
 
+    private MateMenu? _mateMenu;
+
+    /// <summary>用同一台電腦的 2P 也進房；已經在房裡就打開他那一頁。</summary>
+    private void OpenMate()
+    {
+        if (Lobby == null || IsInstanceValid(_mateMenu)) return;
+        session.Bring(settings.Guests[0]);
+        AddChild(_mateMenu = new(session, settings));
+    }
+
     private void CloseTwistMenu()
     {
         if (IsInstanceValid(_twistMenu)) _twistMenu!.Close();
@@ -429,7 +440,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             { Series: null or { Rounds: 0 } } l => $"連打 {l.Settings.Series} 局，累計氣運最高的真人是總冠軍{(l.Settings.Teamed ? "；分隊時累計整隊的" : "")}",
             var l => Ui.Standings(l.Series, l.Seats[l.LocalSeat].Name),
         };
-        _tip.Text = string.Join("\n", ((string[])[tally, _undone ? "剛才改了設定，請再按一次「準備」" : hint()]).Where(t => t != ""));
+        _tip.Text = string.Join("\n", ((string[])[tally, _undone ? "剛才改了設定，請再按一次「準備」" : session.MateTrouble != "" ? $"2P 沒辦法一起玩：{session.MateTrouble}" : hint()]).Where(t => t != ""));
         _tip.Visible = _tip.Text != "";
         LobbyInfo? lobby = Lobby;
         int people = lobby?.Seats.Length ?? int.MaxValue;
@@ -448,10 +459,11 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         {
             CloseArenaPicker();
             CloseTwistMenu();
+            if (IsInstanceValid(_mateMenu)) _mateMenu!.Close();
             (_wantFresh, _pendingArena, _asked) = (false, "", "");
             _status.Text = session.Reconnecting ? session.RetryingInFull
                 : session.Waiting ? "已經進房，大家正在看結算，馬上就能一起玩" : "連線中……";
-            _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = _open.Disabled = _twist.Disabled = _series.Disabled = _rest.Disabled = true;
+            _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = _open.Disabled = _twist.Disabled = _series.Disabled = _rest.Disabled = _mate.Disabled = true;
             return;
         }
         if (!lobby.IsHost) CloseTwistMenu();
@@ -466,7 +478,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         LobbySeat[] playing = [.. lobby.Seats.Where(s => !s.Rest)];
         bool resting = lobby.Seats[lobby.LocalSeat].Rest;
         _rest.Visible = !lobby.FillLocked;
-        _rest.Disabled = false;
+        _rest.Disabled = _mate.Disabled = false;
+        // 手機的螢幕上放不下兩個人的操作鈕
+        _mate.Visible = !lobby.FillLocked && !Handheld.Is && (session.Mate != null || lobby.Seats.Length < MatchSim.MaxPlayers);
+        _mate.Text = session.Mate == null ? "加入 2P" : lobby.Seats[lobby.LocalSeat].Team != Teams.None && lobby.Seats.Length >= Teams.DealFrom ? "2P" : $"2P：{settings.Guests[0].Info().Name}"; // 分隊的按鈕也出現時放不下職業
         _rest.Text = resting ? "改回下場" : "先觀戰";
         _undone = !ready && !resting && (_undone || _agreed);
         _agreed = ready;
@@ -527,7 +542,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         int total = !room.Bots ? 0 : Math.Max(room.Teamed ? Teams.Total([.. playing.Select(s => s.Team)], room.FillTo) : room.FillTo, playing.Length);
         _fill.Disabled = !lobby.IsHost || lobby.FillLocked;
         bool alone = !room.Bots && (room.Teamed ? playing.Select(s => s.Team).Distinct().Count() : playing.Length) < 2;
-        bool justMe = !alone && !ready && !resting && !preparing && readied > 0 && readied == playing.Length - 1;
+        bool justMe = !alone && !ready && !resting && !preparing && readied > 0 && readied == playing.Length - (session.Mate != null ? 2 : 1);
         if (justMe && !_justMe) JustMe?.Invoke();
         _justMe = justMe;
         // 緩緩一明一暗，別人在等的時候才看得到
@@ -543,13 +558,15 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         string misfit = lobby.Settings.MapIndex != null && !lobby.MapLocked ? MapCard.Misfit(map, Math.Max(total, playing.Length), "輪替") : "";
         _place.Text = $"{(today ? "今日場地" : "場地")}「{map.Name}」：{(today ? $"每天一張，{MapCard.Gimmicks(map)}" : _arena.Map != null ? $"房主準備的，{MapCard.Gimmicks(_arena.Map)}" : misfit != "" ? misfit : MapCard.Blurb(lobby.MapIndex))}";
         _thumb.Show(map);
+        // 坐在旁邊的 2P 在他自己那一頁離開
+        string? mateName = session.Mate?.Client is { State: NetState.Lobby, Lobby: { } his } ? his.Seats[his.LocalSeat].Name : null;
         Control? focus = GetViewport().GuiGetFocusOwner();
         // 分隊時同隊的排在一起，紅隊在上；平常照進房順序
         int[] order = [.. Enumerable.Range(0, lobby.Seats.Length).OrderBy(i => lobby.Seats[i].Team)];
         for (int row = 0; row < _seats.Length; row++)
         {
             _seats[row].Visible = row < order.Length;
-            if (row < order.Length && order[row] is var i) _seats[row].Show(lobby.Seats[i], Array.IndexOf(lineup, i), i == lobby.HostSeat, i == lobby.LocalSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat);
+            if (row < order.Length && order[row] is var i) _seats[row].Show(lobby.Seats[i], Array.IndexOf(lineup, i), i == lobby.HostSeat, i == lobby.LocalSeat, lobby.IsHost && lobby.CanEvict && i != lobby.LocalSeat && lobby.Seats[i].Name != mateName);
         }
         _vacant.Visible = lobby.Seats.Length == 1;
         _vacant.Text = !lobby.CanOpen ? "朋友加入後會出現在這裡"

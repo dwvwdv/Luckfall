@@ -69,14 +69,15 @@ public partial class Hud : CanvasLayer
     public bool Watching { private get; init; }
     /// <summary>重看錄影：操作在畫面外的那一排，這裡不必有按鈕與提示。</summary>
     public bool Rewatching { private get; init; }
-    /// <summary>幾個人看著這個畫面，編號從 0 起。</summary>
-    public int Crew { private get; init; } = 1;
+    /// <summary>看著這個畫面的人，依 1P、2P 的順序；只有一個人時可以不給。</summary>
+    public int[] Us { private get; init; } = [];
+    private int Crew => Math.Max(1, Us.Length);
     public Func<int, int> Cooldown { private get; init; } = _ => 0;
     /// <summary>1P 炸到 2P 幾次、2P 炸到 1P 幾次。</summary>
     public Func<IEnumerable<(int From, int To, int Times)>> Exchange { private get; init; } = () => [];
     private CouchPlate[] _plates = [];
     private bool Couch => Crew > 1;
-    private bool Ours(int id) => id == _localId || Couch && id < Crew;
+    private bool Ours(int id) => id == _localId || Couch && Us.Contains(id);
     /// <summary>多人同機而且沒有別人。</summary>
     private bool _duel;
     /// <summary>底下那一行整局改寫這個，在大廳邊等邊練習時用。</summary>
@@ -209,7 +210,7 @@ public partial class Hud : CanvasLayer
         {
             // 每個人的一樣大，分在時鐘兩邊；三個人以上時兩塊併在一起
             own.Visible = false;
-            _plates = [.. first.Players.Take(Crew).Select(p => new CouchPlate(p.Id, p.Profession, Crew > 2))];
+            _plates = [.. Us.Select((id, seat) => new CouchPlate(id, seat, first.Players[id].Profession, Crew > 2))];
             _solid.AddRange(_plates);
             int near = Crew > 2 ? 2 : 1;
             HBoxContainer left = Ui.Row([.. _plates.Take(near)]), right = Ui.Row([.. _plates.Skip(near)]);
@@ -246,7 +247,8 @@ public partial class Hud : CanvasLayer
             // 多人同機時鏡頭拉得遠、牌子也多，只說這一關多了什麼
             if (Couch && Trail != null) special = how;
             if (Trail != null) return $"第 {_stage} 關　{(Couch ? "一人進" : "")}{Trail.Goal(_need)}{(Couch ? "就" : "")}過關{(special == "" ? "" : $"　{special}")}";
-            if (Couch && first.Teamed) return $"{CouchPilot.People(Crew)}同隊，比全隊的氣運總和";
+            if (Couch && first.Teamed) return Us.All(id => first.Players[id].Team == first.Players[localId].Team) ? $"{CouchPilot.People(Crew)}同隊，比全隊的氣運總和"
+                : string.Join("　", ((int[])[Teams.Red, Teams.Blue]).Select(team => $"{Teams.Names[team]} {string.Join("、", Us.Select((id, seat) => (id, seat)).Where(p => first.Players[p.id].Team == team).Select(p => $"{p.seat + 1}P"))}"));
             if (first.Teamed) return $"你是{Teams.Names[first.Players[localId].Team]}，比全隊的氣運總和{(special == "" ? "" : $"　{(drawn != null ? how : twist)}")}";
             return special != "" ? special : index < 0 ? MapCard.Gimmicks(map) : MapCard.Blurb(index);
         }
@@ -433,7 +435,7 @@ public partial class Hud : CanvasLayer
 
         List<RankEntry> ranking = s.Ranking();
         for (int i = 0; i < _rows.Length; i++) _rows[ranking[i].PlayerId].Show(i, ranking[i], s.Players[ranking[i].PlayerId].Profession, Ours(ranking[i].PlayerId));
-        for (int i = 0; i < _plates.Length; i++) _plates[i].Refresh(s, i == 0 ? s.SkillCooldown : Cooldown(i));
+        for (int i = 0; i < _plates.Length; i++) _plates[i].Refresh(s, i == 0 ? s.SkillCooldown : Cooldown(Us[i]));
         // 列高要等字型套用之後才量得準
         Vector2 one = _rows[0].GetCombinedMinimumSize();
         _places.CustomMinimumSize = new(one.X, one.Y * _rows.Length);
@@ -646,7 +648,7 @@ public partial class Hud : CanvasLayer
             : Lead(s) == 0 ? "平分秋色" : $"{Teams.Names[won ? side : Teams.Other(side)]}獲勝";
         if (Couch && !s.Teamed)
         {
-            RankEntry[] ours = [.. ranking.Where(r => r.PlayerId < Crew)], ahead = [.. ours.Where(r => r.Rank == ours[0].Rank)];
+            RankEntry[] ours = [.. ranking.Where(r => Us.Contains(r.PlayerId))], ahead = [.. ours.Where(r => r.Rank == ours[0].Rank)];
             int highest = ours[0].Rank;
             won = highest <= Math.Max(1, _need);
             bool even = ahead.Length == Crew;

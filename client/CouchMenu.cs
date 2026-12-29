@@ -3,8 +3,8 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>幾個人用同一台電腦時怎麼打：只有自己人、加入電腦混戰、同隊打電腦，或一起闖關。</summary>
-public enum CouchMode { Duel, Melee, Allies, Trail }
+/// <summary>幾個人用同一台電腦時怎麼打：只有自己人、加入電腦混戰、同隊打電腦、一起闖關，或分成兩隊。編號會存檔，新的加在最後。</summary>
+public enum CouchMode { Duel, Melee, Allies, Trail, Rivals }
 
 /// <summary>
 /// 多人同機的準備頁：一人一格，用自己對局時的鍵選職業，每個人都按跳就開始。手把按 Start 加入或退出。
@@ -36,16 +36,30 @@ public partial class CouchMenu(Settings settings) : Panel
         CouchMode.Duel => CouchPilot.Crew,
         CouchMode.Melee => Math.Max(s.PlayerCount, CouchPilot.Crew),
         CouchMode.Trail => Trail.Players,
+        // 兩個人時各帶一名電腦，一對一就和單挑一樣了
+        CouchMode.Rivals => Math.Max(s.PlayerCount + s.PlayerCount % 2, 4),
         // 兩隊一樣多人
         _ => Math.Max(s.PlayerCount / 2, CouchPilot.Crew) * 2,
     };
+
+    /// <summary>每個人在哪一隊：同隊打電腦時前一半是自己人；分兩隊時單數與雙數各一隊，一個鍵盤的左右兩邊剛好是對手。</summary>
+    public static int[]? Sides(CouchMode mode, int players) => mode switch
+    {
+        CouchMode.Allies => Teams.Halves(players),
+        CouchMode.Rivals => Teams.Alternate(players),
+        _ => null,
+    };
+
+    /// <summary>換玩法的順序。</summary>
+    private static readonly CouchMode[] Modes = [CouchMode.Duel, CouchMode.Melee, CouchMode.Rivals, CouchMode.Allies, CouchMode.Trail];
 
     public override void _Ready()
     {
         // 空的或還沒通過檢查的自訂場地不能開打，退回隨機
         if (ArenaStore.Slot(settings.Map) is { } slot && _own[slot] == null || settings.Map >= Maps.All.Count) settings.Map = -1;
         if (FreshArena.Today() is { IsCompletedSuccessfully: true, Result: { } draft }) _today = draft;
-        Palette.Assign([.. Enumerable.Repeat(Teams.None, CouchPilot.Most)]);
+        // 名家裝是這台電腦的主人練成的，只有 1P 穿
+        Palette.Assign([.. Enumerable.Repeat(Teams.None, CouchPilot.Most)], suits: [Career.Suits(settings)]);
         VBoxContainer box = Ui.Screen(this);
         // 兩人同機加上特別玩法說明列時，稍微收斂上下留白才不會貼齊 720 邊緣
         ((PanelContainer)box.GetParent()).AddThemeStyleboxOverride("panel", Ui.Skin("plate", 24, 14));
@@ -129,7 +143,7 @@ public partial class CouchMenu(Settings settings) : Panel
             }
             if (tapped.HasFlag(Buttons.Down))
             {
-                settings.Couch = (CouchMode)(((int)settings.Couch + 1) % Enum.GetValues<CouchMode>().Length);
+                settings.Couch = Modes[(Array.IndexOf(Modes, settings.Couch) + 1) % Modes.Length];
                 Audio.Instance?.Play(Audio.Sound.Move);
                 Describe();
             }
@@ -234,11 +248,19 @@ public partial class CouchMenu(Settings settings) : Panel
             : CouchPilot.PadOf(0) < 0 ? $"1P 用鍵盤，{others}用手把{more}" : $"1P 用鍵盤或另一支手把，{others}用手把{more}";
     }
 
+    /// <summary>哪幾個人一隊，剩下的位子由電腦補。</summary>
+    private static string RivalText(int crew, int players)
+    {
+        string Side(int first) => string.Join("", Enumerable.Range(1, crew).Where(i => i % 2 == first % 2).Select(i => $"{i}P"));
+        return $"{Side(1)} 對 {Side(2)}{(players > crew ? $"（{players / 2} 對 {players / 2}，電腦補位）" : "")}";
+    }
+
     private void Describe()
     {
         bool trail = settings.Couch == CouchMode.Trail, daily = settings.Map == ArenaStore.Daily;
         // 今日場地固定一般玩法，但保留玩家原本選的 settings.Twist 不清掉
         Twist shown = daily ? Twist.None : settings.Twist;
+        foreach (Side side in _sides) side.Drawn = !trail && shown == Twist.Lots;
         _mapButton.Visible = _twistButton.Visible = _lengthButton.Visible = !trail;
         _botButton.Visible = !trail && settings.Couch != CouchMode.Duel;
         _mapButton.Text = $"場地：{MapName()}";
@@ -258,7 +280,7 @@ public partial class CouchMenu(Settings settings) : Panel
             return;
         }
         int players = Players(settings);
-        _mode.Text = settings.Couch switch { CouchMode.Duel => players == 2 ? "兩人單挑" : $"只有{CouchPilot.People(players)}，沒有電腦", CouchMode.Melee => $"{players} 人混戰", _ => $"同隊打電腦（{players / 2} 對 {players / 2}）" };
+        _mode.Text = settings.Couch switch { CouchMode.Duel => players == 2 ? "兩人單挑" : $"只有{CouchPilot.People(players)}，沒有電腦", CouchMode.Melee => $"{players} 人混戰", CouchMode.Rivals => RivalText(CouchPilot.Crew, players), _ => $"同隊打電腦（{players / 2} 對 {players / 2}）" };
         string twistKey = BackFree && CouchPilot.Pads().Count > 0 ? "Enter／Back" : "Enter";
         string twistHint = daily ? "" : $"　{twistKey} 換特別玩法";
         _rules.Text = (settings.Couch == CouchMode.Duel ? "按「拋」換場地　「放」換時間" : "按「拋」換場地　「放」換時間　「技能」換電腦") + twistHint;
@@ -324,7 +346,7 @@ public partial class CouchMenu(Settings settings) : Panel
         private TextureRect _portrait = null!;
         private AtlasTexture _frames = null!;
         private float _since = 1;
-        private bool _ready;
+        private bool _ready, _drawn;
 
         public Side() : this(0, default, 0) { }
 
@@ -336,6 +358,18 @@ public partial class CouchMenu(Settings settings) : Panel
         {
             get => _ready;
             set => (_ready, _since) = (value, value ? 0 : _since);
+        }
+
+        /// <summary>玩法是「抽籤上陣」，這裡選的不算：人像變淡，說明也跟著改。</summary>
+        public bool Drawn
+        {
+            set
+            {
+                if (_drawn == value) return;
+                _drawn = value;
+                // 還沒排好就設定時，排好後自己會寫
+                if (IsNodeReady()) Describe();
+            }
         }
 
         public override void _Ready()
@@ -358,12 +392,19 @@ public partial class CouchMenu(Settings settings) : Panel
 
         public void Choose(Profession job)
         {
-            ProfessionInfo info = (Job = job).Info();
+            Job = job;
             _portrait.Texture = _frames = Art.Portrait(job, seat);
             _since = 0;
-            _name.Text = info.Name;
-            _skill.Text = $"{info.Skill}　冷卻 {info.CooldownTicks / MatchConfig.TickRate} 秒";
-            _about.Text = info.Summary.Replace("；", "；\n");
+            Describe();
+        }
+
+        private void Describe()
+        {
+            ProfessionInfo info = Job.Info();
+            _portrait.Modulate = new(1, 1, 1, _drawn ? .35f : 1);
+            _name.Text = _drawn ? "抽籤上陣" : info.Name;
+            _skill.Text = _drawn ? "開打時才抽職業" : $"{info.Skill}　冷卻 {info.CooldownTicks / MatchConfig.TickRate} 秒";
+            _about.Text = _drawn ? "這裡選的這一局不算，換回別種玩法再用" : info.Summary.Replace("；", "；\n");
         }
 
         public void Show(CouchPilot pilot)
@@ -374,6 +415,6 @@ public partial class CouchMenu(Settings settings) : Panel
             _state.LabelSettings.FontColor = Ready ? Palette.Jade : Palette.InkSoft;
         }
 
-        public override void _Process(double delta) => Art.AnimatePortrait(_frames, _since += (float)delta, job: Job);
+        public override void _Process(double delta) => Art.AnimatePortrait(_frames, _since += (float)delta, job: Job, suit: Palette.Suited(seat, Job));
     }
 }

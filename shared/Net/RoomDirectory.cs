@@ -119,15 +119,22 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         if (hello.Version != Wire.Version) { Refuse(connection, RejectReason.WrongVersion); return; }
         Room? own = hello.Token == 0 ? null : _rooms.Find(r => r.Host.HasSeat(hello.Token));
         EntryPass? pass = null;
+        // 和房裡的人坐在同一台電腦前，跟著他進同一間，見 Mates
+        ulong leader = own == null ? Mates.Leader(hello.Ticket) : 0;
+        if (leader != 0)
+        {
+            if (_rooms.Find(r => r.Host.HasSeat(leader)) is not { } his) { Refuse(connection, RejectReason.BadToken); return; }
+            hello = hello with { Room = his.Code };
+        }
         // 憑證找得到座位就是重連，不需要再驗票
-        if (own == null && Redeem != null)
+        else if (own == null && Redeem != null)
         {
             pass = Redeem(hello.Ticket);
             if (pass == null) { Refuse(connection, RejectReason.BadToken); return; }
             hello = hello with { Name = pass.Name, Room = pass.Room };
         }
         // 區網房主只有一間房，朋友填了別的房號也直接進來
-        if (maxRooms == 1) hello = hello with { Room = "" };
+        if (maxRooms == 1 && leader == 0) hello = hello with { Room = "" };
         Room? room = own
             ?? (hello.Room != "" ? _rooms.Find(r => r.Code == hello.Room) : QuickMatch(r => !IsBarred(r, connection, hello)))
             ?? Open(hello.Room, pass?.Matched == true, _addresses.GetValueOrDefault(connection, ""));
@@ -136,7 +143,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
         _pending.Remove(connection);
         _roomOf[connection] = room;
         room.Host.Connected(connection);
-        room.Host.Join(connection, hello, pass?.UserId);
+        room.Host.Join(connection, hello, pass?.UserId, leader);
     }
 
     private bool IsBarred(Room room, int connection, HelloInfo hello)
