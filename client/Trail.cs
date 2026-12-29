@@ -145,7 +145,10 @@ public partial class TrailMenu(Settings settings, Trail trail) : Panel
         var left = new VBoxContainer();
         left.AddThemeConstantOverride("separation", 12);
         left.AddChild(new ProfessionPicker(settings));
-        left.AddChild(Ui.Text(trail.Best == 0 ? "三炷香闖九關，沒過關就燒掉一炷" : $"最多過 {trail.Best} 關{(trail.Clears > 0 ? $"　闖完 {trail.Clears} 次" : "")}", 24, Palette.Jade));
+        HBoxContainer record = Ui.Row(Ui.Text(trail.Best == 0 ? "三炷香闖九關，沒過關就燒掉一炷" : $"最多過 {trail.Best} 關{(trail.Clears > 0 ? $"　闖完 {trail.Clears} 次" : "")}", 24, Palette.Jade));
+        record.Alignment = BoxContainer.AlignmentMode.Begin;
+        if (trail.Clears > 0) record.AddChild(Ui.Link("▶ 看謝幕", () => AddChild(new Encore([(settings.Profession, (Career.Suits(settings) >> (int)settings.Profession & 1) != 0)], trail.Clears))));
+        left.AddChild(record);
 
         // 固定右欄寬度，切換到最長場地名加上「（之後）」時版面也不會跳動
         var right = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter, CustomMinimumSize = new(RightWidth, 0) };

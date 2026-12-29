@@ -776,6 +776,13 @@ public partial class Hud : CanvasLayer
             if (!Online && _record != null) _record.Text = _recordText;
             ShowNews();
             if (tip.Visible || fresh.Visible) Stamp(fresh, tip);
+            // 先讓人看清楚自己過關了，再謝幕
+            if (Trail is { } all && all.Passed == Trail.Stages.Length)
+            {
+                (Profession, bool)[] cast = [.. (Couch ? Us : [_localId]).Select(id => (s.Players[id].Profession, Palette.Suited(id, s.Players[id].Profession)))];
+                Panel stay = _overlay!;
+                stay.CreateTween().TweenCallback(Callable.From(() => stay.AddChild(new Encore(cast, all.Clears)))).SetDelay(2);
+            }
             Audio.Instance?.Home();
             Audio.Instance?.Play(mineToo ? Audio.Sound.Victory : Audio.Sound.Settled);
         };

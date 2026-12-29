@@ -75,9 +75,11 @@ func _run() -> void:
 		await _open(twist, "單機對戰，換成" + twist)
 		await _back(1)
 	await _open("單機對戰", "單機對戰")
-	for entry: String in ["闖關", "看絕活"]:
-		await _open(entry, entry)
-		await _back(1)
+	await _open("闖關", "闖關")
+	await _open("▶ 看謝幕", "闖關・謝幕")
+	await _back(2)
+	await _open("看絕活", "看絕活")
+	await _back(1)
 	if not phone:
 		await _open("多人同機", "多人同機")
 		await _open("特別玩法：", "多人同機，選玩法")
@@ -134,6 +136,11 @@ func _seed_career() -> void:
 		file.set_value("played", job, 1234)
 		file.set_value("won", job, 1234)
 	file.save(PATH)
+	# 闖完過才有「看謝幕」
+	var trail := ConfigFile.new()
+	trail.set_value("total", "best", 9)
+	trail.set_value("total", "clears", 1000)
+	trail.save("user://trail.cfg")
 
 
 ## 預先寫入部分學會、部分練熟的絕活紀錄，驗證三種狀態顯示與版面寬度。
