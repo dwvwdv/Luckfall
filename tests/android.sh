@@ -150,7 +150,8 @@ adb shell input tap $(at $((view / 2 + 125)) 622); sleep 5
 adb shell input tap $(at $((view / 2 - 157)) 546); sleep 12
 shot 17-calendar
 adb shell dumpsys activity activities | grep -A12 -iE "ResumedActivity|INSERT" | tee calendar.log
-grep -q "act=android.intent.action.INSERT.*com.android.calendar/events" calendar.log || { echo "沒有打開行事曆"; log | tail -40; return 1; }
+# 安卓 16 的 Google 日曆收到後會換成自己的 EVENT_INSERT
+grep -qE "act=[a-zA-Z._]*INSERT .*com.android.calendar/events" calendar.log || { echo "沒有打開行事曆"; log | tail -40; return 1; }
 # 日曆沒登入 Google 就停在介紹頁，改看系統從遊戲收到的標題與時間（毫秒）
 log | grep CALENDAR
 log | grep -q "CALENDAR 奪運：約好上線 $((hour * 3600000)) $((hour * 3600000 + 1800000))" || { echo "行事曆的標題或時間不對，應該是 $((hour * 3600000))"; return 1; }
