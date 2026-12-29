@@ -44,10 +44,15 @@ public sealed partial class TwistMenu(Twist now, Action<Twist> pick) : Panel
         box.AddChild(back);
     }
 
+    public event Action? Closed;
+
     public void Close()
     {
-        _close?.Invoke();
+        if (_close == null) return;
+        Action close = _close;
         _close = null;
+        close();
+        Closed?.Invoke();
     }
 
     public override void _UnhandledInput(InputEvent e)
