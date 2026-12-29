@@ -121,7 +121,7 @@ public partial class TrailMenu(Settings settings, Trail trail) : Panel
     private readonly HashSet<string> _feats = SoloRecords.Feats(), _experts = SoloRecords.Masteries();
     private readonly Label _stage = Ui.Text("", 36, Palette.Cinnabar), _place = Ui.Text("", 36, Palette.Ink),
         _tag = Ui.Text("", 24, Palette.InkSoft), _info = Ui.Text("", 24, Palette.Ink), _blurb = Ui.Text("", 24, Palette.InkSoft);
-    private readonly MapCard.Thumb _thumb = new(6, 26) { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+    private readonly MapCard.Thumb _thumb = new(6, 24) { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
     private Button _start = null!;
     private int _shown;
 
@@ -158,7 +158,7 @@ public partial class TrailMenu(Settings settings, Trail trail) : Panel
         meta.AddThemeConstantOverride("separation", 8);
         right.AddChild(meta);
         // 說明最長的比縮圖寬，折行才不會把紙牌撐大；留好兩行，換關時版面不變
-        (_blurb.AutowrapMode, _blurb.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(RightWidth, 60));
+        (_blurb.AutowrapMode, _blurb.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(RightWidth, 67));
         right.AddChild(_blurb);
 
         HBoxContainer body = Ui.Row(left, right);
