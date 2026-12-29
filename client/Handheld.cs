@@ -43,6 +43,12 @@ public static class Handheld
         ulong key = _backKeyAt;
         _backKeyAt = 0;
         if (key > 0 && Time.GetTicksMsec() - key < 1500) return;
+        if (key == 0 && TouchPad.TakeStolen())
+        {
+            // 自動測試看得到這一行
+            GD.Print("BACK_IGNORED");
+            return;
+        }
         foreach (bool pressed in (bool[])[true, false])
             Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = pressed });
     }

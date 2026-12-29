@@ -128,7 +128,24 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     }
 
-    public override void _ExitTree() => ReleaseAll();
+    public override void _ExitTree()
+    {
+        ReleaseAll();
+        _stolen = false;
+    }
+
+    /// <summary>
+    /// 手指從螢幕邊緣推圓盤或按鈕，被系統當成「滑一下返回」拿走了。那是在操作，不是要暫停；
+    /// 從沒有操作鈕的地方滑才算返回。一次只擋一下，問過就忘。
+    /// </summary>
+    public static bool TakeStolen()
+    {
+        bool was = _stolen;
+        _stolen = false;
+        return was;
+    }
+
+    private static bool _stolen;
 
     /// <summary>每個 tick 呼叫：手上的特殊爆竹、技能還剩幾成冷卻，以及人是不是站著。</summary>
     public void Refresh(Trick trick, float cooling, bool standing) => (_trick, _cooling, _standing) = (trick, cooling, standing);
@@ -177,12 +194,16 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
     /// <summary>對局裝在另一個畫面框裡時收不到觸控，要由外面轉交。</summary>
     public void Feed(InputEvent e)
     {
+        if (e is InputEventScreenTouch { Pressed: true }) _stolen = false;
         if (!Active) return;
         if (Arranging) { Arrange(e); return; }
         switch (e)
         {
             case InputEventScreenTouch { Pressed: true } t: Press(t.Index, t.Position - GlobalPosition); break;
-            case InputEventScreenTouch t: Lift(t.Index); break;
+            case InputEventScreenTouch t:
+                _stolen |= t.Canceled && !watching && (t.Index == _stick || _fingers.ContainsKey(t.Index));
+                Lift(t.Index);
+                break;
             case InputEventScreenDrag d: Slide(d.Index, d.Position - GlobalPosition); break;
             default: return;
         }
