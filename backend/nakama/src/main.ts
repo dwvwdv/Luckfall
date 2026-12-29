@@ -672,12 +672,25 @@ function rpcArenas(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunti
   return JSON.stringify({ others: others });
 }
 
+interface Solo { trail: number; titles: number; feats: number }
+
+/** 單機的成績只給好友看：由玩家自己的電腦送來，無法查證，所以不進公開的排行榜與戰績。格式不對就當作沒送。 */
+function keepSolo(nk: nkruntime.Nakama, id: string, solo: any): void {
+  if (!solo || !isInt(solo.trail, 0, 1000) || !isInt(solo.titles, 0, 1000) || !isInt(solo.feats, 0, 1000)) return;
+  const value: Solo = { trail: solo.trail, titles: solo.titles, feats: solo.feats }, text = JSON.stringify(value);
+  // 每次回到主選單都會送，沒有變就不必寫
+  if (nk.localcacheGet("solo:" + id, "") === text) return;
+  nk.storageWrite([{ collection: "player", key: "solo", userId: id, permissionRead: 0, permissionWrite: 0, value: value }]);
+  nk.localcachePut("solo:" + id, text, 3600);
+}
+
 /** 名單與我的代碼。客戶端定時呼叫，所以也順便表示我正在選單；已經在房裡的人會帶 inRoom。 */
 function rpcFriends(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
   const code = friendCode(nk, id);
   const p = parse(payload), live = liveServers(nk), servers = sameVersion(live, clientVersion(p.version)), busy = busiestServer(servers);
   setPlace(nk, id, p.inRoom === true ? "game" : "menu");
+  keepSolo(nk, id, p.solo);
   const states: { [state: number]: string } = { 0: "friend", 1: "asked", 2: "asking" };
   const rows: FriendRow[] = [], now = Math.floor(Date.now() / 1000);
   friendsOf(nk, id).forEach(function (f) {
@@ -937,7 +950,8 @@ function rpcFriendProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: 
      FROM storage s, jsonb_array_elements(s.value->'players') m, jsonb_array_elements(s.value->'players') f
      WHERE s.collection = 'matches' AND s.value @> jsonb_build_object('players', jsonb_build_array(jsonb_build_object('userId', $1::text)))
        AND m->>'userId' = $1 AND f->>'userId' = $2 AND ${PLAYED}`, [id, target])[0];
-  return JSON.stringify({ stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, jobs: jobList(s),
+  const solo = nk.storageRead([{ collection: "player", key: "solo", userId: target }])[0];
+  return JSON.stringify({ stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, jobs: jobList(s), solo: solo ? solo.value : null,
     together: { matches: Number(all.matches), allied: Number(all.allied), won: Number(all.won) },
     recent: recent.map(function (r) { return { matchId: r.id, time: Number(r.time), map: Number(r.map), players: Number(r.players), mine: Number(r.mine), his: Number(r.his) }; }) });
 }

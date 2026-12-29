@@ -721,10 +721,12 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             var left = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkBegin };
             left.AddThemeConstantOverride("separation", 12);
             left.AddChild(List([Line(false, Cell("", 330), Cell("你", 110, Palette.InkSoft, true), Cell("對方", 110, Palette.InkSoft, true)),
-                Compare("真人對局", me.Matches, he.Matches), Compare("奪運", me.Wins, he.Wins), Compare("最高氣運", me.BestLuck, he.BestLuck)]));
+                Compare("真人對局", me.Matches, he.Matches), Compare("奪運", me.Wins, he.Wins), Compare("最高氣運", me.BestLuck, he.BestLuck),
+                .. his.Solo is { } solo && SoloRecords.Marks() is var own ? (PanelContainer[])[Compare("闖關過了幾關", own.Trail, solo.Trail), Compare("得過幾種稱號", own.Titles, solo.Titles), Compare("學會幾招絕活", own.Feats, solo.Feats)] : []]));
             if (his.Recent is { Length: > 0 } recent)
                 left.AddChild(List([Line(false, Cell("最近幾次同場", 330, Palette.InkSoft), Cell("你", 110, Palette.InkSoft, true), Cell("對方", 110, Palette.InkSoft, true)),
-                    .. recent.Select(v =>
+                    // 手機的列比較高，多了單機三列就放不下五場
+                    .. recent.Take(Handheld.Is && his.Solo != null ? 3 : recent.Length).Select(v =>
                     {
                         PanelContainer line = Line(false, Cell(When(v.Time), 200, Palette.InkSoft), Cell(MapName(v.Map), 120), Place(v.Mine, v.His), Place(v.His, v.Mine));
                         if (v.MatchId is not { } id) return line;
