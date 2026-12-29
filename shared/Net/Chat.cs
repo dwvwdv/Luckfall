@@ -25,7 +25,7 @@ public static class Chat
             if (Rune.IsWhiteSpace(rune) || Rune.IsControl(rune)) { gap = clean.Length > 0; continue; }
             UnicodeCategory kind = Rune.GetUnicodeCategory(rune);
             // 看不見的字元，以及能把整行字倒過來的方向控制
-            if (kind is UnicodeCategory.Format or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned) continue;
+            if (kind is UnicodeCategory.Format or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned || Wire.Blank(rune.Value)) continue;
             // 疊太多附加符號會蓋住上下好幾行
             marks = kind is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark ? marks + 1 : 0;
             if (marks > 2) continue;
