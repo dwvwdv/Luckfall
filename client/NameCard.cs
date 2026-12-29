@@ -43,7 +43,7 @@ public static class NameCard
         string more = string.Join("　", new[] { titles > 0 ? $"稱號 {titles} 種" : "", feats > 0 ? $"絕活 {feats} 招" : "", Career.Favorite() is { } job ? $"最常用{job.Info().Name}" : "" }.Where(t => t != ""));
         if (more != "") words.AddChild(Ui.Text(more, 24, Palette.Ink));
         words.AddChild(Ui.Text($"奪運 Luckfall　{DateTime.Now:yyyy/M/d}", 24, Palette.InkSoft));
-        HBoxContainer row = Ui.Row(Ui.Plate(new Figure(settings, 6), "inset", 12), words, Ui.Picture(Art.Standing(settings.Profession), 3));
+        HBoxContainer row = Ui.Row(Ui.Plate(new Figure(settings, 6), "inset", 12), words, Ui.Picture(Art.Standing(settings.Profession, (Career.Suits(settings) >> (int)settings.Profession & 1) != 0), 3));
         row.AddThemeConstantOverride("separation", 28);
         return row;
     }

@@ -382,8 +382,8 @@ public static class Art
     public static AtlasTexture Portrait(Profession p, int? player = null, bool suit = false) => new() { Atlas = player is { } id ? Sheet(p, id) : Skins[Look(p, suit)], Region = new(8, 4, 32, 36) };
 
     private static readonly Texture2D Portraits = Load("characters/portraits");
-    /// <summary>職業的立繪：全身大圖，腳底貼著底邊，每格 96x96。</summary>
-    public static AtlasTexture Standing(Profession p) => new() { Atlas = Portraits, Region = new((int)p * 96, 0, 96, 96) };
+    /// <summary>職業的立繪：全身大圖，腳底貼著底邊，每格 96x96；下面一排是名家裝。</summary>
+    public static AtlasTexture Standing(Profession p, bool suit = false) => new() { Atlas = Portraits, Region = new((int)p * 96, suit ? 96 : 0, 96, 96) };
 
     public static AtlasTexture Icon(Item item) => new() { Atlas = Items, Region = new((int)item * 16, 0, 16, 16) };
 

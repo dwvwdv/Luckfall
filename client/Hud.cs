@@ -265,7 +265,7 @@ public partial class Hud : CanvasLayer
         if (drawn != null || Untried)
         {
             // 認識新職業時旁邊站著立繪，只取上半身，牌子才不會太高
-            AtlasTexture bust = Art.Standing(first.Players[localId].Profession);
+            AtlasTexture bust = Art.Standing(first.Players[localId].Profession, Palette.Suited(localId, first.Players[localId].Profession));
             bust.Region = new(bust.Region.Position, new(96, 62));
             parts.Insert(0, Ui.Plate(Ui.Picture(bust, 2), "inset", 6));
             about.Alignment = BoxContainer.AlignmentMode.Center;
