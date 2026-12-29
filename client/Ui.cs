@@ -290,6 +290,9 @@ public static class Ui
             page.QueueFree();
             if (below != null) below.FocusBehaviorRecursive = was;
             if (GodotObject.IsInstanceValid(before)) before!.GrabFocus();
+            // 底下那頁在這段時間換過內容，原本的按鈕已經不在；沒有焦點的話鍵盤與手把就動不了。
+            // 不挑輸入欄，手機會因此彈出鍵盤
+            else if (before != null) below?.FindChildren("*", "Button", true, false).OfType<Button>().FirstOrDefault(b => b.IsVisibleInTree() && !b.Disabled && b.FocusMode == Control.FocusModeEnum.All)?.GrabFocus();
         };
     }
 
