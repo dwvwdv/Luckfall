@@ -77,16 +77,31 @@ public partial class TitleBook(Settings settings) : Panel
             table.AddChild(way);
             table.AddChild(count);
         }
-        Action link = () => { };
-        if (career == null) box.AddChild(Beside(table));
-        else
+        (Control Feats, Button[] Demos) = FeatsCard();
+        (string Name, Control Page)[] tabs = career == null
+            ? [("稱號", table), ("場地絕活", Feats)]
+            : [("稱號", table), ("各職業成績", career), ("場地絕活", Feats)];
+        var (heads, pages) = Ui.Tabs(tabs);
+        box.AddChild(heads);
+        box.AddChild(Beside(pages));
+        // 清單在捲動區內，明確接好上下鄰居，方向鍵才不會在邊界提前跳到底部按鈕
+        for (int i = 0; i < Demos.Length - 1; i++)
         {
-            var (heads, pages) = Ui.Tabs(("稱號", table), ("各職業成績", career));
-            box.AddChild(heads);
-            box.AddChild(Beside(pages));
-            link = () => Link([.. heads.GetChildren().Cast<Button>()], pages.GetCurrentTabControl(), [.. box.GetChild(-1).GetChildren().OfType<Button>()]);
-            pages.TabChanged += _ => link();
+            Demos[i].FocusNeighborBottom = Demos[i].GetPathTo(Demos[i + 1]);
+            Demos[i + 1].FocusNeighborTop = Demos[i + 1].GetPathTo(Demos[i]);
         }
+        // 各職業成績的四欄間距較寬，明確接好左右順序，避免焦點被上下方的分頁或底部按鈕攔走
+        if (career != null)
+        {
+            Button[] masters = [.. career.FindChildren("*", "Button", owned: false).Cast<Button>()];
+            for (int i = 0; i < masters.Length - 1; i++)
+            {
+                masters[i].FocusNeighborRight = masters[i].GetPathTo(masters[i + 1]);
+                masters[i + 1].FocusNeighborLeft = masters[i + 1].GetPathTo(masters[i]);
+            }
+        }
+        Action link = () => Link([.. heads.GetChildren().Cast<Button>()], pages.GetCurrentTabControl(), [.. box.GetChild(-1).GetChildren().OfType<Button>()]);
+        pages.TabChanged += _ => link();
         Refresh();
         int all = All.Length + Titles.Mastery.Count;
         Button done = Ui.Button("完成", () => _close());
@@ -117,6 +132,71 @@ public partial class TitleBook(Settings settings) : Panel
             _earned.Add((name, "", mark));
             return Ui.Row(Shown(name, Pick(name)), mark);
         }
+    }
+
+    /// <summary>全部內建場地的絕活總覽：條件、單局最佳進度與直接看示範。寬高不超過現有分頁，不推擠試炸台。</summary>
+    private (Control Page, Button[] Demos) FeatsCard()
+    {
+        Dictionary<string, int> counts = SoloRecords.FeatCounts();
+        int total = Maps.All.Count;
+        int learned = Maps.All.Count(m => counts[m.Name] > 0);
+        int mastered = Maps.All.Count(m => counts[m.Name] >= Feat.Mastery(m));
+
+        var page = new VBoxContainer();
+        page.AddThemeConstantOverride("separation", 8);
+        page.AddChild(Ui.Centered($"學會 {learned}／{total}　練熟 {mastered}／{total}　全學會得「{Titles.Versatile}」", 24, learned == total ? Palette.Jade : Palette.Ink));
+
+        var list = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        list.AddThemeConstantOverride("separation", 6);
+        var demos = new Button[total];
+        for (int i = 0; i < total; i++)
+        {
+            ArenaMap map = Maps.All[i];
+            int times = counts[map.Name], mastery = Feat.Mastery(map);
+            bool expert = times >= mastery, skilled = times > 0;
+
+            var row = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            row.AddThemeConstantOverride("separation", 10);
+
+            Label name = Ui.Text(map.Name, 24, expert ? Palette.Cinnabar : skilled ? Palette.Jade : Palette.InkSoft);
+            (name.CustomMinimumSize, name.SizeFlagsVertical) = (new(88, 0), SizeFlags.ShrinkCenter);
+
+            Label how = Ui.Text(Feat.How(map), 24, skilled ? Palette.Ink : Palette.InkSoft);
+            (how.SizeFlagsHorizontal, how.SizeFlagsVertical, how.AutowrapMode) = (SizeFlags.ExpandFill, SizeFlags.ShrinkCenter, TextServer.AutowrapMode.Arbitrary);
+
+            Label mark = Ui.Text(expert ? "已練熟" : $"{times}／{mastery}", 24, expert ? Palette.Cinnabar : skilled ? Palette.Jade : Palette.InkSoft);
+            (mark.CustomMinimumSize, mark.HorizontalAlignment, mark.SizeFlagsVertical) = (new(78, 0), HorizontalAlignment.Right, SizeFlags.ShrinkCenter);
+
+            Button demo = demos[i] = Ui.Small("示範", () => AddChild(new FeatMenu(map)));
+            (demo.CustomMinimumSize, demo.SizeFlagsVertical) = (new(72, 0), SizeFlags.ShrinkCenter);
+            foreach (string state in (string[])["normal", "hover", "pressed"])
+                demo.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 10, 4));
+
+            row.AddChild(name);
+            row.AddChild(how);
+            row.AddChild(mark);
+            row.AddChild(demo);
+            list.AddChild(row);
+        }
+
+        // 留一點內距，首尾列與右側「示範」的焦點框才不會貼到捲動邊界
+        var pad = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        pad.AddThemeConstantOverride("margin_top", 4);
+        pad.AddThemeConstantOverride("margin_bottom", 4);
+        pad.AddThemeConstantOverride("margin_right", 6);
+        pad.AddChild(list);
+
+        // 總高度維持在 32 + 8 + 280 = 320 內，寬度下限 680 不超過稱號頁（682）
+        var scroll = new ScrollContainer
+        {
+            FollowFocus = true,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new(680, 280),
+        };
+        scroll.AddChild(pad);
+        page.AddChild(scroll);
+        return (page, demos);
     }
 
     /// <summary>得過的稱號靠左，方向鍵照位置找會直接跳過，所以接好上下的順序：分頁、稱號、底下那一排。</summary>

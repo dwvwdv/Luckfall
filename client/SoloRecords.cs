@@ -32,19 +32,21 @@ public static class SoloRecords
     }
 
     /// <summary>使出過絕活（<see cref="Feat"/>）的場地。</summary>
-    public static HashSet<string> Feats()
-    {
-        var file = new ConfigFile();
-        file.Load(Path);
-        return [.. Maps.All.Select(m => m.Name).Where(m => file.GetValue(Learned, m, 0).AsInt32() + Elsewhere.Sum("solo", Learned, m) > 0)];
-    }
+    public static HashSet<string> Feats() => [.. FeatCounts().Where(p => p.Value > 0).Select(p => p.Key)];
 
     /// <summary>一局裡使出夠多次（<see cref="Feat.Mastery"/>）、已經練熟的場地。</summary>
     public static HashSet<string> Masteries()
     {
+        Dictionary<string, int> counts = FeatCounts();
+        return [.. Maps.All.Where(m => counts[m.Name] >= Feat.Mastery(m)).Select(m => m.Name)];
+    }
+
+    /// <summary>每張內建場地的絕活單局最多使出過幾次，還沒學會是 0；別台裝置的成績也算進去。</summary>
+    public static Dictionary<string, int> FeatCounts()
+    {
         var file = new ConfigFile();
         file.Load(Path);
-        return [.. Maps.All.Where(m => Math.Max(file.GetValue(Learned, m.Name, 0).AsInt32(), Elsewhere.Most("solo", Learned, m.Name)) >= Feat.Mastery(m)).Select(m => m.Name)];
+        return Maps.All.ToDictionary(m => m.Name, m => FeatTimes(file, m.Name));
     }
 
     /// <summary>這張場地的絕活單局最多使出過幾次，還沒學會是 0。</summary>
@@ -52,8 +54,11 @@ public static class SoloRecords
     {
         var file = new ConfigFile();
         file.Load(Path);
-        return Math.Max(file.GetValue(Learned, place, 0).AsInt32(), Elsewhere.Most("solo", Learned, place));
+        return FeatTimes(file, place);
     }
+
+    private static int FeatTimes(ConfigFile file, string place) =>
+        Math.Max(file.GetValue(Learned, place, 0).AsInt32(), Elsewhere.Most("solo", Learned, place));
 
     /// <summary>記下這一局第幾次使出這張場地的絕活，留最多的一局。一使出就存，中途離開也算；連線時使出的也記在這裡。</summary>
     public static void KeepFeat(string place, int times)
