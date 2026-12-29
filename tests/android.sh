@@ -140,6 +140,24 @@ log | grep -q BACK_TAKEN || { echo "從沒有操作鈕的地方滑也被擋掉";
 clean
 }
 
+# 打到一半切出去，手機在背景把遊戲收掉；再打開要接著打
+killed() {
+launch
+sleep 15
+adb shell input tap $(at 236 385); sleep 4
+adb shell input tap $(at $((view / 2 + 150)) 665); sleep 30
+adb shell input keyevent HOME
+wait_for KEPT 20
+sleep 3
+adb shell am kill $app; sleep 2
+! adb shell pidof $app || { echo "遊戲沒有被收掉"; return 1; }
+adb shell am start -n $app/com.godot.game.GodotAppLauncher
+wait_for PICKED_UP 60
+sleep 2
+shot 28-picked-up
+clean
+}
+
 # 好友頁的「傳給朋友」要打開系統的分享清單
 share() {
 launch "--,--online=http://10.0.2.2:7350,--name=Phone"
@@ -344,6 +362,7 @@ clean
 
 part "用手指操作" fingers
 [ "$sdk" -lt 29 ] || { part "從螢幕邊緣推圓盤" edges; adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton; }
+part "被手機收掉後接著打" killed
 part "結算圖片存起來並分享" picture
 part "自動打完一場" demo
 [ "$sdk" -lt 30 ] || part "移除重裝後找回資料" backup
