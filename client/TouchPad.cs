@@ -126,10 +126,12 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
     {
         MouseFilter = MouseFilterEnum.Ignore;
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        if (!watching && !Arranging) Handheld.KeepEdges(true);
     }
 
     public override void _ExitTree()
     {
+        if (!watching && !Arranging) Handheld.KeepEdges(false);
         ReleaseAll();
         _stolen = false;
     }
