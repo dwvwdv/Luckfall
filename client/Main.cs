@@ -461,6 +461,9 @@ public partial class Main : Node
     /// <summary>這一局使出過了，今日差事要看；學會過的也算。</summary>
     private bool _skilled;
 
+    /// <summary>絕活記在哪張場地底下；今日場地每天分開記。</summary>
+    private string FeatPlace => _daily ?? _match!.Map.Name;
+
     /// <summary>這一局會記進「最近對局」，所以邊打邊錄；不記的是 null。</summary>
     private MatchTape.Recorder? _tape;
 
@@ -497,9 +500,11 @@ public partial class Main : Node
     {
         CloseMatchView();
         // 和單機成績一樣，特別玩法、自己做的場地與多人同機不算；連線也算。練熟的只有今日差事要用時才再看
-        string feat = _session?.Client.Watching == true || _dev.Demo || Crew > 1 || (_session?.Client.Twist ?? _rules.Twist) != Twist.None || !_settings.TutorialDone || SoloRecords.Masteries().Contains(_match!.Map.Name) && Errands.WantedPlace() != _match.Map ? "" : Feat.How(_match!.Map);
+        ArenaMap here = _match!.Map;
+        int known = SoloRecords.FeatTimes(FeatPlace), enough = Feat.Mastery(here);
+        string feat = _session?.Client.Watching == true || _dev.Demo || Crew > 1 || here.Look != here && _daily == null || (_session?.Client.Twist ?? _rules.Twist) != Twist.None || !_settings.TutorialDone || known >= enough && Errands.WantedPlace() != here ? "" : Feat.How(here);
         // 學會過的再寫出還要幾次才練熟
-        if (feat != "" && SoloRecords.Feats().Contains(_match!.Map.Name) && !SoloRecords.Masteries().Contains(_match.Map.Name)) feat += $"（一局 {Feat.Mastery(_match.Map)} 次就練熟）";
+        if (feat != "" && known > 0 && known < enough) feat += $"（一局 {enough} 次就練熟）";
         (_feat, _learned, _skilled) = (feat == "" ? null : new(_match!.Map, _match.LocalId), "", false);
         SetMenu(null);
         if (_session != null) Alert();
@@ -814,11 +819,11 @@ public partial class Main : Node
             if (_view.Praise is { } praise) _hud!.Praise(praise, _view.PraiseColor);
             if (_feat?.Step(now, _match.Events) == true && _session?.Client.Covered != true)
             {
-                string place = _match.Map.Name;
-                int times = _feat.Times, enough = Feat.Mastery(_match.Map);
-                bool expert = SoloRecords.Masteries().Contains(place), mastered = !expert && times >= enough;
+                string place = FeatPlace;
+                int times = _feat.Times, enough = Feat.Mastery(_match.Map), known = SoloRecords.FeatTimes(place);
+                bool expert = known >= enough, mastered = !expert && times >= enough;
                 if (mastered) _learned = "練熟";
-                else if (!SoloRecords.Feats().Contains(place)) _learned = "學會";
+                else if (known == 0) _learned = "學會";
                 SoloRecords.KeepFeat(place, times);
                 _skilled = true;
                 _hud!.Feat = expert || mastered ? "" : $"{Feat.How(_match.Map)}（這局 {times}／{enough} 次）";

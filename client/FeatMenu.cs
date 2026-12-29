@@ -23,7 +23,7 @@ public partial class FeatMenu(ArenaMap map) : Panel
         _close = Ui.Cover(this);
         VBoxContainer box = Ui.Screen(this);
         box.AddThemeConstantOverride("separation", 10);
-        box.AddChild(Ui.Centered($"{map.Name}的絕活", 36, Palette.Cinnabar));
+        box.AddChild(Ui.Centered($"{(map.Look == map ? map.Name : $"今日場地「{map.Name}」")}的絕活", 36, Palette.Cinnabar));
         box.AddChild(Ui.Centered($"{Feat.How(map)}，一局使出 {Feat.Mastery(map)} 次就練熟", 24, Palette.Ink));
         var frame = new SubViewportContainer { Stretch = true, MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new(800, 420) };
         frame.AddChild(_port);

@@ -1,6 +1,6 @@
 namespace Luckfall.Shared;
 
-/// <summary>每張內建場地一招絕活：用那張場地的特色炸到對手。只看快照與事件，不影響規則。</summary>
+/// <summary>每張場地一招絕活：用那張場地的特色炸到對手。只看快照與事件，不影響規則。</summary>
 public sealed class Feat
 {
     /// <summary>走過密道之後這麼多 tick 內都算剛出來。</summary>
@@ -50,6 +50,25 @@ public sealed class Feat
         new(Maps.CloudSea, "站在雲上，炸到也在雲上的對手", (f, h) => f.OnCloud(h.Me) && f.OnCloud(h.Foe), Mastery: 2),
     ];
 
+    /// <summary>不是內建的場地依機關借一招，排前面的比較做得到，先借；機關換了名字的，說明也跟著換。</summary>
+    private static readonly (string Tiles, ArenaMap From, string? How)[] Loans =
+    [
+        ("@", Maps.Grotto, null), ("|", Maps.Dyeworks, "炸倒屏風，同時炸到對手"), ("w", Maps.Ferry, null), ("*", Maps.CloudSea, null), ("~", Maps.FrozenRiver, null),
+        ("{}", Maps.Beacon, null), ("^", Maps.Lanterns, "飄在上升氣流裡時炸到對手"), ("><", Maps.Teahouse, "站在滾貨道上，炸到也在上面的對手"),
+        ("!", Maps.HotSpring, null), ("O", Maps.Stage, null),
+    ];
+
+    private static Rule? Find(ArenaMap map)
+    {
+        foreach (Rule r in All) if (r.Map == map) return r;
+        string tiles = string.Concat(map.Rows);
+        // 整張在水底時一定都在水裡，不能拿來當絕活
+        foreach ((string has, ArenaMap from, string? how) in Loans)
+            if (tiles.AsSpan().ContainsAny(has) && !(has == "w" && map.Sunken))
+                return Find(from) is { } lent ? lent with { How = how ?? lent.How } : null;
+        return Find(Maps.Leitai);
+    }
+
     private readonly ArenaMap _map;
     private readonly int _me;
     private readonly Rule? _rule;
@@ -61,14 +80,14 @@ public sealed class Feat
     public Feat(ArenaMap map, int me)
     {
         (_map, _me) = (map, me);
-        foreach (Rule r in All) if (r.Map == map) _rule = r;
+        _rule = Find(map);
     }
 
-    /// <summary>這張場地的絕活怎麼做；不是內建的場地沒有，為空字串。</summary>
-    public static string How(ArenaMap map) => All.FirstOrDefault(r => r.Map == map).How ?? "";
+    /// <summary>這張場地的絕活怎麼做。內建場地各有一招，其他場地依機關借一招。</summary>
+    public static string How(ArenaMap map) => Find(map)?.How ?? "";
 
-    /// <summary>一局裡使出幾次算練熟；沒有絕活的場地是 0。</summary>
-    public static int Mastery(ArenaMap map) => All.FirstOrDefault(r => r.Map == map).Mastery;
+    /// <summary>一局裡使出幾次算練熟。</summary>
+    public static int Mastery(ArenaMap map) => Find(map)?.Mastery ?? 0;
 
     /// <summary>每個 tick 呼叫一次，回傳這一刻有沒有使出絕活。</summary>
     public bool Step(MatchSnapshot now, IReadOnlyList<GameEvent> events)

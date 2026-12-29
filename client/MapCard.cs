@@ -110,9 +110,9 @@ public static partial class MapCard
         /// <summary>蓋在右上角的一個字的印章；沒有就不蓋。</summary>
         public string Seal { private get; init; } = "";
         /// <summary>學會這張場地的絕活，左上角也蓋個章。</summary>
-        public bool Skilled { private get; init; }
+        public bool Skilled { private get; set; }
         /// <summary>絕活練熟了，章換成金色。</summary>
-        public bool Expert { private get; init; }
+        public bool Expert { private get; set; }
         /// <summary>今天為什麼該去這張場地：「差事」或節日名，左下角蓋章；沒有就不蓋。</summary>
         public string Call { private get; init; } = "";
         /// <summary>選「隨機」時不會抽到，畫淡一點，右下角蓋章。</summary>

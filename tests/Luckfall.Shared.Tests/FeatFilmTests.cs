@@ -16,7 +16,8 @@ public class FeatFilmTests
     });
 
     [Fact]
-    public void Arenas_players_drew_have_nothing_to_show() => Assert.Null(FeatFilm.Shoot(new ArenaMap("廟埕", Maps.Courtyard.Rows), 1));
+    public void Made_arenas_have_something_to_show_too() =>
+        Assert.All(Enumerable.Range(1, 6), seed => Assert.NotNull(FeatFilm.Shoot(ArenaMaker.Make("今日", (ulong)seed).Build(), 1)));
 
     [Fact]
     public void Leaving_the_page_stops_the_search()
