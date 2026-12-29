@@ -145,6 +145,7 @@ func _back(times: int) -> void:
 			Input.parse_input_event(key)
 			await _wait(.05)
 		await _wait(.4)
+		_focus("%s，按返回之後" % _page)
 
 
 ## 疊在最上面的那一頁優先，所以從後面找起。
@@ -175,6 +176,28 @@ func _check(page: String) -> void:
 	_page = page
 	if root.get_visible_rect().size.y != DESKTOP.y: _fail("視窗大小不對：%s" % root.get_visible_rect().size)
 	_measure(root, root.get_visible_rect().grow(1))
+	_focus(page)
+
+
+## 只用方向鍵或手把，要選得到這一頁的每一顆按鈕。對局與多人同機的按鈕本來就不給選，各有自己的按鍵。
+func _focus(page: String) -> void:
+	var buttons: Array[Button] = []
+	_buttons(root, buttons)
+	buttons = buttons.filter(func(b: Button) -> bool: return b.get_focus_mode_with_override() == Control.FOCUS_ALL)
+	if buttons.is_empty(): return
+	var start := root.gui_get_focus_owner()
+	if start == null:
+		_fail("「%s」沒有選著的按鈕" % page)
+		return
+	var seen: Array[Control] = [start]
+	var next := 0
+	while next < seen.size():
+		for side: Side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			var to := seen[next].find_valid_focus_neighbor(side)
+			if to != null and not to in seen: seen.append(to)
+		next += 1
+	var lost: Array = buttons.filter(func(b: Button) -> bool: return not b in seen).map(func(b: Button) -> String: return b.text)
+	if not lost.is_empty(): _fail("「%s」用方向鍵選不到：%s" % [page, "、".join(lost)])
 
 
 func _measure(node: Node, screen: Rect2) -> void:
