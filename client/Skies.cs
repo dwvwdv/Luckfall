@@ -6,12 +6,12 @@ namespace Luckfall.Client;
 /// <summary>同一張場地每局的天候。只換遠景的顏色、飄落的東西與環境聲，人物、平台與玩法都不變。</summary>
 public static class Skies
 {
-    private static readonly string[] Names = ["平常", "細雨", "薄霧", "飄雪", "月夜", "流星", "鯨影", "皮影戲", "飛天", "祥龍"];
+    private static readonly string[] Names = ["平常", "細雨", "薄霧", "飄雪", "月夜", "流星", "鯨影", "皮影戲", "飛天", "祥龍", "雷雨"];
 
     /// <summary>這一局抽到的天候；重播與存成圖片時沿用同一個。</summary>
     public static Weather Today { get; set; }
 
-    /// <summary>這張場地除了平常的樣子還會有什麼天候；茶樓沒有，水底、戲台、石窟與除夕各只有自己的一種。</summary>
+    /// <summary>這張場地除了平常的樣子還會有什麼天候；水底、戲台、石窟、除夕與茶樓各只有自己的一種。</summary>
     public static Weather[] Of(ArenaMap map)
     {
         if (map.Sunken) return [Weather.Whale];
@@ -28,6 +28,7 @@ public static class Skies
         if (look == Maps.Stage) return [Weather.ShadowPlay];
         if (look == Maps.Grotto) return [Weather.Apsara];
         if (look == Maps.NewYearEve) return [Weather.Dragon];
+        if (look == Maps.Teahouse) return [Weather.Storm];
         return [];
     }
 
@@ -76,6 +77,7 @@ public static class Skies
         Weather.Rain => new(.84f, .9f, .96f),
         Weather.Snow => new(.84f, .89f, .97f),
         Weather.Night => new(.32f, .38f, .6f),
+        Weather.Storm => new(.8f, .84f, .92f),
         _ => Colors.White,
     };
 
@@ -95,7 +97,7 @@ public static class Skies
 
     public static Tune Tune(Art.Theme theme, Weather w) => w == Weather.Night && !theme.Flowing && !theme.Festive ? Client.Tune.Night : theme.Tune;
 
-    public static string Ambience(Art.Theme theme, Weather w) => w switch { Weather.Rain => "rain", Weather.Snow => "wind", Weather.Night when theme.Ambience == "birds" => "crickets", _ => theme.Ambience };
+    public static string Ambience(Art.Theme theme, Weather w) => w switch { Weather.Rain or Weather.Storm => "rain", Weather.Snow => "wind", Weather.Night when theme.Ambience == "birds" => "crickets", _ => theme.Ambience };
 }
 
 /// <summary>遠景前面緩緩飄過的薄霧，在平台與人物後面，所以平台反而更清楚。</summary>
@@ -525,6 +527,63 @@ public sealed partial class ShadowPlayView : Control
                 Vector2 at = (new Vector2(x, Ground - 20) + way * (10 + open * 34)).Round();
                 DrawRect(new Rect2(at - Vector2.One * 3, new(6, 6)), new(Ink, Ink.A * (1 - open)));
             }
+        }
+    }
+}
+
+/// <summary>雷雨：茶樓外頭下著大雨，月洞門外看得到雨，窗紙偶爾被閃電照亮。屋裡不淋雨，地面照常。</summary>
+public sealed partial class StormView : Node2D
+{
+    private const float Every = 9.5f;
+    /// <summary>月洞門外的院子在遠景圖上的位置。</summary>
+    private static readonly Rect2 Door = new(294, 247, 52, 82);
+    private static readonly Color Dim = new(.3f, .38f, .52f, .5f), Flash = new(.86f, .93f, 1), Drop = new(.8f, .88f, .96f, .5f);
+    private readonly ImageTexture _panes;
+    private float _time = Every - 4;
+
+    public StormView()
+    {
+        Image image = Art.ThemeOf(Maps.Teahouse).Backdrop.GetImage();
+        if (image.IsCompressed()) image.Decompress();
+        (int wide, int tall) = (image.GetWidth(), image.GetHeight());
+        var pixels = new byte[wide * tall * 2];
+        for (int y = 0; y < tall; y++)
+            for (int x = 0; x < wide; x++)
+            {
+                Color c = image.GetPixel(x, y);
+                pixels[(y * wide + x) * 2] = 255;
+                // 窗紙是整張圖裡最亮的一塊
+                if (c.R > .8f && c.G > .66f) pixels[(y * wide + x) * 2 + 1] = 255;
+            }
+        _panes = ImageTexture.CreateFromImage(Image.CreateFromData(wide, tall, false, Image.Format.La8, pixels));
+    }
+
+    public override void _Process(double delta)
+    {
+        _time += (float)delta;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        int turn = (int)(_time / Every);
+        // 每次早晚不同；先亮一下，再慢慢暗掉。只有窗紙與門外亮，不會整個畫面閃
+        float since = _time - turn * Every - turn * 7 % 5 * .8f, bolt = since < 0 ? 0 : since < .1f ? .5f : since < .2f ? .15f : Mathf.Max(0, .75f - (since - .2f) * 1.1f);
+        DrawRect(Door, new(Dim, .35f));
+        for (int i = 0; i < 26; i++)
+        {
+            float fall = (_time * (1.9f + i % 3 * .3f) + i * .618f) % 1;
+            var at = new Vector2(Door.Position.X + 1 + i * 17 % 50, Door.Position.Y + fall * (Door.Size.Y - 7));
+            DrawRect(new Rect2(at.Round(), new(1, 6)), Drop);
+        }
+        DrawRect(Door, new(Flash, bolt * .45f));
+        // 遠景鏡射鋪開，最多只看得到第一張再多一點
+        for (int copy = 0; copy < 2; copy++)
+        {
+            Vector2 size = _panes.GetSize();
+            var to = new Rect2(copy * size.X, 0, copy == 1 ? -size.X : size.X, size.Y);
+            DrawTextureRect(_panes, to, false, Dim);
+            if (bolt > 0) DrawTextureRect(_panes, to, false, new(Flash, bolt));
         }
     }
 }
