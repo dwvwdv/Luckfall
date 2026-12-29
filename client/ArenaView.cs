@@ -666,33 +666,17 @@ public partial class Backdrop(ArenaMap map) : Node2D
 
     public override void _Ready()
     {
-        if (_weather == Weather.Night)
+        AddChild(_sky);
+        Node? show = _weather switch
         {
-            AddChild(_sky);
-            _sky.AddChild(new MoonView(map));
-        }
-        if (_weather == Weather.Meteor)
-        {
-            AddChild(_sky);
-            _sky.AddChild(new MeteorView(map));
-        }
-        if (PasserView.For(_weather) is { } passer)
-        {
-            AddChild(_sky);
-            _sky.AddChild(passer);
-        }
-        if (_weather == Weather.ShadowPlay)
-        {
-            AddChild(_sky);
-            _sky.AddChild(new ShadowPlayView());
-        }
-        if (_weather == Weather.Storm)
-        {
-            AddChild(_sky);
-            _sky.AddChild(new StormView());
-        }
+            Weather.Night => new MoonView(map),
+            Weather.Meteor => new MeteorView(map),
+            Weather.ShadowPlay => new ShadowPlayView(),
+            Weather.Storm => new StormView(),
+            _ => PasserView.For(_weather),
+        };
+        if (show != null) _sky.AddChild(show);
         if (!_theme.Fireworks.HasArea()) return;
-        if (_sky.GetParent() == null) AddChild(_sky);
         float wide = _theme.Backdrop.GetSize().X;
         for (int i = 0; i < 3; i++)
         {
