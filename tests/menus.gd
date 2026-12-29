@@ -118,6 +118,15 @@ func _run() -> void:
 		await _open("加入 2P", "大廳，2P")
 		await _back(1)
 		await _open("2P：", "大廳，2P 已加入")
+		await _start(5)
+		_check("大廳，三人同機")
+		if _find("3P 離開") == null: _fail("手把按 Start，3P 沒有加入")
+		await _start(6)
+		_check("大廳，四人同機")
+		if _find("4P 離開") == null: _fail("手把按 Start，4P 沒有加入")
+		await _start(5)
+		if _find("4P 離開") != null or _find("3P 離開") == null: _fail("3P 離開後，4P 沒有遞補")
+		await _open("3P 離開", "大廳，2P 還在")
 		await _open("2P 離開", "大廳")
 	for twist: String in TWISTS:
 		await _open("玩法：", "大廳，選玩法")
@@ -285,6 +294,18 @@ func _unplug() -> void:
 		await _wait(.05)
 	Input.joy_connection_changed.emit(0, false)
 	await _wait(.3)
+
+
+## 這支手把按一下 Start。
+func _start(device: int) -> void:
+	for down: bool in [true, false]:
+		var press := InputEventJoypadButton.new()
+		press.device = device
+		press.button_index = JOY_BUTTON_START
+		press.pressed = down
+		Input.parse_input_event(press)
+		await _wait(.05)
+	await _wait(.5)
 
 
 ## 手機在背景把遊戲收掉，再打開要接著打。

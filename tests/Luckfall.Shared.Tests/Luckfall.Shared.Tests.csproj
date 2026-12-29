@@ -19,6 +19,7 @@
     <Compile Include="../../client/IMatchSource.cs" Link="IMatchSource.cs" />
     <Compile Include="../../client/DodgeWatch.cs" Link="DodgeWatch.cs" />
     <Compile Include="../../client/Streak.cs" Link="Streak.cs" />
+    <Compile Include="../../client/Pace.cs" Link="Pace.cs" />
     <Compile Include="../../client/Errand.cs" Link="Errand.cs" />
     <Compile Include="../../client/Festival.cs" Link="Festival.cs" />
     <Compile Include="../../client/Ripples.cs" Link="Ripples.cs" />

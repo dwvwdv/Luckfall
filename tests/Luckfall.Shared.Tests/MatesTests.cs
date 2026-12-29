@@ -119,6 +119,18 @@ public class MatesTests
         }
     }
 
+    [Theory]
+    [InlineData("小明", "小明2")]
+    [InlineData("福星27", "福星27-2")]
+    public void Same_name_gets_a_number_that_reads_as_one(string name, string second)
+    {
+        var net = new Net(backend: true);
+        NetClient first = net.Join($"{name}@ABCD").Client;
+        net.Join(Mates.Ticket(first.Token));
+        net.Tick();
+        Assert.Equal([name, second], first.Lobby!.Seats.Select(s => s.Name));
+    }
+
     [Fact]
     public void Leader_brings_at_most_three_and_a_mate_brings_nobody()
     {
@@ -170,38 +182,38 @@ public class MatesTests
     }
 
     [Theory]
-    [InlineData(Twist.None)]
-    [InlineData(Twist.Night)]
-    public void Both_people_move_without_delay_on_one_screen(Twist twist)
+    [InlineData(Twist.None, 2)]
+    [InlineData(Twist.Night, 2)]
+    [InlineData(Twist.None, 4)]
+    [InlineData(Twist.Night, 4)]
+    public void Everyone_moves_without_delay_on_one_screen(Twist twist, int people)
     {
         var net = new Net();
-        NetClient first = net.Join("").Client, mate = net.Join(Mates.Ticket(first.Token)).Client;
+        NetClient first = net.Join("").Client;
+        NetClient[] all = [first, .. Enumerable.Range(1, people - 1).Select(_ => net.Join(Mates.Ticket(first.Token)).Client)];
         first.SetRoom(first.Lobby!.Settings with { Twist = twist });
-        first.Pick(Profession.ShadowPuppeteer);
-        mate.Pick(Profession.ShadowPuppeteer);
+        foreach (NetClient c in all) c.Pick(Profession.ShadowPuppeteer);
         net.Tick();
-        first.SetReady(true);
-        mate.SetReady(true);
+        foreach (NetClient c in all) c.SetReady(true);
         var rng = new DetRandom(9);
         int bombs = 0, together = 0;
         for (int i = 0; i < 1500; i++)
         {
             net.Tick();
-            first.Step((Buttons)rng.Range(0, 127));
-            mate.Step((Buttons)rng.Range(0, 127));
-            if (first.Current is not { } shown || mate.Current is not { } his) continue;
-            int a = first.LocalId, b = mate.LocalId;
-            Assert.NotEqual(a, b);
+            foreach (NetClient c in all) c.Step((Buttons)rng.Range(0, 127));
+            if (first.Current is not { } shown || all.Any(c => c.Current == null)) continue;
+            int[] us = [.. all.Select(c => c.LocalId)];
+            Assert.Equal(people, us.Distinct().Count());
             int seen = shown.Players.Count(p => !Night.Hides(p.Pos));
-            Mates.Join(shown, his, b);
-            Mates.Blur(shown, [a, b]);
-            Assert.Equal(his.Players[b].Pos, shown.Players[b].Pos);
+            for (int n = 1; n < people; n++) Mates.Join(shown, all[n].Current!, us[n], n);
+            Mates.Blur(shown, us);
+            for (int n = 1; n < people; n++) Assert.Equal(all[n].Current!.Players[us[n]].Pos, shown.Players[us[n]].Pos);
             Assert.True(shown.Players.Count(p => !Night.Hides(p.Pos)) >= seen);
             Assert.Equal(shown.Bombs.Length, shown.Bombs.Select(x => x.Id).Distinct().Count());
             Assert.Equal(shown.Decoys.Length, shown.Decoys.Select(x => x.Id).Distinct().Count());
-            Assert.DoesNotContain(shown.Decoys, d => (d.OwnerId == a || d.OwnerId == b) && d.Known);
-            bombs += shown.Bombs.Count(x => x.OwnerId == b);
-            if (shown.Bombs.Any(x => x.OwnerId == a) && shown.Bombs.Any(x => x.OwnerId == b)) together++;
+            Assert.DoesNotContain(shown.Decoys, d => us.Contains(d.OwnerId) && d.Known);
+            bombs += shown.Bombs.Count(x => x.OwnerId == us[^1]);
+            if (us.All(id => shown.Bombs.Any(x => x.OwnerId == id))) together++;
         }
         Assert.True(bombs > 0 && together > 0);
     }

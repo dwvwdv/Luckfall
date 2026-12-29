@@ -8,11 +8,12 @@ public class GuardTests
     public void One_address_cannot_hold_every_seat_but_others_still_get_in()
     {
         var guard = new ConnectionGuard(new());
-        for (int c = 0; c < 8; c++) Assert.True(guard.Accept(c, "1.1.1.1"));
-        Assert.False(guard.Accept(8, "1.1.1.1"));
-        Assert.True(guard.Accept(9, "2.2.2.2"));
+        int most = new GuardConfig().MaxPerAddress;
+        for (int c = 0; c < most; c++) Assert.True(guard.Accept(c, "1.1.1.1"));
+        Assert.False(guard.Accept(100, "1.1.1.1"));
+        Assert.True(guard.Accept(101, "2.2.2.2"));
         guard.Closed(0);
-        Assert.True(guard.Accept(10, "1.1.1.1"));
+        Assert.True(guard.Accept(102, "1.1.1.1"));
     }
 
     [Fact]
