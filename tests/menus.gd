@@ -21,7 +21,8 @@ func _run() -> void:
 	# 沒有畫面時引擎會在第一格把視窗縮成 64x64，等它縮完再設
 	await _wait(.1)
 	root.size = PHONE if phone else DESKTOP
-	_seed_career()
+	var online := "--pages=online" in OS.get_cmdline_user_args()
+	if online: _seed_career()
 	_seed_journal()
 	# 當成很後面的版本，「新東西」才會是還沒出版的那一筆：各線都會往裡面加字，擠出畫面要在出版前發現
 	ProjectSettings.set_setting("application/config/version", "99.0.0")
@@ -30,7 +31,7 @@ func _run() -> void:
 	# 第一次打開時可能疊著「新東西」
 	if _find("知道了"): await _open("知道了", "主頁")
 	_check("主頁")
-	if "--pages=online" in OS.get_cmdline_user_args():
+	if online:
 		await _online()
 		print("MENUS_FAILED" if _failed else "MENUS_OK")
 		quit(1 if _failed else 0)
@@ -45,8 +46,16 @@ func _run() -> void:
 	await _open("自己試試", "自己試試")
 	await _back(3)
 
+	# 還沒打過任何一局時也要看得到「場地絕活」，且不能把稱號頁撐大
+	await _open("稱號簿", "稱號簿（未開局）")
+	for tab: String in ["稱號", "場地絕活"]: await _open(tab, "稱號簿（未開局）・" + tab)
+	await _back(1)
+
+	_seed_career()
+	_seed_feats()
 	await _open("稱號簿", "稱號簿")
-	for tab: String in ["稱號", "各職業成績"]: await _open(tab, "稱號簿・" + tab)
+	for tab: String in ["稱號", "各職業成績", "場地絕活"]: await _open(tab, "稱號簿・" + tab)
+	await _check_feats_scroll()
 	await _open("最近對局", "最近對局")
 	for tab: String in ["單機", "連線", "全部"]: await _open(tab, "最近對局・" + tab)
 	await _back(1)
@@ -119,6 +128,62 @@ func _seed_career() -> void:
 	file.save(PATH)
 
 
+## 預先寫入部分學會、部分練熟的絕活紀錄，驗證三種狀態顯示與版面寬度。
+func _seed_feats() -> void:
+	const PATH := "user://solo.cfg"
+	var file := ConfigFile.new()
+	file.load(PATH)
+	var sample := {"廟埕": 1, "市集": 3, "茶樓": 2, "戲台": 2, "染坊": 5, "冰河": 2, "雲海": 2}
+	for place: String in sample:
+		if not file.has_section_key("feat", place): file.set_value("feat", place, sample[place])
+	file.save(PATH)
+
+
+## 用方向鍵往下走完整份「場地絕活」清單：確認會跟著捲動，且最後一列能走到底部按鈕。
+func _check_feats_scroll() -> void:
+	var scroll := _find_scroll(root)
+	if scroll == null:
+		_fail("「稱號簿・場地絕活」找不到捲動清單")
+		return
+	var demos: Array[Button] = []
+	_buttons(scroll, demos)
+	if demos.is_empty():
+		_fail("「稱號簿・場地絕活」清單裡沒有示範按鈕")
+		return
+	var tab := _find("場地絕活")
+	if tab: tab.grab_focus()
+	await _wait(.05)
+	# 從分頁列往下走到最後一列「示範」，再按一下要進到底部按鈕
+	for i: int in demos.size():
+		await _tap(KEY_DOWN)
+	if root.gui_get_focus_owner() != demos[-1]:
+		_fail("「稱號簿・場地絕活」按方向鍵走不到最後一列")
+	if scroll.scroll_vertical <= 0:
+		_fail("「稱號簿・場地絕活」走到清單底部時沒有捲動")
+	await _tap(KEY_DOWN)
+	var foot := root.gui_get_focus_owner()
+	if not (foot is Button and foot.text == "完成"):
+		_fail("「稱號簿・場地絕活」最後一列往下沒走到底部按鈕")
+
+
+func _find_scroll(node: Node) -> ScrollContainer:
+	if node is ScrollContainer and node.is_visible_in_tree(): return node
+	for child: Node in node.get_children():
+		var found := _find_scroll(child)
+		if found != null: return found
+	return null
+
+
+func _tap(code: Key) -> void:
+	for down: bool in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = code
+		key.physical_keycode = code
+		key.pressed = down
+		Input.parse_input_event(key)
+		await _wait(.02)
+
+
 ## 預先放滿 12 筆最長的最近對局並附上一筆有「重看」的假錄影，確保滿表加上摘要仍放得進畫面。
 func _seed_journal() -> void:
 	const PATH := "user://journal.cfg"
@@ -152,7 +217,7 @@ func _open(text: String, page: String) -> void:
 		_fail("「%s」找不到「%s」這顆按鈕" % [_page, text])
 		return
 	if button.toggle_mode: button.button_pressed = true
-	else: button.pressed.emit()
+	button.pressed.emit()
 	await _wait(.5)
 	await _loaded(page)
 	_check(page)
