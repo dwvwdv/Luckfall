@@ -31,6 +31,56 @@ public partial class NetSession(string host, int port, Settings settings, string
 
     public NetSession() : this("127.0.0.1", 7777, new(), null, "") { }
 
+    /// <summary>用同一台電腦一起進房的 2P；他有自己的連線與座位，見 <see cref="Mates"/>。沒有就是 null。</summary>
+    public NetSession? Mate { get; private set; }
+    /// <summary>2P 這一步按的鍵，在 <see cref="Step"/> 之前給。</summary>
+    public Buttons MateInput { private get; set; }
+    /// <summary>自己就是別人帶進來的 2P。</summary>
+    private bool _second;
+    /// <summary>2P 為什麼進不來或離開了；沒有問題是空字串。</summary>
+    public string MateTrouble { get; private set; } = "";
+    private double _mateCheck, _mateLate;
+
+    /// <summary>2P 也進這間房，坐在旁邊一起玩。</summary>
+    public void Bring(Profession profession)
+    {
+        if (Mate != null || _client.Token == 0) return;
+        MateTrouble = "";
+        CouchPilot.Pair();
+        // 名字和 1P 一樣，伺服器會自己加上編號
+        Mate = new(host, port, new() { PlayerName = settings.PlayerName, Profession = profession }, nameOverride, room, Mates.Ticket(_client.Token), cert) { _second = true };
+        AddChild(Mate);
+    }
+
+    public void Leave(string trouble = "")
+    {
+        MateTrouble = trouble;
+        Mate?.QueueFree();
+        Mate = null;
+    }
+
+    /// <summary>這一局坐在這台電腦前的人，依 1P、2P 的順序。</summary>
+    public int[] Us => Mate is { _client: { State: NetState.Playing, Watching: false } his } && !_client.Watching && his.LocalId != LocalId ? [LocalId, his.LocalId] : [LocalId];
+
+    /// <summary>1P 的這局開始了，2P 的開局訊息還在路上；等一下再把畫面打開，才知道哪一個是他。</summary>
+    public bool Gathering => Mate is { Failure: null, Reconnecting: false } && _mateLate is > 0 and < 1;
+
+    private bool MateBehind => _client.State == NetState.Playing && _client.Current == null && Mate!._client is var his && (his.State != NetState.Playing || his.Current?.Phase == MatchPhase.Finished);
+
+    /// <summary>準備與觀戰都跟著 1P，2P 不必另外按。</summary>
+    private void MindMate(double delta)
+    {
+        if (Mate == null) return;
+        if (Mate.Failure is { } reason) { Leave(reason); return; }
+        _mateLate = MateBehind ? _mateLate + delta : 0;
+        if ((_mateCheck += delta) < .2) return;
+        _mateCheck = 0;
+        if (_client.State != NetState.Lobby || Mate._client.State != NetState.Lobby || _client.Lobby is not { } mine || Mate._client.Lobby is not { } his) return;
+        LobbySeat me = mine.Seats[mine.LocalSeat], him = his.Seats[his.LocalSeat];
+        if (me.Rest != him.Rest) Mate._client.Rest(me.Rest);
+        else if (me.Ready != him.Ready) Mate._client.SetReady(me.Ready);
+    }
+
     /// <summary>一開始就用這個座位憑證回到進行中的對局；0 表示新加入。</summary>
     public ulong Seat { private get; init; }
     /// <summary>對局中把座位記在本機，遊戲關掉後還回得來。</summary>
@@ -53,7 +103,8 @@ public partial class NetSession(string host, int port, Settings settings, string
     public bool Settled { get; set; }
     public ArenaMap Map => _client.Map;
     public int LocalId => _client.LocalId;
-    public MatchSnapshot? Current => _client.Current;
+    /// <summary>有 2P 時已經併入他那邊看到的。</summary>
+    public MatchSnapshot? Current { get => _client.Current == null ? null : field; private set; }
     public IReadOnlyList<GameEvent> Events => _client.Events;
     public IReadOnlyList<Shout> Said => _client.Said;
     /// <summary>無法繼續時的原因；null 表示仍在運作。</summary>
@@ -66,7 +117,7 @@ public partial class NetSession(string host, int port, Settings settings, string
     /// <summary>區網房主離開了，留下來的人可以接著玩；不適用時是 null。</summary>
     public Succession? Heirs { get; private set; }
     /// <summary>和區網房主斷線了，還在試著接回；這時不想等的人也可以接手。</summary>
-    public Succession? Stranded => _retries > 0 && cert == "" ? Succession.Of(_lastLobby, false) : null;
+    public Succession? Stranded => _retries > 0 && cert == "" && !_second ? Succession.Of(_lastLobby, false) : null;
     /// <summary>斷線期間聽著有沒有同房的人已經接手。</summary>
     private LanBrowser? _browser;
     /// <summary>已經有人接手，新房間的位址。</summary>
@@ -137,6 +188,7 @@ public partial class NetSession(string host, int port, Settings settings, string
     public override void _Process(double delta)
     {
         if (Failure != null) return;
+        MindMate(delta);
         if (Stranded != null != (_browser != null))
         {
             _browser?.QueueFree();
@@ -231,7 +283,26 @@ public partial class NetSession(string host, int port, Settings settings, string
         Open(_client.Token);
     }
 
-    public void Step(Buttons local) => _client.Step(local);
+    public void Step(Buttons local)
+    {
+        _client.Step(local);
+        Current = _client.Current;
+        if (Mate is not { } mate) return;
+        mate.Step(MateInput);
+        if (Current is not { } shown || mate.Current is not { } his || Us is not { Length: > 1 } us || his.Players.Length != shown.Players.Length || Math.Abs(his.Tick - shown.Tick) > 2 * MatchConfig.TickRate) return;
+        Mates.Join(shown, his, us[1]);
+        Mates.Blur(shown, us);
+    }
+
+    /// <summary>這個人的技能還要幾個 tick；只知道坐在這裡的人。</summary>
+    public int Cooldown(int id) => id == LocalId ? Current?.SkillCooldown ?? 0 : Mate is { } mate && mate.LocalId == id ? mate.Current?.SkillCooldown ?? 0 : 0;
+
+    /// <summary>結算時兩個人一起按「再來一局」。</summary>
+    public void Again()
+    {
+        _client.SetReady(true);
+        Mate?._client.SetReady(true);
+    }
 
     public void Say(int line) => _client.Say(line);
 

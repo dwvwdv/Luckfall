@@ -38,6 +38,8 @@ public sealed class DevOptions
     public int? MatchSeconds { get; private init; }
     /// <summary>連線展示模式等大廳到齊幾人才準備。</summary>
     public int ReadyAt { get; private init; }
+    /// <summary>連線時自動帶 2P 進房。</summary>
+    public bool Mate { get; private init; }
     /// <summary>分隊對戰；沒指定就照設定。</summary>
     public bool? Teams { get; private init; }
     /// <summary>指定天候；沒指定就用抽的。</summary>
@@ -55,6 +57,7 @@ public sealed class DevOptions
         return new()
         {
             Demo = args.Contains("--demo"),
+            Mate = args.Contains("--mate"),
             Seed = ulong.TryParse(Get("seed"), out ulong s) ? s : null,
             Speed = double.TryParse(Get("speed"), out double v) ? v : 1,
             QuitOnFinish = args.Contains("--quit-on-finish"),

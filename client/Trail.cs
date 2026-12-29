@@ -118,10 +118,11 @@ public partial class TrailMenu(Settings settings, Trail trail) : Panel
     private const int RightWidth = 480;
     private readonly StyleBox _card = Ui.Skin("card", 8), _inset = Ui.Skin("inset", 8);
     private readonly PanelContainer[] _stops = new PanelContainer[Trail.Stages.Length];
+    private readonly Button[] _covers = new Button[Trail.Stages.Length];
     private readonly HashSet<string> _feats = SoloRecords.Feats(), _experts = SoloRecords.Masteries();
     private readonly Label _stage = Ui.Text("", 36, Palette.Cinnabar), _place = Ui.Text("", 36, Palette.Ink),
         _tag = Ui.Text("", 24, Palette.InkSoft), _info = Ui.Text("", 24, Palette.Ink), _blurb = Ui.Text("", 24, Palette.InkSoft);
-    private readonly MapCard.Thumb _thumb = new(6, 26) { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+    private readonly MapCard.Thumb _thumb = new(6, 24) { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
     private Button _start = null!;
     private int _shown;
 
@@ -134,6 +135,8 @@ public partial class TrailMenu(Settings settings, Trail trail) : Panel
     public override void _Ready()
     {
         VBoxContainer box = Ui.Screen(this);
+        // 手機上的按鈕比較高，用預設的間隔會超出畫面
+        box.AddThemeConstantOverride("separation", 8);
         box.AddChild(Ui.Centered("闖關", 48, Palette.Cinnabar));
         HBoxContainer road = Ui.Row([.. Enumerable.Range(0, Trail.Stages.Length).Select(Stop)]);
         road.AddThemeConstantOverride("separation", 8);
@@ -158,7 +161,7 @@ public partial class TrailMenu(Settings settings, Trail trail) : Panel
         meta.AddThemeConstantOverride("separation", 8);
         right.AddChild(meta);
         // 說明最長的比縮圖寬，折行才不會把紙牌撐大；留好兩行，換關時版面不變
-        (_blurb.AutowrapMode, _blurb.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(RightWidth, 60));
+        (_blurb.AutowrapMode, _blurb.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(RightWidth, 68));
         right.AddChild(_blurb);
 
         HBoxContainer body = Ui.Row(left, right);
@@ -184,6 +187,12 @@ public partial class TrailMenu(Settings settings, Trail trail) : Panel
         row.AddChild(_start);
         box.AddChild(row);
         ShowStage(trail.Passed);
+        // 九站一路接著選；讓引擎自己找的話，底下的按鈕有時比隔壁那站近，會跳過去
+        for (int i = 1; i < _covers.Length; i++)
+        {
+            _covers[i].FocusNeighborLeft = _covers[i].GetPathTo(_covers[i - 1]);
+            _covers[i - 1].FocusNeighborRight = _covers[i - 1].GetPathTo(_covers[i]);
+        }
         _start.GrabFocus();
     }
 
@@ -229,7 +238,7 @@ public partial class TrailMenu(Settings settings, Trail trail) : Panel
         PanelContainer stop = Ui.Plate(words, next ? "card" : "inset", 8);
         stop.CustomMinimumSize = new(116, 0);
         int stage = i;
-        Ui.Cover(stop, () => ShowStage(stage));
+        _covers[i] = Ui.Cover(stop, () => ShowStage(stage));
         return _stops[i] = stop;
     }
 

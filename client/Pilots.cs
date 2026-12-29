@@ -52,6 +52,9 @@ public sealed class CouchPilot(int seat) : IPilot
     public static int[] Roster() => [.. Joined];
     public static string People(int count) => $"{"一兩三四"[count - 1]}人";
 
+    /// <summary>只留 1P 與 2P，手把都分給他們。</summary>
+    public static void Pair() => Joined.Clear();
+
     /// <summary>這支手把加入，已經加入的就退出。回傳人數有沒有變。</summary>
     public static bool Toggle(int pad)
     {

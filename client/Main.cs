@@ -189,17 +189,22 @@ public partial class Main : Node
 
     /// <summary>多人同機各贏幾局；從單機頁重新進入或有人加入退出時重算。</summary>
     private readonly int[] _duel = new int[CouchPilot.Most];
+    /// <summary>分成兩隊時紅隊與藍隊各贏幾局。</summary>
+    private readonly int[] _rivals = new int[2];
     /// <summary>記下目前這輪勝場對應的 3P、4P 手把順序，座位換人時歸零。</summary>
     private int[] _duelRoster = [];
     /// <summary>接下來的單機要幾個人一起玩。</summary>
     private bool _couch;
     /// <summary>2P 起每個人的按鍵；只有多人同機的對局裡才有。</summary>
     private InputLatch[] _guests = [];
-    private int Crew => _guests.Length + 1;
+    /// <summary>這一局坐在這台電腦前的人，依 1P、2P 的順序。</summary>
+    private int[] _us = [0];
+    private int Crew => _us.Length;
 
     private void ResetDuel()
     {
         Array.Clear(_duel);
+        Array.Clear(_rivals);
         _duelRoster = [];
     }
 
@@ -219,7 +224,7 @@ public partial class Main : Node
     {
         _couch = true;
         int[] roster = CouchPilot.Roster();
-        if (!_duelRoster.SequenceEqual(roster)) { Array.Clear(_duel); _duelRoster = roster; }
+        if (!_duelRoster.SequenceEqual(roster)) { ResetDuel(); _duelRoster = roster; }
         if (_settings.Couch == CouchMode.Trail) StartTrail(new(true), ShowCouch, StartCouch);
         else StartSolo();
     }
@@ -393,8 +398,11 @@ public partial class Main : Node
         _rules = (_dev.MatchSeconds ?? (trail != null ? Trail.Seconds : _settings.MatchSeconds), _dev.Bots ?? trail?.Now.Level ?? _settings.BotLevel, trail?.Now.Twist ?? _twists.Next(twist));
         bool couch = trail?.Pair ?? _couch;
         if (couch) (_keys, _guests) = (new(new CouchPilot(0)), [.. Enumerable.Range(1, CouchPilot.Crew - 1).Select(i => new InputLatch(new CouchPilot(i)))]);
-        _match = new LocalMatch(map, couch ? CouchMenu.Players(_settings) : trail != null ? Trail.Players : _settings.PlayerCount, _dev.Profession ?? _settings.Profession,
-            _rules.Level, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, _rules.Twist.Apply(Length(_rules.Seconds)), couch ? _settings.Couch == CouchMode.Allies : trail == null && (_dev.Teams ?? _settings.Teamed), couch ? _settings.Guests[..(CouchPilot.Crew - 1)] : null);
+        _us = [.. Enumerable.Range(0, _guests.Length + 1)];
+        int players = couch ? CouchMenu.Players(_settings) : trail != null ? Trail.Players : _settings.PlayerCount;
+        bool teamed = !couch && trail == null && (_dev.Teams ?? _settings.Teamed);
+        _match = new LocalMatch(map, players, _dev.Profession ?? _settings.Profession,
+            _rules.Level, _dev.Seed ?? (ulong)Random.Shared.NextInt64(), _dev.Demo, _rules.Twist.Apply(Length(_rules.Seconds)), CouchMenu.Sides(couch ? _settings.Couch : teamed ? CouchMode.Allies : CouchMode.Duel, players), couch ? _settings.Guests[..(CouchPilot.Crew - 1)] : null);
     }
 
     /// <param name="inherited">接手的房間，照原本的設定開。</param>
@@ -427,7 +435,7 @@ public partial class Main : Node
         AddChild(_session);
         _match = _session;
         // 開著選單或疊在大廳上的頁面時，Enter 仍是按下按鈕
-        AddChild(_chat = new(_session, () => _menuOpen || _menu?.GetChildren().Any(c => c is ControlsMenu or InvitePanel or LobbyMenu.ArenaPicker or TwistMenu or DemoMenu) == true, () => _menu?.GetChildren().Any(c => c is Practice or DemoMenu) == true,
+        AddChild(_chat = new(_session, () => _menuOpen || _menu?.GetChildren().Any(c => c is ControlsMenu or InvitePanel or LobbyMenu.ArenaPicker or TwistMenu or MateMenu or DemoMenu) == true, () => _menu?.GetChildren().Any(c => c is Practice or DemoMenu) == true,
             () => _menu is LobbyMenu lobby ? lobby.ChatArea : _finished ? _hud?.ChatArea : null));
         _chat.Heard += line =>
         {
@@ -500,11 +508,12 @@ public partial class Main : Node
     private PlayerCard[] CardsOf(MatchSnapshot s) => [.. s.Players.Select(p => new PlayerCard(p.Name, p.Profession, p.Team, p.Away, Math.Max(0, Titles.Worn.ToList().IndexOf(TitleOf(p.Id))), PalOf(p.Id), DyeOf(p.Id), Palette.SuitsOf(p.Id)))];
 
     /// <summary>自己認真打的一局，才算進生涯與最近對局。</summary>
-    private bool Counts => !_dev.Demo && !_drafting && Crew == 1 && _session?.Client.Watching != true;
+    private bool Counts => !_dev.Demo && !_drafting && (Crew == 1 || _session != null) && _session?.Client.Watching != true;
 
     private void OpenMatchView(MatchSnapshot first)
     {
         CloseMatchView();
+        if (_session != null) _us = _session.Us;
         // 和單機成績一樣，特別玩法、自己做的場地與多人同機不算；連線也算。練熟的只有今日差事要用時才再看
         ArenaMap here = _match!.Map;
         int known = SoloRecords.FeatTimes(FeatPlace), enough = Feat.Mastery(here);
@@ -521,7 +530,7 @@ public partial class Main : Node
         {
             Lead = () => _session?.Client.Lead ?? 0,
             Whole = Crew > 1 || _session?.Client.Watching == true && _whole,
-            Crew = Crew,
+            Us = _us,
             Cooldown = Cooldown,
             Teaching = () => _hud?.Teaching == true || _session?.Client.Watching == true,
             TitleOf = TitleOf,
@@ -539,7 +548,7 @@ public partial class Main : Node
             PalOf = PalOf,
             Feat = feat,
             Untried = _session?.Client.Watching != true && !_dev.Demo && Crew == 1 && _settings.TutorialDone && Career.Untried(first.Players[_match!.LocalId].Profession),
-            Crew = Crew,
+            Us = _us,
             Cooldown = Cooldown,
             Exchange = () => _view?.Exchange ?? [],
             Place = Where(),
@@ -569,7 +578,7 @@ public partial class Main : Node
         _curtain.Sweep();
         if (!_dev.Demo && Crew == 1 && !_settings.TutorialDone && _session?.Client.Watching != true) _hud.StartCoach(first.Players[_match.LocalId].Profession);
         _hud.RestartRequested += _again;
-        _hud.AgainRequested += () => _session?.Client.SetReady(true);
+        _hud.AgainRequested += () => _session?.Again();
         _hud.VoteRequested += choice => _session?.Client.Vote(choice);
         // 連線時回到來的地方，和從大廳離開一樣；中途離開的人馬上看得到「回到對局」
         _hud.MenuRequested += () => { if (_session != null) LeaveRoom(); else ShowMenu(); };
@@ -579,7 +588,7 @@ public partial class Main : Node
         _hud.ChatRequested += () => Callable.From(() => { _chat?.Open(); }).CallDeferred();
     }
 
-    private int Cooldown(int id) => (_match as LocalMatch)?.Cooldown(id) ?? 0;
+    private int Cooldown(int id) => _session?.Cooldown(id) ?? (_match as LocalMatch)?.Cooldown(id) ?? 0;
 
     /// <summary>誰在哪張場地打的；單機再加上會影響氣運高低的設定。</summary>
     private string Where()
@@ -625,7 +634,13 @@ public partial class Main : Node
     /// <summary>多人同機不記成績，只寫這一輪各贏幾局；一起闖關時記下進度。</summary>
     private void KeepDuel(Hud hud, MatchSnapshot s)
     {
-        if (Crew == 1 || s.Teamed) return;
+        if (Crew == 1 || _session != null || s.Teamed && _settings.Couch != CouchMode.Rivals) return;
+        if (s.Teamed)
+        {
+            if (s.TeamLuck(Teams.Red) - s.TeamLuck(Teams.Blue) is not 0 and var lead) _rivals[lead > 0 ? 0 : 1]++;
+            hud.ShowRecord($"{Teams.Names[Teams.Red]}贏過 {_rivals[0]} 局　{Teams.Names[Teams.Blue]}贏過 {_rivals[1]} 局");
+            return;
+        }
         List<RankEntry> ranking = s.Ranking();
         RankEntry[] ours = [.. ranking.Where(r => r.PlayerId < Crew)];
         if (_trail != null) { hud.ShowRecord(_trail.Finish(ours[0].Rank)); return; }
@@ -716,7 +731,7 @@ public partial class Main : Node
 
     /// <summary>每個人要穿名家裝的職業；單機時只有自己有。</summary>
     private IEnumerable<int> SuitsNow() => _session?.Client.Suits
-        ?? _match!.Current!.Players.Select(p => Crew == 1 && !_dev.Demo && p.Id == _match.LocalId ? Career.Suits(_settings) : 0);
+        ?? _match!.Current!.Players.Select(p => !_dev.Demo && p.Id == _match.LocalId ? Career.Suits(_settings) : 0);
 
     private int PalOf(int id) => _session?.Client.PalOf(id) ?? (id == _match!.LocalId ? _settings.Pal : Pals.OfBot(_match.Current!.Players[id].Name));
 
@@ -754,7 +769,7 @@ public partial class Main : Node
         _chat?.QueueFree();
         _server?.QueueFree();
         (_session, _server, _match, _chat, _backend) = (null, null, null, null, null);
-        (_keys, _guests) = (new(), []);
+        (_keys, _guests, _us) = (new(), [], [0]);
     }
 
     private void ToggleMenu()
@@ -822,7 +837,8 @@ public partial class Main : Node
         foreach (InputLatch g in _guests) g.Poll(_menuOpen);
         if (!_menuOpen && !_finished && PlayerInput.Shouted() is { } line)
         {
-            if (Crew > 1) ((LocalMatch)_match).Say(CouchPilot.Shouter(), line);
+            if (Crew > 1 && _match is LocalMatch here) here.Say(CouchPilot.Shouter(), line);
+            else if (Crew > 1 && CouchPilot.Shouter() == 1 && _session?.Mate is { } mate) mate.Say(line);
             else if (_session?.Client.Watching == true) _chat!.Shout(line);
             else _match.Say(line);
         }
@@ -833,7 +849,9 @@ public partial class Main : Node
         {
             _accumulator -= MatchConfig.Dt;
             Buttons input = _keys.Next(_session != null && _dev.Demo ? DemoWalk() : null);
-            for (int i = 0; i < _guests.Length; i++) ((LocalMatch)_match).GuestInputs[i] = _guests[i].Next();
+            for (int i = 0; i < _guests.Length; i++)
+                if (_match is LocalMatch local) local.GuestInputs[i] = _guests[i].Next();
+                else _session!.MateInput = _guests[i].Next(_dev.Demo ? DemoWalk() : null);
             _match.Step(input);
             if (_match.Current is not { } now) continue;
             if (_view == null) OpenMatchView(now);
@@ -889,14 +907,19 @@ public partial class Main : Node
             Connect(home.Address, "", home.Beacon.Port);
             return false;
         }
+        // 有 2P 時鍵盤與手把分給兩個人
+        bool paired = _session.Mate != null;
+        if (paired != (_guests.Length > 0)) (_keys, _guests) = (paired ? new(new CouchPilot(0)) : new(), paired ? [new(new CouchPilot(1))] : []);
         if (_session.Reconnecting) _hud?.Notice(_session.Retrying);
         NetClient client = _session.Client;
         if (client.State == NetState.Lobby && _view != null) ShowLobby();
+        if (_session.Gathering) return false;
         if (client.State == NetState.Playing && client.MatchNumber != _shownMatch)
         {
             _shownMatch = client.MatchNumber;
             if (_view != null) CloseMatchView();
         }
+        if (client.State == NetState.Lobby && _dev.Mate && _session.Mate == null && _session.MateTrouble == "") _session.Bring(_settings.Guests[0]);
         if (client.State == NetState.Lobby && _dev.Demo && client.Lobby!.Seats.Length >= _dev.ReadyAt && !client.Lobby.Seats[client.Lobby.LocalSeat].Ready) client.SetReady(true);
         return client.State == NetState.Playing;
     }
