@@ -45,7 +45,7 @@ public partial class Hud : CanvasLayer
     /// <summary>打開邀請好友的那一頁；沒有好友可邀的對局是 null。</summary>
     public Func<InvitePanel>? Invite { private get; init; }
     /// <summary>身邊的人也下場，接手一個電腦；現在不能加時是 null。</summary>
-    public Func<Action?>? Bring { private get; init; }
+    public Func<(string Text, Action Pressed)?>? Bring { private get; init; }
     public Func<string> LeaveNote { private get; init; } = () => "";
     /// <summary>這場會送到後端，結算時留一行給 <see cref="ShowRecord"/>。</summary>
     public bool Recorded { private get; init; }
@@ -57,6 +57,10 @@ public partial class Hud : CanvasLayer
     public int[] Joined { get; set; } = [];
     /// <summary>這一局剛做完的今日差事，沒有就是空字串。</summary>
     public string Errand { get; set; } = "";
+    /// <summary>單機連著幾局太輕鬆或太難時，建議換成哪一種電腦。</summary>
+    public BotLevel? Advice { get; set; }
+    /// <summary>照建議換電腦再打一局。</summary>
+    public event Action<BotLevel>? LevelRequested;
     private Label? _record;
     /// <summary>那行最寬多少，紙牌才不會比排行表撐得更寬。</summary>
     private const float RecordWidth = 1120;
@@ -756,6 +760,7 @@ public partial class Hud : CanvasLayer
         Button? keep = KeepButton();
         if (keep != null) rivals.AddChild(keep);
         // 只對自己有用的，存成圖片時藏起來
+        Button? advise = null;
         Control[] extra = keep != null ? [tip, keep] : [tip];
         Trace(s);
         int me = s.Teamed ? side - 1 : _localId;
@@ -787,12 +792,22 @@ public partial class Hud : CanvasLayer
             _settled = true;
             tally.Visible = s.Teamed;
             if (!Online && _record != null) _record.Text = _recordText;
+            if (advise != null) advise.Visible = true;
             ShowNews();
             if (tip.Visible || fresh.Visible) Stamp(fresh, tip);
             Audio.Instance?.Home();
             Audio.Instance?.Play(mineToo ? Audio.Sound.Victory : Audio.Sound.Settled);
         };
-        if (Recorded || Online || _recordText != "") box.AddChild(_record = Ui.Centered("", 24, Palette.Jade));
+        if (Recorded || Online || _recordText != "") _record = Ui.Centered("", 24, Palette.Jade);
+        // 紀錄太長時同一行放不下按鈕，這次就不提
+        if (Advice is { } level && _record != null && _record.GetThemeDefaultFont().GetStringSize(_recordText, fontSize: 24).X < RecordWidth - 360)
+        {
+            // 名次揭曉後才出現，不會先說出打得好不好
+            advise = Ui.Small($"換「{BotTuning.All[(int)level].Name}」電腦再打", () => LevelRequested?.Invoke(level));
+            advise.Visible = false;
+            box.AddChild(Ui.Row(_record, advise));
+        }
+        else if (_record != null) box.AddChild(_record);
         Button flip = null!;
         flip = Ui.Button("走勢", () =>
         {
@@ -923,7 +938,7 @@ public partial class Hud : CanvasLayer
                 Ui.Button(Drafting ? "繼續改場地" : Trail is { } trail ? trail.Pair ? "換職業或玩法" : "闖關路線" : "換職業或場地", () => SetupRequested?.Invoke()),
                 Ui.Button("回主選單", () => MenuRequested?.Invoke()),
                 flip, save);
-            _keepsake = new(box, row, save) { Name = Settings.PlayerName, Hide = extra, Ready = () => shown, Place = Place, Film = film };
+            _keepsake = new(box, row, save) { Name = Settings.PlayerName, Hide = advise != null ? [.. extra, advise] : extra, Ready = () => shown, Place = Place, Film = film };
         }
     }
 
@@ -1281,7 +1296,7 @@ public partial class Hud : CanvasLayer
         HBoxContainer more = Ui.Row(Ui.Small("設定", () => _overlay!.AddChild(new OptionsMenu(Settings))), Ui.Small("玩法說明", () => _overlay!.AddChild(new RulesMenu())));
         // 晚到的朋友接手電腦就能一起玩，不必等回大廳
         if (Invite is { } invite) more.AddChild(Ui.Small("邀請好友", () => _overlay!.AddChild(invite())));
-        if (Bring?.Invoke() is { } bring) more.AddChild(Ui.Small("加入 2P", bring));
+        if (Bring?.Invoke() is { } bring) more.AddChild(Ui.Small(bring.Text, bring.Pressed));
         foreach (Button button in more.GetChildren().Cast<Button>()) button.CustomMinimumSize = new(200, 0);
         box.AddChild(more);
     }

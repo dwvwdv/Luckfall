@@ -52,8 +52,28 @@ public sealed class CouchPilot(int seat) : IPilot
     public static int[] Roster() => [.. Joined];
     public static string People(int count) => $"{"一兩三四"[count - 1]}人";
 
-    /// <summary>只留 1P 與 2P，手把都分給他們。</summary>
-    public static void Pair() => Joined.Clear();
+    /// <summary>重新排成幾個人：3P、4P 拿最後面的手把，剩下的分給 1P 與 2P。</summary>
+    public static void Seat(int people)
+    {
+        Joined.Clear();
+        Joined.AddRange(Pads().TakeLast(Math.Clamp(people, 2, Most) - 2));
+    }
+
+    /// <summary>還有手把可以給下一個人；1P、2P 的都拿走時，他們兩個就分鍵盤。</summary>
+    public static bool Spare => Crew < Most && Pads().Any(p => !Joined.Contains(p));
+
+    /// <summary>下一個人拿最後一支還沒加入的手把。</summary>
+    public static void Claim()
+    {
+        if (Spare) Joined.Add(Pads().Last(p => !Joined.Contains(p)));
+    }
+
+    /// <summary>有人離開，後面的人往前遞補，各自拿著原本的手把。</summary>
+    /// <param name="seat">1 是 2P；他離開時由 3P 遞補，3P 的手把就和其他手把一起分給 1P 與 2P。</param>
+    public static void Unseat(int seat)
+    {
+        if (Math.Max(0, seat - 2) is var i && i < Joined.Count) Joined.RemoveAt(i);
+    }
 
     /// <summary>這支手把加入，已經加入的就退出。回傳人數有沒有變。</summary>
     public static bool Toggle(int pad)

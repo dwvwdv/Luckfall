@@ -541,7 +541,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             seat = Return(hello.Token, user);
             if (seat == null)
             {
-                seat = new() { Name = UniqueName(hello.Name), GivenName = hello.Name, Token = NewToken(), UserId = user, Order = _joined++ };
+                // 坐在旁邊的人沒有自己的帳號，名字一律跟著帶他進來的人，不能自己取
+                string name = leader != 0 ? _seats.Find(s => s.Token == leader)!.GivenName : hello.Name;
+                seat = new() { Name = UniqueName(name), GivenName = name, Token = NewToken(), UserId = user, Order = _joined++ };
                 (seat.Profession, seat.Title, seat.Pal, seat.Dye, seat.Suits, seat.Team) = (hello.Profession, hello.Title, hello.Pal, hello.Dye, hello.Suits, Teams.Smaller(_seats.Select(s => s.Team)));
                 // 坐在一起的人多半想同一隊，要對打再自己換
                 if (leader != 0 && _seats.Find(s => s.Token == leader) is { } his) (seat.Leader, seat.With, seat.Team) = (leader, his.UserId, his.Team);
