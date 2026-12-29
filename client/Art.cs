@@ -71,8 +71,8 @@ public static class Art
     private static readonly Texture2D ItemRims = Rim(Items, 16);
     /// <summary>第一格是福袋，其後依 <see cref="Trick"/> 的順序。</summary>
     private static readonly Texture2D Bowl = Load("props/bowl");
-    /// <summary>遠處游過的鯨魚，頭朝右。</summary>
-    public static readonly Texture2D Whale = Load("fx/whale");
+    /// <summary>從遠處經過的鯨魚、飛天與龍，頭都朝右。</summary>
+    public static readonly Texture2D Whale = Load("fx/whale"), Apsara = Load("fx/apsara"), Dragon = Load("fx/dragon");
     private static readonly Texture2D Tricks = Load("fx/tricks"), TrickRims = Rim(Tricks, 16);
 
     /// <summary>快照看不出來、要由呼叫端依事件指定的動作。Victory 會一直歡呼；其餘播完一次就回到 Auto，Cheer、Salute（作揖）、Laugh（大笑）與 Beg（跪地求饒）只有站著才做。</summary>
@@ -342,6 +342,10 @@ public static class Art
         (int row, int frame) = Acting(pose, since) ?? Resting(Look(job, suit), since) ?? (0, (int)(since * 4) % 4);
         c.DrawTextureRectRegion(dye is { } color ? Sheet(job, suit, color) : Skins[Look(job, suit)], new(feet - new Vector2(Cell / 2, FootY), Cell, Cell), new(frame * Cell, row * Cell, Cell, Cell));
     }
+
+    /// <summary>放大兩倍的影子，給戲台的皮影戲用。腳底對準 <paramref name="feet"/>。</summary>
+    public static void DrawShade(CanvasItem c, Profession job, int row, int frame, Vector2 feet, bool left, Color ink) =>
+        c.DrawTextureRectRegion(Skins[(int)job], new(feet.Round() - new Vector2(Cell, FootY * 2), left ? -Cell * 2 : Cell * 2, Cell * 2), new(frame * Cell, row * Cell, Cell, Cell), ink);
 
     /// <summary>選職業用的半身像，取待機第一格。</summary>
     /// <param name="player">對局中的玩家編號，衣服會換成他的顏色。</param>

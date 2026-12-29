@@ -6,12 +6,12 @@ namespace Luckfall.Client;
 /// <summary>同一張場地每局的天候。只換遠景的顏色、飄落的東西與環境聲，人物、平台與玩法都不變。</summary>
 public static class Skies
 {
-    private static readonly string[] Names = ["平常", "細雨", "薄霧", "飄雪", "月夜", "流星", "鯨影"];
+    private static readonly string[] Names = ["平常", "細雨", "薄霧", "飄雪", "月夜", "流星", "鯨影", "皮影戲", "飛天", "祥龍"];
 
     /// <summary>這一局抽到的天候；重播與存成圖片時沿用同一個。</summary>
     public static Weather Today { get; set; }
 
-    /// <summary>這張場地除了平常的樣子還會有什麼天候；室內與本來就下雪的沒有，水底只有鯨影。</summary>
+    /// <summary>這張場地除了平常的樣子還會有什麼天候；茶樓沒有，水底、戲台、石窟與除夕各只有自己的一種。</summary>
     public static Weather[] Of(ArenaMap map)
     {
         if (map.Sunken) return [Weather.Whale];
@@ -25,6 +25,9 @@ public static class Skies
         if (look == Maps.FrozenRiver) return [Weather.Mist, Weather.Night];
         if (look == Maps.Ferry) return [Weather.Mist];
         if (look == Maps.CloudSea) return [Weather.Meteor];
+        if (look == Maps.Stage) return [Weather.ShadowPlay];
+        if (look == Maps.Grotto) return [Weather.Apsara];
+        if (look == Maps.NewYearEve) return [Weather.Dragon];
         return [];
     }
 
@@ -393,12 +396,28 @@ public sealed partial class MeteorView : Node2D
     }
 }
 
-/// <summary>鯨影：水底的場地，遠處偶爾有一條大鯨魚慢慢游過，有時帶著一條小的。畫在平台與人物後面，顏色和水色相近，不會搶眼。</summary>
-public sealed partial class WhaleView : Node2D
+/// <summary>偶爾從遠處經過的東西：水底的鯨魚、石窟壁畫上的飛天、除夕夜裡的龍。畫在平台與人物後面，半透明，不會搶眼。</summary>
+/// <param name="art">頭朝右的圖。</param>
+/// <param name="every">幾秒來一次，多半的時間都在畫面上。</param>
+/// <param name="top">最高從哪裡經過，往下最多再低 46。</param>
+/// <param name="sway">頭與尾巴各上下擺多少。</param>
+/// <param name="bend">身體彎幾道浪，越大彎越多。</param>
+public sealed partial class PasserView(Texture2D art, float every, float speed, float top, (float Head, float Tail) sway, float bend, float beat, Color tint, Color? mate) : Node2D
 {
-    /// <summary>每隔幾秒來一條，多半的時間都在游。</summary>
-    private const float Every = 38, Speed = 27, Slice = 3;
+    private const float Slice = 3;
     private float _time;
+
+    public PasserView() : this(Art.Whale, 38, 27, 26, (1, 9), .035f, 1.7f, Colors.White, null) { }
+
+    /// <summary>這種天候有沒有東西經過。</summary>
+    public static PasserView? For(Weather weather) => weather switch
+    {
+        // 有時帶著一條小的
+        Weather.Whale => new(Art.Whale, 38, 27, 26, (1, 9), .035f, 1.7f, new(1, 1, 1, .62f), new(1, 1, 1, .62f)),
+        Weather.Apsara => new(Art.Apsara, 34, 28, 24, (1.5f, 9), .05f, 2.2f, new(1, 1, 1, .52f), new(.72f, .95f, .9f, .5f)),
+        Weather.Dragon => new(Art.Dragon, 24, 52, 30, (7, 9), .045f, 3.4f, new(.95f, .85f, .85f, .5f), null),
+        _ => null,
+    };
 
     public override void _Process(double delta)
     {
@@ -408,26 +427,104 @@ public sealed partial class WhaleView : Node2D
 
     public override void _Draw()
     {
-        int turn = (int)(_time / Every);
+        int turn = (int)(_time / every);
         uint roll = (uint)(turn + 1) * 2654435769;
         roll ^= roll >> 15;
         bool left = roll % 2 == 0;
-        float gone = (_time - turn * Every) * Speed, high = 26 + roll / 2 % 46;
+        float gone = (_time - turn * every) * speed, high = top + roll / 2 % 46;
         // 遠景鏡射鋪開，最多只看得到第一張再多一點
         const float Wide = 760;
-        Swim(new(left ? Wide - gone : gone - Art.Whale.GetWidth(), high), 1, left);
-        if (roll / 128 % 2 == 0) Swim(new(left ? Wide - gone + 150 : gone - Art.Whale.GetWidth() - 60, high + 34), .5f, left);
+        Pass(new(left ? Wide - gone : gone - art.GetWidth(), high), 1, left, tint);
+        if (mate is { } second && roll / 128 % 2 == 0) Pass(new(left ? Wide - gone + art.GetWidth() * .93f : gone - art.GetWidth() * 1.4f, high + 34), .5f, left, second);
     }
 
-    /// <summary>一條一條往下切開，越靠尾巴上下擺得越大，看起來就在游。</summary>
-    private void Swim(Vector2 at, float size, bool left)
+    /// <summary>一條一條往下切開，各自上下擺，看起來就在游。</summary>
+    private void Pass(Vector2 at, float size, bool left, Color color)
     {
-        float wide = Art.Whale.GetWidth(), tall = Art.Whale.GetHeight();
+        float wide = art.GetWidth(), tall = art.GetHeight();
         for (float x = 0; x < wide; x += Slice)
         {
-            float tail = 1 - x / wide, sway = MathF.Sin(_time * 1.7f / size + x * .035f) * (1 + tail * tail * 8) * size;
+            float tail = 1 - x / wide, lift = MathF.Sin(_time * beat / size + x * bend) * Mathf.Lerp(sway.Head, sway.Tail, tail * tail) * size;
             float w = Math.Min(Slice, wide - x), along = left ? wide - x - w : x;
-            DrawTextureRectRegion(Art.Whale, new Rect2(at.X + along * size, MathF.Round(at.Y + sway), (left ? -w : w) * size, tall * size), new Rect2(x, 0, w, tall), new Color(1, 1, 1, .62f));
+            DrawTextureRectRegion(art, new Rect2(at.X + along * size, MathF.Round(at.Y + lift), (left ? -w : w) * size, tall * size), new Rect2(x, 0, w, tall), color);
+        }
+    }
+}
+
+/// <summary>皮影戲：戲台後面的畫布打上燈，兩個影子上場過招，輸的跑掉、贏的謝幕，每一場換人演。顏色很淡，不會和台上的人搞混。</summary>
+public sealed partial class ShadowPlayView : Control
+{
+    /// <summary>一場戲演幾秒，最後空一小段換場。</summary>
+    private const float Length = 19, Ground = 192, Stand = 92;
+    private static readonly Color Lamp = new(1, .87f, .6f, .5f), Ink = new(.34f, .2f, .15f, .5f), Rod = new(.34f, .2f, .15f, .3f);
+    /// <summary>畫布在遠景圖上的位置。</summary>
+    private static readonly Rect2 Cloth = new(172, 120, 298, 200);
+    private float _time = Length - 2;
+
+    public ShadowPlayView() => (Position, Size, ClipContents, MouseFilter) = (Cloth.Position, Cloth.Size, true, MouseFilterEnum.Ignore);
+
+    public override void _Process(double delta)
+    {
+        _time += (float)delta;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        DrawRect(new(Vector2.Zero, Size), Lamp);
+        int show = (int)(_time / Length), jobs = Enum.GetValues<Profession>().Length;
+        float t = _time - show * Length;
+        // 一場從左邊先出手，一場從右邊
+        bool flip = show % 2 == 1;
+        var first = (Profession)(show * 3 % jobs);
+        var second = (Profession)((show * 3 + 1 + show / jobs % (jobs - 1)) % jobs);
+
+        // 先出手的這位沒炸到人，反被炸得暈頭轉向，跑回後台
+        float a = t < 3 ? Mathf.Lerp(-40, Stand, t / 3) : t < 9 ? Stand : t < 9.5f ? Mathf.Lerp(Stand, Stand - 34, (t - 9) * 2) : t < 12.5f ? Stand - 34 : Stand - 34 - (t - 12.5f) * 80;
+        float hop = t is > 9 and < 9.5f ? MathF.Sin((t - 9) * 2 * MathF.PI) * 22 : 0;
+        (int Row, int Frame) actA = t < 3 ? Run(t) : t is > 4.4f and < 5 ? (4, Step(t - 4.4f, 5)) : t is > 9 and < 12.5f ? (3, 2 + (int)(t * 8) % 3) : t > 12.5f ? Run(t) : Idle(t);
+        Actor(first, a, hop, t > 12.5f, actA);
+
+        // 後出手的這位跳開躲過，回敬一顆，謝幕後走回去
+        float b = t < 3 ? Mathf.Lerp(Size.X + 40, Size.X - Stand, t / 3) : t < 15 ? Size.X - Stand : Size.X - Stand + (t - 15) * 60;
+        float jump = t is > 5.4f and < 6.3f ? MathF.Sin((t - 5.4f) / .9f * MathF.PI) * 58 : 0;
+        (int Row, int Frame) actB = t < 3 || t > 15 ? Run(t) : jump > 0 ? (2, t < 5.7f ? 3 : t < 6 ? 4 : 5) : t is > 7.4f and < 8 ? (4, Step(t - 7.4f, 5)) : t is > 9.4f and < 14.6f ? (6, 2 + (int)(t * 8) % 5) : Idle(t);
+        Actor(second, b, jump, t < 15, actB);
+
+        Toss(t - 4.8f, Stand + 14, Size.X - Stand);
+        Toss(t - 7.8f, Size.X - Stand - 14, Stand);
+
+        static (int, int) Run(float t) => (1, (int)(t * 9) % 6);
+        static (int, int) Idle(float t) => (0, (int)(t * 4) % 4);
+        static int Step(float since, int last) => Math.Min(2 + (int)(since * 8), last);
+
+        void Actor(Profession job, float x, float up, bool left, (int Row, int Frame) act)
+        {
+            var feet = new Vector2(flip ? Size.X - x : x, Ground - up);
+            // 底下撐著兩根竹棍
+            DrawLine(feet + new Vector2(-9, -30), new(feet.X - 14, Size.Y), Rod);
+            DrawLine(feet + new Vector2(9, -30), new(feet.X + 14, Size.Y), Rod);
+            Art.DrawShade(this, job, act.Row, act.Frame, feet, left != flip, Ink);
+        }
+
+        // 爆竹飛過去，落地炸開一圈
+        void Toss(float since, float from, float to)
+        {
+            if (since is < 0 or > 1.7f) return;
+            float x = Mathf.Lerp(from, to, Math.Min(1, since / 1.1f));
+            if (flip) x = Size.X - x;
+            if (since < 1.1f)
+            {
+                DrawRect(new Rect2(new Vector2(x - 3, Ground - 40 + since / 1.1f * 34 - MathF.Sin(since / 1.1f * MathF.PI) * 50).Round(), new(6, 9)), Ink);
+                return;
+            }
+            float open = (since - 1.1f) / .6f;
+            for (int i = 0; i < 12; i++)
+            {
+                Vector2 way = Vector2.FromAngle(i * Mathf.Tau / 12);
+                Vector2 at = (new Vector2(x, Ground - 20) + way * (10 + open * 34)).Round();
+                DrawRect(new Rect2(at - Vector2.One * 3, new(6, 6)), new(Ink, Ink.A * (1 - open)));
+            }
         }
     }
 }
