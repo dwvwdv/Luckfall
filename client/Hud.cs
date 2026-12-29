@@ -259,18 +259,21 @@ public partial class Hud : CanvasLayer
         ProfessionInfo mine = first.Players[localId].Profession.Info();
         if (drawn != null || Untried) about.AddChild(Ui.Centered((drawn == null ? $"第一次當{mine.Name}：" : "") + mine.Summary.Replace("；", "\n"), 24, Palette.PaperShade));
         else if (Feat != "") about.AddChild(Ui.Centered($"絕活：{Feat}", 24, Palette.PaperShade));
-        _intro = Ui.Plate(about, "plate_dark", 16);
+        var parts = new List<Control> { about };
+        if (drawn != null || Untried)
+        {
+            // 認識新職業時旁邊站著立繪，只取上半身，牌子才不會太高
+            AtlasTexture bust = Art.Standing(first.Players[localId].Profession);
+            bust.Region = new(bust.Region.Position, new(96, 62));
+            parts.Insert(0, Ui.Plate(Ui.Picture(bust, 2), "inset", 6));
+            about.Alignment = BoxContainer.AlignmentMode.Center;
+        }
+        if (drawn != null && first.Phase == MatchPhase.Countdown) parts.Insert(0, new LotCup());
+        HBoxContainer whole = Ui.Row([.. parts]);
+        whole.AddThemeConstantOverride("separation", 14);
+        _intro = Ui.Plate(whole, "plate_dark", 16);
         // 自己站在低處就放上面，站在高處就放下面，不擋住自己
         bool high = first.Players[localId].Pos.Y < map.PixelHeight * .7f;
-        if (drawn != null && first.Phase == MatchPhase.Countdown)
-        {
-            about.Alignment = BoxContainer.AlignmentMode.Center;
-            Node holder = about.GetParent();
-            holder.RemoveChild(about);
-            HBoxContainer lots = Ui.Row(new LotCup(), about);
-            lots.AddThemeConstantOverride("separation", 14);
-            holder.AddChild(lots);
-        }
         _intro.SetAnchorsAndOffsetsPreset(high ? Control.LayoutPreset.CenterBottom : Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, high ? 56 : 238);
         (_intro.GrowHorizontal, _intro.GrowVertical) = (Control.GrowDirection.Both, high ? Control.GrowDirection.Begin : Control.GrowDirection.End);
         _intro.Visible = first.Phase == MatchPhase.Countdown;
