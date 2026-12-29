@@ -19,11 +19,13 @@ public partial class CouchMenu(Settings settings) : Panel
     private Side[] _sides = [];
     private readonly ArenaMap?[] _own = [.. Enumerable.Range(0, ArenaStore.Slots).Select(slot => ArenaStore.Load(slot) is { } d && ArenaCheck.Run(d).Count == 0 ? d.Build() : null)];
     private readonly HBoxContainer _body = Ui.Row();
-    private readonly Label _title = Ui.Centered("", 36, Palette.Cinnabar), _mode = Ui.Text("", 24, Palette.Cinnabar), _rules = Ui.Centered("", 24, Palette.InkSoft), _wiring = Ui.Centered("", 24, Palette.Jade);
-    private Button _mapButton = null!, _lengthButton = null!, _botButton = null!;
+    private readonly Label _title = Ui.Centered("", 36, Palette.Cinnabar), _mode = Ui.Text("", 24, Palette.Cinnabar), _rules = Ui.Centered("", 24, Palette.InkSoft),
+        _twistNote = Ui.Centered("", 24, Palette.Cinnabar), _wiring = Ui.Centered("", 24, Palette.Jade);
+    private Button _mapButton = null!, _twistButton = null!, _lengthButton = null!, _botButton = null!;
     private ArenaDraft? _today;
     private LobbyMenu.ArenaPicker? _picker;
     private float _wait;
+    private int _pads = -1;
 
     public event Action? StartRequested, BackRequested, RosterChanged;
 
@@ -45,26 +47,37 @@ public partial class CouchMenu(Settings settings) : Panel
         if (FreshArena.Today() is { IsCompletedSuccessfully: true, Result: { } draft }) _today = draft;
         Palette.Assign([.. Enumerable.Repeat(Teams.None, CouchPilot.Most)]);
         VBoxContainer box = Ui.Screen(this);
-        box.AddThemeConstantOverride("separation", 8);
+        // 兩人同機加上特別玩法說明列時，稍微收斂上下留白才不會貼齊 720 邊緣
+        ((PanelContainer)box.GetParent()).AddThemeStyleboxOverride("panel", Ui.Skin("plate", 24, 14));
+        box.AddThemeConstantOverride("separation", 6);
         box.AddChild(_title);
         box.AddChild(_body);
         HBoxContainer mode = Ui.Row(_mode, _rules);
         box.AddChild(mode);
+        // 固定一行高，切換特別玩法時下方列與整張紙牌不會跳動
+        _twistNote.CustomMinimumSize = new(0, 24);
+        box.AddChild(_twistNote);
         box.AddChild(_wiring);
-        _mapButton = NoFocus("", OpenPicker);
-        _lengthButton = NoFocus("", NextLength);
-        _botButton = NoFocus("", NextBot);
-        Button back = NoFocus("返回（Esc）", Leave);
-        box.AddChild(Ui.Row(_mapButton, _lengthButton, _botButton, back));
+        _mapButton = NoFocus("", OpenPicker, 160);
+        _twistButton = NoFocus("", NextTwist, 196);
+        _lengthButton = NoFocus("", NextLength, 116);
+        _botButton = NoFocus("", NextBot, 156);
+        Button back = NoFocus("返回（Esc）", Leave, 156);
+        HBoxContainer controls = Ui.Row(_mapButton, _twistButton, _lengthButton, _botButton, back);
+        controls.AddThemeConstantOverride("separation", 10);
+        box.AddChild(controls);
         CouchPilot.DropMissing();
         Seat(false);
     }
 
     /// <summary>方向鍵與空白鍵是選職業用的，這一頁的按鈕都不拿焦點。</summary>
-    private static Button NoFocus(string text, Action pressed)
+    private static Button NoFocus(string text, Action pressed, int width)
     {
         Button b = Ui.Small(text, pressed);
         b.FocusMode = FocusModeEnum.None;
+        b.CustomMinimumSize = new(width, 0);
+        foreach (string state in (string[])["normal", "hover", "pressed"])
+            b.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 14, 8));
         return b;
     }
 
@@ -94,6 +107,8 @@ public partial class CouchMenu(Settings settings) : Panel
         // 選場地視窗開著時停掉選職業與準備，也不倒數開局
         if (_picker != null) { _wait = 0; return; }
         if (CouchPilot.DropMissing()) Seat(true);
+        int pads = CouchPilot.Pads().Count;
+        if (pads != _pads) { _pads = pads; Describe(); }
         for (int i = 0; i < _sides.Length; i++)
         {
             Buttons tapped = _pilots[i].Tapped();
@@ -180,6 +195,20 @@ public partial class CouchMenu(Settings settings) : Panel
         AddChild(_picker);
     }
 
+    /// <summary>手把 Back 沒有被自訂給其他動作時，用來切換特別玩法。</summary>
+    private static bool BackFree => PlayerInput.Pad.ActionFor((int)JoyButton.Back) < 0;
+
+    private void NextTwist()
+    {
+        if (_picker != null || settings.Couch == CouchMode.Trail || settings.Map == ArenaStore.Daily) return;
+        settings.Twist = (Twist)(((int)settings.Twist + 1) % Twists.All.Count);
+        // 換了特別玩法就取消所有人的準備，免得在 0.7 秒倒數中突然換掉規則
+        _wait = 0;
+        foreach (Side side in _sides) side.Ready = false;
+        Audio.Instance?.Play(Audio.Sound.Move);
+        Describe();
+    }
+
     private void NextLength()
     {
         if (_picker != null || settings.Couch == CouchMode.Trail) return;
@@ -207,10 +236,17 @@ public partial class CouchMenu(Settings settings) : Panel
 
     private void Describe()
     {
-        bool trail = settings.Couch == CouchMode.Trail;
-        _mapButton.Visible = _lengthButton.Visible = !trail;
+        bool trail = settings.Couch == CouchMode.Trail, daily = settings.Map == ArenaStore.Daily;
+        // 今日場地固定一般玩法，但保留玩家原本選的 settings.Twist 不清掉
+        Twist shown = daily ? Twist.None : settings.Twist;
+        _mapButton.Visible = _twistButton.Visible = _lengthButton.Visible = !trail;
         _botButton.Visible = !trail && settings.Couch != CouchMode.Duel;
         _mapButton.Text = $"場地：{MapName()}";
+        _twistButton.Disabled = daily;
+        _twistButton.Text = $"特別玩法：{Twists.All[(int)shown].Name}";
+        Color twistColor = shown != Twist.None ? Palette.Cinnabar : Palette.Ink;
+        foreach (string state in (string[])["font_color", "font_hover_color", "font_pressed_color"])
+            _twistButton.AddThemeColorOverride(state, twistColor);
         _lengthButton.Text = Ui.LengthText(settings.MatchSeconds);
         _botButton.Text = $"電腦：{BotTuning.All[(int)settings.BotLevel].Name}";
         if (trail)
@@ -218,11 +254,29 @@ public partial class CouchMenu(Settings settings) : Panel
             var run = new Trail(true);
             _mode.Text = $"一起闖關　第 {run.Passed + 1} 關「{run.Map.Name}」";
             _rules.Text = $"{BotTuning.All[(int)run.Now.Level].Name}電腦，一人進{Trail.Goal(run.Now.Need)}就過關　剩 {run.Incense} 炷香";
+            _twistNote.Text = "";
             return;
         }
         int players = Players(settings);
         _mode.Text = settings.Couch switch { CouchMode.Duel => players == 2 ? "兩人單挑" : $"只有{CouchPilot.People(players)}，沒有電腦", CouchMode.Melee => $"{players} 人混戰", _ => $"同隊打電腦（{players / 2} 對 {players / 2}）" };
-        _rules.Text = settings.Couch == CouchMode.Duel ? "按「拋」換場地　「放」換時間" : "按「拋」換場地　「放」換時間　「技能」換電腦";
+        string twistKey = BackFree && CouchPilot.Pads().Count > 0 ? "Enter／Back" : "Enter";
+        string twistHint = daily ? "" : $"　{twistKey} 換特別玩法";
+        _rules.Text = (settings.Couch == CouchMode.Duel ? "按「拋」換場地　「放」換時間" : "按「拋」換場地　「放」換時間　「技能」換電腦") + twistHint;
+        if (daily && settings.Twist != Twist.None)
+        {
+            _twistNote.Text = "今日場地一律用一般玩法（原本選的特別玩法會保留）";
+            _twistNote.LabelSettings.FontColor = Palette.InkSoft;
+        }
+        else if (shown != Twist.None)
+        {
+            var (name, how) = Twists.All[(int)shown];
+            _twistNote.Text = $"特別玩法「{name}」：{how}";
+            _twistNote.LabelSettings.FontColor = Palette.Cinnabar;
+        }
+        else
+        {
+            _twistNote.Text = "";
+        }
     }
 
     public override void _UnhandledInput(InputEvent e)
@@ -234,6 +288,19 @@ public partial class CouchMenu(Settings settings) : Panel
             if (!start.Pressed || !CouchPilot.Toggle(start.Device)) return;
             Audio.Instance?.Play(Audio.Sound.Ready);
             Seat(true);
+            return;
+        }
+        if (e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.Back } back && !back.IsEcho() && BackFree)
+        {
+            GetViewport().SetInputAsHandled();
+            NextTwist();
+            return;
+        }
+        // Enter 不可被玩家自訂給任何動作，也不會與分鍵盤衝突，給沒有滑鼠或手把的玩家切特別玩法
+        if (e is InputEventKey { Pressed: true, PhysicalKeycode: Key.Enter or Key.KpEnter } enter && !enter.IsEcho() && !enter.CtrlPressed && !enter.AltPressed && !enter.MetaPressed)
+        {
+            GetViewport().SetInputAsHandled();
+            NextTwist();
             return;
         }
         // 手把的 B 在這裡是技能鍵，不能當成返回
@@ -273,17 +340,17 @@ public partial class CouchMenu(Settings settings) : Panel
 
         public override void _Ready()
         {
-            AddThemeStyleboxOverride("panel", Ui.Skin("inset", 18, 10));
+            AddThemeStyleboxOverride("panel", Ui.Skin("inset", 18, 6));
             var box = new VBoxContainer { CustomMinimumSize = new(wide, 0) };
             AddChild(box);
-            box.AddThemeConstantOverride("separation", 4);
+            box.AddThemeConstantOverride("separation", 2);
             box.AddChild(Ui.Centered($"{seat + 1}P", 36, Palette.Players[seat]));
             _portrait = Ui.Picture(Art.Portrait(Job, seat), 3);
             HBoxContainer middle = Ui.Row(Ui.Text("◀", 36, Palette.InkSoft), _portrait, Ui.Text("▶", 36, Palette.InkSoft));
             middle.AddThemeConstantOverride("separation", Narrow ? 8 : 36);
             box.AddChild(middle);
             // 說明長短不同，固定兩行高，換職業時版面才不會跳動
-            (_about.AutowrapMode, _about.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(wide, 60));
+            (_about.AutowrapMode, _about.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(wide, 52));
             _about.Visible = !Narrow;
             foreach (Control c in (Control[])[_name, _skill, _about, _keys, _state]) box.AddChild(c);
             Choose(Job);
