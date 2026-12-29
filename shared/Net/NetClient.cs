@@ -124,6 +124,8 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         (title, pal, dye, suits) = (newTitle, newPal, newDye, newSuits);
         Send(Wire.Attire(title, pal, dye, suits), true);
     }
+    /// <summary>房主在大廳有動滑鼠或按鍵，讓伺服器知道人還在。重送一次裝扮，內容相同時伺服器不會廣播。</summary>
+    public void Stir() => Send(Wire.Attire(title, pal, dye, suits), true);
     public void Rest(bool rest) => Send(Wire.Rest(rest), true);
     public void Vote(int choice) => Send(Wire.Vote(choice), true);
 
