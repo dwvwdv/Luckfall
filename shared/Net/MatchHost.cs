@@ -75,6 +75,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         public Guid? UserId;
         /// <summary>坐在同一台電腦前帶他進來的人的憑證，見 <see cref="Mates"/>；自己進來的是 0。</summary>
         public ulong Leader;
+        /// <summary>帶他進來的人的後端帳號。</summary>
+        public Guid? With;
         public int? Connection;
         /// <summary>第幾個進房的；離線的人回來時排回原位，房主才還是房主。</summary>
         public int Order;
@@ -226,10 +228,18 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     {
         if (_away.Find(s => token != 0 && s.Token == token || user != null && s.UserId == user) is not { } seat) return null;
         _away.Remove(seat);
-        if (seat.Token != token) seat.Token = NewToken();
+        if (seat.Token != token) Reissue(seat);
         // 名字可能已經被後來的人用了
         seat.Name = UniqueName(seat.GivenName);
         return seat;
+    }
+
+    /// <summary>換一張座位憑證；坐在同一台電腦前的人還是跟著他。</summary>
+    private void Reissue(Seat seat)
+    {
+        ulong old = seat.Token;
+        seat.Token = NewToken();
+        foreach (Seat mate in _seats.Concat(_away)) if (mate.Leader == old) mate.Leader = seat.Token;
     }
 
     public void Receive(int connection, byte[] packet)
@@ -519,7 +529,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             // 先放開，踢掉舊連線時才不會把這個座位也當成離線收走
             seat.Connection = null;
             if (old is { } left) { if (seat.Token == hello.Token) Kick(left); else Refuse(left, RejectReason.Moved); }
-            if (seat.Token != hello.Token) seat.Token = NewToken();
+            if (seat.Token != hello.Token) Reissue(seat);
             seat.Inputs.Clear();
             (seat.AckSeq, seat.Last, seat.Idle) = (0, Buttons.None, 0);
         }
@@ -534,7 +544,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 seat = new() { Name = UniqueName(hello.Name), GivenName = hello.Name, Token = NewToken(), UserId = user, Order = _joined++ };
                 (seat.Profession, seat.Title, seat.Pal, seat.Dye, seat.Suits, seat.Team) = (hello.Profession, hello.Title, hello.Pal, hello.Dye, hello.Suits, Teams.Smaller(_seats.Select(s => s.Team)));
                 // 坐在一起的人多半想同一隊，要對打再自己換
-                if (leader != 0) (seat.Leader, seat.Team) = (leader, _seats.Find(s => s.Token == leader)!.Team);
+                if (leader != 0 && _seats.Find(s => s.Token == leader) is { } his) (seat.Leader, seat.With, seat.Team) = (leader, his.UserId, his.Team);
             }
             int at = _seats.FindIndex(s => s.Order > seat.Order);
             _seats.Insert(at < 0 ? _seats.Count : at, seat);
@@ -818,7 +828,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         PlayerState p = Sim!.Players[r.PlayerId];
         Seat? seat = _seats.Find(s => s.PlayerId == r.PlayerId);
         return new(seat?.UserId, r.Name, (int)p.Profession, r.Luck, r.Rank, p.HitsLanded, p.HitsTaken, seat is { Connection: null },
-            seat != null && seat.BusySeconds * IdleShare < Sim.Config.MatchTicks / MatchConfig.TickRate) { Team = p.Team };
+            seat != null && seat.BusySeconds * IdleShare < Sim.Config.MatchTicks / MatchConfig.TickRate) { Team = p.Team, With = seat?.With };
     }
 
     /// <summary>每人一份：算命師看得到別人看不到的東西，不能共用同一個封包。</summary>

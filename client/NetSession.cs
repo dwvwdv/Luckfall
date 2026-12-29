@@ -23,6 +23,7 @@ public partial class NetSession(string host, int port, Settings settings, string
     private int _retries;
     /// <summary>這次斷線後試了多久。</summary>
     private double _trying;
+    private ulong _rememberedMate;
     private bool _remembered;
     /// <summary>連續幾次還沒連上就被對方拒絕，不是沒有回應。</summary>
     private int _refused;
@@ -42,13 +43,14 @@ public partial class NetSession(string host, int port, Settings settings, string
     private double _mateCheck, _mateLate;
 
     /// <summary>2P 也進這間房，坐在旁邊一起玩。</summary>
-    public void Bring(Profession profession)
+    /// <param name="seat">他原本的座位憑證；0 表示新加入。</param>
+    public void Bring(Profession profession, ulong seat = 0)
     {
         if (Mate != null || _client.Token == 0) return;
         MateTrouble = "";
         CouchPilot.Pair();
         // 名字和 1P 一樣，伺服器會自己加上編號
-        Mate = new(host, port, new() { PlayerName = settings.PlayerName, Profession = profession }, nameOverride, room, Mates.Ticket(_client.Token), cert) { _second = true };
+        Mate = new(host, port, new() { PlayerName = settings.PlayerName, Profession = profession }, nameOverride, room, Mates.Ticket(_client.Token), cert) { _second = true, Seat = seat };
         AddChild(Mate);
     }
 
@@ -83,6 +85,8 @@ public partial class NetSession(string host, int port, Settings settings, string
 
     /// <summary>一開始就用這個座位憑證回到進行中的對局；0 表示新加入。</summary>
     public ulong Seat { private get; init; }
+    /// <summary>回到進行中的對局時，坐在旁邊的 2P 的座位憑證；沒有是 0。</summary>
+    public ulong MateSeat { private get; set; }
     /// <summary>對局中把座位記在本機，遊戲關掉後還回得來。</summary>
     public bool RememberSeat { private get; init; }
     /// <summary>記座位時一起記下登入的是哪台線上伺服器。</summary>
@@ -212,6 +216,11 @@ public partial class NetSession(string host, int port, Settings settings, string
                 }
                 if (_client.State is NetState.Playing or NetState.Lobby) (_retries, _trying) = (0, 0);
                 if (_client.State == NetState.Lobby) _lobby = _lastLobby = _client.Lobby; else if (_client.State == NetState.Playing) _lobby = null;
+                if (MateSeat != 0 && _client.State is (NetState.Playing or NetState.Lobby))
+                {
+                    Bring(settings.Guests[0], MateSeat);
+                    MateSeat = 0;
+                }
                 Remember();
                 NextFresh();
                 if (_client.State == NetState.Rejected)
@@ -254,10 +263,11 @@ public partial class NetSession(string host, int port, Settings settings, string
         if (!RememberSeat) return;
         bool finished = _client.State is NetState.Lobby or NetState.Rejected || Current?.Phase == MatchPhase.Finished;
         if (finished) { if (_remembered || Seat != 0) ResumeFile.Delete(); _remembered = false; }
-        else if (_client.State == NetState.Playing && !_remembered)
+        // 2P 還沒接回來時留著原本的紀錄，這時又關掉遊戲也還找得到他
+        else if (_client.State == NetState.Playing && Mate is not { _client.Token: 0 } && (Mate?._client.Token ?? 0) is var mate && (!_remembered || mate != _rememberedMate))
         {
-            new ResumeFile(host, port, _client.Token, cert, Home).Save();
-            _remembered = true;
+            new ResumeFile(host, port, _client.Token, cert, Home, mate).Save();
+            (_remembered, _rememberedMate) = (true, mate);
         }
     }
 

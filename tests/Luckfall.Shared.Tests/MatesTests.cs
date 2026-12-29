@@ -11,12 +11,15 @@ public class MatesTests
         private readonly Dictionary<int, NetClient> _clients = [];
         private int _next = 1;
 
+        public readonly List<MatchReport> Reports = [];
+
         /// <param name="backend">要票證的伺服器，票證就是「名字@房號」。</param>
-        public Net(bool backend = false, bool matched = false, HostConfig? config = null) => Rooms = new(config ?? new(), 5, 3)
+        public Net(bool backend = false, bool matched = false, HostConfig? config = null, Guid? user = null) => Rooms = new(config ?? new(), 5, 3)
         {
             Send = (c, packet, _) => { if (_clients.TryGetValue(c, out NetClient? client)) client.Receive(packet); },
             Kick = c => { _clients.Remove(c); Rooms!.Disconnected(c); },
-            Redeem = !backend ? null : ticket => ticket.Split('@') is [var name, var room] ? new(Guid.NewGuid(), name, room, matched) : null,
+            MatchEnded = Reports.Add,
+            Redeem = !backend ? null : ticket => ticket.Split('@') is [var name, var room] ? new(user ?? Guid.NewGuid(), name, room, matched) : null,
         };
 
         public (int Connection, NetClient Client) Join(string ticket, string room = "ABCD", ulong token = 0)
@@ -47,6 +50,39 @@ public class MatesTests
         Assert.Single(net.Rooms.Users);
         // 斷線後拿自己的憑證回來，不必再靠 1P
         Assert.Equal(NetState.Lobby, net.Join("", token: mate.Token).Client.State);
+    }
+
+    [Fact]
+    public void Report_tells_a_mate_from_a_bot()
+    {
+        var net = new Net(backend: true, config: new() { Match = new() { CountdownTicks = 1, MatchTicks = 30 } });
+        NetClient first = net.Join("小明@ABCD").Client, mate = net.Join(Mates.Ticket(first.Token)).Client;
+        first.SetReady(true);
+        mate.SetReady(true);
+        net.Tick(60);
+        ReportedPlayer[] players = Assert.Single(net.Reports).Players;
+        ReportedPlayer his = players.Single(p => p.Name == "小明2");
+        Assert.Null(his.UserId);
+        Assert.Equal(players.Single(p => p.Name == "小明").UserId, his.With);
+        Assert.Equal(1, players.Count(p => p.With != null));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Mate_still_follows_a_leader_whose_seat_was_reissued(bool playing)
+    {
+        var user = Guid.NewGuid();
+        var net = new Net(backend: true, user: user, config: new() { Match = new() { CountdownTicks = 1, MatchTicks = 3000 } });
+        var (old, first) = net.Join("小明@ABCD");
+        NetClient mate = net.Join(Mates.Ticket(first.Token)).Client;
+        if (playing) { first.SetReady(true); mate.SetReady(true); net.Tick(30); }
+        // 遊戲重開後沒有原本的憑證，用帳號取回座位
+        net.Leave(old);
+        NetClient again = net.Join("小明@ABCD").Client;
+        Assert.NotEqual(first.Token, again.Token);
+        net.Rooms.Remove(user);
+        Assert.Equal((NetState.Rejected, RejectReason.Evicted), (mate.State, mate.Rejection));
     }
 
     [Theory]

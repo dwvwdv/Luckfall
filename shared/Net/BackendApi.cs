@@ -11,6 +11,8 @@ public sealed record ReportedPlayer(Guid? UserId, string Name, int Profession, i
 {
     /// <summary>分隊時是哪一隊，編號同 <see cref="Teams"/>。</summary>
     public int Team { get; init; }
+    /// <summary>坐在同一台電腦前帶他進來的人；自己進來的人與電腦是 null。</summary>
+    public Guid? With { get; init; }
 }
 
 /// <param name="Name">玩家名字，累計氣運高的在前。</param>

@@ -38,6 +38,8 @@ public partial class Main : Node
     private Action<string?> _leaveRoom = null!;
     /// <summary>用房號做出邀請好友的畫面；沒有經過後端的房間為 null。</summary>
     private Func<string, InvitePanel>? _invite;
+    /// <summary>進房時用的房號；打到一半才進來的人沒看過大廳。</summary>
+    private string _room = "";
     /// <summary>大廳裡告訴房主怎麼找朋友進來；不是房主時為空。</summary>
     private Func<string> _hint = () => "";
 
@@ -270,7 +272,7 @@ public partial class Main : Node
         menu.ResumeRequested += r =>
         {
             LeaveEverything();
-            Connect(r.Host, "", r.Port, seat: r.Token);
+            Connect(r.Host, "", r.Port, seat: r.Token, mate: r.Mate);
         };
         menu.LanRoomPicked += (address, port) => { LeaveEverything(); Connect(address, "", port); };
         menu.BackRequested += ShowMenu;
@@ -294,7 +296,7 @@ public partial class Main : Node
         menu.ResumeRequested += (backend, r) =>
         {
             LeaveEverything();
-            Connect(r.Host, "", r.Port, "", r.Cert, r.Token, room => new InvitePanel(backend, room, r.Host, r.Port), home: backend.Url);
+            Connect(r.Host, "", r.Port, "", r.Cert, r.Token, r.Mate, room => new InvitePanel(backend, room, r.Host, r.Port), home: backend.Url);
             _leaveRoom = ShowMatchmaking;
             _backend = backend;
         };
@@ -429,9 +431,9 @@ public partial class Main : Node
         Connect(address, room, port);
     }
 
-    private void Connect(string address, string room = "", int? port = null, string? ticket = null, string cert = "", ulong seat = 0, Func<string, InvitePanel>? invite = null, string home = "", LobbyInfo? inherited = null)
+    private void Connect(string address, string room = "", int? port = null, string? ticket = null, string cert = "", ulong seat = 0, ulong mate = 0, Func<string, InvitePanel>? invite = null, string home = "", LobbyInfo? inherited = null)
     {
-        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert) { Seat = seat, RememberSeat = _server == null && _dev.Online == null, Home = home, Inherited = inherited };
+        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert) { Seat = seat, MateSeat = mate, RememberSeat = _server == null && _dev.Online == null, Home = home, Inherited = inherited };
         AddChild(_session);
         _match = _session;
         // 開著選單或疊在大廳上的頁面時，Enter 仍是按下按鈕
@@ -444,7 +446,7 @@ public partial class Main : Node
             (_menu as LobbyMenu)?.Say(line);
         };
         _leaveRoom = ShowOnline;
-        _invite = invite;
+        (_invite, _room) = (invite, room);
         _shownMatch = 0;
         _hint = () => "";
         ShowLobby();
@@ -558,6 +560,7 @@ public partial class Main : Node
             Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map,
             Watching = _session?.Client.Watching == true,
             Online = _session != null,
+            Invite = _invite is { } invite && (_session?.Client.Lobby?.Room ?? _room) is { Length: > 0 } code ? () => invite(code) : null,
             LeaveNote = () => _server != null ? "你是房主，離開後這間房就會關掉" : _session?.Stranded != null ? "不想等房主的話，離開後可以接手開房" : "",
             Recorded = _backend != null,
             Settings = _settings,
