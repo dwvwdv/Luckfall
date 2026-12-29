@@ -71,6 +71,11 @@ func _run() -> void:
 		if kind != "":
 			for i: int in 4: await _open("人數：", "單機對戰" + kind)
 		await _open("開始", "對局" + kind)
+		if kind == "":
+			await _back(1)
+			await _open("設定", "暫停・設定")
+			await _back(1)
+			await _open("繼續", "對局")
 		await _settled("結算" + kind)
 		await _open("走勢", "走勢" + kind)
 		await _open("名次", "結算" + kind)

@@ -51,15 +51,22 @@ public partial class SoloMenu(Settings settings) : Panel
         left.AddChild(Ui.Text("職業", 24, Palette.Cinnabar));
         left.AddChild(_picker = new ProfessionPicker(settings));
         Button twist = Cycle(() => $"玩法：{Twists.All[(int)settings.Twist].Name}", () => settings.Twist = (Twist)(((int)settings.Twist + 1) % Twists.All.Count));
-        twist.CustomMinimumSize = new(232, 0);
         _sky = Cycle(SkyText, () => settings.Sky = NextSky());
-        left.AddChild(Ui.Row(Ui.Text("對局", 24, Palette.Cinnabar), new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill }, _sky, twist));
-        HBoxContainer rules = Ui.Row(
+        // 三欄等寬，和上面的職業牌左右對齊
+        Control[] rules = [Ui.Text("對局", 24, Palette.Cinnabar), _sky, twist,
             Cycle(() => Ui.CountText(settings.PlayerCount, settings.Teamed),
                 () => (settings.PlayerCount, settings.Teamed) = RoomSettings.NextFill(settings.PlayerCount, settings.Teamed)),
             Cycle(() => Ui.LengthText(settings.MatchSeconds), () => settings.MatchSeconds = RoomSettings.NextLength(settings.MatchSeconds)),
-            Cycle(() => $"電腦：{BotTuning.All[(int)settings.BotLevel].Name}", () => settings.BotLevel = (BotLevel)(((int)settings.BotLevel + 1) % BotTuning.All.Count)));
-        left.AddChild(rules);
+            Cycle(() => $"電腦：{BotTuning.All[(int)settings.BotLevel].Name}", () => settings.BotLevel = (BotLevel)(((int)settings.BotLevel + 1) % BotTuning.All.Count))];
+        var options = new GridContainer { Columns = 3 };
+        options.AddThemeConstantOverride("h_separation", 8);
+        options.AddThemeConstantOverride("v_separation", 6);
+        foreach (Control rule in rules)
+        {
+            (rule.CustomMinimumSize, rule.SizeFlagsHorizontal) = (new(196, 0), SizeFlags.ExpandFill);
+            options.AddChild(rule);
+        }
+        left.AddChild(options);
         left.AddChild(_record);
         left.AddChild(_rivals);
 

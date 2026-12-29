@@ -249,7 +249,7 @@ public partial class MainMenu(Settings settings) : Panel
     }
 }
 
-/// <summary>主頁的設定，疊在主頁上。</summary>
+/// <summary>設定，疊在主頁或暫停選單上。</summary>
 public partial class OptionsMenu(Settings settings) : Panel
 {
     private Action _close = null!;
@@ -261,24 +261,41 @@ public partial class OptionsMenu(Settings settings) : Panel
         _close = Ui.Cover(this);
         VBoxContainer box = Ui.Screen(this, .6f);
         box.AddChild(Ui.Centered("設定", 48, Palette.Cinnabar));
-        HBoxContainer options = Ui.OptionsRow(this, settings);
-        box.AddChild(options);
-        HBoxContainer more = Ui.Row(Ui.Button("完成", () => _close()), Ui.Small("喊話", () => AddChild(new ShoutMenu(settings))), Ui.Small("授權", () => AddChild(new LicenseMenu())));
-        if (Handheld.Is)
+        Button[] sounds = Ui.SoundButtons(settings);
+        var rows = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+        rows.AddThemeConstantOverride("h_separation", 28);
+        rows.AddThemeConstantOverride("v_separation", 14);
+        box.AddChild(rows);
+        Group("聲音", sounds);
+        Group("畫面", [.. Ui.ScreenButtons(settings), .. Handheld.Is ? (Button[])[PowerButton()] : []]);
+        Group("操作", [.. Ui.ControlButtons(this, settings), Ui.Small("喊話", () => AddChild(new ShoutMenu(settings)))]);
+        Group("說明", [Ui.Small("玩法說明", () => AddChild(new RulesMenu())), Ui.Small("授權", () => AddChild(new LicenseMenu()))]);
+        box.AddChild(Ui.Row(Ui.Button("完成", () => _close())));
+        sounds[0].GrabFocus();
+
+        void Group(string name, Button[] buttons)
         {
-            string Power() => $"省電：{(settings.Saver ? "開" : "關")}";
-            Button power = null!;
-            power = Ui.Small(Power(), () =>
-            {
-                Handheld.SavePower(settings.Saver = !settings.Saver);
-                settings.Save();
-                power.Text = Power();
-            });
-            more.AddChild(power);
-            more.MoveChild(power, 1);
+            Label title = Ui.Text(name, 36, Palette.Ink);
+            title.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            rows.AddChild(title);
+            foreach (Button button in buttons) button.CustomMinimumSize = new(200, 0);
+            HBoxContainer line = Ui.Row(buttons);
+            line.Alignment = BoxContainer.AlignmentMode.Begin;
+            rows.AddChild(line);
         }
-        box.AddChild(more);
-        options.GetChild<Button>(0).GrabFocus();
+    }
+
+    private Button PowerButton()
+    {
+        string Text() => $"省電：{(settings.Saver ? "開" : "關")}";
+        Button power = null!;
+        power = Ui.Small(Text(), () =>
+        {
+            Handheld.SavePower(settings.Saver = !settings.Saver);
+            settings.Save();
+            power.Text = Text();
+        });
+        return power;
     }
 
     public override void _UnhandledInput(InputEvent e)

@@ -113,7 +113,7 @@ pid=$(adb shell pidof $app)
 adb shell "settings put secure theme_customization_overlay_packages '{\"android.theme.customization.system_palette\":\"FF3300\",\"android.theme.customization.accent_color\":\"FF3300\",\"android.theme.customization.color_source\":\"preset\"}'"
 sleep 12
 test "$(adb shell pidof $app)" = "$pid" || { echo "換配色後遊戲被關掉"; adb logcat -d -b events | grep -E "configuration_changed|wm_relaunch|wm_finish|am_proc_died" | tail; return 1; }
-adb shell input tap $(at $((view / 2 - 146)) 445); sleep 5
+adb shell input tap $(at $((view / 2 - 146)) 372); sleep 5
 shot 9-continue
 adb logcat -d -v time | grep -iE "godot|EGL|GLSurface" | tail -30
 adb shell pidof $app
