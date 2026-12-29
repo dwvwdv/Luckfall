@@ -676,6 +676,11 @@ public partial class Backdrop(ArenaMap map) : Node2D
             AddChild(_sky);
             _sky.AddChild(new MeteorView(map));
         }
+        if (_weather == Weather.Whale)
+        {
+            AddChild(_sky);
+            _sky.AddChild(new WhaleView());
+        }
         if (!_theme.Fireworks.HasArea()) return;
         if (_sky.GetParent() == null) AddChild(_sky);
         float wide = _theme.Backdrop.GetSize().X;

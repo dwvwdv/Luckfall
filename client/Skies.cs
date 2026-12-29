@@ -6,15 +6,15 @@ namespace Luckfall.Client;
 /// <summary>同一張場地每局的天候。只換遠景的顏色、飄落的東西與環境聲，人物、平台與玩法都不變。</summary>
 public static class Skies
 {
-    private static readonly string[] Names = ["平常", "細雨", "薄霧", "飄雪", "月夜", "流星"];
+    private static readonly string[] Names = ["平常", "細雨", "薄霧", "飄雪", "月夜", "流星", "鯨影"];
 
     /// <summary>這一局抽到的天候；重播與存成圖片時沿用同一個。</summary>
     public static Weather Today { get; set; }
 
-    /// <summary>這張場地除了平常的樣子還會有什麼天候；室內、水底與本來就下雪的沒有。</summary>
+    /// <summary>這張場地除了平常的樣子還會有什麼天候；室內與本來就下雪的沒有，水底只有鯨影。</summary>
     public static Weather[] Of(ArenaMap map)
     {
-        if (map.Sunken) return [];
+        if (map.Sunken) return [Weather.Whale];
         ArenaMap look = map.Look;
         if (look == Maps.Courtyard || look == Maps.Cliff || look == Maps.HotSpring) return [Weather.Rain, Weather.Mist, Weather.Snow, Weather.Night];
         if (look == Maps.Leitai || look == Maps.BambooGrove) return [Weather.Rain, Weather.Mist, Weather.Night];
@@ -390,5 +390,44 @@ public sealed partial class MeteorView : Node2D
         (int x, int y) = (Mathf.FloorToInt(at.X), Mathf.FloorToInt(at.Y));
         if (x < 0 || y < 0 || x >= _wide || y >= _tall || !_clear[y * _wide + x]) return;
         DrawRect(new Rect2(copy == 1 ? _wide * 2 - x - 1 : x, y, 1, 1), color);
+    }
+}
+
+/// <summary>鯨影：水底的場地，遠處偶爾有一條大鯨魚慢慢游過，有時帶著一條小的。畫在平台與人物後面，顏色和水色相近，不會搶眼。</summary>
+public sealed partial class WhaleView : Node2D
+{
+    /// <summary>每隔幾秒來一條，多半的時間都在游。</summary>
+    private const float Every = 38, Speed = 27, Slice = 3;
+    private float _time;
+
+    public override void _Process(double delta)
+    {
+        _time += (float)delta;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        int turn = (int)(_time / Every);
+        uint roll = (uint)(turn + 1) * 2654435769;
+        roll ^= roll >> 15;
+        bool left = roll % 2 == 0;
+        float gone = (_time - turn * Every) * Speed, high = 26 + roll / 2 % 46;
+        // 遠景鏡射鋪開，最多只看得到第一張再多一點
+        const float Wide = 760;
+        Swim(new(left ? Wide - gone : gone - Art.Whale.GetWidth(), high), 1, left);
+        if (roll / 128 % 2 == 0) Swim(new(left ? Wide - gone + 150 : gone - Art.Whale.GetWidth() - 60, high + 34), .5f, left);
+    }
+
+    /// <summary>一條一條往下切開，越靠尾巴上下擺得越大，看起來就在游。</summary>
+    private void Swim(Vector2 at, float size, bool left)
+    {
+        float wide = Art.Whale.GetWidth(), tall = Art.Whale.GetHeight();
+        for (float x = 0; x < wide; x += Slice)
+        {
+            float tail = 1 - x / wide, sway = MathF.Sin(_time * 1.7f / size + x * .035f) * (1 + tail * tail * 8) * size;
+            float w = Math.Min(Slice, wide - x), along = left ? wide - x - w : x;
+            DrawTextureRectRegion(Art.Whale, new Rect2(at.X + along * size, MathF.Round(at.Y + sway), (left ? -w : w) * size, tall * size), new Rect2(x, 0, w, tall), new Color(1, 1, 1, .62f));
+        }
     }
 }
