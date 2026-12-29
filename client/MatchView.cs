@@ -41,6 +41,8 @@ public partial class MatchView : Node2D
     private bool _leftFoot;
     private const float SquashSeconds = .22f;
     private const int NameSize = 12;
+    /// <summary>兩個名字重疊不多時，最多往旁邊挪這麼遠（世界像素）。</summary>
+    private const float NameNudge = 14;
     /// <summary>倍率比這個小，頭上的名字就要放大才讀得到。</summary>
     private const float Afar = 1.9f;
     private readonly List<Rect2> _names = [];
@@ -1184,11 +1186,18 @@ public partial class MatchView : Node2D
             int? badge = Staged ? null : Flourish.Of(TitleOf(p.Id));
             int pin = badge == null ? 0 : Flourish.Size + 2;
             var box = new Rect2(Mathf.Max(2, Mathf.Round(feet.X - (size.X + pin) / 2) - stamp), Mathf.Round(feet.Y - 33) - font - crown, size.X + stamp + pin, font + crown);
+            float home = box.Position.X;
+            bool nudged = false;
             for (int i = 0; i < _names.Count; i++)
             {
                 if (!box.Intersects(_names[i])) continue;
-                box.Position = new(box.Position.X, _names[i].Position.Y - box.Size.Y - 1);
-                i = -1; // 往上移後可能碰到別人，重新比對
+                // 只差一點就往旁邊挪，名字才留在本人頭上；挪了還碰到別人就回原位往上疊
+                float right = _names[i].End.X + 3 - home, left = _names[i].Position.X - 3 - box.Size.X - home;
+                float nudge = right < -left ? right : left;
+                bool aside = !nudged && Mathf.Abs(nudge) <= NameNudge && home + nudge >= 2;
+                nudged = true;
+                box.Position = aside ? new(home + nudge, box.Position.Y) : new(home, _names[i].Position.Y - box.Size.Y - 1);
+                i = -1; // 移動後可能碰到別人，重新比對
             }
             _names.Add(box);
             if (!decoy) _bubbles.Avoid(p.Id, box);
