@@ -287,14 +287,21 @@ public static class Art
         };
         // 寬度給負值即水平翻轉
         var at = new Rect2(Mathf.Round(feet.X) - Cell / 2, Mathf.Round(feet.Y) - FootY, p.Facing < 0 ? -Cell : Cell, Cell);
+        // 喊話時多半在跑跳，上半身照樣做得到的動作就邊動邊做
+        (int Row, int Frame)? act = row is 1 or 2 && pose is (Pose.Laugh or Pose.Phew or Pose.Point) ? Acting(pose, poseTime) : null;
         if (runningThrow)
         {
             // 上半身出手，下半身繼續跑
             Slice(row, frame, 0, WaistY);
             Slice(1, stride, WaistY, Cell - WaistY);
         }
+        else if (act is { } upper)
+        {
+            Slice(upper.Row, upper.Frame, 0, WaistY);
+            Slice(row, frame, WaistY, Cell - WaistY);
+        }
         else Slice(row, frame, 0, Cell);
-        if (row == 12) DrawSweat(c, feet, p.Facing, poseTime);
+        if ((act?.Row ?? row) == 12) DrawSweat(c, feet, p.Facing, poseTime);
 
         void Slice(int row, int frame, int top, int height)
         {
