@@ -130,7 +130,7 @@ public partial class TapePlayer(MatchTape tape) : Panel
         MatchTape.Frame now = tape.Frames[_at];
         PlayerCard[] cards = now.Cards;
         Palette.Assign([.. cards.Select(c => c.Team)], [.. cards.Select(c => c.Dye)], cards.Select(c => c.Suits));
-        _view = new() { Watching = true, Teaching = () => true, Whole = _whole, TitleOf = id => Titles.Worn[cards[id].Title], PalOf = id => cards[id].Pal };
+        _view = new() { Watching = true, Sight = tape.Info.Twist.Sight(), Teaching = () => true, Whole = _whole, TitleOf = id => Titles.Worn[cards[id].Title], PalOf = id => cards[id].Pal };
         _port.AddChild(_view);
         _view.Setup(_map, now.State, _watched, Audio.Instance);
         _hud = new() { Watching = true, Rewatching = true, Twist = tape.Info.Twist, PalOf = id => cards[id].Pal };

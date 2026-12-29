@@ -105,7 +105,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 69;
+    public const byte Version = 70;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -506,6 +506,9 @@ public static class Wire
             }
             w.Write((byte)s.Bags.Length);
             foreach (BagView b in s.Bags) { w.Write((ushort)b.Id); WritePos(w, b.Pos); w.Write((byte)Math.Min(b.Life, 255)); }
+            // 有人抱著時不必寫位置，跟著他走
+            w.Write((byte)(s.Bowl is not { } bowl ? NoBowl : bowl.HolderId < 0 ? LooseBowl : bowl.HolderId));
+            if (s.Bowl is { HolderId: < 0 } loose) WritePos(w, loose.Pos);
             w.Write((byte)s.Decoys.Length);
             foreach (DecoyView d in s.Decoys)
             {
@@ -572,6 +575,9 @@ public static class Wire
         for (int i = 0; i < zones.Length; i++) zones[i] = new(r.ReadUInt16(), r.ReadByte(), ReadPos(r), r.ReadByte());
         var bags = new BagView[r.ReadByte()];
         for (int i = 0; i < bags.Length; i++) bags[i] = new(r.ReadUInt16(), ReadPos(r), r.ReadByte());
+        byte holder = r.ReadByte();
+        if (holder is not (NoBowl or LooseBowl) && holder >= players.Length) throw new InvalidDataException("聚寶盆的主人不在場上");
+        BowlView? bowl = holder == NoBowl ? null : holder == LooseBowl ? new(-1, ReadPos(r)) : new(holder, players[holder].Pos);
         var decoys = new DecoyView[r.ReadByte()];
         for (int i = 0; i < decoys.Length; i++)
         {
@@ -609,7 +615,7 @@ public static class Wire
         return new(new()
         {
             Tick = tick, Phase = phase, CountdownLeft = countdown, TicksLeft = left, PendingNatural = pending,
-            Players = players, Bombs = bombs, Orbs = orbs, Zones = zones, Bags = bags, Decoys = decoys, Traps = traps, Works = works, Fallen = fallen,
+            Players = players, Bombs = bombs, Orbs = orbs, Zones = zones, Bags = bags, Bowl = bowl, Decoys = decoys, Traps = traps, Works = works, Fallen = fallen,
             SkillCooldown = own.SkillCooldown,
         }, ack, own, covered);
     }
@@ -646,6 +652,7 @@ public static class Wire
     /// <summary>12 位元，最大 1023.75 像素，比任何場地都大。</summary>
     private static int Quarter(float v) => Math.Clamp((int)MathF.Round(v * 4), 0, 4095);
 
+    private const byte NoBowl = 255, LooseBowl = 254;
     private static void WritePos(BinaryWriter w, Vec2 p)
     {
         w.Write((ushort)Math.Clamp(MathF.Round(p.X * PosScale), 0, ushort.MaxValue));

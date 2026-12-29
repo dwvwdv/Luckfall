@@ -369,6 +369,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
             Bombs = [.. near.Bombs.Select(x => t < 1 && bombs.TryGetValue(x.Id, out BombView y) ? x with { Pos = Mix(x.Pos, y.Pos) } : x)],
             Orbs = [.. near.Orbs.Select(x => t < 1 && orbs.TryGetValue(x.Id, out OrbView y) ? x with { Pos = Mix(x.Pos, y.Pos) } : x)],
             Bags = [.. near.Bags.Select(x => t < 1 && bags.TryGetValue(x.Id, out BagView y) ? x with { Pos = Mix(x.Pos, y.Pos) } : x)],
+            Bowl = a.Bowl is { HolderId: < 0 } from && b.Bowl is { HolderId: < 0 } to ? new(-1, Mix(from.Pos, to.Pos)) : near.Bowl,
             Decoys = [.. near.Decoys.Select(x => t < 1 && decoys.TryGetValue(x.Id, out DecoyView y) ? x with { Pos = Step(x.OwnerId, x.Pos, y.Pos) } : x)],
         };
     }

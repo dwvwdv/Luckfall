@@ -70,6 +70,8 @@ public partial class MatchView : Node2D
     private string? _overtake;
     /// <summary>戴著皇冠這麼久才被搶走，才值得說一聲；剛搶到就換人的混戰不說。</summary>
     private const float ReignWorthMissing = 6;
+    /// <summary>這一格自己抱起聚寶盆。</summary>
+    private bool _seized;
     private bool _landed = true, _tookLead, _lostLead;
     /// <summary>最近炸到自己的人會在名字旁邊蓋個「仇」字，這幾秒內炸回去就算報仇。</summary>
     private const float GrudgeSeconds = 10;
@@ -98,6 +100,9 @@ public partial class MatchView : Node2D
     /// <summary>2P 起每個人的技能還要幾個 tick。</summary>
     public Func<int, int> Cooldown { private get; init; } = _ => 0;
     private bool Couch => Crew > 1;
+    /// <summary>「夜黑風高」時看得見多遠的人，0 是沒有限制。要在 <see cref="Setup"/> 之前設定。</summary>
+    public float Sight { private get; init; }
+    private NightView? _night;
     /// <summary>多人同機時，畫面上方的狀態牌與底下那行說明各占多高（畫面像素）。</summary>
     private const int CouchTop = 104, CouchBottom = 30;
     /// <summary>坐在這台電腦前的人。</summary>
@@ -157,6 +162,7 @@ public partial class MatchView : Node2D
         AddChild(new WaterView(map, map.Sunken ? .45f : .34f, _ripples = new(map)) { ZIndex = map.Sunken ? -11 : -8 });
         // 人的前面再蓋一層薄的，看起來才像泡在水裡
         AddChild(new WaterView(map, map.Sunken ? .05f : .2f, _ripples) { ZIndex = 1 });
+        if (Sight > 0) AddChild(_night = new(map, first.Phase == MatchPhase.Playing) { ZIndex = 1 });
         AddChild(_hint = new GimmickHint(map) { ZIndex = 2, Remember = Playing, NameOf = Couch ? new CouchPilot(0).NameOf : PlayerInput.NameOf });
         // 觀戰換人看時會重開畫面，維持原本的遠近，不要每次重新拉遠
         _away = Whole ? 1 : 0;
@@ -206,7 +212,8 @@ public partial class MatchView : Node2D
     public (Vector2 Center, float Zoom)? Fixed { private get; init; }
     private bool Staged => Showcase || Watch != null;
 
-    private Vector2 Aim(Vector2 feet) => Fixed?.Center ?? (Watch is { } spot ? (feet + new Vector2(0, -30)).Lerp(spot, .7f) : feet + new Vector2(0, -30));
+    // 重播的主角當時可能在夜色裡，自己沒看到他
+    private Vector2 Aim(Vector2 feet) => Watch is { } scene && Night.Hides(new(feet.X, feet.Y)) ? scene : Fixed?.Center ?? (Watch is { } spot ? (feet + new Vector2(0, -30)).Lerp(spot, .7f) : feet + new Vector2(0, -30));
 
     private ArenaView _arena = null!;
     private CritterView? _critters;
@@ -276,7 +283,11 @@ public partial class MatchView : Node2D
             if (_cracks.Burst(_ground, V(e.Pos), big) is { Count: > 0 } ice) _fx.Kick(V(e.Pos), ice, false);
             // 關掉畫面震動的人多半也不想看到閃光
             if (ShakeOn) _glow?.Burst(V(e.Pos), big ? 1.5f : 1);
+            _night?.Burst(V(e.Pos));
         }
+        int keeper = next.Bowl?.HolderId ?? -1;
+        _seized = keeper == _localId && _prev.Bowl?.HolderId != _localId;
+        if (keeper >= 0 && keeper != (_prev.Bowl?.HolderId ?? -1)) _audio?.Play(Audio.Sound.Bag, V(next.Players[keeper].Pos) - Ear);
         FindMoves();
         KeepPals();
         FindLeader();
@@ -384,9 +395,9 @@ public partial class MatchView : Node2D
     /// <summary>分身在 <see cref="_squash"/> 裡的鍵；玩家用 0 以上的編號，所以取負數。</summary>
     private static int KeyOf(DecoyView d) => -d.Id;
 
-    /// <summary>這一格的移動比跑得還遠：他有分身在場，本尊和分身在快照裡換了位子；或他是更夫，剛用了倒更。都不能從原處滑過去。</summary>
+    /// <summary>這一格的移動比跑得還遠：他有分身在場，本尊和分身在快照裡換了位子；或他是更夫，剛用了倒更；或是剛走出、走進夜色。都不能從原處滑過去。</summary>
     private bool Swapped(int owner, Vec2 from, Vec2 to) =>
-        from.DistanceTo(to) > NetClient.MaxStride * Math.Max(1, _now.Tick - _prev.Tick) && (_now.Players[owner].Profession == Profession.NightWatchman || _now.Decoys.Any(d => d.OwnerId == owner) || _prev.Decoys.Any(d => d.OwnerId == owner));
+        Night.Hides(from) || Night.Hides(to) || from.DistanceTo(to) > NetClient.MaxStride * Math.Max(1, _now.Tick - _prev.Tick) && (_now.Players[owner].Profession == Profession.NightWatchman || _now.Decoys.Any(d => d.OwnerId == owner) || _prev.Decoys.Any(d => d.OwnerId == owner));
 
     /// <summary>更夫最近幾秒站過的地方，最舊的在前面。</summary>
     private readonly Dictionary<int, List<PlayerView>> _trails = [];
@@ -398,6 +409,11 @@ public partial class MatchView : Node2D
         {
             if (p.Profession != Profession.NightWatchman) continue;
             if (!_trails.TryGetValue(p.Id, out List<PlayerView>? trail)) _trails[p.Id] = trail = [];
+            if (Night.Hides(p.Pos))
+            {
+                trail.Clear();
+                continue;
+            }
             // 連線時事件和位置可能差幾格到，以位置真的跳開為準
             if (trail.Count > 0 && !Slipped(p.Id) && Swapped(p.Id, trail[^1].Pos, p.Pos))
             {
@@ -483,6 +499,7 @@ public partial class MatchView : Node2D
         _overtake != null ? _overtake
         : _fx.ChainGrew > 0 ? Whose(_fx.ChainOwner) + Effects.Praise(_fx.ChainGrew)
         : _avenged && !Couch ? Whose(_localId) + "報仇！"
+        : _seized && !Couch ? Whose(_localId) + "搶到聚寶盆！"
         : _tookLead ? Whose(_leader) + "登上榜首！"
         : _lostLead && !Couch ? "榜首被搶走了！"
         : null;
@@ -822,7 +839,26 @@ public partial class MatchView : Node2D
         _hint.Clear(Crew > 1 ? Enumerable.Range(0, Crew).SelectMany(Bodies) : [PlayerPos(_localId)], delta);
         _hint.Avoid([new(corner, 180, 70), new(corner + new Vector2(view.X / 2 - 30, 0), 60, 52),
             new(corner + new Vector2(view.X - BoardMargin, 0), BoardMargin, BoardHeight)]);
+        _night?.Shine(_now.Phase == MatchPhase.Playing, Lights(), delta);
         QueueRedraw();
+    }
+
+    /// <summary>夜裡哪些地方是亮的。看得到人的地方才照這麼大，不然會以為那裡沒有人。</summary>
+    private IEnumerable<(Vector2 At, float Radius)> Lights()
+    {
+        PlayerView me = _now.Players[_localId];
+        foreach (PlayerView p in _now.Players)
+        {
+            if (Night.Hides(p.Pos)) continue;
+            bool ours = Mine(p.Id) || me.Team != Teams.None && p.Team == me.Team;
+            if (ours || p.Stunned || p.Id == _leader) yield return (PlayerPos(p.Id) - new Vector2(0, 12), ours ? Sight : 40);
+        }
+        foreach (DecoyView d in _now.Decoys) if (d.OwnerId == _leader && !d.Known && !Night.Hides(d.Pos)) yield return (DecoyPos(d) - new Vector2(0, 12), 40);
+        foreach (BombView b in _now.Bombs) yield return (BombPos(b), Night.FuseLight);
+        foreach (ZoneView z in _now.Zones) yield return (V(z.Pos), 48);
+        foreach (OrbView o in _now.Orbs) yield return ((_orbPrev.TryGetValue(o.Id, out Vector2 was) ? Between(was, V(o.Pos)) : V(o.Pos)) - new Vector2(0, 4), o.Value >= 5 ? 20 : 14);
+        foreach (BagView b in _now.Bags) yield return ((_bagPrev.TryGetValue(b.Id, out Vector2 was) ? Between(was, V(b.Pos)) : V(b.Pos)) - new Vector2(0, 4), 28);
+        if (_now.PendingNatural is { } soon) yield return (V(soon), 28);
     }
 
     /// <summary>用手指操作時，讓鏡頭能往兩邊牆外多移一點：人走到角落時，方向盤與按鈕才不會蓋住自己。</summary>
@@ -848,7 +884,7 @@ public partial class MatchView : Node2D
     {
         Vector2 me = Aim(PlayerPos(_localId));
         var all = new Rect2(me, default);
-        foreach (PlayerView p in _now.Players) all = all.Expand(Aim(PlayerPos(p.Id)));
+        foreach (PlayerView p in _now.Players) if (!Night.Hides(p.Pos)) all = all.Expand(Aim(PlayerPos(p.Id)));
         // 離畫面邊緣留一點距離，上下多讓開時鐘與底下那行字
         Vector2 room = (GetViewportRect().Size / Zoom / 2 - new Vector2(50, 80)).Max(Vector2.Zero);
         return all.GetCenter().Clamp(me - room, me + room);
@@ -931,7 +967,7 @@ public partial class MatchView : Node2D
     {
         Vector2 best = PlayerPos(owner);
         foreach (DecoyView d in _now.Decoys)
-            if (d.OwnerId == owner && DecoyPos(d) is var pos && pos.DistanceTo(at) < best.DistanceTo(at)) best = pos;
+            if (d.OwnerId == owner && !Night.Hides(d.Pos) && DecoyPos(d) is var pos && pos.DistanceTo(at) < best.DistanceTo(at)) best = pos;
         return best;
     }
 
@@ -952,7 +988,7 @@ public partial class MatchView : Node2D
         foreach (TrapView t in _now.Traps) Effects.DrawTrap(this, t, Palette.Players[t.OwnerId], _time);
         // 倒更會回到哪裡，只有自己需要知道；看示範的人也看得到
         foreach (var (id, trail) in _trails)
-            if (Mine(id) && !Watching && Watch == null && trail[0].Pos.DistanceTo(_now.Players[id].Pos) >= Professions.RewindLeast)
+            if (trail.Count > 0 && Mine(id) && !Watching && Watch == null && trail[0].Pos.DistanceTo(_now.Players[id].Pos) >= Professions.RewindLeast)
                 Effects.DrawEcho(this, trail[0], Palette.Players[id], SkillReady(id), _time);
         bool live = tactical && _now.Phase == MatchPhase.Playing;
         foreach (BombView b in _now.Bombs)
@@ -966,6 +1002,11 @@ public partial class MatchView : Node2D
             Vector2 at = V(o.Pos);
             if (_orbPrev.TryGetValue(o.Id, out Vector2 p)) at = Between(p, at);
             Art.DrawItem(this, o.Value >= 5 ? Art.Item.Ingot : Art.Item.Coin, at + new Vector2(0, -4));
+        }
+        if (BowlAt() is { } bowl && _now.Bowl is { HolderId: < 0 })
+        {
+            Effects.DrawBeam(this, bowl, _time);
+            Art.DrawBowl(this, bowl + new Vector2(0, BowlState.Radius));
         }
         foreach (BagView b in _now.Bags)
         {
@@ -985,18 +1026,21 @@ public partial class MatchView : Node2D
             Effects.DrawBomb(this, pos, b, Heading(b), _time, mine, detonateReady, _murky);
             if (danger) _alerts.Add((pos, detonateReady));
         }
-        if (_leader >= 0) Effects.DrawAura(this, PlayerPos(_leader), _time);
+        if (_leader >= 0 && !Night.Hides(_now.Players[_leader].Pos)) Effects.DrawAura(this, PlayerPos(_leader), _time);
         // 畫在所有人後面，再擠也不會擋住角色；分身也有，才看不出真假
-        foreach (PlayerView p in _now.Players) if (PalOf(p.Id) is > 0 and var pal) _pals.Draw(this, p.Id, pal, p, PlayerPos(p.Id), _time, 1);
-        foreach (DecoyView d in _now.Decoys) if (PalOf(d.OwnerId) is > 0 and var pal) _pals.Draw(this, KeyOf(d), pal, Mimic(d), DecoyPos(d), _time, d.Known ? .5f : 1);
+        foreach (PlayerView p in _now.Players) if (!Night.Hides(p.Pos) && PalOf(p.Id) is > 0 and var pal) _pals.Draw(this, p.Id, pal, p, PlayerPos(p.Id), _time, 1);
+        foreach (DecoyView d in _now.Decoys) if (!Night.Hides(d.Pos) && PalOf(d.OwnerId) is > 0 and var pal) _pals.Draw(this, KeyOf(d), pal, Mimic(d), DecoyPos(d), _time, d.Known ? .5f : 1);
         foreach (DecoyView d in _now.Decoys)
         {
+            if (Night.Hides(d.Pos)) continue;
             if (d.OwnerId == _leader && !d.Known) Effects.DrawAura(this, DecoyPos(d), _time);
             DrawBody(Mimic(d), DecoyPos(d), KeyOf(d), d.Known);
             if (d.Known && Mine(d.OwnerId)) Effects.DrawDecoyLife(this, DecoyPos(d), (float)d.TicksLeft / Professions.DecoyTicks);
         }
-        foreach (PlayerView p in _now.Players) if (p.Id != _localId) DrawPlayer(p);
+        foreach (PlayerView p in _now.Players) if (p.Id != _localId && !Night.Hides(p.Pos)) DrawPlayer(p);
         DrawPlayer(_now.Players[_localId]);
+        // 捧在身前，和背在身後的特殊爆竹分得開
+        if (_now.Bowl is { HolderId: >= 0 and var holder }) Art.DrawBowl(this, PlayerPos(holder) + new Vector2(_now.Players[holder].Facing * 9, -3));
         for (int id = 1; id < Crew; id++)
             if (Cooldown(id) is > 0 and var wait) foreach (Vector2 at in Bodies(id)) Effects.DrawCooldown(this, at, 1 - (float)wait / _now.Players[id].Profession.Info().CooldownTicks);
         _fx.DrawGrabs(this, Taker);
@@ -1025,6 +1069,11 @@ public partial class MatchView : Node2D
         // 自己被炸時畫面邊緣閃紅
         for (int i = 0; i < 6; i++) DrawRect(frame.Grow(-i * 4 - 2), new Color(Palette.Cinnabar, _hurt * (.5f - i * .08f)), false, 4);
     }
+
+    /// <summary>聚寶盆在哪裡；抱著時跟著那個人走。</summary>
+    private Vector2? BowlAt() => _now.Bowl is not { } bowl ? null
+        : bowl.HolderId >= 0 ? PlayerPos(bowl.HolderId) - new Vector2(0, 12)
+        : _prev.Bowl is { HolderId: < 0 } was ? Between(V(was.Pos), V(bowl.Pos)) : V(bowl.Pos);
 
     private Vector2 BombPos(BombView b) => _bombPrev.TryGetValue(b.Id, out Vector2 p) ? Between(p, V(b.Pos)) : V(b.Pos);
 
@@ -1095,7 +1144,8 @@ public partial class MatchView : Node2D
         // 對手的分身也有名字；自己與隊友的已經畫淡，不寫才不會擠
         IEnumerable<(PlayerView P, Vector2 Feet, bool Decoy)> all = _now.Players.Select(p => (p, PlayerPos(p.Id), false))
             .Concat(_now.Decoys.Where(d => !d.Known).Select(d => (Mimic(d), DecoyPos(d), true)));
-        foreach (var (p, feet, decoy) in all.OrderByDescending(b => Mine(b.P.Id)).ThenByDescending(b => b.P.Pos.Y).ThenBy(b => b.P.Id))
+        foreach (PlayerView p in _now.Players) if (Night.Hides(p.Pos)) _bubbles.Forget(p.Id);
+        foreach (var (p, feet, decoy) in all.Where(b => !Night.Hides(b.P.Pos)).OrderByDescending(b => Mine(b.P.Id)).ThenByDescending(b => b.P.Pos.Y).ThenBy(b => b.P.Id))
         {
             string name = Signed is { } own && own.Id == p.Id ? own.Name : p.Away ? $"{p.Name}・離線" : p.Name;
             Color ink = p.Away ? Palette.InkSoft : Palette.Players[p.Id].Darkened(.3f);
@@ -1204,11 +1254,12 @@ public partial class MatchView : Node2D
         if (_now.Phase != MatchPhase.Playing) return;
         Vector2 size = GetViewportRect().Size / Zoom;
         var view = new Rect2(_camera.GetScreenCenterPosition() - size / 2, size);
-        if (_leader >= 0 && _leader != _localId) Point(view, PlayerPos(_leader) + new Vector2(0, -12), 0, (c, at) => Effects.DrawCrown(c, at));
+        if (_leader >= 0 && _leader != _localId && !Night.Hides(_now.Players[_leader].Pos)) Point(view, PlayerPos(_leader) + new Vector2(0, -12), 0, (c, at) => Effects.DrawCrown(c, at));
         Vector2 me = PlayerPos(_localId);
+        if (BowlAt() is { } bowl && _now.Bowl?.HolderId != _localId) Point(view, bowl, 4, (c, at) => Art.DrawBowl(c, at + new Vector2(0, 10)));
         // 人少時對手常常全在畫面外，指出最近的一個；榜首已經有皇冠指著
         PlayerView self = _now.Players[_localId];
-        PlayerView[] foes = [.. _now.Players.Where(p => p.Id != _localId && (self.Team == Teams.None || p.Team != self.Team))];
+        PlayerView[] foes = [.. _now.Players.Where(p => !Night.Hides(p.Pos) && p.Id != _localId && (self.Team == Teams.None || p.Team != self.Team))];
         if (foes.Length > 0 && !foes.Any(p => view.HasPoint(PlayerPos(p.Id))))
         {
             PlayerView foe = foes.MinBy(p => PlayerPos(p.Id).DistanceSquaredTo(me));
@@ -1246,7 +1297,7 @@ public partial class MatchView : Node2D
         _pointers[which].Show(at, dir, icon, covers);
     }
 
-    private readonly Pointer[] _pointers = [new(), new(), new(), new()];
+    private readonly Pointer[] _pointers = [new(), new(), new(), new(), new()];
 
     /// <summary>畫面邊緣的一個指標。各自一個節點，才能整個變淡。</summary>
     private sealed partial class Pointer : Node2D

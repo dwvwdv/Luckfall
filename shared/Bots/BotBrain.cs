@@ -303,19 +303,22 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         GatherPiles(sim);
         foreach ((Vec2 at, int value) in _piles) Consider(nav.NodeBelow(at), (6 + value * 4) * _trait.Greed / Crowded(at));
         if (me.Trick == Trick.None) foreach (BagState b in sim.Bags) Consider(nav.NodeBelow(b.Body.Pos), 40 * _trait.Bags / Crowded(b.Body.Pos));
+        bool rich = sim.Bowl?.HolderId == playerId;
+        if (sim.Bowl is { HolderId: < 0 } bowl && puppet == null) Consider(nav.NodeBelow(bowl.Body.Pos), 120);
         // 算命師看得到別人還不知道的位置，值得提早去占
         if (sim.NaturalSeenBy(playerId) is { } soon) Consider(nav.NodeBelow(soon), me.Profession == Profession.FortuneTeller ? 60 : 30);
         if (_attackPause == 0 && _bored == 0 && me.ActiveBombs < sim.BombLimit(me))
         {
             // 凡人爆竹多、僵直短，最敢追人
-            float chase = _trait.Chase * sim.Config.DropPercent / 100f * (me.Profession == Profession.Commoner ? 4 : 1);
+            // 抱著聚寶盆時不必去找人打，別人才要來搶
+            float chase = (rich ? .4f : 1) * _trait.Chase * sim.Config.DropPercent / 100f * (me.Profession == Profession.Commoner ? 4 : 1);
             foreach (PlayerState p in _bodies)
                 if (!Friendly(me, p) && p.CanBeHit)
-                    Consider(nav.NodeBelow(p.Motion.Pos with { Y = p.Motion.Pos.Y - 1 }), p.Luck * chase * (p.Motion.Slow > 20 ? 2 : 1) / (Crowded(p.Motion.Pos) - .4f * _trait.Crowd));
+                    Consider(nav.NodeBelow(p.Motion.Pos with { Y = p.Motion.Pos.Y - 1 }), (p.Luck * chase + (sim.Bowl?.HolderId == p.Id ? 70 : 0)) * (p.Motion.Slow > 20 ? 2 : 1) / (Crowded(p.Motion.Pos) - .4f * _trait.Crowd));
         }
 
         int pressure = Others(sim, me.Motion.Pos, 110, true);
-        if (pressure >= 2 && me.Luck > average)
+        if (pressure >= 2 && me.Luck > average || rich && pressure >= 1)
         {
             // 氣運高於平均又被圍住：找高處沒人的地方躲，逼別人追上來
             int refuge = -1;
@@ -361,9 +364,11 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
     private void LookAround(MatchSim sim)
     {
         _bodies.Clear();
-        _bodies.AddRange(sim.Players);
+        PlayerState eyes = puppet ?? sim.Players[playerId];
+        foreach (PlayerState p in sim.Players)
+            if (Night.Sees(sim, eyes, p, p.Motion.Pos)) _bodies.Add(p);
         foreach (DecoyState d in sim.Decoys)
-            if (d.OwnerId != playerId && !Teams.Allied(d.Body, sim.Players[playerId])) _bodies.Add(d.Body);
+            if (d.OwnerId != playerId && !Teams.Allied(d.Body, sim.Players[playerId]) && Night.Sees(sim, eyes, d.Body, d.Body.Motion.Pos)) _bodies.Add(d.Body);
     }
 
     /// <summary>自己（或自己的本尊）與隊友，不必炸。</summary>

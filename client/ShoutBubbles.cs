@@ -27,6 +27,8 @@ public sealed class ShoutBubbles
 
     /// <summary>每一幀畫名字時回報位置，氣泡據此避開。</summary>
     public void Avoid(int playerId, Rect2 name) => _names[playerId] = name;
+    /// <summary>這個人現在看不到，氣泡不能洩漏他在哪裡。</summary>
+    public void Forget(int playerId) => _names.Remove(playerId);
 
     public void Draw(CanvasItem c, Font font, Rect2 view, float time)
     {

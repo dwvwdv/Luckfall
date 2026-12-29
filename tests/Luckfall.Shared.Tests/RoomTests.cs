@@ -270,7 +270,7 @@ public class RoomTests
         Assert.Equal(info, back with { Seats = info.Seats, Series = info.Series });
         Assert.Equal((3, 5), (back.Series!.Rounds, back.Series.Games));
         Assert.Equal(info.Series!.Standings, back.Series.Standings);
-        Assert.Throws<InvalidDataException>(() => Wire.ReadRoom(Wire.Open(Wire.Room(Custom with { Twist = Twist.Rotate + 1 })).Body));
+        Assert.Throws<InvalidDataException>(() => Wire.ReadRoom(Wire.Open(Wire.Room(Custom with { Twist = (Twist)Twists.All.Count })).Body));
         Assert.Throws<InvalidDataException>(() => Wire.ReadRoom(Wire.Open(Wire.Room(Custom with { Series = 4 })).Body));
         for (int n = 1; n < packet.Length; n++) Assert.ThrowsAny<IOException>(() => Wire.ReadLobby(Wire.Open(packet[..n]).Body));
         Assert.Throws<InvalidDataException>(() => Wire.ReadLobby(Wire.Open(Wire.Lobby(info with { HostSeat = 2 })).Body));

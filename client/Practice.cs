@@ -47,7 +47,7 @@ public partial class Practice(ArenaMap map, Twist chosen, Settings settings, Fun
         // 大廳可能是分隊的配色，練習時各打各的
         Palette.Assign([.. first.Players.Select(p => p.Team)], [.. first.Players.Select(p => p.Id == _match.LocalId ? settings.Dye : 0)], [.. first.Players.Select(p => p.Id == _match.LocalId ? Career.Suits(settings) : 0)]);
         _hud = new() { Twist = twist, Settings = settings, News = news };
-        _view = new() { Playing = true, Teaching = () => _hud.Teaching };
+        _view = new() { Playing = true, Sight = twist.Sight(), Teaching = () => _hud.Teaching };
         _port.AddChild(_view);
         _view.Setup(map, first, _match.LocalId, Audio.Instance);
         _port.AddChild(_hud);

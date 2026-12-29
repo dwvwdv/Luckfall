@@ -6,6 +6,8 @@ public readonly record struct PlayerView(
     int Luck, int HitsLanded, int HitsTaken, int Collected, Trick Trick, int Team = Teams.None, bool Away = false, bool Slowed = false);
 public readonly record struct ZoneView(int Id, int OwnerId, Vec2 Pos, int TicksLeft);
 public readonly record struct BombView(int Id, int OwnerId, Vec2 Pos, int Fuse, Trick Trick);
+/// <param name="HolderId">誰抱著；-1 是在地上。</param>
+public readonly record struct BowlView(int HolderId, Vec2 Pos);
 public readonly record struct BagView(int Id, Vec2 Pos, int Life);
 /// <param name="TicksLeft">只有放的人和隊友知道；對手看到的是 0，而且不知道這是分身還是本尊，見 <see cref="PlayerState.Shown"/>。</param>
 public readonly record struct DecoyView(int Id, int OwnerId, Vec2 Pos, Vec2 Vel, sbyte Facing, bool OnGround, int TicksLeft, bool Slowed = false)
@@ -34,6 +36,8 @@ public sealed class MatchSnapshot
     public required OrbView[] Orbs { get; init; }
     public required ZoneView[] Zones { get; init; }
     public required BagView[] Bags { get; init; }
+    /// <summary>聚寶盆，見 <see cref="BowlState"/>；沒有時是 null。</summary>
+    public BowlView? Bowl { get; init; }
     public required DecoyView[] Decoys { get; init; }
     /// <summary>收件者看得到的毒菇：自己與隊友的，以及走近了的。</summary>
     public required TrapView[] Traps { get; init; }
@@ -54,19 +58,34 @@ public sealed class MatchSnapshot
         PendingNatural = sim.NaturalSeenBy(viewerId),
         Fallen = sim.Fallen,
         SkillCooldown = sim.Players[viewerId].Motion.SkillCooldown,
-        Players = [.. sim.Players.Select(p => View(p, Knows(sim, viewerId, p.Id) || p.Id < crew && crew > 1 ? p.Motion : p.Shown.Motion))],
+        Players = [.. sim.Players.Select(p => View(p, Veil(sim, viewerId, crew, p, Knows(sim, viewerId, p.Id) || p.Id < crew && crew > 1 ? p.Motion : p.Shown.Motion)))],
         Bombs = [.. sim.Bombs.Select(b => new BombView(b.Id, b.OwnerId, b.Body.Pos, b.Fuse, b.Trick))],
         Orbs = [.. sim.Orbs.Select(o => new OrbView(o.Id, o.Body.Pos, o.Value, o.Natural, o.Life))],
         Zones = [.. sim.Zones.Select(z => new ZoneView(z.Id, z.OwnerId, z.Pos, z.TicksLeft))],
         Bags = [.. sim.Bags.Select(b => new BagView(b.Id, b.Body.Pos, b.Life))],
-        Decoys = [.. sim.Decoys.Select(d => crew > 1 && d.OwnerId < crew && !Teams.Allied(sim.Players[0], sim.Players[1])
-            ? View(d, true) with { TicksLeft = 0 } : View(d, Knows(sim, viewerId, d.OwnerId)))],
+        Bowl = sim.Bowl is { } bowl ? new(bowl.HolderId, bowl.Body.Pos) : null,
+        Decoys = [.. sim.Decoys.Select(d => Veil(sim, viewerId, crew, d, crew > 1 && d.OwnerId < crew && !Teams.Allied(sim.Players[0], sim.Players[1])
+            ? View(d, true) with { TicksLeft = 0 } : View(d, Knows(sim, viewerId, d.OwnerId))))],
         Traps = [.. sim.Traps.Where(t => !t.Armed || t.OwnerId < crew && crew > 1 || Knows(sim, viewerId, t.OwnerId) || Near(sim, viewerId, t)).Select(t => new TrapView(t.Id, t.OwnerId, t.Body.Pos, t.Armed))],
         Works = [.. sim.Works.Select(w => new WorkView(w.Id, w.OwnerId, w.Site, w.TicksLeft))],
     };
 
     /// <summary>自己與隊友的分身看得出是假的。</summary>
     private static bool Knows(MatchSim sim, int viewer, int owner) => viewer == owner || Teams.Allied(sim.Players[viewer], sim.Players[owner]);
+
+    /// <summary>看不到的人不寫出位置，見 <see cref="Night"/>。同一個畫面前有好幾個人時，誰看得到都算。</summary>
+    private static MotionState Veil(MatchSim sim, int viewer, int crew, PlayerState who, MotionState body) =>
+        Seen(sim, viewer, crew, who, body.Pos) ? body : new() { Profession = body.Profession, Pos = Night.Nowhere, Facing = 1 };
+
+    private static DecoyView Veil(MatchSim sim, int viewer, int crew, DecoyState d, DecoyView view) =>
+        Seen(sim, viewer, crew, d.Body, view.Pos) ? view : view with { Pos = Night.Nowhere, Vel = default, Facing = 1, OnGround = false, Slowed = false };
+
+    private static bool Seen(MatchSim sim, int viewer, int crew, PlayerState who, Vec2 at)
+    {
+        for (int i = viewer; i < Math.Max(crew, viewer + 1); i++)
+            if (Night.Sees(sim, sim.Players[i], who, at)) return true;
+        return false;
+    }
 
     private static bool Near(MatchSim sim, int viewer, TrapState t) => sim.Players[viewer].Motion.Pos.DistanceTo(t.Body.Pos) <= Professions.TrapSight;
 
