@@ -190,7 +190,7 @@ test("看得到自己打過的那一場所有人的結果，別人的場次看�
   await report(m);
   const see = async u => await u.rpc("match_detail", { matchId: m.matchId });
   const { players } = (await see(a)).body;
-  assert.deepEqual(players[0], { name: "甲", profession: 0, luck: 9, rank: 1, hits: 4, taken: 2, bot: false, left: false, idle: false, me: true, team: 0 });
+  assert.deepEqual(players[0], { name: "甲", profession: 0, luck: 9, rank: 1, hits: 4, taken: 2, bot: false, mate: false, left: false, idle: false, me: true, team: 0 });
   assert.deepEqual(players.map(p => [p.name, p.bot, p.left, p.me]), [["甲", false, false, true], ["乙", false, true, false], ["電腦", true, false, false]]);
   assert.equal((await see(c)).status, 404);
   for (const matchId of [undefined, 5, "x", randomUUID()]) assert.equal((await a.rpc("match_detail", { matchId })).status, 404);
@@ -242,6 +242,18 @@ test("掛機的帳號不算真人，不能拿來刷戰績", async () => {
   assert.equal((await b.rpc("leaderboard", { board: "week_wins" })).body.own, null);
   assert.deepEqual((await b.rpc("map_stats")).body.maps, [{ map: m.map, matches: 1, wins: 0, beaten: 2, rivals: 2 }]);
   assert.deepEqual((await b.rpc("match_detail", { matchId: m.matchId })).body.players.map(p => p.idle), [true, false, false], "戰績頁說得出為什麼不算");
+});
+
+test("同一台電腦的 2P 不寫成電腦，也不算第二名真人；帶他的人刪帳號時名字一起抹掉", async () => {
+  const [a, b] = await Promise.all(["甲", "乙"].map(login));
+  const mate = with_ => player(null, 2, 3, { name: "甲2", with: with_ });
+  assert.equal((await report(match(player(a.id, 1, 5), mate(a.id)))).body.ranked, false);
+  const m = match(player(a.id, 1, 5, { name: "甲" }), mate(a.id), player(b.id, 3, 2, { name: "乙" }), player(null, 4, 1, { name: "電腦", with: "亂寫" }));
+  assert.equal((await report(m)).body.ranked, true);
+  const see = async () => (await b.rpc("match_detail", { matchId: m.matchId })).body.players.map(p => [p.name, p.bot, p.mate]);
+  assert.deepEqual(await see(), [["甲", false, false], ["甲2", false, true], ["乙", false, false], ["電腦", true, false]]);
+  await a.rpc("delete_account");
+  assert.deepEqual(await see(), [["", false, false], ["", false, false], ["乙", false, false], ["電腦", true, false]]);
 });
 
 test("各職業分開計算場數與奪運，不列入戰績的不算", async () => {

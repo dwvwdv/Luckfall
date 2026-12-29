@@ -72,7 +72,7 @@ interface Stats { matches: number; wins: number; bestLuck: number; week?: number
 interface HistoryEntry { matchId: string; time: number; map: number; rank: number; players: number; luck: number; profession: number; ranked: boolean; team?: number; side?: number }
 interface GameServer { id: string; host: string; port: number; rooms: number; maxRooms: number; cert: string; version: number; open: number; time: number }
 interface Handoff { host: string; port: number; room: string; ticket: string; cert: string }
-interface ReportedPlayer { userId: string | null; name: string; profession: number; luck: number; rank: number; hits: number; taken: number; left: boolean; idle: boolean; team: number }
+interface ReportedPlayer { userId: string | null; name: string; profession: number; luck: number; rank: number; hits: number; taken: number; left: boolean; idle: boolean; team: number; with?: string }
 /** state：friend 互為好友、asked 我送出的、asking 對方送來的。room 是對方邀請我去的房號，open 表示對方的房間還有空位、可以直接加入。 */
 interface FriendRow { id: string; name: string; state: string; place: string; room: string; open: boolean; seen: number; reply: string; waiting: boolean; left: number; plan: number }
 /** 房裡發出的邀請會記下是哪一台，因為配對的房間不是用房號決定在哪台。 */
@@ -968,7 +968,7 @@ function rpcMatchDetail(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
   if (!found || !(found.value["players"] as ReportedPlayer[]).some(function (p) { return p.userId === id; })) throw fail(nkruntime.Codes.NOT_FOUND, "沒有這場對局");
   const players = (found.value["players"] as ReportedPlayer[]).map(function (p) {
     // 刪除帳號時編號與名字會一起抹掉；電腦沒有編號但有名字
-    return { name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, bot: p.userId === null && p.name !== "", left: p.left, idle: p.idle === true, me: p.userId === id, team: p.team || 0 };
+    return { name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, bot: p.userId === null && p.name !== "" && !p.with, mate: !!p.with, left: p.left, idle: p.idle === true, me: p.userId === id, team: p.team || 0 };
   });
   // 1.0.13 以前的對局沒有記原因與隊伍
   return JSON.stringify({ players: players.sort(function (a, b) { return a.rank - b.rank; }), why: found.value["why"] || [] });
@@ -1035,14 +1035,14 @@ function rpcDeviceLogout(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: n
 
 /**
  * 刪除帳號。登入方式、戰績、歷史與排行榜紀錄由 Nakama 一起刪；
- * 對局紀錄別人也有份所以留著，只抹掉這個人的編號與名字。
+ * 對局紀錄別人也有份所以留著，只抹掉這個人的編號與名字；同一台電腦的 2P 用他的名字加編號，一起抹掉。
  */
 function rpcDeleteAccount(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx);
   // 先抹紀錄再刪帳號：中途失敗時帳號還在，玩家可以再刪一次
   nk.sqlExec(
     `UPDATE storage SET value = jsonb_set(value, '{players}', (
-       SELECT jsonb_agg(CASE WHEN p->>'userId' = $1 THEN p || '{"userId": null, "name": ""}' ELSE p END ORDER BY n)
+       SELECT jsonb_agg(CASE WHEN p->>'userId' = $1 THEN p || '{"userId": null, "name": ""}' WHEN p->>'with' = $1 THEN (p - 'with') || '{"name": ""}' ELSE p END ORDER BY n)
        FROM jsonb_array_elements(value->'players') WITH ORDINALITY AS t(p, n)))
      WHERE collection = 'matches' AND value @> jsonb_build_object('players', jsonb_build_array(jsonb_build_object('userId', $1::text)))`, [id]);
   nk.accountDeleteId(id, false);
@@ -1227,7 +1227,10 @@ function checkReport(r: any): Report {
     }
     if (typeof p.name !== "string" || p.name.length > 32 || typeof p.left !== "boolean") throw bad;
     if (!isInt(p.profession, 0, 255) || !isInt(p.luck, 0, 1e6) || !isInt(p.rank, 1, MAX_PLAYERS) || !isInt(p.hits, 0, 1e6) || !isInt(p.taken, 0, 1e6)) throw bad;
-    return { userId: userId, name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, left: p.left, idle: p.idle === true, team: isInt(p.team, 0, 2) ? p.team : 0 };
+    const player: ReportedPlayer = { userId: userId, name: p.name, profession: p.profession, luck: p.luck, rank: p.rank, hits: p.hits, taken: p.taken, left: p.left, idle: p.idle === true, team: isInt(p.team, 0, 2) ? p.team : 0 };
+    // 和誰坐在同一台電腦前；他沒有自己的帳號，1.0.14 以前的遊戲伺服器不會送
+    if (userId === null && typeof p.with === "string" && UUID.test(p.with)) player.with = p.with;
+    return player;
   });
   const why = (Array.isArray(r.why) ? r.why : []).slice(0, MAX_WHY).map(function (w: any) { return cleanText(w, MAX_WHY_TEXT); }).filter(function (w: string) { return w !== ""; });
   return { matchId: r.matchId, map: r.map, seconds: r.seconds, casual: r.casual === true, why: why, players: players, series: checkSeries(r.series) };

@@ -14,7 +14,7 @@ public sealed record PastMatch(string MatchId, long Time, int Map, int Rank, int
 public sealed record PastPage(PastMatch[] Matches, bool More);
 /// <param name="Name">空白表示帳號已經刪除。</param>
 /// <param name="Left">中途離開，由電腦代打到完。</param>
-public sealed record PastPlayer(string Name, int Profession, int Luck, int Rank, int Hits, int Taken, bool Bot, bool Left, bool Me, bool Idle = false, int Team = Teams.None);
+public sealed record PastPlayer(string Name, int Profession, int Luck, int Rank, int Hits, int Taken, bool Bot, bool Left, bool Me, bool Idle = false, int Team = Teams.None, bool Mate = false);
 
 /// <param name="Why">不列入戰績的原因；真人太少時沒有，舊的對局也沒有。</param>
 public sealed record PastDetail(PastPlayer[] Players, string[]? Why = null);

@@ -870,7 +870,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         bool teamed = players.Any(p => p.Team != Teams.None);
         int lead = teamed ? Score(Teams.Red) - Score(Teams.Blue) : 0;
         string result = !teamed ? $"第 {m.Rank} 名" : lead == 0 ? "平分秋色" : $"{Teams.Names[lead > 0 ? Teams.Red : Teams.Blue]}獲勝";
-        Page($"{MapName(m.Map)}　{result}", $"{When(m.Time)}　{(m.Ranked ? "列入戰績" + covered : why is { Length: > 0 } ? $"不列入戰績：{string.Join("、", why)}" : "不列入戰績")}");
+        Page($"{MapName(m.Map)}　{result}", $"{When(m.Time)}　{(m.Ranked ? "列入戰績" + covered : why is { Length: > 0 } ? $"不列入戰績：{string.Join("、", why)}" : players.Count(p => !p.Bot && !p.Mate && !p.Idle) < 2 ? "不列入戰績：要有兩個人各用自己的帳號上場，掛機不算" : "不列入戰績")}");
         PanelContainer header = Line(false, Cell("", 32), Cell("", 32), Cell("玩家", 226, Palette.InkSoft), Cell("氣運", 76, Palette.InkSoft, true),
             Cell("炸中", 76, Palette.InkSoft, true), Cell("被炸", 76, Palette.InkSoft, true), Cell("", 110));
         _box.AddChild(Ui.Row(List([header, .. players.Select(p => Line(p.Me,
@@ -878,7 +878,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             Head(p.Profession),
             Cell(p.Name == "" ? "已刪除的玩家" : p.Name, 226, p.Name == "" ? Palette.InkSoft : teamed ? Palette.Team(p.Team) : Palette.Ink),
             Cell($"{p.Luck}", 76, Palette.Ink, true), Cell($"{p.Hits}", 76, Palette.Ink, true), Cell($"{p.Taken}", 76, Palette.Ink, true),
-            Cell(p.Me ? "你" : p.Bot ? "電腦" : p.Left ? "中途離開" : p.Idle ? "掛機" : "", 110, p.Me ? Palette.Cinnabar : Palette.InkSoft, true)))])));
+            Cell(p.Me ? "你" : p.Bot ? "電腦" : p.Mate ? "同機" : p.Left ? "中途離開" : p.Idle ? "掛機" : "", 110, p.Me ? Palette.Cinnabar : Palette.InkSoft, true)))])));
         Button back = Return(leave ?? (() => ShowHistory(m)));
         string tape = players.FirstOrDefault(p => p.Me) is { } me ? Journal.TapeOf(m.Map == MatchReport.OwnArena ? null : MapName(m.Map), me) : "";
         Add(tape == "" ? [back] : [Small("重看", () => Run("讀取中……", async () =>

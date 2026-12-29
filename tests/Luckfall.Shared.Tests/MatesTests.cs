@@ -11,11 +11,14 @@ public class MatesTests
         private readonly Dictionary<int, NetClient> _clients = [];
         private int _next = 1;
 
+        public readonly List<MatchReport> Reports = [];
+
         /// <param name="backend">要票證的伺服器，票證就是「名字@房號」。</param>
         public Net(bool backend = false, bool matched = false, HostConfig? config = null) => Rooms = new(config ?? new(), 5, 3)
         {
             Send = (c, packet, _) => { if (_clients.TryGetValue(c, out NetClient? client)) client.Receive(packet); },
             Kick = c => { _clients.Remove(c); Rooms!.Disconnected(c); },
+            MatchEnded = Reports.Add,
             Redeem = !backend ? null : ticket => ticket.Split('@') is [var name, var room] ? new(Guid.NewGuid(), name, room, matched) : null,
         };
 
@@ -47,6 +50,21 @@ public class MatesTests
         Assert.Single(net.Rooms.Users);
         // 斷線後拿自己的憑證回來，不必再靠 1P
         Assert.Equal(NetState.Lobby, net.Join("", token: mate.Token).Client.State);
+    }
+
+    [Fact]
+    public void Report_tells_a_mate_from_a_bot()
+    {
+        var net = new Net(backend: true, config: new() { Match = new() { CountdownTicks = 1, MatchTicks = 30 } });
+        NetClient first = net.Join("小明@ABCD").Client, mate = net.Join(Mates.Ticket(first.Token)).Client;
+        first.SetReady(true);
+        mate.SetReady(true);
+        net.Tick(60);
+        ReportedPlayer[] players = Assert.Single(net.Reports).Players;
+        ReportedPlayer his = players.Single(p => p.Name == "小明2");
+        Assert.Null(his.UserId);
+        Assert.Equal(players.Single(p => p.Name == "小明").UserId, his.With);
+        Assert.Equal(1, players.Count(p => p.With != null));
     }
 
     [Theory]
