@@ -56,8 +56,12 @@ public sealed class LocalMatch : IMatchSource
     /// <summary>這個人的技能還要幾個 tick；快照裡只有 1P 的。</summary>
     public int Cooldown(int id) => _sim.Players[id].Motion.SkillCooldown;
 
+    /// <summary>1P 從頭到尾每一步按的鍵，見 <see cref="Interrupted"/>。</summary>
+    public List<Buttons> Pressed { get; } = [];
+
     public void Step(Buttons local)
     {
+        Pressed.Add(local);
         for (int i = 0; i < _inputs.Length; i++) _inputs[i] = _bots[i]?.Think(_sim) ?? (i == LocalId ? local : GuestInputs[i - 1]);
         _puppeteer.Drive(_sim);
         _sim.Step(_inputs);

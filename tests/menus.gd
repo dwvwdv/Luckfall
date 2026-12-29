@@ -99,6 +99,10 @@ func _run() -> void:
 			await _unplug()
 			_check("手把斷線")
 			await _open("繼續", "對局")
+			if phone:
+				await _killed()
+				_check("接回打到一半的對局")
+				await _open("繼續", "對局")
 		await _settled("結算" + kind)
 		await _open("走勢", "走勢" + kind)
 		await _open("炸點", "炸點" + kind)
@@ -274,6 +278,18 @@ func _unplug() -> void:
 		await _wait(.05)
 	Input.joy_connection_changed.emit(0, false)
 	await _wait(.3)
+
+
+## 手機在背景把遊戲收掉，再打開要接著打。
+func _killed() -> void:
+	root.propagate_notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	await _wait(.2)
+	reload_current_scene()
+	for i in 100:
+		await _wait(.1)
+		if _find("繼續") != null: return
+	print("沒有接回對局")
+	_failed = true
 
 
 ## 疊在最上面的那一頁優先，所以從後面找起。

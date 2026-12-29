@@ -236,6 +236,15 @@ public partial class MatchView : Node2D
     /// <summary>重播結束後把鏡頭拿回來。</summary>
     public void Focus() => _camera.MakeCurrent();
 
+    /// <summary>快轉用：只記結算要說的次數，不演特效也不出聲。</summary>
+    public void Skim(MatchSnapshot next, IReadOnlyList<GameEvent> events)
+    {
+        if (!next.Works.Select(w => w.Site).SequenceEqual(_now.Works.Select(w => w.Site))) _ripples.Ground = _ground = next.Ground(_map);
+        _prev = _now = next;
+        KeepGrudge(events);
+        if (next.Phase == MatchPhase.Playing) _dodges.Advance(_ground, next, events, _localId);
+    }
+
     public void Advance(MatchSnapshot next, IReadOnlyList<GameEvent> events)
     {
         _bombPrev.Clear();
