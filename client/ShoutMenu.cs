@@ -8,6 +8,7 @@ public partial class ShoutMenu(Settings settings) : Panel
 {
     private readonly List<Button> _slots = [], _lines = [];
     private int _slot;
+    private readonly Figure _figure = new(settings, 2);
     private Action _close = null!;
 
     public ShoutMenu() : this(new()) { }
@@ -24,7 +25,7 @@ public partial class ShoutMenu(Settings settings) : Panel
             _slots.Add(Cell(() => { _slot = slot; Refresh(); }));
         }
         box.AddChild(Ui.Row([.. _slots]));
-        box.AddChild(Ui.Centered("可以選的句子", 24, Palette.InkSoft));
+        box.AddChild(Ui.Row(Ui.Plate(_figure, "inset", 6), Ui.Text("可以選的句子，有些會帶動作", 24, Palette.InkSoft)));
         var grid = new GridContainer { Columns = Shouts.Slots, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         grid.AddThemeConstantOverride("h_separation", 16);
         grid.AddThemeConstantOverride("v_separation", 10);
@@ -33,6 +34,9 @@ public partial class ShoutMenu(Settings settings) : Panel
             int line = i;
             Button b = Cell(() => Pick(line));
             b.Text = Shouts.Lines[i];
+            // 指到或選到就先做給你看
+            b.MouseEntered += () => _figure.Shout(line);
+            b.FocusEntered += () => _figure.Shout(line);
             _lines.Add(b);
             grid.AddChild(b);
         }
@@ -55,6 +59,7 @@ public partial class ShoutMenu(Settings settings) : Panel
     {
         settings.Phrases = Shouts.Put(settings.Phrases, _slot, line);
         Audio.Instance?.Shout(line);
+        _figure.Shout(line);
         Keep();
     }
 

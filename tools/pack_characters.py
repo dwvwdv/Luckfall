@@ -4,7 +4,7 @@
 用法：python3 tools/pack_characters.py 來源資料夾
 來源放 <角色>/<動作>.png，每格 48x48 橫排、透明底、未調色的原圖。
 沒提供的動作保留圖集裡現有的那一列。每一列都會重新對齊腳底，重跑結果不變。
-名家裝放在 <角色>_master，十個動作要一起給；顏色會併成少數幾種，衣服才列得完、染得了。
+名家裝放在 <角色>_master，第一次要把動作一起給，顏色會併成少數幾種，衣服才列得完、染得了；之後補的動作跟著那幾種顏色。
 """
 import sys
 from pathlib import Path
@@ -13,7 +13,8 @@ import numpy as np
 from PIL import Image, ImageEnhance
 
 CELL, COLUMNS, FOOT_ROW = 48, 9, 37  # FOOT_ROW 要等於 Art.FootY - 1
-ROWS = ["idle", "run", "jump", "hurt", "throw", "cast", "victory", "rest", "swim", "salute"]
+ROWS = ["idle", "run", "jump", "hurt", "throw", "cast", "victory", "rest", "swim", "salute", "laugh", "beg"]
+LATER = ("rest", "swim", "salute", "laugh", "beg")  # 後來補畫的，顏色要跟著原本的走
 SKINS = ["talisman_adept", "formation_master", "fortune_teller", "commoner", "shadow_puppeteer",
          "night_watchman", "gu_witch", "carpenter"]
 ATLAS = Path(__file__).resolve().parent.parent / "assets/characters"
@@ -79,7 +80,8 @@ def main(source):
     for skin in SKINS + [f"{s}_master" for s in SKINS]:
         path = ATLAS / f"{skin}.png"
         atlas = np.zeros((CELL * len(ROWS), CELL * COLUMNS, 4), np.uint8)
-        if path.exists():
+        fresh = not path.exists()
+        if not fresh:
             old = np.array(Image.open(path).convert("RGBA"))
             atlas[: min(len(old), len(atlas))] = old[: len(atlas)]
         for i, name in enumerate(ROWS):
@@ -87,7 +89,7 @@ def main(source):
             strip = source / skin / f"{name}.png"
             if strip.exists():
                 art = np.array(grade(Image.open(strip).convert("RGBA")))
-                if name in ("rest", "swim", "salute") and not skin.endswith("_master"):
+                if name in LATER and not (fresh and skin.endswith("_master")):
                     settle(art, atlas[: i * CELL])
                 row[:] = 0
                 row[:, : art.shape[1]] = art
@@ -96,7 +98,7 @@ def main(source):
             if row[..., 3].any():
                 row[:] = align(row)
         atlas[atlas[..., 3] == 0] = 0
-        if skin.endswith("_master") and (source / skin).exists():
+        if fresh and skin.endswith("_master"):
             simplify(atlas)
         Image.fromarray(atlas).save(path)
 
