@@ -76,6 +76,9 @@ func _run() -> void:
 			await _open("設定", "暫停・設定")
 			await _back(1)
 			await _open("繼續", "對局")
+			await _unplug()
+			_check("手把斷線")
+			await _open("繼續", "對局")
 		await _settled("結算" + kind)
 		await _open("走勢", "走勢" + kind)
 		await _open("名次", "結算" + kind)
@@ -145,6 +148,18 @@ func _back(times: int) -> void:
 			Input.parse_input_event(key)
 			await _wait(.05)
 		await _wait(.4)
+
+
+## 按一下手把再拔掉，單機要自己暫停。
+func _unplug() -> void:
+	for down: bool in [true, false]:
+		var press := InputEventJoypadButton.new()
+		press.button_index = JOY_BUTTON_DPAD_LEFT
+		press.pressed = down
+		Input.parse_input_event(press)
+		await _wait(.05)
+	Input.joy_connection_changed.emit(0, false)
+	await _wait(.3)
 
 
 ## 疊在最上面的那一頁優先，所以從後面找起。

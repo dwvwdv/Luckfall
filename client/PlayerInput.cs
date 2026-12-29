@@ -72,6 +72,14 @@ public static class PlayerInput
         else if (e is InputEventKey key && !FromScreen(key) || e is InputEventMouseButton { Device: not (int)InputEvent.DeviceIdEmulation }) (UsingPad, UsingTouch) = (false, false);
     }
 
+    /// <summary>手把沒電或斷線。回傳剛才是不是正在用它；手機會把螢幕上的操作鈕叫回來。</summary>
+    public static bool Lost(int pad)
+    {
+        if (!UsingPad || pad != _device) return false;
+        (UsingPad, UsingTouch) = (false, Handheld.Is);
+        return true;
+    }
+
     /// <summary>手機上的返回鍵與螢幕鍵盤也會送出按鍵，那不是接了實體鍵盤。</summary>
     private static bool FromScreen(InputEventKey key) => Handheld.Is && (key.PhysicalKeycode is Key.None or Key.Escape or Key.Back || DisplayServer.VirtualKeyboardGetHeight() > 0);
 
