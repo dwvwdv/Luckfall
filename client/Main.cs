@@ -488,7 +488,7 @@ public partial class Main : Node
     {
         ArenaMap map = _match!.Map;
         int index = Maps.All.IndexOf(map);
-        return new(new(_match.LocalId, Math.Max(0, index), CardsOf(first), Arena: index < 0 ? ArenaDraft.From(map).ToCode() : "", Twist: _session?.Client.Twist ?? _rules.Twist), Skies.On(map));
+        return new(new(_match.LocalId, Math.Max(0, index), CardsOf(first), Arena: index < 0 ? ArenaDraft.From(map).ToCode() : "", Twist: Played), Skies.On(map));
     }
 
     private PlayerCard[] CardsOf(MatchSnapshot s) => [.. s.Players.Select(p => new PlayerCard(p.Name, p.Profession, p.Team, p.Away, Math.Max(0, Titles.Worn.ToList().IndexOf(TitleOf(p.Id))), PalOf(p.Id), DyeOf(p.Id), Palette.SuitsOf(p.Id)))];
@@ -502,7 +502,7 @@ public partial class Main : Node
         // 和單機成績一樣，特別玩法、自己做的場地與多人同機不算；連線也算。練熟的只有今日差事要用時才再看
         ArenaMap here = _match!.Map;
         int known = SoloRecords.FeatTimes(FeatPlace), enough = Feat.Mastery(here);
-        string feat = _session?.Client.Watching == true || _dev.Demo || Crew > 1 || here.Look != here && _daily == null || (_session?.Client.Twist ?? _rules.Twist) != Twist.None || !_settings.TutorialDone || known >= enough && Errands.WantedPlace() != here ? "" : Feat.How(here);
+        string feat = _session?.Client.Watching == true || _dev.Demo || Crew > 1 || here.Look != here && _daily == null || Played != Twist.None || !_settings.TutorialDone || known >= enough && Errands.WantedPlace() != here ? "" : Feat.How(here);
         // 學會過的再寫出還要幾次才練熟
         if (feat != "" && known > 0 && known < enough) feat += $"（一局 {enough} 次就練熟）";
         (_feat, _learned, _skilled) = (feat == "" ? null : new(_match!.Map, _match.LocalId), "", false);
@@ -522,6 +522,7 @@ public partial class Main : Node
             PalOf = PalOf,
             Playing = !_dev.Demo && _session?.Client.Watching != true,
             Watching = _session?.Client.Watching == true,
+            Sight = Played.Sight(),
         };
         AddChild(_view);
         _view.Setup(_match!.Map, first, _match.LocalId, _audio);
@@ -538,7 +539,7 @@ public partial class Main : Node
             Place = Where(),
             Drafting = _drafting,
             Trail = _session == null ? _trail : null,
-            Twist = _session?.Client.Twist ?? _rules.Twist,
+            Twist = Played,
             Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map,
             Watching = _session?.Client.Watching == true,
             Online = _session != null,
@@ -552,7 +553,7 @@ public partial class Main : Node
             NextMaps = () => _session?.Client.NextMaps ?? [],
             Highlight = _highlight = new(),
             Replay = PlayBest,
-            Retake = best => new(_match!.Map, best, null, () => { }) { Small = true, TitleOf = TitleOf, PalOf = PalOf, Signed = _session == null && Crew == 1 && !_dev.Demo ? (_match.LocalId, _settings.PlayerName) : null },
+            Retake = best => new(_match!.Map, best, null, () => { }) { Small = true, Sight = Played.Sight(), TitleOf = TitleOf, PalOf = PalOf, Signed = _session == null && Crew == 1 && !_dev.Demo ? (_match.LocalId, _settings.PlayerName) : null },
             Rivals = Crew > 1 ? null : () => _view?.Rivals ?? default,
             Dodges = () => _view?.Dodges ?? 0,
             Fooled = () => _view?.Fooled ?? 0,
@@ -702,6 +703,9 @@ public partial class Main : Node
     /// <summary>這個人戴著的稱號；單機時只有自己戴。</summary>
     private string TitleOf(int id) => _session?.Client.TitleOf(id) ?? (id == _match!.LocalId ? _settings.Title : "");
 
+    /// <summary>這一局實際打的特別玩法。</summary>
+    private Twist Played => _session?.Client.Twist ?? _rules.Twist;
+
     private int DyeOf(int id) => _session?.Client.DyeOf(id) ?? (Crew == 1 && !_dev.Demo && id == _match!.LocalId ? _settings.Dye : 0);
 
     /// <summary>每個人要穿名家裝的職業；單機時只有自己有。</summary>
@@ -720,7 +724,7 @@ public partial class Main : Node
             _view!.Visible = true;
             _view.Focus();
             done();
-        }) { TitleOf = TitleOf, PalOf = PalOf });
+        }) { TitleOf = TitleOf, PalOf = PalOf, Sight = Played.Sight() });
     }
 
     private void CloseMatchView()

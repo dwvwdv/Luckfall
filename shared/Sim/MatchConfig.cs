@@ -47,6 +47,13 @@ public sealed record MatchConfig
     public int TrickRefillTicks { get; init; }
     /// <summary>每個人的職業都用抽的，見 <see cref="Professions.Cast"/>。</summary>
     public bool DrawLots { get; init; }
+    /// <summary>對局中看得見多遠的人（像素），見 <see cref="Night"/>；0 是沒有限制。</summary>
+    public float Sight { get; init; }
+    /// <summary>抱著聚寶盆每過這麼久多 <see cref="BowlState.Pay"/> 氣運，見 <see cref="BowlState"/>；0 是場上沒有聚寶盆。</summary>
+    public int BowlPayTicks { get; init; }
+    public int BowlFirstDelayTicks { get; init; } = 3 * TickRate;
+    /// <summary>掉在地上這麼久沒人撿，就換個地方。</summary>
+    public int BowlIdleTicks { get; init; } = 15 * TickRate;
     /// <summary>屏風倒下多久後自己立回來。</summary>
     public int ScreenDownTicks { get; init; } = 10 * TickRate;
     public float PickupRadius { get; init; } = 14f;

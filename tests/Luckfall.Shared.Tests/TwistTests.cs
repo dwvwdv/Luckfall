@@ -8,6 +8,8 @@ public class TwistTests
     [InlineData(Twist.Bombs, 1.15)] // 電腦要用到多出來的爆竹，不然和一般玩法一樣
     [InlineData(Twist.Both, 1.25)]
     [InlineData(Twist.Fireworks, 1.5)]
+    [InlineData(Twist.Bowl, .9)]
+    [InlineData(Twist.Night, .6)] // 看不遠自然少一點，但不能變成各走各的
     public void Twists_make_matches_livelier_and_keep_the_levels_in_order(Twist twist, double livelier)
     {
         var (usual, _) = Play(Twist.None);
@@ -61,8 +63,8 @@ public class TwistTests
         for (ulong seed = 0; seed < 50; seed++)
         {
             var order = new TwistOrder(new(seed));
-            Twist[] played = [.. Enumerable.Range(0, 20).Select(_ => order.Next(Twist.Rotate))];
-            Assert.All(played.Chunk(5), five => Assert.Equal(5, five.Distinct().Count()));
+            Twist[] played = [.. Enumerable.Range(0, 28).Select(_ => order.Next(Twist.Rotate))];
+            Assert.All(played.Chunk(7), all => Assert.Equal(7, all.Distinct().Count()));
             Assert.All(played.Zip(played.Skip(1)), pair => Assert.NotEqual(pair.First, pair.Second));
             Assert.DoesNotContain(played, t => t is Twist.None or Twist.Rotate);
             Assert.Equal(Twist.Bags, order.Next(Twist.Bags));
@@ -81,6 +83,91 @@ public class TwistTests
             first.Add(cast[0]);
         }
         Assert.Equal(Professions.All.Count, first.Count);
+    }
+
+    /// <summary>看不到的人連位置都不能出現在封包裡；隊友、榜首、被炸到的人與火光旁邊的人看得到，時辰到就全部看得到。</summary>
+    [Fact]
+    public void Night_leaves_unseen_players_out_of_the_packet()
+    {
+        MatchConfig rules = Twist.Night.Apply(new());
+        MatchSim Start(int[]? teams = null)
+        {
+            var sim = new MatchSim(Maps.Courtyard, ["甲", "乙", "丙"], 5, rules, teams: teams);
+            for (int i = 0; i <= rules.CountdownTicks; i++) sim.Step([]);
+            Assert.Equal(MatchPhase.Playing, sim.Phase);
+            for (int i = 0; i < 3; i++) sim.Players[i].Motion.Pos = new(100 + i * (rules.Sight + 20), 200);
+            return sim;
+        }
+        bool Sees(MatchSim sim, int viewer, int who)
+        {
+            PlayerCard[] cards = [.. sim.Players.Select(p => new PlayerCard(p.Name, p.Profession))];
+            Vec2 at = Wire.ReadSnapshot(Wire.Open(Wire.Snapshot(MatchSnapshot.Capture(sim, viewer), 0, sim.Players[viewer].Motion)).Body, cards).State.Players[who].Pos;
+            Assert.True(Night.Hides(at) || at.DistanceTo(sim.Players[who].Motion.Pos) < 1);
+            return !Night.Hides(at);
+        }
+        MatchSim dark = Start();
+        Assert.True(Sees(dark, 0, 0));
+        Assert.False(Sees(dark, 0, 1));
+        dark.Players[1].Motion.Pos = new(100 + rules.Sight - 5, 200);
+        Assert.True(Sees(dark, 0, 1));
+        // 榜首戴著發光的皇冠
+        dark.Players[2].Luck += 1;
+        Assert.True(Sees(dark, 0, 2));
+        dark.Players[1].Luck += 1;
+        Assert.False(Sees(dark, 0, 2));
+        dark.Players[2].Motion.Stun = 10;
+        Assert.True(Sees(dark, 0, 2));
+
+        MatchSim lit = Start();
+        lit.Step([Buttons.None, Buttons.Bomb, Buttons.None]);
+        Assert.NotEmpty(lit.Bombs);
+        Assert.True(Sees(lit, 0, 1));
+
+        // 隊友看得到的，自己也看得到
+        MatchSim teamed = Start([Teams.Red, Teams.Red, Teams.Blue]);
+        Assert.True(Sees(teamed, 0, 1));
+        Assert.False(Sees(teamed, 0, 2));
+        teamed.Players[1].Motion.Pos = new(100 + (rules.Sight + 20) * 2 - 60, 200);
+        Assert.True(Sees(teamed, 0, 2));
+    }
+
+    /// <summary>抱著就生財、跑得慢；被炸到就掉出來，剛被炸的人搶不回去；沒人撿就換地方。</summary>
+    [Fact]
+    public void Bowl_pays_its_holder_until_someone_blasts_it_loose()
+    {
+        MatchConfig rules = Twist.Bowl.Apply(new()) with { NaturalFirstDelayTicks = 99999, BagTicksPerPlayer = 0 };
+        var sim = new MatchSim(Maps.Courtyard, ["甲", "乙"], 5, rules, [Profession.FortuneTeller, Profession.TalismanAdept]);
+        void Run(int ticks, Buttons first = Buttons.None, Buttons second = Buttons.None) { for (int i = 0; i < ticks; i++) sim.Step([first, second]); }
+        BowlView? Read() => Wire.ReadSnapshot(Wire.Open(Wire.Snapshot(MatchSnapshot.Capture(sim, 1), 0, sim.Players[1].Motion)).Body, [.. sim.Players.Select(p => new PlayerCard(p.Name, p.Profession))]).State.Bowl;
+        Run(rules.CountdownTicks);
+        Assert.Null(Read());
+        // 兩個人先站遠一點，才知道是誰撿的
+        sim.Players[0].Motion.Pos = new(60, 300);
+        sim.Players[1].Motion.Pos = new(Maps.Courtyard.PixelWidth - 60, 300);
+        Run(rules.BowlFirstDelayTicks + 1);
+        Assert.Equal(-1, Read()!.Value.HolderId);
+        Assert.True(Read()!.Value.Pos.DistanceTo(sim.Bowl!.Body.Pos) < 1);
+        sim.Players[0].Motion.Pos = sim.Bowl.Body.Pos;
+        Run(1);
+        Assert.Equal(0, Read()!.Value.HolderId);
+        int before = sim.Players[0].Luck;
+        Run(rules.BowlPayTicks * 3, Buttons.Right);
+        Assert.Equal(before + 3 * BowlState.Pay, sim.Players[0].Luck);
+        Assert.Equal(BowlState.SpeedPercent, sim.Players[0].Motion.SpeedPercent);
+
+        sim.Players[1].Motion.Pos = sim.Players[0].Motion.Pos;
+        Run(1, Buttons.None, Buttons.Bomb);
+        sim.Players[1].Motion.Pos = new(Maps.Courtyard.PixelWidth - 60, 300);
+        while (sim.Bombs.Count > 0) { sim.Players[0].Motion.Pos = sim.Bombs[0].Body.Pos; Run(1); }
+        Assert.True(sim.Players[0].Stunned);
+        Assert.Equal(-1, sim.Bowl.HolderId);
+        Vec2 fell = sim.Bowl.Body.Pos;
+        sim.Players[0].Motion.Pos = new(60, 300);
+        Run(rules.BowlIdleTicks + rules.DropPickupDelayTicks + 3);
+        Assert.True(sim.Bowl is null || sim.Bowl.HolderId < 0);
+        Run(2);
+        Assert.NotNull(sim.Bowl);
+        Assert.True(sim.Bowl.Idle < 10);
     }
 
     /// <summary>六個電腦、三種難度各兩個，數命中與各難度的氣運。</summary>

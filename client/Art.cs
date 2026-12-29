@@ -70,6 +70,7 @@ public static class Art
     public static readonly Texture2D DyedCloth = Load("tiles/dyed_cloth");
     private static readonly Texture2D ItemRims = Rim(Items, 16);
     /// <summary>第一格是福袋，其後依 <see cref="Trick"/> 的順序。</summary>
+    private static readonly Texture2D Bowl = Load("props/bowl");
     private static readonly Texture2D Tricks = Load("fx/tricks"), TrickRims = Rim(Tricks, 16);
 
     /// <summary>快照看不出來、要由呼叫端依事件指定的動作。Victory 會一直歡呼；其餘播完一次就回到 Auto，Cheer、Salute（作揖）、Laugh（大笑）與 Beg（跪地求饒）只有站著才做。</summary>
@@ -364,6 +365,10 @@ public static class Art
 
     public static void DrawHead(CanvasItem c, Profession p, int id, Vector2 center) =>
         c.DrawTextureRectRegion(Sheet(p, id), new(center - new Vector2(9, 8), 18, 16), new(15, 9, 18, 16));
+
+    /// <param name="foot">盆底中心。</param>
+    public static void DrawBowl(CanvasItem c, Vector2 foot, float alpha = 1) =>
+        c.DrawTexture(Bowl, (foot - new Vector2(12, 22)).Round(), new(1, 1, 1, alpha));
 
     public static AtlasTexture Icon(Trick trick) => new() { Atlas = Tricks, Region = new((int)trick * 16, 0, 16, 16) };
 

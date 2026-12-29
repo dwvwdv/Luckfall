@@ -186,7 +186,7 @@ public class NetTests(ITestOutputHelper output)
         clients[0].Client.SetRoom(clients[0].Client.Lobby!.Settings with { Twist = Twist.Rotate });
         net.Tick(5);
         var played = new List<Twist>();
-        for (int round = 0; round < 5; round++)
+        for (int round = 0; round < 7; round++)
         {
             foreach (var c in clients) c.Client.SetReady(true);
             while (net.Host.Sim == null) net.Tick();
@@ -197,7 +197,7 @@ public class NetTests(ITestOutputHelper output)
             net.Tick(5);
             Assert.Equal(Twist.Rotate, clients[1].Client.Lobby!.Settings.Twist);
         }
-        Assert.Equal(5, played.Distinct().Count());
+        Assert.Equal(7, played.Distinct().Count());
         Assert.DoesNotContain(Twist.Rotate, played);
     }
 

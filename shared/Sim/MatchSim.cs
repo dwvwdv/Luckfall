@@ -23,7 +23,7 @@ public sealed class MatchSim
     private int _nextEntityId = 1;
     private int _naturalTimer;
     private int _naturalPoint = -1;
-    private int _bagTimer;
+    private int _bagTimer, _bowlTimer;
 
     public MatchConfig Config { get; }
     public ArenaMap Map { get; }
@@ -42,6 +42,8 @@ public sealed class MatchSim
     public IReadOnlyList<LuckOrb> Orbs => _orbs;
     public IReadOnlyList<ZoneState> Zones => _zones;
     public IReadOnlyList<BagState> Bags => _bags;
+    /// <summary>聚寶盆；還沒出現或這局沒有時是 null。</summary>
+    public BowlState? Bowl { get; private set; }
     public IReadOnlyList<DecoyState> Decoys => _decoys;
     public IReadOnlyList<TrapState> Traps => _traps;
     public IReadOnlyList<WorkState> Works => _works;
@@ -67,6 +69,7 @@ public sealed class MatchSim
         _bagRng = new(seed ^ 0xBA6);
         _decoyRng = new(seed ^ 0xDEC0);
         _bagTimer = Config.BagFirstDelayTicks;
+        _bowlTimer = Config.BowlFirstDelayTicks;
         CountdownLeft = Config.CountdownTicks;
         TicksLeft = Config.MatchTicks;
         _naturalTimer = Config.NaturalFirstDelayTicks;
@@ -131,6 +134,7 @@ public sealed class MatchSim
         ResolvePickups();
         StepNatural();
         StepBags();
+        StepBowl();
 
         if (--TicksLeft > 0) return;
         Phase = MatchPhase.Finished;
@@ -140,7 +144,7 @@ public sealed class MatchSim
     private void StepPlayer(PlayerState p, Buttons input)
     {
         bool wasStunned = p.Stunned;
-        p.Motion.SpeedPercent = InHostileZone(p) ? Professions.ZoneSpeedPercent : (byte)100;
+        p.Motion.SpeedPercent = InHostileZone(p) ? Professions.ZoneSpeedPercent : Bowl?.HolderId == p.Id ? BowlState.SpeedPercent : (byte)100;
         int cooling = p.Motion.SkillCooldown;
         bool bombPressed = input.HasFlag(Buttons.Bomb) && !p.Motion.Prev.HasFlag(Buttons.Bomb);
         PlayerMotion.Step(ref p.Motion, input, Ground, Tick);
@@ -256,6 +260,7 @@ public sealed class MatchSim
         foreach (BombState b in _bombs) Nudge(ref b.Body, BombState.Radius);
         foreach (LuckOrb o in _orbs) Nudge(ref o.Body, LuckOrb.Radius);
         foreach (BagState b in _bags) Nudge(ref b.Body, BagState.Radius);
+        if (Bowl != null) Nudge(ref Bowl.Body, BowlState.Radius);
         foreach (TrapState t in _traps) Nudge(ref t.Body, TrapState.Radius);
         return true;
 
@@ -326,8 +331,8 @@ public sealed class MatchSim
         var body = new PlayerState { Id = p.Id, Name = p.Name, Team = p.Team, Motion = p.Motion, Luck = p.Luck };
         var decoy = new DecoyState { Id = _nextEntityId++, Body = body, TicksLeft = Professions.DecoyTicks };
         decoy.Shown = body;
-        // 這一刻兩個身體疊在一起，換不換位子都看不出來
-        if (_decoyRng.Range(0, 1) == 0) SwapShown(p, p, decoy);
+        // 這一刻兩個身體疊在一起，換不換位子都看不出來；抱著聚寶盆的一定是本尊，不必藏
+        if (Bowl?.HolderId != p.Id && _decoyRng.Range(0, 1) == 0) SwapShown(p, p, decoy);
         _decoys.Add(decoy);
     }
 
@@ -525,6 +530,13 @@ public sealed class MatchSim
             DropBag(p.Trick, center, new(_rng.Range(-120f, 120f), -260), Config.DropPickupDelayTicks);
             p.Trick = Trick.None;
         }
+        if (Bowl?.HolderId == p.Id)
+        {
+            // 往炸過來的反方向高高拋起，抱的人僵直著，搶不回來
+            Bowl.HolderId = -1;
+            Bowl.PickupDelay = Config.DropPickupDelayTicks;
+            Bowl.Body = new() { Pos = center, Vel = new(side * _bagRng.Range(40f, 160f), -300) };
+        }
         _events.Add(new(EventKind.PlayerHit, center, p.Id, attacker.Id, drop));
     }
 
@@ -641,6 +653,35 @@ public sealed class MatchSim
         if (_bags.Count >= Config.MaxBags) return;
         DropBag(trick, at, Vec2.Zero, 0);
         _events.Add(new(EventKind.BagSpawned, at));
+    }
+
+    /// <summary>聚寶盆的出現、撿取與生財。生財記成撿到氣運，結算與音效都照舊。</summary>
+    private void StepBowl()
+    {
+        if (Config.BowlPayTicks <= 0 || Map.LuckSpawns.Count == 0) return;
+        if (Bowl == null)
+        {
+            if (--_bowlTimer <= 0) Bowl = new() { Body = new() { Pos = Map.LuckSpawns[_bagRng.Range(0, Map.LuckSpawns.Count - 1)] } };
+            return;
+        }
+        if (Bowl.HolderId >= 0)
+        {
+            PlayerState holder = _players[Bowl.HolderId];
+            Bowl.Body.Pos = holder.Motion.Center;
+            if (++Bowl.Held % Config.BowlPayTicks > 0) return;
+            holder.Luck += BowlState.Pay;
+            holder.LuckCollected += BowlState.Pay;
+            _events.Add(new(EventKind.LuckPicked, Bowl.Body.Pos, holder.Id, -1, BowlState.Pay));
+            return;
+        }
+        Bowl.Body.Step(Ground, BowlState.Radius, .3f, tick: Tick);
+        if (Bowl.PickupDelay > 0) { Bowl.PickupDelay--; return; }
+        if (_players.Where(p => !p.Stunned && DistanceToBody(p, Bowl.Body.Pos) <= Config.PickupRadius).MinBy(p => (DistanceToBody(p, Bowl.Body.Pos), p.Luck, p.Id)) is { } taker)
+        {
+            Reveal(taker);
+            (Bowl.HolderId, Bowl.Held, Bowl.Idle) = (taker.Id, 0, 0);
+        }
+        else if (++Bowl.Idle >= Config.BowlIdleTicks) (Bowl, _bowlTimer) = (null, 1);
     }
 
     private Trick RandomTrick() => (Trick)_bagRng.Range(1, Tricks.Names.Count - 1);
