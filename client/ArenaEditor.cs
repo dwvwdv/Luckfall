@@ -105,6 +105,12 @@ public partial class ArenaEditor(int slot) : Panel
             _trial = Ui.Small("電腦試打", Trial),
             _play));
         foreach (Control b in _play.GetParent().GetChildren().Cast<Control>()) b.CustomMinimumSize = new(142, 0);
+        if (!Handheld.Is)
+        {
+            _back.TooltipText = "復原（Ctrl+Z）";
+            _again.TooltipText = "重做（Ctrl+Y / Ctrl+Shift+Z）";
+            _nextProblem.TooltipText = "下一個問題（Tab）";
+        }
         Pick(0);
         Refresh();
         _tools[0].GrabFocus();
@@ -139,6 +145,13 @@ public partial class ArenaEditor(int slot) : Panel
             foreach (string state in (string[])["pressed", "hover_pressed"]) b.AddThemeStyleboxOverride(state, Ui.Skin("main", 16, 6));
             foreach (string state in (string[])["normal", "hover"]) b.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : "quiet_hover", 16, 6));
             foreach (string state in (string[])["font_pressed_color", "font_hover_pressed_color"]) b.AddThemeColorOverride(state, Palette.Paper);
+            // 移到或選到工具鈕就先預覽用途，離開時還原成目前選中工具（含搬移／複製模式）的說明
+            void Peek() { if (!PlayerInput.UsingTouch) ShowHelp(tool); }
+            void Restore() { if (!PlayerInput.UsingTouch) ShowHelp(_tool); }
+            b.MouseEntered += Peek;
+            b.FocusEntered += Peek;
+            b.MouseExited += Restore;
+            b.FocusExited += Restore;
             grid.AddChild(b);
         }
         _size = Ui.Small("", () => Change(() =>
@@ -182,8 +195,15 @@ public partial class ArenaEditor(int slot) : Panel
     {
         _stage.Twin = on;
         _tools[Array.FindIndex(Tools, t => t.Tile == Stage.Hand)].Text = on ? "複製" : "搬移";
-        if (on) _help.Text = Handheld.Is ? "先框一塊，再從框裡拖，就多一份" : "先框一塊再拖就多一份，\n搬移時按住 Shift 也行";
-        else _help.Text = Tools[_tool].Help;
+        ShowHelp(_tool);
+    }
+
+    /// <summary>顯示指定工具的說明；目前選中搬移且切在複製模式時維持複製說明。</summary>
+    private void ShowHelp(int tool)
+    {
+        _help.Text = tool == _tool && _stage.Twin
+            ? (Handheld.Is ? "先框一塊，再從框裡拖，就多一份" : "先框一塊再拖就多一份，\n搬移時按住 Shift 也行")
+            : Tools[tool].Help;
     }
 
     /// <summary>所有修改都走這裡：記下原狀、存檔、重畫。</summary>
@@ -349,13 +369,19 @@ public partial class ArenaEditor(int slot) : Panel
 
     public override void _UnhandledInput(InputEvent e)
     {
+        bool typing = _name.HasFocus();
         if (PlayerInput.IsBack(e)) BackRequested?.Invoke();
-        else if (e is InputEventKey { Pressed: true } redo && redo.IsCommandOrControlPressed() && (redo.Keycode == Key.Y || redo.Keycode == Key.Z && redo.ShiftPressed)
+        // 僅字母與頂排數字改用 PhysicalKeycode；Home／PageUp／PageDown／Kp0 保留 Keycode，NumLock 關閉時小鍵盤仍可用
+        // 復原與重做保留按住連發，名稱欄輸入時僅擋鍵盤快速鍵、不擋手把與 Esc
+        else if (!typing && e is InputEventKey { Pressed: true } redo && redo.IsCommandOrControlPressed() && (redo.PhysicalKeycode == Key.Y || redo.PhysicalKeycode == Key.Z && redo.ShiftPressed)
             || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.RightStick }) Redo();
-        else if (e is InputEventKey { Pressed: true, Keycode: Key.Z } key && key.IsCommandOrControlPressed() || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.Y }) Undo();
-        else if (e is InputEventKey { Pressed: true, Keycode: Key.Key0 or Key.Kp0 or Key.Home } reset && !reset.IsCommandOrControlPressed() && !reset.AltPressed && !_name.HasFocus()) _stage.ResetZoom();
-        else if (e is InputEventKey { Pressed: true, Keycode: Key.Pagedown } or InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.RightShoulder }) Turn(1);
-        else if (e is InputEventKey { Pressed: true, Keycode: Key.Pageup } or InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.LeftShoulder }) Turn(-1);
+        else if (!typing && e is InputEventKey { Pressed: true, PhysicalKeycode: Key.Z } key && key.IsCommandOrControlPressed()
+            || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.Y }) Undo();
+        else if (!typing && e is InputEventKey { Pressed: true, Echo: false } reset && (reset.PhysicalKeycode == Key.Key0 || reset.Keycode is Key.Kp0 or Key.Home) && !reset.IsCommandOrControlPressed() && !reset.AltPressed) _stage.ResetZoom();
+        else if (!typing && e is InputEventKey { Pressed: true, Keycode: Key.Pagedown }
+            || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.RightShoulder }) Turn(1);
+        else if (!typing && e is InputEventKey { Pressed: true, Keycode: Key.Pageup }
+            || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.LeftShoulder }) Turn(-1);
         // 滑鼠畫過之後沒有東西在等按鍵，按方向鍵就接著用鍵盤畫
         else if (GetViewport().GuiGetFocusOwner() == null && Stage.Directions.Any(d => e.IsActionPressed(d.Action))) _stage.GrabFocus();
         else return;
@@ -454,6 +480,7 @@ public partial class ArenaEditor(int slot) : Panel
             AddChild(_hudOverlay = new HudOverlay(this) { ZIndex = 45 });
             _zoomBadge = Ui.Small("1×", ResetZoom);
             (_zoomBadge.Visible, _zoomBadge.ZIndex, _zoomBadge.FocusMode, _zoomBadge.CustomMinimumSize) = (false, 50, FocusModeEnum.None, default);
+            if (!Handheld.Is) _zoomBadge.TooltipText = "回到 1× 原始大小（0 / Home）";
             foreach (string state in (string[])["normal", "hover", "pressed"]) _zoomBadge.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 10, 4));
             AddChild(_zoomBadge);
             Resized += Place;
