@@ -132,7 +132,7 @@ public partial class OnlineMenu(Settings settings, string? notice, Succession? h
     }
 }
 
-public partial class LobbyMenu(NetSession session, Settings settings, Func<string> hint, Func<string, Control>? invite = null) : Panel
+public partial class LobbyMenu(NetSession session, Settings settings, Func<string> hint, Func<string, InvitePanel>? invite = null) : Panel
 {
     /// <summary>聊天疊在座位表下半；人多時那裡坐滿了，改疊在職業說明上，才看得到誰準備好了。</summary>
     public Rect2 ChatArea => (Lobby?.Seats.Length > RoomyTable ? _picker : (Control)_table).GetGlobalRect();
@@ -246,7 +246,13 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         HBoxContainer actions = Ui.Row(_ready, _practice, Ui.Button(PlayerInput.UsingTouch ? "聊天" : "聊天（Enter）", () => ChatRequested?.Invoke()), Ui.Button("離開", () => LeaveRequested?.Invoke()));
         if (invite != null)
         {
-            actions.AddChild(Ui.Button("邀請好友", () => { if (Lobby is { } l) AddChild(invite(l.Room)); }));
+            actions.AddChild(Ui.Button("邀請好友", () => 
+            {
+                if (Lobby is not { } l) return;
+                InvitePanel panel = invite(l.Room);
+                panel.Full = () => Lobby is { Seats.Length: >= MatchSim.MaxPlayers };
+                AddChild(panel);
+            }));
             actions.MoveChild(actions.GetChild(-1), 2);
         }
         box.AddChild(actions);

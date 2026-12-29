@@ -45,10 +45,10 @@ for (let i = 0; i < rounds; i++) {
   // 前二十名都贏兩次以上，自己只贏一次，排行榜才會多出「你是第幾名」；每種場地都打過
   const rivals = Array.from({ length: 7 }, (_, k) => crowd[(i + k * 3) % crowd.length]), mine = i === 0 ? 1 : 8;
   const seats = rivals.map((u, k) => player(u, mine === 1 ? k + 2 : k + 1, i));
-  // 戰績第一頁的最後一列是分隊局，不列入的原因也寫滿；第二頁都是自己中途離開。
+  // 戰績第一頁的最後一列起是四場分隊局，不列入的原因也寫滿；第二頁都是自己中途離開。
   // 時間只記到秒，隔開才確定哪些在第二頁
   if (i === second) await new Promise(r => setTimeout(r, 1100));
-  const odd = i === rounds - 10, team = p => odd ? { ...p, team: p.rank % 4 < 2 ? 1 : 2 } : p;
+  const odd = i <= rounds - 10 && i > rounds - 14, team = p => odd ? { ...p, team: p.rank % 4 < 2 ? 1 : 2 } : p;
   await server("report_match", { matchId: randomUUID(), map: i % maps, seconds: 300, casual: odd, why: odd ? ["分隊", "福袋滿天", "自己畫的場地", "改過時間", "對手都離開了"] : [],
     players: [...seats, player(me, mine, i, { left: i >= second && i < rounds - 10 })].sort((a, b) => a.rank - b.rank).map(team) });
 }
