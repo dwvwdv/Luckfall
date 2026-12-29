@@ -43,12 +43,10 @@ public static class Handheld
         ulong key = _backKeyAt;
         _backKeyAt = 0;
         if (key > 0 && Time.GetTicksMsec() - key < 1500) return;
-        if (key == 0 && TouchPad.TakeStolen())
-        {
-            // 自動測試看得到這一行
-            GD.Print("BACK_IGNORED");
-            return;
-        }
+        bool ignored = key == 0 && TouchPad.TakeStolen();
+        // 自動測試看這一行
+        GD.Print(ignored ? "BACK_IGNORED" : "BACK_TAKEN");
+        if (ignored) return;
         foreach (bool pressed in (bool[])[true, false])
             Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = pressed });
     }
@@ -170,6 +168,35 @@ public static class Handheld
         send.Call("setType", type);
         fill(send, activity);
         activity.Call("startActivity", kind.Call("createChooser", send, "傳給朋友"));
+    }
+
+    private static int _keepers;
+
+    /// <summary>
+    /// 對局中請系統不要把左右兩邊下半部的滑動當成返回，推圓盤時人才不會突然停住。
+    /// 安卓每一邊最多只給 200dp，從下面算起；安卓 9 以前沒有這種手勢，也沒有這個功能。
+    /// </summary>
+    /// <param name="on">每個要用的畫面開一次、關一次；再來一局時新的比舊的先出現，數著才不會被舊的關掉。</param>
+    public static void KeepEdges(bool on)
+    {
+        _keepers += on ? 1 : -1;
+        if (_keepers != (on ? 1 : 0)) return;
+        if (!Engine.HasSingleton("AndroidRuntime")) return;
+        GodotObject? view = Engine.GetSingleton("AndroidRuntime").Call("getActivity").AsGodotObject()?.Call("getWindow").AsGodotObject()?.Call("getDecorView").AsGodotObject();
+        if (view == null || !view.Call("has_java_method", "setSystemGestureExclusionRects").AsBool()) return;
+        GodotObject all = JavaClassWrapper.Singleton.Wrap("java.util.ArrayList").Call("ArrayList").AsGodotObject();
+        if (on)
+        {
+            int wide = view.Call("getWidth").AsInt32(), tall = view.Call("getHeight").AsInt32();
+            float dp = DisplayServer.ScreenGetDpi() / 160f;
+            int side = (int)(48 * dp), top = Math.Max(0, tall - (int)(200 * dp));
+            JavaClass rect = JavaClassWrapper.Singleton.Wrap("android.graphics.Rect");
+            all.Call("add", rect.Call("Rect", 0, top, side, tall));
+            all.Call("add", rect.Call("Rect", wide - side, top, wide, tall));
+        }
+        view.Call("setSystemGestureExclusionRects", all);
+        // 自動測試看得到這一行才開始滑
+        if (on) GD.Print("EDGES_KEPT");
     }
 
     public static void StopHearing(GodotObject? held) => held?.Call("release");

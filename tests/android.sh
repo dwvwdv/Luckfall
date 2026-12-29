@@ -124,18 +124,19 @@ clean
 edges() {
 adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural; sleep 5
 launch
-sleep 15
+sleep 20
 adb shell input tap $(at 236 385); sleep 4
-adb shell input tap $(at $((view / 2 + 150)) 665); sleep 25
+adb shell input tap $(at $((view / 2 + 150)) 665)
+wait_for EDGES_KEPT 90; sleep 12
 for _ in 1 2 3; do adb shell input swipe 2 $((560 * tall / 720)) $(at 260 560) 250; sleep 1; done
 sleep 1
 shot 26-edge-stick
-ignored=$(log | grep -c BACK_IGNORED || true)
-[ "$ignored" -gt 0 ] || { echo "從邊緣推圓盤被當成返回"; log | tail -40; return 1; }
+! log | grep BACK_TAKEN || { echo "從邊緣推圓盤被當成返回"; return 1; }
 for _ in 1 2 3; do adb shell input swipe 2 $((300 * tall / 720)) $(at 260 300) 250; sleep 1; done
 sleep 1
 shot 27-edge-back
-[ "$(log | grep -c BACK_IGNORED)" = "$ignored" ] || { echo "從沒有操作鈕的地方滑也被擋掉"; return 1; }
+log | grep -E "BACK_|CANCELED" || true
+log | grep -q BACK_TAKEN || { echo "從沒有操作鈕的地方滑也被擋掉"; return 1; }
 clean
 }
 
@@ -186,10 +187,17 @@ adb shell input keyevent HOME; sleep 3
 adb shell "am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '來玩奪運！複製這一行再打開遊戲，按「加入」就能進來：AB3D@http://10.0.2.2:7350'"
 sleep 5
 # 模擬器附的 Drive 可以把收到的文字放進剪貼簿
-tap_text "copy to clipboard" || { shot failed-copy; return 1; }
-sleep 2
+# 安卓 16 的清單只露出前幾項，下面的要往上捲才點得到
+for _ in 1 2 3; do
+  adb shell input swipe 540 1900 540 700 400; sleep 3
+  tap_text "copy to clipboard" || continue
+  sleep 3
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  ! adb shell cat /sdcard/ui.xml | grep -qi 'text="just once"[^>]*enabled="true"' || break
+done
 tap_text "just once" || { shot failed-copy; return 1; }
 sleep 4
+shot 20-copied
 launch
 sleep 20
 shot 20-invited
@@ -335,7 +343,7 @@ clean
 }
 
 part "用手指操作" fingers
-[ "$sdk" -lt 34 ] || { part "從螢幕邊緣推圓盤" edges; adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton; }
+[ "$sdk" -lt 29 ] || { part "從螢幕邊緣推圓盤" edges; adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton; }
 part "結算圖片存起來並分享" picture
 part "自動打完一場" demo
 [ "$sdk" -lt 30 ] || part "移除重裝後找回資料" backup
