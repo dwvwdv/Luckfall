@@ -57,6 +57,10 @@ public static class Art
     private static readonly int[] Laughs = [1, 2, 3, 4, 5, 4, 3, 4, 5, 6, 7];
     /// <summary>求饒：跪下去拜幾下，再照原路站起來。</summary>
     private static readonly int[] Begs = [1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 6, 7, 8, 3, 2, 1];
+    /// <summary>擦汗：袖子在額頭上來回抹。</summary>
+    private static readonly int[] Phews = [1, 2, 3, 4, 5, 4, 5, 6, 7, 8];
+    /// <summary>伸手指人：手伸直了抖幾下再收回來。</summary>
+    private static readonly int[] Points = [1, 2, 3, 4, 5, 6, 4, 5, 6, 7, 8];
     /// <summary>游泳的影格順序，與 <see cref="Skins"/> 相同；前幾格是從站姿轉過去，不用。</summary>
     private static readonly int[][] Swims =
     [
@@ -76,7 +80,7 @@ public static class Art
     private static readonly Texture2D Tricks = Load("fx/tricks"), TrickRims = Rim(Tricks, 16);
 
     /// <summary>快照看不出來、要由呼叫端依事件指定的動作。Victory 會一直歡呼；其餘播完一次就回到 Auto，Cheer、Salute（作揖）、Laugh（大笑）與 Beg（跪地求饒）只有站著才做。</summary>
-    public enum Pose { Auto, Throw, Cast, Victory, Cheer, Salute, Laugh, Beg }
+    public enum Pose { Auto, Throw, Cast, Victory, Cheer, Salute, Laugh, Beg, Phew, Point }
     public enum Item { Firecracker, Coin, Ingot }
     /// <summary>scenery.png 的格子順序，每列 8 格。</summary>
     public enum Prop
@@ -283,13 +287,21 @@ public static class Art
         };
         // 寬度給負值即水平翻轉
         var at = new Rect2(Mathf.Round(feet.X) - Cell / 2, Mathf.Round(feet.Y) - FootY, p.Facing < 0 ? -Cell : Cell, Cell);
+        // 喊話時多半在跑跳，上半身照樣做得到的動作就邊動邊做
+        (int Row, int Frame)? act = row is 1 or 2 && pose is (Pose.Laugh or Pose.Phew or Pose.Point) ? Acting(pose, poseTime) : null;
         if (runningThrow)
         {
             // 上半身出手，下半身繼續跑
             Slice(row, frame, 0, WaistY);
             Slice(1, stride, WaistY, Cell - WaistY);
         }
+        else if (act is { } upper)
+        {
+            Slice(upper.Row, upper.Frame, 0, WaistY);
+            Slice(row, frame, WaistY, Cell - WaistY);
+        }
         else Slice(row, frame, 0, Cell);
+        if ((act?.Row ?? row) == 12) DrawSweat(c, feet, p.Facing, poseTime);
 
         void Slice(int row, int frame, int top, int height)
         {
@@ -310,8 +322,23 @@ public static class Art
             Pose.Salute when step < Bow.Length => (9, Bow[step]),
             Pose.Laugh when step < Laughs.Length => (10, Laughs[step]),
             Pose.Beg when step < Begs.Length => (11, Begs[step]),
+            Pose.Phew when step < Phews.Length => (12, Phews[step]),
+            Pose.Point when step < Points.Length => (13, Points[step]),
             _ => null,
         };
+    }
+
+    /// <summary>擦汗時從額頭前面甩出兩滴汗，衣服寬、手看不清楚的職業也看得懂。</summary>
+    private static void DrawSweat(CanvasItem c, Vector2 feet, int facing, float time)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            float t = (time - .3f - i * .25f) / .45f;
+            if (t is < 0 or > 1) continue;
+            Vector2 at = (feet + new Vector2(facing * (9 + t * 7), -29 - Mathf.Sin(t * Mathf.Pi) * 5 + t * 7 + i * 3)).Round();
+            c.DrawRect(new(at, new(2, 3)), new Color("4f9fd0", 1 - t * t));
+            c.DrawRect(new(at, Vector2.One), new Color(1, 1, 1, 1 - t * t));
+        }
     }
 
     /// <summary>這個站著做的動作還沒播完。</summary>
@@ -323,6 +350,8 @@ public static class Art
         Shouts.GoodFortune or Shouts.Thanks or Shouts.Sorry => Pose.Salute,
         Shouts.Haha or Shouts.CatchMe => Pose.Laugh,
         Shouts.SpareMe or Shouts.Help => Pose.Beg,
+        Shouts.CloseCall or Shouts.NoWay => Pose.Phew,
+        Shouts.GiveItBack or Shouts.DontRun or Shouts.WaitForMe or Shouts.Retreat => Pose.Point,
         Shouts.Together or Shouts.Nice or Shouts.Again => Pose.Cheer,
         _ => Pose.Auto,
     };
@@ -341,6 +370,7 @@ public static class Art
     {
         (int row, int frame) = Acting(pose, since) ?? Resting(Look(job, suit), since) ?? (0, (int)(since * 4) % 4);
         c.DrawTextureRectRegion(dye is { } color ? Sheet(job, suit, color) : Skins[Look(job, suit)], new(feet - new Vector2(Cell / 2, FootY), Cell, Cell), new(frame * Cell, row * Cell, Cell, Cell));
+        if (row == 12) DrawSweat(c, feet, 1, since);
     }
 
     /// <summary>放大兩倍的影子，給戲台的皮影戲用。腳底對準 <paramref name="feet"/>。</summary>
@@ -350,6 +380,10 @@ public static class Art
     /// <summary>選職業用的半身像，取待機第一格。</summary>
     /// <param name="player">對局中的玩家編號，衣服會換成他的顏色。</param>
     public static AtlasTexture Portrait(Profession p, int? player = null, bool suit = false) => new() { Atlas = player is { } id ? Sheet(p, id) : Skins[Look(p, suit)], Region = new(8, 4, 32, 36) };
+
+    private static readonly Texture2D Portraits = Load("characters/portraits");
+    /// <summary>職業的立繪：全身大圖，腳底貼著底邊，每格 96x96。</summary>
+    public static AtlasTexture Standing(Profession p) => new() { Atlas = Portraits, Region = new((int)p * 96, 0, 96, 96) };
 
     public static AtlasTexture Icon(Item item) => new() { Atlas = Items, Region = new((int)item * 16, 0, 16, 16) };
 

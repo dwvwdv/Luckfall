@@ -25,7 +25,7 @@ public partial class ShoutMenu(Settings settings) : Panel
             _slots.Add(Cell(() => { _slot = slot; Refresh(); }));
         }
         box.AddChild(Ui.Row([.. _slots]));
-        box.AddChild(Ui.Row(Ui.Plate(_figure, "inset", 6), Ui.Text("可以選的句子，有些會帶動作", 24, Palette.InkSoft)));
+        box.AddChild(Ui.Row(Ui.Plate(_figure, "inset", 6), Ui.Text("可以選的句子，每句都有動作", 24, Palette.InkSoft)));
         var grid = new GridContainer { Columns = Shouts.Slots, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         grid.AddThemeConstantOverride("h_separation", 16);
         grid.AddThemeConstantOverride("v_separation", 10);

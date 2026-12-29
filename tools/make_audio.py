@@ -692,7 +692,7 @@ def trades():
     # 兩下撥土，再冒三個泡
     dig = lambda n: (lowpass(noise(n), 1500) - lowpass(noise(n), 250)) * np.sin(np.linspace(0, np.pi, int(n * RATE))) ** 1.5
     bubble = lambda f: sweep(.09, f, f * 1.9, 18) * np.sin(np.linspace(0, np.pi, int(.09 * RATE)))
-    save("skill_bury", mix(.62, (0, 1, dig(.13)), (.15, .8, dig(.12)), (.3, .45, bubble(320)), (.39, .4, bubble(430)), (.49, .35, bubble(560))), .45)
+    save("skill_bury", mix(.62, (0, 1, dig(.13)), (.15, .8, dig(.12)), (.3, .45, bubble(320)), (.39, .4, bubble(430)), (.49, .35, bubble(560))), .28)
     # 木槌兩下，第二下較重
     knock = lambda f, n=.2: mix(n, (0, 1, sweep(n, f * 1.5, f, 45) * env(n, 26)), (0, .5, sweep(n, f * 2.7, f * 2.5, 45) * env(n, 45)), (0, .5, lowpass(noise(.03), 3500) * env(.03, 110)))
     save("skill_build", mix(.42, (0, .75, knock(330)), (.17, 1, knock(262, .24))), .55)
@@ -702,6 +702,21 @@ def trades():
     # 木板斷裂：一聲悶響與散落的碎片
     chips = [(.03 + i * .055 + own.uniform(0, .03), .55 * .82 ** i, knock(own.uniform(420, 900), .1)) for i in range(7)]
     save("splinter", mix(.6, (0, 1, knock(150, .25)), (0, .7, lowpass(noise(.09), 6000) * env(.09, 45)), *chips), .6)
+
+
+def bowl():
+    """聚寶盆：搶到時銅盆一響、錢嘩啦啦落進去；掉到地上時盆子轉著圈越轉越快才停。"""
+    own = np.random.default_rng(97)
+    metal = [(1, 1), (2.32, .5), (3.9, .3), (5.6, .15)]
+    coins = [(.05 + i * .045 + own.uniform(0, .015), .34 * .9 ** i, bell(.25, own.uniform(2400, 3900), [(1, 1), (1.47, .6)], 26)) for i in range(11)]
+    save("bowl", mix(.9, (0, 1, bell(.9, 392, metal, 5)), (.12, .5, bell(.7, 587, metal, 6)), *coins), .5)
+    # 每次碰地的間隔越來越短，聲音也越來越輕
+    at, gap, knocks = 0, .16, []
+    for i in range(12):
+        knocks.append((at, .85 ** i, bell(.3, 330 * (1 + .04 * (i % 2)), metal, 20)))
+        at += gap
+        gap *= .8
+    save("bowl_drop", mix(1, *knocks), .45)
 
 
 if __name__ == "__main__":
@@ -735,3 +750,4 @@ if __name__ == "__main__":
     more_shouts()
     feast()
     blasts()
+    bowl()

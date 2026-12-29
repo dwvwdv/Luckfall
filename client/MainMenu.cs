@@ -154,8 +154,12 @@ public partial class MainMenu(Settings settings) : Panel
     }
 
     /// <summary>有人在等的時候直接寫在按鈕上，不必進去看才知道現在打得成。</summary>
+    private int _frames;
+
     public override void _Process(double delta)
     {
+        // 安卓的自動測試看到這一行才開始點；剛開機的模擬器有時一格要十幾秒，固定等幾秒不可靠
+        if (Handheld.Is && ++_frames == 10) GD.Print("MENU_SHOWN");
         if (_waiting == FriendWatch.Waiting) return;
         _waiting = FriendWatch.Waiting;
         _match.Text = _waiting > 0 ? $"線上配對（{_waiting} 人在等）" : _matchmaking;

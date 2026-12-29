@@ -39,6 +39,14 @@ public sealed class PalView
         }
     }
 
+    /// <summary>翻圈翻了 <paramref name="since"/> 秒時離原位多遠。</summary>
+    private static Vector2 Turn(float since, bool left)
+    {
+        if (since is < 0 or >= Loop) return Vector2.Zero;
+        float angle = Mathf.SmoothStep(0, 1, since / Loop) * Mathf.Tau;
+        return new((1 - Mathf.Cos(angle)) * (left ? 7 : -7), -Mathf.Sin(angle) * 7);
+    }
+
     private static Rect2 Region(int pal, int frame) => new(((pal - 1) * Frames + frame) * Size, 0, Size, Size);
 
     public static TextureRect Picture(int pal, int scale = 5)
@@ -59,9 +67,10 @@ public sealed class PalView
     public static void Animate(TextureRect picture, int pal, float time) => ((AtlasTexture)picture.Texture).Region = Region(pal, (int)(time * 5) % Frames);
 
     /// <summary>頒獎台上，在得獎人肩膀旁邊上下飄。</summary>
-    public static void Stand(CanvasItem c, int pal, Vector2 feet, float time)
+    /// <param name="cheer">從幾秒前開始翻圈；翻完或沒在高興都不必管。</param>
+    public static void Stand(CanvasItem c, int pal, Vector2 feet, float time, float cheer = Loop)
     {
-        if (pal > 0) c.DrawTextureRectRegion(Sheet, new Rect2((feet + new Vector2(-20, -29 + Mathf.Sin(time * 3) * 2)).Round(), Vector2.One * Size), Region(pal, (int)(time * 5) % Frames));
+        if (pal > 0) c.DrawTextureRectRegion(Sheet, new Rect2((feet + new Vector2(-20, -29 + Mathf.Sin(time * 3) * 2) + Turn(cheer, false)).Round(), Vector2.One * Size), Region(pal, (int)(time * 5) % Frames));
     }
 
     /// <summary>介面上單獨露臉，放大兩倍，在 <paramref name="center"/> 上下飄。</summary>
@@ -91,11 +100,7 @@ public sealed class PalView
         left = Mathf.Abs(home.X - at.X) > 6 ? home.X < at.X : owner.Facing < 0;
         _pals[key] = (at, left, time);
         // 往外側繞一圈回來，才不會躲進主人的名字後面；不影響追趕的位置
-        if (!owner.Stunned && time - _cheers.GetValueOrDefault(owner.Id, -Loop) is >= 0 and < Loop and var turn)
-        {
-            float angle = Mathf.SmoothStep(0, 1, turn / Loop) * Mathf.Tau;
-            at += new Vector2((1 - Mathf.Cos(angle)) * (left ? 7 : -7), -Mathf.Sin(angle) * 7);
-        }
+        if (!owner.Stunned) at += Turn(time - _cheers.GetValueOrDefault(owner.Id, -Loop), left);
         float beat = 5;
         if (!owner.Stunned && _frights.TryGetValue(key, out var fright) && time - fright.Time is >= 0 and < Calm and var since)
         {

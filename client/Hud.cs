@@ -261,18 +261,21 @@ public partial class Hud : CanvasLayer
         ProfessionInfo mine = first.Players[localId].Profession.Info();
         if (drawn != null || Untried) about.AddChild(Ui.Centered((drawn == null ? $"第一次當{mine.Name}：" : "") + mine.Summary.Replace("；", "\n"), 24, Palette.PaperShade));
         else if (Feat != "") about.AddChild(Ui.Centered($"絕活：{Feat}", 24, Palette.PaperShade));
-        _intro = Ui.Plate(about, "plate_dark", 16);
+        var parts = new List<Control> { about };
+        if (drawn != null || Untried)
+        {
+            // 認識新職業時旁邊站著立繪，只取上半身，牌子才不會太高
+            AtlasTexture bust = Art.Standing(first.Players[localId].Profession);
+            bust.Region = new(bust.Region.Position, new(96, 62));
+            parts.Insert(0, Ui.Plate(Ui.Picture(bust, 2), "inset", 6));
+            about.Alignment = BoxContainer.AlignmentMode.Center;
+        }
+        if (drawn != null && first.Phase == MatchPhase.Countdown) parts.Insert(0, new LotCup());
+        HBoxContainer whole = Ui.Row([.. parts]);
+        whole.AddThemeConstantOverride("separation", 14);
+        _intro = Ui.Plate(whole, "plate_dark", 16);
         // 自己站在低處就放上面，站在高處就放下面，不擋住自己
         bool high = first.Players[localId].Pos.Y < map.PixelHeight * .7f;
-        if (drawn != null && first.Phase == MatchPhase.Countdown)
-        {
-            about.Alignment = BoxContainer.AlignmentMode.Center;
-            Node holder = about.GetParent();
-            holder.RemoveChild(about);
-            HBoxContainer lots = Ui.Row(new LotCup(), about);
-            lots.AddThemeConstantOverride("separation", 14);
-            holder.AddChild(lots);
-        }
         _intro.SetAnchorsAndOffsetsPreset(high ? Control.LayoutPreset.CenterBottom : Control.LayoutPreset.CenterTop, Control.LayoutPresetMode.Minsize, high ? 56 : 238);
         (_intro.GrowHorizontal, _intro.GrowVertical) = (Control.GrowDirection.Both, high ? Control.GrowDirection.Begin : Control.GrowDirection.End);
         _intro.Visible = first.Phase == MatchPhase.Countdown;
@@ -1053,8 +1056,9 @@ public partial class Hud : CanvasLayer
             for (int i = members.Length - 1; i >= 0; i--)
             {
                 float x = (float)Width / Scaling / 2 + (i % 2 == 0 ? -i / 2 : (i + 1) / 2) * gap - (members.Length % 2 == 0 ? gap / 2 : 0);
-                PalView.Stand(this, _pals[i], new(x, Tall), _time);
                 var (pose, since) = _acts[i];
+                // 一隻接一隻翻圈；主人大笑或歡呼時也翻
+                PalView.Stand(this, _pals[i], new(x, Tall), _time, pose is Art.Pose.Laugh or Art.Pose.Cheer && _time - since < 1 ? _time - since : (_time + 4 - i * .25f) % 4);
                 bool acting = Art.Busy(pose, _time - since);
                 Art.DrawPlayer(this, members[i] with { OnGround = true, Vel = default, Stunned = false, Rolling = false }, new(x, Tall), _time, Colors.White, acting ? pose : Art.Pose.Victory, _time - since);
                 if (i == 0) Effects.DrawCrown(this, new(x, 9));
@@ -1092,7 +1096,8 @@ public partial class Hud : CanvasLayer
         public override void _Draw()
         {
             DrawSetTransform(Vector2.Zero, 0, Vector2.One * Scaling);
-            PalView.Stand(this, pal, new(16, 34), _time);
+            // 冠軍的跟班每四秒翻一圈；主人大笑或歡呼時也翻
+            PalView.Stand(this, pal, new(16, 34), _time, _pose is Art.Pose.Laugh or Art.Pose.Cheer && _time - _since < 1 ? _time - _since : rank == 1 ? _time % 4 : 1);
             // 時辰到的時候可能還在半空或暈著，上台就站好；左右兩邊的人都看向中間
             PlayerView standing = player with { Facing = rank switch { 2 => 1, 3 => -1, _ => player.Facing }, OnGround = true, Vel = default, Stunned = false, Rolling = false };
             if (Art.Busy(_pose, _time - _since)) Art.DrawPlayer(this, standing, new(16, 34), _time, Colors.White, _pose, _time - _since);

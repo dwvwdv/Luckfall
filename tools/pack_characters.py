@@ -13,8 +13,8 @@ import numpy as np
 from PIL import Image, ImageEnhance
 
 CELL, COLUMNS, FOOT_ROW = 48, 9, 37  # FOOT_ROW 要等於 Art.FootY - 1
-ROWS = ["idle", "run", "jump", "hurt", "throw", "cast", "victory", "rest", "swim", "salute", "laugh", "beg"]
-LATER = ("rest", "swim", "salute", "laugh", "beg")  # 後來補畫的，顏色要跟著原本的走
+ROWS = ["idle", "run", "jump", "hurt", "throw", "cast", "victory", "rest", "swim", "salute", "laugh", "beg", "phew", "point"]
+LATER = ("rest", "swim", "salute", "laugh", "beg", "phew", "point")  # 後來補畫的，顏色要跟著原本的走
 SKINS = ["talisman_adept", "formation_master", "fortune_teller", "commoner", "shadow_puppeteer",
          "night_watchman", "gu_witch", "carpenter"]
 ATLAS = Path(__file__).resolve().parent.parent / "assets/characters"

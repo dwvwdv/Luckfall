@@ -24,16 +24,7 @@ public partial class RulesMenu : Panel
             Item(Art.Icon(Trick.Big), "大爆竹：炸得特別遠"),
             Item(Art.Icon(Trick.Rocket), "沖天炮：放下往前射，拋出往上射"),
             Item(Art.Icon(Trick.Scatter), "連珠炮：一次撒出三顆"));
-        var jobs = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ShrinkCenter, SizeFlagsVertical = SizeFlags.ShrinkCenter };
-        jobs.AddThemeConstantOverride("h_separation", 32);
-        jobs.AddThemeConstantOverride("v_separation", 12);
-        foreach (Profession p in Enum.GetValues<Profession>())
-        {
-            ProfessionInfo job = p.Info();
-            // 說明在「；」換行，和選職業的地方一樣
-            string[] parts = [.. $"{job.Name}・{job.Skill}：{job.Summary}".Split('；').SelectMany(Fold)];
-            jobs.AddChild(Item(Ui.SkillTexture(p), parts[0], parts[1..]));
-        }
+        var jobs = new JobBook();
         VBoxContainer places = Column("機關",
             Words("大鼓、布棚、染缸會把人彈高"),
             Words("氣流裡按住跳躍，一路乘風上樓"),
@@ -53,12 +44,11 @@ public partial class RulesMenu : Panel
         right.AddChild(talk);
         HBoxContainer body = Ui.Row(left, right);
         body.AddThemeConstantOverride("separation", 32);
-        // 職業多，自己一頁
         var (heads, pages) = Ui.Tabs(("規則與機關", body), ("職業", jobs));
         box.AddChild(heads);
         box.AddChild(pages);
         Button done = Ui.Button("完成", () => _close());
-        box.AddChild(Ui.Row(done, Ui.Button("看示範", () => AddChild(new DemoMenu()))));
+        box.AddChild(Ui.Row(done, Ui.Button("看示範", () => AddChild(new DemoMenu(jobs.Job)))));
         done.GrabFocus();
     }
 
@@ -71,18 +61,8 @@ public partial class RulesMenu : Panel
         return column;
     }
 
-    /// <summary>兩欄並排放得下的一行，太長就在最後一個逗號後面換行；算的是全形字，英數算半個。</summary>
-    private const float LineWidth = 22;
-
-    private static IEnumerable<string> Fold(string line)
-    {
-        int cut = line.TrimEnd('，').LastIndexOf('，') + 1;
-        return line.Sum(c => c < 128 ? .5f : 1) <= LineWidth || cut == 0 ? [line] : [.. Fold(line[..cut]), line[cut..]];
-    }
-
     private static Label Words(string text) => Ui.Text(text, 24, Palette.Ink);
 
-    /// <summary>左邊圖示，右邊一行到兩行字。</summary>
     private static HBoxContainer Item(Texture2D icon, string text, params string[] more)
     {
         TextureRect picture = Ui.Picture(icon, icon.GetWidth() < 24 ? 2 : 1);
