@@ -224,25 +224,27 @@ public static class Ui
         return b;
     }
 
-    /// <summary>主選單與暫停選單共用的音量、全螢幕、自訂按鍵與玩法說明。</summary>
-    /// <param name="host">自訂按鍵與玩法說明要疊在誰上面。</param>
-    public static HBoxContainer OptionsRow(Node host, Settings settings)
+    public static Button[] SoundButtons(Settings settings) => [
+        VolumeButton("音效", () => settings.SoundVolume, v => { settings.SoundVolume = v; settings.Save(); }),
+        VolumeButton("音樂", () => settings.MusicVolume, v => { settings.MusicVolume = v; settings.Save(); })];
+
+    public static Button[] ScreenButtons(Settings settings)
     {
         string ShakeText() => $"畫面震動：{(settings.Shake ? "開" : "關")}";
         Button shake = null!;
         shake = Small(ShakeText(), () => { MatchView.ShakeOn = settings.Shake = !settings.Shake; settings.Save(); shake.Text = ShakeText(); });
-        HBoxContainer row = Row([
-            VolumeButton("音效", () => settings.SoundVolume, v => { settings.SoundVolume = v; settings.Save(); }),
-            VolumeButton("音樂", () => settings.MusicVolume, v => { settings.MusicVolume = v; settings.Save(); }),
-            // 手機一定是全螢幕
-            .. Handheld.Is ? (Control[])[] : [Small("全螢幕", () => ToggleFullscreen(settings))],
-            shake,
-            .. Handheld.Is ? (Control[])[RumbleButton("手機震動", settings)] : [],
-            // 手機接了手把才有按鍵可以改，那時用不到螢幕上的操作鈕
-            .. Handheld.Is && Input.GetConnectedJoypads().Count == 0 ? (Control[])[Small("操作鈕", () => host.AddChild(new PadsMenu(settings)))] : [Small("自訂按鍵", () => host.AddChild(new ControlsMenu(settings)))],
-            Small("玩法說明", () => host.AddChild(new RulesMenu()))]);
-        foreach (Control button in row.GetChildren().Cast<Control>()) button.CustomMinimumSize = new(168, 0);
-        return row;
+        // 手機一定是全螢幕
+        return Handheld.Is ? [shake] : [Small("全螢幕", () => ToggleFullscreen(settings)), shake];
+    }
+
+    /// <param name="host">自訂按鍵要疊在誰上面。</param>
+    public static Button[] ControlButtons(Node host, Settings settings)
+    {
+        // 手機接了手把才有按鍵可以改，那時用不到螢幕上的操作鈕
+        Button keys = Handheld.Is && Input.GetConnectedJoypads().Count == 0
+            ? Small("操作鈕", () => host.AddChild(new PadsMenu(settings)))
+            : Small("自訂按鍵", () => host.AddChild(new ControlsMenu(settings)));
+        return Handheld.Is ? [RumbleButton("手機震動", settings), keys] : [keys];
     }
 
     /// <summary>切換並記住，下次開遊戲沿用。</summary>

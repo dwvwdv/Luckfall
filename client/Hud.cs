@@ -1198,7 +1198,6 @@ public partial class Hud : CanvasLayer
         VBoxContainer box = OpenOverlay();
         _strip.Visible = true;
         box.AddChild(Ui.Centered(Online ? "對局仍在進行" : "暫停", 60, Palette.Ink));
-        box.AddChild(Ui.OptionsRow(_overlay!, Settings));
         if (KeepButton() is { } keep) box.AddChild(keep);
         // 連線時對局沒有停，不讓人在裡面看片段看到忘記
         if (Feat != "") box.AddChild(Online ? Ui.Centered($"絕活：{Feat}", 24, Palette.InkSoft)
@@ -1212,6 +1211,9 @@ public partial class Hud : CanvasLayer
         else if (Online) AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("離開房間", () => MenuRequested?.Invoke()));
         else AddButtons(box, 0, ("繼續", () => ResumeRequested?.Invoke()), ("重新開始", () => RestartRequested?.Invoke()),
             Drafting ? ("繼續改場地", () => SetupRequested?.Invoke()) : ("回主選單", () => MenuRequested?.Invoke()));
+        HBoxContainer more = Ui.Row(Ui.Small("設定", () => _overlay!.AddChild(new OptionsMenu(Settings))), Ui.Small("玩法說明", () => _overlay!.AddChild(new RulesMenu())));
+        foreach (Button button in more.GetChildren().Cast<Button>()) button.CustomMinimumSize = new(200, 0);
+        box.AddChild(more);
     }
 
     /// <summary>結算時聊天放在頒獎台上方的空白，冠軍的皇冠要露出來。</summary>
