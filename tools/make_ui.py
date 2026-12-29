@@ -231,6 +231,10 @@ def title(font_path):
         stamp.putpixel((rnd.choice((0, 29, rnd.randint(0, 29))), rnd.randint(0, 29)), CLEAR)
     im.alpha_composite(stamp, (188, 90))
     save(im, "title")
+    # 引擎載入時的開場畫面，照 16:9 等比放大到整個螢幕；深色底由 project.godot 填滿
+    splash = Image.new("RGBA", (640, 360), rgba(INK))
+    splash.alpha_composite(im, ((640 - im.width) // 2, (360 - im.height) // 2))
+    splash.convert("RGB").save(ROOT / "splash.png", optimize=True)
 
 
 def cursor():

@@ -86,6 +86,7 @@ cat matched.log
 
 fingers() {
 launch
+sleep 1; shot 0-splash # 引擎還在載入，要看得到標題
 sleep 15
 shot 1-menu
 adb shell input tap $(at 236 385); sleep 4
