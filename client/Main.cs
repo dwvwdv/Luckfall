@@ -516,7 +516,7 @@ public partial class Main : Node
         if (_session != null) Alert();
         Palette.Assign([.. first.Players.Select(p => p.Team)], [.. first.Players.Select(p => DyeOf(p.Id))], SuitsNow());
         bool alone = _session == null && !_couch && _trail == null && !_dev.Demo;
-        Skies.Today = _dev.Weather ?? (_daily != null ? Skies.Daily(_match!.Map) : alone ? _settings.Sky : null) ?? Skies.Pick(_match!.Map, _session == null ? GD.Randi() : Skies.Roll(_match.Map, first.Tick, DateTimeOffset.UtcNow));
+        Skies.Today = _dev.Weather ?? (_daily != null ? Skies.Daily(_match!.Map) : alone ? _settings.Sky : null) ?? (Played == Twist.Night && Skies.Of(_match!.Map).Contains(Weather.Night) ? (Weather?)Weather.Night : null) ?? Skies.Pick(_match!.Map, _session == null ? GD.Randi() : Skies.Roll(_match.Map, first.Tick, DateTimeOffset.UtcNow));
         _view = new()
         {
             Lead = () => _session?.Client.Lead ?? 0,
