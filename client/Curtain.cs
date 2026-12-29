@@ -11,6 +11,9 @@ public partial class Curtain : CanvasLayer
     private readonly float[] _lag = new float[512];
     private float _age = Duration;
 
+    /// <summary>還在掃。這時別做會卡住畫面的事，免得停在半途。</summary>
+    public static bool Sweeping { get; private set; }
+
     public override void _Ready()
     {
         Layer = 100;
@@ -23,6 +26,7 @@ public partial class Curtain : CanvasLayer
 
     public void Sweep()
     {
+        Sweeping = true;
         _age = 0;
         // 大起伏決定筆鋒走向，小抖動做出乾筆毛邊
         float from = GD.Randf(), to = GD.Randf();
@@ -39,7 +43,9 @@ public partial class Curtain : CanvasLayer
     {
         // 換畫面那一幀常因載入而特別長，限制步長才看得到動畫
         _age += Mathf.Min((float)delta, .05f);
-        if (_age >= Duration) { _ink.Visible = false; SetProcess(false); }
+        // 最後一筆拿掉的那一幀畫出來之後才算掃完
+        if (!_ink.Visible) { Sweeping = false; SetProcess(false); }
+        else if (_age >= Duration) _ink.Visible = false;
         else _ink.QueueRedraw();
     }
 

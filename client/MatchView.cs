@@ -284,6 +284,7 @@ public partial class MatchView : Node2D
             // 關掉畫面震動的人多半也不想看到閃光
             if (ShakeOn) _glow?.Burst(V(e.Pos), big ? 1.5f : 1);
             _night?.Burst(V(e.Pos));
+            _pals.Startle(V(e.Pos), big ? 150 : 100, _time);
         }
         int keeper = next.Bowl?.HolderId ?? -1;
         _seized = keeper == _localId && _prev.Bowl?.HolderId != _localId;
@@ -552,6 +553,8 @@ public partial class MatchView : Node2D
         foreach (Shout s in shouts)
         {
             Art.Pose pose = Art.Feeling(s.Line);
+            // 主人高興，跟班跟著翻一圈
+            if (pose is Art.Pose.Laugh or Art.Pose.Cheer) _pals.Cheer(s.PlayerId, _time);
             if (pose != Art.Pose.Auto && _time - _poses.GetValueOrDefault(s.PlayerId, (Art.Pose.Auto, -1)).Since > .6f) _poses[s.PlayerId] = (pose, _time);
         }
         foreach (Shout s in shouts) _audio?.Shout(s.Line, V(_now.Players[s.PlayerId].Pos) - Ear);
@@ -1184,7 +1187,7 @@ public partial class MatchView : Node2D
             _names.Add(box);
             if (!decoy) _bubbles.Avoid(p.Id, box);
             Vector2 at = new(box.Position.X + stamp + pin + inset, box.End.Y - 1);
-            float seen = Mine(p.Id) || !Behind(box) ? 1 : BehindPlate;
+            float seen = Behind(box) ? BehindPlate : 1;
             Color Ghost(Color c) => new(c, c.A * seen);
             if (title != "")
             {

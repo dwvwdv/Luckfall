@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Luckfall.Shared;
 
 namespace Luckfall.Client;
@@ -5,7 +6,8 @@ namespace Luckfall.Client;
 /// <summary>在本機跑權威模擬的單機對局：玩家 0 是真人，其餘由 Bot 補滿。</summary>
 public sealed class LocalMatch : IMatchSource
 {
-    private static readonly Dictionary<ArenaMap, NavGraph> Navs = [];
+    /// <summary>主頁的示範在背景建立，可能和別的對局同時用到。</summary>
+    private static readonly ConcurrentDictionary<ArenaMap, NavGraph> Navs = [];
 
     private readonly MatchSim _sim;
     private readonly BotBrain?[] _bots;
