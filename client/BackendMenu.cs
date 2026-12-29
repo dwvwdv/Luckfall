@@ -144,10 +144,12 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         _offline = reason;
         bool none = account.Unconfigured;
         Page(none ? "線上配對目前沒有開放" : "線上配對", none ? "想和朋友一起玩，可以在「連線對戰」開房間，或加入朋友的房間" : $"{Short(account.Url)}：{reason}", !none);
-        Button direct = Ui.Button("連線對戰", () => DirectRequested?.Invoke()), retry = Ui.Button("重試", Connect);
+        Button direct = Ui.Button("連線對戰", () => DirectRequested?.Invoke());
+        // 沒放上去的按鈕不會跟著頁面清掉，用得到才做
+        Button? retry = none ? null : Ui.Button("重試", Connect);
         Button servers = Ui.Button(none ? "填伺服器網址" : "換伺服器", ShowServers);
-        Button main = Ui.Dress(none ? direct : retry, Ui.Look.Main);
-        Add(none ? [direct, servers, Ui.Button("返回", Back)] : [retry, servers, direct, Ui.Button("返回", Back)]);
+        Button main = Ui.Dress(retry ?? direct, Ui.Look.Main);
+        Add(retry == null ? [direct, servers, Ui.Button("返回", Back)] : [retry, servers, direct, Ui.Button("返回", Back)]);
         // 剛裝好遊戲的人拿著邀請進來，按一下就到朋友的房間
         Button come = Ui.Dress(Ui.Button("", () => { if (_invited is { } i) { settings.Room = i.Room; JoinAt(i.Url); } }), Ui.Look.Main);
         come.Visible = false;
