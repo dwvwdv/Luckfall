@@ -37,6 +37,8 @@ public sealed record HostConfig
     /// 留到他回來，房間和邀請碼才不會失效。
     /// </summary>
     public int LobbyKeepTicks { get; init; } = 5 * 60 * MatchConfig.TickRate;
+    /// <summary>好友房只差房主沒準備，而他這麼久都沒有動靜，就照樣開始倒數（暫定）。</summary>
+    public int HostWaitTicks { get; init; } = 90 * MatchConfig.TickRate;
     /// <summary>沒有電腦的對局，對手全都離線這麼久就提前收尾；要夠長，讓短暫斷線的人回得來。</summary>
     public int AloneTicks { get; init; } = 20 * MatchConfig.TickRate;
     /// <summary>提前收尾時還留給最後一人的時間。</summary>
@@ -255,16 +257,31 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
 
     private bool Counting => EnoughPeople && config.Start switch
     {
-        LobbyStart.HostReady => HostSeat >= 0 && (_seats[HostSeat].Rest ? _seats.Exists(s => s.Ready) : _seats[HostSeat].Ready),
+        LobbyStart.HostReady => HostSeat >= 0 && (_held >= config.HostWaitTicks || (_seats[HostSeat].Rest ? _seats.Exists(s => s.Ready) : _seats[HostSeat].Ready)),
         LobbyStart.AnyReady => _seats.Exists(s => s.Ready),
         _ => true,
     };
+
+    /// <summary>其他人都準備好，只等房主多久了；房主一有動靜就重算。</summary>
+    private int _held;
+
+    /// <summary>只差房主沒準備。</summary>
+    private bool OnlyHostLeft => config.Start == LobbyStart.HostReady && HostSeat >= 0 && _seats[HostSeat] is { Ready: false, Rest: false } host
+        && Players.Count() > 1 && Players.All(s => s.Ready || s == host);
+
+    private void HostStirred()
+    {
+        bool counting = _held >= config.HostWaitTicks;
+        _held = 0;
+        if (counting) SendLobby();
+    }
 
     private Seat? Find(int connection) => _seats.Find(s => s.Connection == connection);
 
     private void Handle(int connection, MessageKind kind, BinaryReader r)
     {
         Seat? seat = Find(connection);
+        if (seat != null && Sim == null && kind != MessageKind.Input && seat == _seats[HostSeat]) HostStirred();
         switch (kind)
         {
             case MessageKind.Hello when seat == null && _pending.ContainsKey(connection):
@@ -619,6 +636,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             if (_away.Count == 0) RestartSeries();
             return;
         }
+        if (!OnlyHostLeft) _held = 0;
+        // 一開始倒數就要重設時間，所以馬上送
+        else if (++_held == config.HostWaitTicks) SendLobby();
         // 沒在倒數時繞一圈重來，名單仍每秒送一次
         if (--_timer <= 0 && !Counting) _timer = config.LobbyTicks;
         // 等場地檢查完再開局，但最多等到可以再送一次為止

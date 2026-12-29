@@ -158,7 +158,17 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     private int _people = int.MaxValue, _readied = int.MaxValue;
     private float _time;
 
+    private ulong _stirred;
+
     public LobbyMenu() : this(new(), new(), () => "") { }
+
+    /// <summary>只差房主沒準備時，太久沒動靜就會先開局；人還在的話，動一下滑鼠或按鍵就繼續等。</summary>
+    public override void _Input(InputEvent e)
+    {
+        if (!_justMe || Lobby is not { IsHost: true } || e is InputEventJoypadMotion { AxisValue: > -.5f and < .5f } || Time.GetTicksMsec() - _stirred < 3000) return;
+        _stirred = Time.GetTicksMsec();
+        session.Client.Stir();
+    }
 
     public override void _Ready()
     {
@@ -526,7 +536,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         string start = justMe ? lobby.SecondsLeft > 0 ? $"就等你按「準備」，否則 {lobby.SecondsLeft} 秒後開局" : "大家都準備好了，就等你按「準備」" : playing.Length == 0 ? "大家都先觀戰，要有人下場才能開始" : alone ? lobby.Seats.Length > 1 && playing.Length < 2 ? "至少要兩個人下場才能開始" : room.Teamed && playing.Length > 1 ? "兩隊都要有人才能開始" : "等朋友加入，至少要兩個人"
             : lobby.SecondsLeft > 0 ? $"全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局"
             : lobby.LengthLocked || lobby.Seats[lobby.HostSeat].Rest ? "有人準備後開始倒數"
-            : lobby.IsHost ? "人到齊後按「準備」開始" : "等房主準備後開始";
+            : lobby.IsHost ? "人到齊後按「準備」開始" : playing.Length > 1 && readied + (ready ? 1 : 0) == playing.Length - 1 ? "等房主準備，他太久沒動靜就先開始" : "等房主準備後開始";
         bool uneven = !room.Bots && room.Teamed && !alone && playing.Count(s => s.Team == Teams.Red) * 2 != playing.Length;
         _status.Text = $"房號 {lobby.Room}，{start}{(playing.Length < total ? $"，電腦補 {total - playing.Length} 人" : uneven ? "，兩隊人數不同就比平均氣運" : "，沒有電腦")}";
         ArenaMap map = _arena.Map ?? Maps.All[lobby.MapIndex];

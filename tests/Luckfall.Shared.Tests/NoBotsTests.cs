@@ -36,6 +36,34 @@ public class NoBotsTests
         return all;
     }
 
+    [Fact]
+    public void Silent_host_does_not_hold_the_room_forever()
+    {
+        const int Wait = 50, Lobby = 90;
+        MatchHost host = Create(new() { MapIndex = 0, Match = new() { CountdownTicks = 5 }, Start = LobbyStart.HostReady, HostWaitTicks = Wait, LobbyTicks = Lobby });
+        NetClient boss = Join(host), guest = Join(host), late = Join(host);
+        void Run(int n) { for (int i = 0; i < n; i++) { host.Tick(); foreach (NetClient c in _clients.Values) c.Step(Buttons.None); } }
+
+        guest.SetReady(true);
+        Run(Wait * 2);
+        Assert.Equal(0, guest.Lobby!.SecondsLeft); // 還有別人沒準備，不算房主拖住
+
+        late.SetReady(true);
+        Run(Wait - 5);
+        boss.Stir();
+        Run(Wait - 5);
+        Assert.Equal(0, guest.Lobby.SecondsLeft); // 房主有動靜就重算
+
+        Run(10);
+        Assert.Equal(Lobby / MatchConfig.TickRate, guest.Lobby.SecondsLeft); // 倒數從頭開始，不會一下就開局
+        boss.Stir();
+        Assert.Equal(0, guest.Lobby.SecondsLeft); // 倒數中回來也停得住
+        Assert.Null(host.Sim);
+
+        Run(Wait + Lobby + 5);
+        Assert.NotNull(host.Sim);
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(3)]
