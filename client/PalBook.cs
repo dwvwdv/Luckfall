@@ -79,8 +79,14 @@ public partial class PalBook(Settings settings, Action? changed = null) : Panel
         _keep = Ui.Small("", Keep);
         _suit = Ui.Small("", Suit);
         box.AddChild(Ui.Row(_me, _suit, dyes, _keep, done));
+        // 色票比兩旁的按鈕矮，引擎找左右鄰居時會整排跳過
+        Button first = Pick(_chips[0]), last = Pick(_chips[^1]);
+        _suit.FocusNeighborRight = _suit.GetPathTo(first);
+        _keep.FocusNeighborLeft = _keep.GetPathTo(last);
         Refresh();
         done.GrabFocus();
+
+        static Button Pick(Node plate) => plate.FindChildren("*", "Button", true, false).OfType<Button>().First();
     }
 
     /// <summary>練成了就換穿，還沒練成只在這一頁試穿。</summary>
