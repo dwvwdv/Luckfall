@@ -594,8 +594,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
 
     private string UniqueName(string name)
     {
-        string result = name;
-        for (int n = 2; _seats.Exists(s => s.Name == result) || (Sim != null && Array.Exists(_cards, c => c.Name == result)); n++) result = $"{name}{n}";
+        // 預設的名字後面就有數字，直接接上去會像另一個人
+        string result = name, gap = char.IsDigit(name[^1]) ? "-" : "";
+        for (int n = 2; _seats.Exists(s => s.Name == result) || (Sim != null && Array.Exists(_cards, c => c.Name == result)); n++) result = $"{name}{gap}{n}";
         return result;
     }
 

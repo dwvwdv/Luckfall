@@ -53,6 +53,16 @@ public class MatesTests
     }
 
     [Fact]
+    public void Number_after_a_name_that_ends_in_a_digit_stays_apart()
+    {
+        var net = new Net(backend: true);
+        NetClient first = net.Join("錦鯉17@ABCD").Client;
+        net.Join("錦鯉17@ABCD");
+        net.Tick(3);
+        Assert.Equal(["錦鯉17", "錦鯉17-2"], first.Lobby!.Seats.Select(s => s.Name));
+    }
+
+    [Fact]
     public void Report_tells_a_mate_from_a_bot()
     {
         var net = new Net(backend: true, config: new() { Match = new() { CountdownTicks = 1, MatchTicks = 30 } });
