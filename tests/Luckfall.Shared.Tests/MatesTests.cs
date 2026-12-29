@@ -14,12 +14,12 @@ public class MatesTests
         public readonly List<MatchReport> Reports = [];
 
         /// <param name="backend">要票證的伺服器，票證就是「名字@房號」。</param>
-        public Net(bool backend = false, bool matched = false, HostConfig? config = null) => Rooms = new(config ?? new(), 5, 3)
+        public Net(bool backend = false, bool matched = false, HostConfig? config = null, Guid? user = null) => Rooms = new(config ?? new(), 5, 3)
         {
             Send = (c, packet, _) => { if (_clients.TryGetValue(c, out NetClient? client)) client.Receive(packet); },
             Kick = c => { _clients.Remove(c); Rooms!.Disconnected(c); },
             MatchEnded = Reports.Add,
-            Redeem = !backend ? null : ticket => ticket.Split('@') is [var name, var room] ? new(Guid.NewGuid(), name, room, matched) : null,
+            Redeem = !backend ? null : ticket => ticket.Split('@') is [var name, var room] ? new(user ?? Guid.NewGuid(), name, room, matched) : null,
         };
 
         public (int Connection, NetClient Client) Join(string ticket, string room = "ABCD", ulong token = 0)
@@ -65,6 +65,24 @@ public class MatesTests
         Assert.Null(his.UserId);
         Assert.Equal(players.Single(p => p.Name == "小明").UserId, his.With);
         Assert.Equal(1, players.Count(p => p.With != null));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Mate_still_follows_a_leader_whose_seat_was_reissued(bool playing)
+    {
+        var user = Guid.NewGuid();
+        var net = new Net(backend: true, user: user, config: new() { Match = new() { CountdownTicks = 1, MatchTicks = 3000 } });
+        var (old, first) = net.Join("小明@ABCD");
+        NetClient mate = net.Join(Mates.Ticket(first.Token)).Client;
+        if (playing) { first.SetReady(true); mate.SetReady(true); net.Tick(30); }
+        // 遊戲重開後沒有原本的憑證，用帳號取回座位
+        net.Leave(old);
+        NetClient again = net.Join("小明@ABCD").Client;
+        Assert.NotEqual(first.Token, again.Token);
+        net.Rooms.Remove(user);
+        Assert.Equal((NetState.Rejected, RejectReason.Evicted), (mate.State, mate.Rejection));
     }
 
     [Theory]

@@ -228,10 +228,18 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     {
         if (_away.Find(s => token != 0 && s.Token == token || user != null && s.UserId == user) is not { } seat) return null;
         _away.Remove(seat);
-        if (seat.Token != token) seat.Token = NewToken();
+        if (seat.Token != token) Reissue(seat);
         // 名字可能已經被後來的人用了
         seat.Name = UniqueName(seat.GivenName);
         return seat;
+    }
+
+    /// <summary>換一張座位憑證；坐在同一台電腦前的人還是跟著他。</summary>
+    private void Reissue(Seat seat)
+    {
+        ulong old = seat.Token;
+        seat.Token = NewToken();
+        foreach (Seat mate in _seats.Concat(_away)) if (mate.Leader == old) mate.Leader = seat.Token;
     }
 
     public void Receive(int connection, byte[] packet)
@@ -521,7 +529,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             // 先放開，踢掉舊連線時才不會把這個座位也當成離線收走
             seat.Connection = null;
             if (old is { } left) { if (seat.Token == hello.Token) Kick(left); else Refuse(left, RejectReason.Moved); }
-            if (seat.Token != hello.Token) seat.Token = NewToken();
+            if (seat.Token != hello.Token) Reissue(seat);
             seat.Inputs.Clear();
             (seat.AckSeq, seat.Last, seat.Idle) = (0, Buttons.None, 0);
         }
