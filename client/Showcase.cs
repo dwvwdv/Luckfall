@@ -31,7 +31,6 @@ public partial class Showcase : SubViewportContainer
     /// <summary>
     /// 剛打開遊戲時第一場要準備很久，手機更久。主頁先出來能按，等筆刷掃完再擺上示範，掃到一半才不會卡住。
     /// </summary>
-    private const float SettleSeconds = .7f;
     private static bool _warm;
 
     public override void _Ready()
@@ -89,7 +88,7 @@ public partial class Showcase : SubViewportContainer
         _age += step;
         if (_view == null)
         {
-            if (_age > SettleSeconds && _next!.IsCompleted) Open();
+            if (!Curtain.Sweeping && _next!.IsCompleted) Open();
             return;
         }
         if (_next == null && _age > SceneSeconds - AheadSeconds)
