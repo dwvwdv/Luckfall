@@ -671,8 +671,13 @@ public partial class Backdrop(ArenaMap map) : Node2D
             AddChild(_sky);
             _sky.AddChild(new MoonView(map));
         }
+        if (_weather == Weather.Meteor)
+        {
+            AddChild(_sky);
+            _sky.AddChild(new MeteorView(map));
+        }
         if (!_theme.Fireworks.HasArea()) return;
-        AddChild(_sky);
+        if (_sky.GetParent() == null) AddChild(_sky);
         float wide = _theme.Backdrop.GetSize().X;
         for (int i = 0; i < 3; i++)
         {
