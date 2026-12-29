@@ -1192,11 +1192,13 @@ public partial class Hud : CanvasLayer
         }
     }
 
-    public void ShowPause()
+    /// <param name="why">不是自己按的暫停，說明原因。</param>
+    public void ShowPause(string why = "")
     {
         VBoxContainer box = OpenOverlay();
         _strip.Visible = true;
         box.AddChild(Ui.Centered(Online ? "對局仍在進行" : "暫停", 60, Palette.Ink));
+        if (why != "") box.AddChild(Ui.Centered(why, 24, Palette.Cinnabar));
         if (KeepButton() is { } keep) box.AddChild(keep);
         // 連線時對局沒有停，不讓人在裡面看片段看到忘記
         if (Feat != "") box.AddChild(Online ? Ui.Centered($"絕活：{Feat}", 24, Palette.InkSoft)

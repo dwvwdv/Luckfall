@@ -51,6 +51,7 @@ public partial class Main : Node
         Ui.DressScrollBars();
         _settings = Settings.Load();
         PlayerInput.Register(_settings);
+        Input.JoyConnectionChanged += PadChanged;
         Journal.Rewatch = ShowTape;
         AddChild(_curtain);
         // 無畫面模式（CI、測試用客戶端）不需要聲音
@@ -758,6 +759,17 @@ public partial class Main : Node
         if (_menuOpen) _hud.ShowPause(); else _hud.CloseOverlay();
         _keys.Forget();
         foreach (InputLatch g in _guests) g.Forget();
+    }
+
+    /// <summary>打到一半手把沒電或斷線，單機先暫停，免得人站著挨炸。</summary>
+    private void PadChanged(long device, bool connected)
+    {
+        if (connected) return;
+        // 多人同機時每支手把都有人拿著
+        bool used = PlayerInput.Lost((int)device) || Crew > 1;
+        if (!used || _match == null || _session != null || _menuOpen || _finished || _dev.Demo) return;
+        ToggleMenu();
+        _hud?.ShowPause(Handheld.Is ? "手把斷線了，用螢幕上的按鈕也能繼續" : "手把斷線了，接回來再繼續");
     }
 
     public override void _Notification(int what)
