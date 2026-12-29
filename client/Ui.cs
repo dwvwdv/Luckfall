@@ -273,6 +273,22 @@ public static class Ui
         return box;
     }
 
+    /// <summary>輕輕跳兩下，讓人注意到。跳完才會再跳，不會越跳越高。</summary>
+    public static void Hop(Control c)
+    {
+        const string busy = "hopping";
+        if (c.HasMeta(busy)) return;
+        c.SetMeta(busy, true);
+        float rest = c.Position.Y;
+        Tween hop = c.CreateTween();
+        foreach (float height in (float[])[10, 5])
+        {
+            hop.TweenProperty(c, "position:y", rest - height, .1f).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+            hop.TweenProperty(c, "position:y", rest, .1f).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+        }
+        hop.TweenCallback(Callable.From(() => c.RemoveMeta(busy)));
+    }
+
     /// <summary>
     /// 疊在另一頁上的頁面開啟時呼叫：底下那頁看不到，方向鍵也不能選到。
     /// 回傳關閉時要做的事，焦點會回到原本的按鈕。
