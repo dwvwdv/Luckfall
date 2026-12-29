@@ -6,7 +6,7 @@ namespace Luckfall.Client;
 /// <summary>同一張場地每局的天候。只換遠景的顏色、飄落的東西與環境聲，人物、平台與玩法都不變。</summary>
 public static class Skies
 {
-    private static readonly string[] Names = ["平常", "細雨", "薄霧", "飄雪", "月夜"];
+    private static readonly string[] Names = ["平常", "細雨", "薄霧", "飄雪", "月夜", "流星"];
 
     /// <summary>這一局抽到的天候；重播與存成圖片時沿用同一個。</summary>
     public static Weather Today { get; set; }
@@ -18,12 +18,13 @@ public static class Skies
         ArenaMap look = map.Look;
         if (look == Maps.Courtyard || look == Maps.Cliff || look == Maps.HotSpring) return [Weather.Rain, Weather.Mist, Weather.Snow, Weather.Night];
         if (look == Maps.Leitai || look == Maps.BambooGrove) return [Weather.Rain, Weather.Mist, Weather.Night];
-        if (look == Maps.Market) return [Weather.Rain, Weather.Mist];
-        if (look == Maps.Lanterns) return [Weather.Mist, Weather.Snow];
+        if (look == Maps.Market) return [Weather.Rain, Weather.Mist, Weather.Meteor];
+        if (look == Maps.Lanterns) return [Weather.Mist, Weather.Snow, Weather.Meteor];
         if (look == Maps.Dyeworks) return [Weather.Rain, Weather.Night];
         if (look == Maps.Beacon) return [Weather.Snow, Weather.Night];
         if (look == Maps.FrozenRiver) return [Weather.Mist, Weather.Night];
         if (look == Maps.Ferry) return [Weather.Mist];
+        if (look == Maps.CloudSea) return [Weather.Meteor];
         return [];
     }
 
@@ -312,5 +313,82 @@ public sealed partial class MoonView : Node2D
             int half = (int)MathF.Round(MathF.Sqrt(radius * radius - (y + .5f) * (y + .5f)));
             DrawRect(new Rect2(center.X - half, center.Y + y, half * 2, 1), color);
         }
+    }
+}
+
+/// <summary>流星：本來就是夜裡的場地，天上每隔一兩秒劃過一道。只畫在遠景的天空，不會跑到屋頂、天燈或月亮前面。</summary>
+public sealed partial class MeteorView : Node2D
+{
+    /// <summary>同一片天空有幾路流星輪流劃過，各隔幾秒一道，一道亮幾秒。</summary>
+    private const int Lanes = 4;
+    private const float Every = 4.4f, Life = 1, Speed = 240;
+    private static readonly Color Head = new("fffbe8"), Tail = new("a8c4f8");
+    private static readonly Vector2 Way = new Vector2(-1, .5f).Normalized();
+    /// <summary>各張遠景圖上空曠的那塊天空。</summary>
+    private static readonly Dictionary<ArenaMap, Rect2[]> Skyline = new()
+    {
+        [Maps.Market] = [new(0, 0, 560, 54), new(285, 54, 200, 60), new(0, 54, 115, 70)],
+        [Maps.Lanterns] = [new(0, 0, 400, 130), new(480, 0, 160, 130)],
+        [Maps.CloudSea] = [new(0, 0, 640, 84), new(75, 84, 500, 36)],
+    };
+    private readonly bool[] _clear;
+    private readonly int _wide, _tall;
+    private float _time;
+
+    public MeteorView() : this(Maps.CloudSea) { }
+
+    public MeteorView(ArenaMap map)
+    {
+        Rect2[] open = Skyline.GetValueOrDefault(map.Look, []);
+        Art.Theme theme = Art.ThemeOf(map);
+        Image image = theme.Backdrop.GetImage();
+        if (image.IsCompressed()) image.Decompress();
+        (_wide, _tall) = (image.GetWidth(), (int)open.Select(o => o.End.Y).DefaultIfEmpty(0).Max());
+        _clear = new bool[_wide * _tall];
+        // 天燈、月亮與雲都比天空亮，流星從它們後面過去
+        for (int y = 0; y < _tall; y++)
+            for (int x = 0; x < _wide; x++)
+                _clear[y * _wide + x] = open.Any(o => o.HasPoint(new(x, y))) && image.GetPixel(x, y).Luminance < theme.Sky.Luminance + .07f;
+    }
+
+    public override void _Process(double delta)
+    {
+        _time += (float)delta;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        // 遠景左右鏡射鋪開，看得到的是前兩張，各劃各的
+        for (int copy = 0; copy < 2; copy++)
+            for (int lane = 0; lane < Lanes; lane++)
+            {
+                float clock = _time / Every + (float)lane / Lanes + copy * .17f;
+                int turn = (int)clock;
+                float age = (clock - turn) * Every / Life;
+                if (age >= 1) continue;
+                uint roll = (uint)(copy * 8 + lane + turn * 16 + 1) * 2654435769;
+                roll = (roll ^ roll >> 15) * 2246822519;
+                roll ^= roll >> 13;
+                bool big = roll % 4 == 0;
+                var from = new Vector2(_wide * (.15f + roll / 4 % 1000 / 1000f), _tall * .45f * ((roll >> 14) % 1000 / 1000f));
+                Vector2 head = from + Way * Speed * Life * age;
+                float glow = Mathf.Min(1, Mathf.Min(age * 6, (1 - age) * 2.5f));
+                int length = big ? 60 : 34;
+                for (int i = length; i >= 0; i--)
+                {
+                    float near = 1 - (float)i / length;
+                    Dot(copy, head - Way * i, new(Tail.Lerp(Head, near), glow * near));
+                }
+                Dot(copy, head + new Vector2(0, 1), new(Head, glow));
+                if (big) for (int i = 0; i < 14; i++) Dot(copy, head - Way * i + new Vector2(0, 1), new(Head, glow * (1 - i / 14f)));
+            }
+    }
+
+    private void Dot(int copy, Vector2 at, Color color)
+    {
+        (int x, int y) = (Mathf.FloorToInt(at.X), Mathf.FloorToInt(at.Y));
+        if (x < 0 || y < 0 || x >= _wide || y >= _tall || !_clear[y * _wide + x]) return;
+        DrawRect(new Rect2(copy == 1 ? _wide * 2 - x - 1 : x, y, 1, 1), color);
     }
 }

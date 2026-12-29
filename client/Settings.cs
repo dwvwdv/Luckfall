@@ -119,7 +119,7 @@ public sealed class Settings
         s.Map = Math.Clamp(file.GetValue("solo", "map", s.Map).AsInt32(), ArenaStore.Daily, Maps.All.Count - 1);
         s.BotLevel = (BotLevel)Math.Clamp(file.GetValue("solo", "level", (int)s.BotLevel).AsInt32(), 0, BotTuning.All.Count - 1);
         s.Twist = (Twist)Math.Clamp(file.GetValue("solo", "twist", 0).AsInt32(), 0, Twists.All.Count - 1);
-        s.Sky = file.GetValue("solo", "sky", -1).AsInt32() is >= 0 and var sky && sky <= (int)Weather.Night ? (Weather)sky : null;
+        s.Sky = file.GetValue("solo", "sky", -1).AsInt32() is >= 0 and var sky && Enum.IsDefined((Weather)sky) ? (Weather)sky : null;
         s.Skipped = [.. file.GetValue("solo", "skipped", "").AsString().Split(',', StringSplitOptions.RemoveEmptyEntries)];
         int seconds = file.GetValue("solo", "seconds", s.MatchSeconds).AsInt32();
         if (RoomSettings.Lengths.Contains(seconds)) s.MatchSeconds = seconds;
