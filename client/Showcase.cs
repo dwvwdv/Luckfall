@@ -11,8 +11,13 @@ public partial class Showcase : SubViewportContainer
     private readonly SubViewport _port = new() { HandleInputLocally = false, GuiDisableInput = true };
     private readonly ColorRect _shade = new() { Color = Palette.Ink, MouseFilter = MouseFilterEnum.Ignore };
     private readonly Label _name = Ui.Text("", 36, new("f0c860")), _blurb = Ui.Text("", 24, Palette.Paper);
+    /// <summary>換場前先在背景準備下一場的秒數。</summary>
+    private const float AheadSeconds = 3;
     private LocalMatch _match = null!;
-    private MatchView _view = null!;
+    private MatchView? _view;
+    /// <summary>正在準備的下一場，與它的名稱和說明。</summary>
+    private Task<LocalMatch>? _next;
+    private (string Name, string Blurb) _words;
     private double _accumulator;
     private float _age;
     private PanelContainer _plate = null!;
@@ -23,6 +28,10 @@ public partial class Showcase : SubViewportContainer
     /// <summary>每次開遊戲只介紹一次今日場地，其餘時間輪流播內建的。</summary>
     private static bool _introduced;
     private static bool _greeted;
+    /// <summary>
+    /// 剛打開遊戲時第一場要準備很久，手機更久。主頁先出來能按，等筆刷掃完再擺上示範，掃到一半才不會卡住。
+    /// </summary>
+    private static bool _warm;
 
     public override void _Ready()
     {
@@ -39,15 +48,16 @@ public partial class Showcase : SubViewportContainer
         _plate.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight, LayoutPresetMode.Minsize, 20);
         (_plate.GrowHorizontal, _plate.GrowVertical) = (GrowDirection.Begin, GrowDirection.End);
         AddChild(_plate);
-        Open();
+        _plate.Visible = false;
+        Prepare();
+        if (_warm) Open();
     }
 
     public override void _EnterTree() => OnScreen = true;
     public override void _ExitTree() => OnScreen = false;
 
-    private void Open()
+    private void Prepare()
     {
-        _view?.QueueFree();
         // 過節時先播應景的那張，今日場地排在它後面
         Festival? feast = _greeted ? null : Festival.On(DateOnly.FromDateTime(DateTime.Now));
         _greeted = true;
@@ -55,13 +65,20 @@ public partial class Showcase : SubViewportContainer
         ArenaDraft? today = feast == null && !_introduced && FreshArena.Today() is { IsCompletedSuccessfully: true, Result: { } draft } ? draft : null;
         _introduced |= today != null;
         ArenaMap map = today?.Build() ?? Maps.All[_map];
-        _match = new(map, Players, (Profession)Random.Shared.Next(Professions.All.Count), BotLevel.Normal, (ulong)Random.Shared.NextInt64(), true,
-            new() { CountdownTicks = 1 });
+        _words = today != null ? ($"今日場地「{map.Name}」", "每天換一張，在「單機對戰」就能玩") : (map.Name, MapCard.Blurb(_map));
+        _next = Task.Run(() => new LocalMatch(map, Players, (Profession)Random.Shared.Next(Professions.All.Count), BotLevel.Normal, (ulong)Random.Shared.NextInt64(), true,
+            new() { CountdownTicks = 1 }));
+    }
+
+    private void Open()
+    {
+        _view?.QueueFree();
+        (_match, _next, _warm, _plate.Visible) = (_next!.Result, null, true, true);
         Palette.Assign([.. _match.Current!.Players.Select(p => p.Team)]);
         _view = new() { Showcase = true };
         _port.AddChild(_view);
-        _view.Setup(map, _match.Current!, _match.LocalId, null);
-        (_name.Text, _blurb.Text, _age, _accumulator) = (today != null ? $"今日場地「{map.Name}」" : map.Name, today != null ? "每天換一張，在「單機對戰」就能玩" : MapCard.Blurb(_map), 0, 0);
+        _view.Setup(_match.Map, _match.Current!, _match.LocalId, null);
+        (_name.Text, _blurb.Text, _age, _accumulator) = (_words.Name, _words.Blurb, 0, 0);
     }
 
     public override void _Process(double delta)
@@ -69,11 +86,17 @@ public partial class Showcase : SubViewportContainer
         // 載入那一幀特別長，不要一次補跑
         float step = Mathf.Min((float)delta, .1f);
         _age += step;
-        if (_age > SceneSeconds)
+        if (_view == null)
+        {
+            if (!Curtain.Sweeping && _next!.IsCompleted) Open();
+            return;
+        }
+        if (_next == null && _age > SceneSeconds - AheadSeconds)
         {
             _map = (_map + 1) % Maps.All.Count;
-            Open();
+            Prepare();
         }
+        if (_age > SceneSeconds && _next!.IsCompleted) Open();
         // 有邀請時場地名稱往下讓，兩張牌才不會疊在一起
         _plate.Position = new(_plate.Position.X, FriendWatch.Bottom + (FriendWatch.Bottom > 0 ? 10 : 20));
         _shade.Color = new(Palette.Ink, Mathf.Clamp(Mathf.Max(1 - _age / FadeSeconds, (_age - SceneSeconds) / FadeSeconds + 1), 0, 1));
