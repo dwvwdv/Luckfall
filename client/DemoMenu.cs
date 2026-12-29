@@ -15,6 +15,8 @@ public partial class DemoMenu(Profession first) : Panel
     private TouchPad? _pad;
     private Demo? _current;
     private bool _trying;
+    /// <summary>自己試試時還沒按過的鈕。</summary>
+    private List<Buttons> _untried = [];
 
     public DemoMenu() : this(default) { }
 
@@ -110,6 +112,7 @@ public partial class DemoMenu(Profession first) : Panel
         {
             // 收起課程清單，場景移到中間，左右的操作鈕才不會蓋住它，也不會誤觸清單
             _lists.Visible = false;
+            _untried = [.. _current.Uses];
             AddChild(_pad = new(_current.Job, false, false, bare: true));
         }
         _stage.Try(_current);
@@ -119,6 +122,7 @@ public partial class DemoMenu(Profession first) : Panel
     {
         if (!_trying || _current == null) return;
         _pad?.ReleaseAll();
+        _untried = [.. _current.Uses];
         _stage.Try(_current);
     }
 
@@ -149,6 +153,9 @@ public partial class DemoMenu(Profession first) : Panel
             _pad.Refresh(_stage.PlayerTrick, _stage.SkillCooling, _stage.Standing);
             var (me, others) = _stage.OnScreen();
             _pad.MakeRoom(me, others);
+            // 這一招會用到的鈕依序圈出來，按過就換下一顆
+            _untried.RemoveAll(_stage.Holding);
+            _pad.Pointed = _untried.Count == 0 ? null : TouchPad.PadOf(_untried[0]);
         }
         foreach (var (what, cap) in _keys)
         {
