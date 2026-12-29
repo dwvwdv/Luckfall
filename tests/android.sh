@@ -86,12 +86,22 @@ wait $server
 cat matched.log
 }
 
+# 在單機頁按「開始」。模擬器慢的時候頁面還沒擺好，點按會落空，沒開打就再按一次；安卓 10 以前沒有字樣可看
+start_solo() {
+for _ in 1 2 3 4; do
+  adb shell input tap $(at $((view / 2 + 150)) 665)
+  [ "$sdk" -ge 29 ] || return 0
+  for _ in $(seq 20); do ! log | grep -q EDGES_KEPT || return 0; sleep 1; done
+done
+echo "按了「開始」沒有開打"; return 1
+}
+
 fingers() {
 home
 shot 1-menu
 adb shell input tap $(at 236 385); sleep 4
 shot 2-solo
-adb shell input tap $(at $((view / 2 + 150)) 665); sleep 25 # 模擬器很慢，等倒數完
+start_solo; sleep 25 # 模擬器很慢，等倒數完
 shot 3-start
 # 按下「開始」會存設定；沒有就是點按沒送到遊戲
 adb shell ls /data/data/$app/files | grep -q settings.cfg || { echo "沒有按到「開始」"; return 1; }
@@ -126,8 +136,7 @@ edges() {
 adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural; sleep 5
 home
 adb shell input tap $(at 236 385); sleep 4
-adb shell input tap $(at $((view / 2 + 150)) 665)
-wait_for EDGES_KEPT 90; sleep 12
+start_solo; sleep 12
 for _ in 1 2 3; do adb shell input swipe 2 $((560 * tall / 720)) $(at 260 560) 250; sleep 1; done
 sleep 1
 shot 26-edge-stick
@@ -137,6 +146,28 @@ sleep 1
 shot 27-edge-back
 log | grep -E "BACK_|CANCELED" || true
 log | grep -q BACK_TAKEN || { echo "從沒有操作鈕的地方滑也被擋掉"; return 1; }
+clean
+}
+
+# 打到一半切出去，手機在背景把遊戲收掉；再打開要接著打
+killed() {
+launch
+sleep 15
+adb shell input tap $(at 236 385); sleep 4
+start_solo; sleep 30
+adb shell input keyevent HOME
+wait_for " KEPT " 20
+sleep 3
+adb shell am kill $app; sleep 2
+! adb shell pidof $app || { echo "遊戲沒有被收掉"; return 1; }
+adb shell am start -n $app/com.godot.game.GodotAppLauncher
+wait_for PICKED_UP 60
+sleep 2
+shot 28-picked-up
+# 接著打下去就不再留著，不然後面每次打開都會回到這一局
+adb shell input keyevent BACK; sleep 2
+shot 29-playing-on
+! adb shell ls /data/data/$app/files | grep interrupted || { echo "接著打之後紀錄還在"; return 1; }
 clean
 }
 
@@ -343,6 +374,7 @@ clean
 
 part "用手指操作" fingers
 [ "$sdk" -lt 29 ] || { part "從螢幕邊緣推圓盤" edges; adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton; }
+part "被手機收掉後接著打" killed
 part "結算圖片存起來並分享" picture
 part "自動打完一場" demo
 [ "$sdk" -lt 30 ] || part "移除重裝後找回資料" backup
