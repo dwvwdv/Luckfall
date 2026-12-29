@@ -130,12 +130,12 @@ adb shell input tap $(at $((view / 2 + 150)) 665); sleep 25
 for _ in 1 2 3; do adb shell input swipe 2 $((560 * tall / 720)) $(at 260 560) 250; sleep 1; done
 sleep 1
 shot 26-edge-stick
-ignored=$(log | grep -c BACK_IGNORED || true)
-[ "$ignored" -gt 0 ] || { echo "從邊緣推圓盤被當成返回"; log | tail -40; return 1; }
+! log | grep BACK_TAKEN || { echo "從邊緣推圓盤被當成返回"; return 1; }
 for _ in 1 2 3; do adb shell input swipe 2 $((300 * tall / 720)) $(at 260 300) 250; sleep 1; done
 sleep 1
 shot 27-edge-back
-[ "$(log | grep -c BACK_IGNORED)" = "$ignored" ] || { echo "從沒有操作鈕的地方滑也被擋掉"; return 1; }
+log | grep -E "BACK_|CANCELED" || true
+log | grep -q BACK_TAKEN || { echo "從沒有操作鈕的地方滑也被擋掉"; return 1; }
 clean
 }
 
