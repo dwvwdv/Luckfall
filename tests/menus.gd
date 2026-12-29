@@ -117,11 +117,16 @@ func _open(text: String, page: String) -> void:
 	if button.toggle_mode: button.button_pressed = true
 	else: button.pressed.emit()
 	await _wait(.5)
-	# 線上的頁面要等後端回覆，主機忙的時候不只半秒
+	await _loaded(page)
+	_check(page)
+
+
+## 線上的頁面要等後端回覆；等的時候也要有選著的按鈕，才能反悔。
+func _loaded(page: String) -> void:
+	if _loading(root): _focus("%s，等回覆時" % page)
 	for i: int in 40:
 		if not _loading(root): break
 		await _wait(.25)
-	_check(page)
 
 
 ## 等對局打完、名次揭曉完；中間每隔一會兒也量一次。
@@ -145,6 +150,7 @@ func _back(times: int) -> void:
 			Input.parse_input_event(key)
 			await _wait(.05)
 		await _wait(.4)
+		await _loaded("%s，按返回之後" % _page)
 		_focus("%s，按返回之後" % _page)
 
 
@@ -163,7 +169,7 @@ func _find(text: String) -> Button:
 
 
 func _loading(node: Node) -> bool:
-	if node is Label and node.is_visible_in_tree() and node.text.ends_with("中……"): return true
+	if node is Label and node.is_visible_in_tree() and node.text.ends_with("……"): return true
 	return node.get_children().any(_loading)
 
 
