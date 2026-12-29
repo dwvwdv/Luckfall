@@ -95,20 +95,23 @@ public partial class MatchView : Node2D
     public bool Playing { private get; init; }
     /// <summary>跟著 <c>localId</c> 這個人看，看的人自己沒有下場；大字要寫出在說誰，手把也不震。</summary>
     public bool Watching { private get; init; }
-    /// <summary>幾個人看著這個畫面，編號從 0 起。不只一個時一直看全場，大字也寫出在說誰。</summary>
-    public int Crew { private get; init; } = 1;
+    /// <summary>看著這個畫面的人，依 1P、2P 的順序；只有一個人時可以不給。不只一個時一直看全場，大字也寫出在說誰。</summary>
+    public int[] Us { private get; init; } = [];
+    private int Crew => Math.Max(1, Us.Length);
     /// <summary>2P 起每個人的技能還要幾個 tick。</summary>
     public Func<int, int> Cooldown { private get; init; } = _ => 0;
     private bool Couch => Crew > 1;
+    /// <summary>坐在一起的人分在兩隊。「友」是誰的朋友說不清楚，改寫紅藍，爆竹也不畫淡。</summary>
+    private bool Split => Couch && _now.Teamed && Us.Any(id => _now.Players[id].Team != _now.Players[Us[0]].Team);
     /// <summary>「夜黑風高」時看得見多遠的人，0 是沒有限制。要在 <see cref="Setup"/> 之前設定。</summary>
     public float Sight { private get; init; }
     private NightView? _night;
     /// <summary>多人同機時，畫面上方的狀態牌與底下那行說明各占多高（畫面像素）。</summary>
     private const int CouchTop = 104, CouchBottom = 30;
     /// <summary>坐在這台電腦前的人。</summary>
-    private bool Mine(int id) => id == _localId || Couch && id < Crew;
+    private bool Mine(int id) => id == _localId || Couch && Us.Contains(id);
     /// <summary>耳朵在哪裡；多人同機時在大家中間。</summary>
-    private Vector2 Ear => Couch ? _now.Players.Take(Crew).Aggregate(Vector2.Zero, (sum, p) => sum + V(p.Pos)) / Crew : V(_now.Players[_localId].Pos);
+    private Vector2 Ear => Couch ? Us.Aggregate(Vector2.Zero, (sum, id) => sum + V(_now.Players[id].Pos)) / Crew : V(_now.Players[_localId].Pos);
 
     /// <summary>單機時自己叫「你」；做給別人看的動圖要換成名字。</summary>
     public (int Id, string Name)? Signed { private get; init; }
@@ -294,13 +297,14 @@ public partial class MatchView : Node2D
         FindLeader();
         _overtake = Overtaken();
         if (!Staged) KeepGrudge(events);
-        (_fx.Crew, _fx.Everywhere) = (Crew, Whole);
+        (_fx.Us, _fx.Everywhere) = (Us, Whole);
         _fx.Advance(_prev, next, events, _localId);
         _dodged = !Staged && next.Phase == MatchPhase.Playing && _dodges.Advance(_ground, next, events, _localId);
         if (_dodged) _fx.Dodge(V(next.Players[_localId].Pos), V(next.Players[_localId].Vel));
-        for (int id = 1; id < Crew && next.Phase == MatchPhase.Playing; id++)
+        for (int seat = 1; seat < Crew && next.Phase == MatchPhase.Playing; seat++)
         {
-            if (!_guestDodges[id - 1].Advance(_ground, next, events, id)) continue;
+            int id = Us[seat];
+            if (!_guestDodges[seat - 1].Advance(_ground, next, events, id)) continue;
             _fx.Dodge(V(next.Players[id].Pos), V(next.Players[id].Vel));
             if (!_dodged) _audio?.Play(Audio.Sound.Whoosh, default, 1.6f);
         }
@@ -341,7 +345,7 @@ public partial class MatchView : Node2D
         if (!Staged && !Watching) Rumble(events);
         if (Couch)
         {
-            for (int id = 0; id < Crew; id++)
+            foreach (int id in Us)
             {
                 int cd = id == _localId ? next.SkillCooldown : Cooldown(id);
                 int was = id == _localId ? _prev.SkillCooldown : _prevCooldown[id];
@@ -452,8 +456,8 @@ public partial class MatchView : Node2D
         if (Couch)
         {
             // 各震各的手把
-            for (int id = 0; id < Crew; id++)
-                if (Felt(id, events) is { } each) PlayerInput.Rumble(CouchPilot.PadOf(id), each.Strength, each.Seconds);
+            for (int seat = 0; seat < Crew; seat++)
+                if (Felt(Us[seat], events) is { } each) PlayerInput.Rumble(CouchPilot.PadOf(seat), each.Strength, each.Seconds);
             return;
         }
         if (Felt(_localId, events) is { } felt) PlayerInput.Rumble(felt.Strength, felt.Seconds);
@@ -520,7 +524,7 @@ public partial class MatchView : Node2D
 
     /// <summary>多人同機時誰炸到誰幾次，次數多的在前；沒炸到的不列。</summary>
     public IEnumerable<(int From, int To, int Times)> Exchange =>
-        from a in Enumerable.Range(0, Crew) from b in Enumerable.Range(0, Crew) where _blows[a, b] > 0 orderby _blows[a, b] descending select (a, b, _blows[a, b]);
+        from a in Us from b in Us where _blows[a, b] > 0 orderby _blows[a, b] descending select (a, b, _blows[a, b]);
 
     /// <summary>這局驚險閃過幾次。</summary>
     public int Dodges => _dodges.Count;
@@ -669,7 +673,7 @@ public partial class MatchView : Node2D
         if (_now.Phase != MatchPhase.Playing) return;
         if (Couch)
         {
-            for (int id = 0; id < Crew; id++)
+            foreach (int id in Us)
                 if (_ready[id] == _time) audio.Play(Audio.Sound.Ready, V(_now.Players[id].Pos) - Ear);
         }
         else if (_ready[_localId] == _time)
@@ -699,10 +703,10 @@ public partial class MatchView : Node2D
     private static bool Broke(PlayerView p) => p.Profession == Profession.ShadowPuppeteer && p.Luck < Professions.DecoyCost;
 
     /// <summary>這名本地玩家的技能是否已冷卻完成且氣運足夠（1P 看快照，多人同機 2P 起看 LocalMatch.Cooldown）。</summary>
-    private bool SkillReady(int id) => !Broke(_now.Players[id]) && (id == _localId ? _now.SkillCooldown == 0 : Couch && id < Crew && Cooldown(id) == 0);
+    private bool SkillReady(int id) => !Broke(_now.Players[id]) && (id == _localId ? _now.SkillCooldown == 0 : Couch && Us.Contains(id) && Cooldown(id) == 0);
 
     /// <summary>隊友的爆竹，炸不到自己；自己放的會。</summary>
-    private bool Friendly(BombView b) => Friendly(b, _localId);
+    private bool Friendly(BombView b) => !Split && Friendly(b, _localId);
 
     private bool Friendly(BombView b, int targetId)
     {
@@ -833,7 +837,7 @@ public partial class MatchView : Node2D
         // 左上的狀態、中間的時鐘、右上的氣運榜，尺寸與 Hud 相同
         // 字比名字長，拉得更遠才放大，免得一塊大牌子擋住場面
         _hint.Large = Couch && Zoom < 1.5f;
-        _hint.Clear(Crew > 1 ? Enumerable.Range(0, Crew).SelectMany(Bodies) : [PlayerPos(_localId)],
+        _hint.Clear(Couch ? Us.SelectMany(Bodies) : [PlayerPos(_localId)],
             // 夜裡看不見的人不算，否則字一淡就知道有人躲著
             _now.Players.Where(p => !Mine(p.Id) && !Night.Hides(p.Pos)).Select(p => PlayerPos(p.Id)).Concat(_now.Decoys.Where(d => !d.Known && !Night.Hides(d.Pos)).Select(DecoyPos)), delta);
         _hint.Avoid([new(corner, 180, 70), new(corner + new Vector2(view.X / 2 - 30, 0), 60, 52),
@@ -911,7 +915,7 @@ public partial class MatchView : Node2D
     private int Board => Couch && _now.Players.Length == Crew ? 0 : BoardMargin;
 
     /// <summary>多人同機時鏡頭要顧到的範圍。單挑時分身也算，只跟著本尊的話，看畫面往哪邊移就知道誰是真的。</summary>
-    private Rect2 Together() => Enumerable.Range(0, Crew).SelectMany(Bodies).Aggregate(new Rect2(PlayerPos(_localId), default), (area, at) => area.Expand(at));
+    private Rect2 Together() => Us.SelectMany(Bodies).Aggregate(new Rect2(PlayerPos(_localId), default), (area, at) => area.Expand(at));
 
     /// <summary>多人同機時鏡頭對準大家中間，再讓開上方的牌子與底下的說明。</summary>
     private Vector2 Between() => Together().GetCenter() + new Vector2(0, -20 - (CouchTop - CouchBottom) / 2f / Zoom);
@@ -992,7 +996,7 @@ public partial class MatchView : Node2D
         bool live = tactical && _now.Phase == MatchPhase.Playing;
         foreach (BombView b in _now.Bombs)
         {
-            bool danger = live && (Couch ? Enumerable.Range(0, Crew).Any(id => Dangerous(b, id)) : Dangerous(b, _localId));
+            bool danger = live && (Couch ? Us.Any(id => Dangerous(b, id)) : Dangerous(b, _localId));
             Effects.DrawReach(this, BombPos(b), b, _time, _murky, Friendly(b), danger);
         }
         foreach (OrbView o in _now.Orbs)
@@ -1021,7 +1025,7 @@ public partial class MatchView : Node2D
             Vector2 pos = BombPos(b);
             bool mine = tactical && Mine(b.OwnerId);
             bool detonateReady = live && mine && _now.Players[b.OwnerId].Profession == Profession.TalismanAdept && SkillReady(b.OwnerId);
-            bool danger = live && (Couch ? Enumerable.Range(0, Crew).Any(id => Dangerous(b, id)) : Dangerous(b, _localId));
+            bool danger = live && (Couch ? Us.Any(id => Dangerous(b, id)) : Dangerous(b, _localId));
             Effects.DrawBomb(this, pos, b, Heading(b), _time, mine, detonateReady, _murky);
             if (danger) _alerts.Add((pos, detonateReady));
         }
@@ -1040,12 +1044,12 @@ public partial class MatchView : Node2D
         DrawPlayer(_now.Players[_localId]);
         // 捧在身前，和背在身後的特殊爆竹分得開
         if (_now.Bowl is { HolderId: >= 0 and var holder }) Art.DrawBowl(this, PlayerPos(holder) + new Vector2(_now.Players[holder].Facing * 9, -3));
-        for (int id = 1; id < Crew; id++)
+        foreach (int id in Us.Skip(1))
             if (Cooldown(id) is > 0 and var wait) foreach (Vector2 at in Bodies(id)) Effects.DrawCooldown(this, at, 1 - (float)wait / _now.Players[id].Profession.Info().CooldownTicks);
         _fx.DrawGrabs(this, Taker);
         if (Couch)
         {
-            for (int id = 0; id < Crew; id++)
+            foreach (int id in Us)
                 if (!Broke(_now.Players[id]))
                     foreach (Vector2 at in Bodies(id)) Effects.DrawReady(this, at, _now.Players[id].Profession, _time - _ready[id]);
         }
@@ -1171,7 +1175,7 @@ public partial class MatchView : Node2D
             // 鏡頭到不了場地左緣以外，貼著左牆的人名字往內移才不會被切掉
             bool foe = p.Id == _grudge && (_grudgeUntil - _time > 2 || _time % .3f < .2f);
             // 隊友炸不到自己，混戰時要一眼分得出來；觀戰的人沒有自己的隊
-            bool mate = !foe && !Watching && !Staged && !Mine(p.Id) && p.Team != Teams.None && p.Team == _now.Players[_localId].Team;
+            bool mate = !foe && !Watching && !Staged && !Mine(p.Id) && p.Team != Teams.None && (Split || p.Team == _now.Players[_localId].Team);
             // 「仇」「友」字印排在名字左邊，一起占位
             int stamp = foe || mate ? 16 : 0;
             // 戴著的稱號整局掛在名字前面；分身也要掛，否則看得出是假的
@@ -1202,8 +1206,8 @@ public partial class MatchView : Node2D
             {
                 at.X -= pin;
                 DrawRect(new Rect2(at.X - 16, at.Y - 11, 14, 14), Ghost(Palette.Ink));
-                DrawRect(new Rect2(at.X - 15, at.Y - 10, 12, 12), Ghost(foe ? Palette.Cinnabar : Palette.Gold));
-                DrawString(_font, new(at.X - 15, at.Y), foe ? "仇" : "友", HorizontalAlignment.Left, -1, font, Ghost(foe ? Palette.Paper : Palette.Ink));
+                DrawRect(new Rect2(at.X - 15, at.Y - 10, 12, 12), Ghost(foe ? Palette.Cinnabar : Split ? Palette.Team(p.Team) : Palette.Gold));
+                DrawString(_font, new(at.X - 15, at.Y), foe ? "仇" : Split ? Teams.Names[p.Team][..1] : "友", HorizontalAlignment.Left, -1, font, Ghost(foe || Split ? Palette.Paper : Palette.Ink));
             }
             // 名字用氣運榜的顏色；自己另有箭頭，當上榜首時換成皇冠
             if (Mine(p.Id) && p.Id != _leader && !Showcase) Effects.DrawMarker(this, new(feet.X, at.Y - font - 1 - above), Palette.Players[p.Id]);

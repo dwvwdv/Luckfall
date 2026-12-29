@@ -147,7 +147,7 @@ public sealed class Settings
         s.Saver = file.GetValue("video", "saver", false).AsBool();
         int job = file.GetValue("player", "profession", (int)s.Profession).AsInt32();
         if (job >= 0 && job < Professions.All.Count) s.Profession = (Profession)job;
-        s.Couch = (CouchMode)Math.Clamp(file.GetValue("solo", "couch", 0).AsInt32(), 0, 3);
+        s.Couch = (CouchMode)Math.Clamp(file.GetValue("solo", "couch", 0).AsInt32(), 0, 4);
         for (int i = 0; i < s.Guests.Length; i++)
         {
             int guest = file.GetValue("player", GuestKey(i), (int)s.Guests[i]).AsInt32();
