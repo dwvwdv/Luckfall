@@ -322,6 +322,7 @@ public partial class TapePlayer(MatchTape tape) : Panel
         float alpha = AtEnd || (_paused && _snapped) ? 1 : (float)(_accumulator / MatchConfig.Dt);
         _view.Render(alpha, still ? 0 : (float)delta);
         _hud.MakeRoom(_view.LocalOnScreen, _view.OnScreen());
+        _view.Plates = _hud.Plates;
         Label();
     }
 

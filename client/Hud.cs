@@ -326,6 +326,8 @@ public partial class Hud : CanvasLayer
 
     /// <summary>時鐘、狀態牌與氣運榜：位置固定，後面有人或爆竹時變淡。</summary>
     private readonly List<Control> _solid = [];
+    /// <summary>這些牌子在畫面上的範圍。</summary>
+    public IReadOnlyList<Rect2> Plates => [.. _solid.Where(p => p.IsVisibleInTree()).Select(p => p.GetGlobalRect())];
     private const float SeeThrough = .35f, FadePerSecond = 5;
 
     /// <summary>站在最上層時，教學與代打的牌子會蓋住自己，改放到畫面下方；固定的牌子則變淡，看得到後面。</summary>

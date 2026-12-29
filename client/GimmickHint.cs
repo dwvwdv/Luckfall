@@ -176,13 +176,17 @@ public partial class GimmickHint(ArenaMap map) : Node2D
         QueueRedraw();
     }
 
-    /// <summary>每一幀呼叫。字在空中留在原地，乘風或被沖上去的人會從後面穿過，這時讓字淡掉，不能擋住自己。</summary>
-    public void Clear(IEnumerable<Vector2> feet, float delta)
+    /// <summary>底牌後面有別人時淡到這個程度，人和字都還看得出來。</summary>
+    private const float Sheer = .4f;
+
+    /// <summary>每一幀呼叫。字在空中留在原地，乘風或被沖上去的人會從後面穿過，這時讓字淡掉，不能擋住自己；別人（連同頭上的名字）在後面時淡一半，才看得到有人過來。</summary>
+    public void Clear(IEnumerable<Vector2> feet, IEnumerable<Vector2> others, float delta)
     {
         if (_text == "") return;
         Rect2 plate = Plate().Grow(4);
-        bool over = feet.Any(f => plate.Intersects(new(f - new Vector2(PlayerMotion.HalfWidth, PlayerMotion.Height), PlayerMotion.HalfWidth * 2, PlayerMotion.Height)));
-        Modulate = new Color(1, 1, 1, Mathf.MoveToward(Modulate.A, over ? 0 : 1, delta * (over ? 12 : 4)));
+        bool Over(Vector2 f, int tall) => plate.Intersects(new(f - new Vector2(PlayerMotion.HalfWidth, tall), PlayerMotion.HalfWidth * 2, tall));
+        float target = feet.Any(f => Over(f, (int)PlayerMotion.Height)) ? 0 : others.Any(f => Over(f, 46)) ? Sheer : 1;
+        Modulate = new Color(1, 1, 1, Mathf.MoveToward(Modulate.A, target, delta * (target < Modulate.A ? 12 : 4)));
     }
 
     private static Font TextFont => ThemeDB.GetProjectTheme()?.DefaultFont ?? ThemeDB.FallbackFont;
