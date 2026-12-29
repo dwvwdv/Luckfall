@@ -14,7 +14,7 @@ public static class Shouts
         "漂亮", "抱歉", "等等我", "救命啊",
         "哈哈哈", "不會吧", "饒了我吧", "再來一局",
     ];
-    public const int GoodFortune = 0, GiveItBack = 1, CloseCall = 2, Thanks = 3, CatchMe = 4, DontRun = 5, Together = 6, Nice = 8, Sorry = 9, Haha = 12, NoWay = 13, SpareMe = 14, Again = 15;
+    public const int GoodFortune = 0, GiveItBack = 1, CloseCall = 2, Thanks = 3, CatchMe = 4, DontRun = 5, Together = 6, Nice = 8, Sorry = 9, Help = 11, Haha = 12, NoWay = 13, SpareMe = 14, Again = 15;
 
     /// <summary>每個人能放在按鍵上的句數。</summary>
     public const int Slots = 4;

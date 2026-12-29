@@ -532,15 +532,9 @@ public partial class MatchView : Node2D
     public void Say(IReadOnlyList<Shout> shouts)
     {
         _bubbles.Say(shouts, _time);
-        // 高興的歡呼，道賀、道謝與賠不是就作揖，其餘不做動作：揮手的樣子會被當成放爆竹或施法
         foreach (Shout s in shouts)
         {
-            Art.Pose pose = s.Line switch
-            {
-                Shouts.GoodFortune or Shouts.Thanks or Shouts.Sorry => Art.Pose.Salute,
-                Shouts.Together or Shouts.Nice or Shouts.Haha or Shouts.Again => Art.Pose.Cheer,
-                _ => Art.Pose.Auto,
-            };
+            Art.Pose pose = Art.Feeling(s.Line);
             if (pose != Art.Pose.Auto && _time - _poses.GetValueOrDefault(s.PlayerId, (Art.Pose.Auto, -1)).Since > .6f) _poses[s.PlayerId] = (pose, _time);
         }
         foreach (Shout s in shouts) _audio?.Shout(s.Line, V(_now.Players[s.PlayerId].Pos) - Ear);

@@ -53,6 +53,10 @@ public static class Art
     ];
     /// <summary>作揖的影格順序：彎下腰停一會兒再直起來。</summary>
     private static readonly int[] Bow = [1, 2, 3, 4, 5, 4, 5, 6, 7];
+    /// <summary>大笑：往後仰，抖幾下再站直。</summary>
+    private static readonly int[] Laughs = [1, 2, 3, 4, 5, 4, 3, 4, 5, 6, 7];
+    /// <summary>求饒：跪下去拜幾下，再照原路站起來。</summary>
+    private static readonly int[] Begs = [1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 6, 7, 8, 3, 2, 1];
     /// <summary>游泳的影格順序，與 <see cref="Skins"/> 相同；前幾格是從站姿轉過去，不用。</summary>
     private static readonly int[][] Swims =
     [
@@ -68,8 +72,8 @@ public static class Art
     /// <summary>第一格是福袋，其後依 <see cref="Trick"/> 的順序。</summary>
     private static readonly Texture2D Tricks = Load("fx/tricks"), TrickRims = Rim(Tricks, 16);
 
-    /// <summary>快照看不出來、要由呼叫端依事件指定的動作。Victory 會一直歡呼；其餘播完一次就回到 Auto，Cheer 與 Salute（作揖）只有站著才做。</summary>
-    public enum Pose { Auto, Throw, Cast, Victory, Cheer, Salute }
+    /// <summary>快照看不出來、要由呼叫端依事件指定的動作。Victory 會一直歡呼；其餘播完一次就回到 Auto，Cheer、Salute（作揖）、Laugh（大笑）與 Beg（跪地求饒）只有站著才做。</summary>
+    public enum Pose { Auto, Throw, Cast, Victory, Cheer, Salute, Laugh, Beg }
     public enum Item { Firecracker, Coin, Ingot }
     /// <summary>scenery.png 的格子順序，每列 8 格。</summary>
     public enum Prop
@@ -272,9 +276,7 @@ public static class Art
             { OnGround: false } when wet => (8, Swims[look][(int)(t * 8) % Swims[look].Length]),
             { OnGround: false } => (2, p.Vel.Y < -120 ? 3 : p.Vel.Y < 120 ? 4 : 5),
             _ when running => (1, stride),
-            _ when pose == Pose.Cheer && poseTime * 9 < 7 => (6, (int)(poseTime * 9)),
-            _ when pose == Pose.Salute && poseTime * 9 < Bow.Length => (9, Bow[(int)(poseTime * 9)]),
-            _ => Resting(look, still) ?? (0, (int)(t * 4) % 4),
+            _ => Acting(pose, poseTime) ?? Resting(look, still) ?? (0, (int)(t * 4) % 4),
         };
         // 寬度給負值即水平翻轉
         var at = new Rect2(Mathf.Round(feet.X) - Cell / 2, Mathf.Round(feet.Y) - FootY, p.Facing < 0 ? -Cell : Cell, Cell);
@@ -295,6 +297,30 @@ public static class Art
         }
     }
 
+    /// <summary>喊話時站著做的動作播到哪一格，沒有動作或播完了就是 null。</summary>
+    private static (int Row, int Frame)? Acting(Pose pose, float time)
+    {
+        int step = (int)(time * 9);
+        return pose switch
+        {
+            Pose.Cheer when step < 7 => (6, step),
+            Pose.Salute when step < Bow.Length => (9, Bow[step]),
+            Pose.Laugh when step < Laughs.Length => (10, Laughs[step]),
+            Pose.Beg when step < Begs.Length => (11, Begs[step]),
+            _ => null,
+        };
+    }
+
+    /// <summary>喊這一句時做什麼動作。高興的歡呼，道賀、道謝與賠不是就作揖，得意的大笑，喊救命的跪下，其餘不做動作：揮手的樣子會被當成放爆竹或施法。</summary>
+    public static Pose Feeling(int line) => line switch
+    {
+        Shouts.GoodFortune or Shouts.Thanks or Shouts.Sorry => Pose.Salute,
+        Shouts.Haha or Shouts.CatchMe => Pose.Laugh,
+        Shouts.SpareMe or Shouts.Help => Pose.Beg,
+        Shouts.Together or Shouts.Nice or Shouts.Again => Pose.Cheer,
+        _ => Pose.Auto,
+    };
+
     /// <summary>站了 <paramref name="still"/> 秒時該畫休息的哪一格，還沒到時間就是 null。</summary>
     private static (int Row, int Frame)? Resting(int look, float still)
     {
@@ -302,13 +328,12 @@ public static class Art
         return step >= 0 && step < Rests[look].Length ? (7, Rests[look][step]) : null;
     }
 
-    /// <summary>不在對局裡的角色：剛換裝扮時做一次勝利動作，再回到待機。</summary>
+    /// <summary>不在對局裡的角色：先做一次 <paramref name="pose"/>（剛換裝扮時是勝利動作），再回到待機。</summary>
     /// <param name="dye">沒指定就是職業原本的衣服。</param>
     /// <param name="suit">穿名家裝。</param>
-    public static void DrawFigure(CanvasItem c, Profession job, bool suit, Color? dye, Vector2 feet, float since)
+    public static void DrawFigure(CanvasItem c, Profession job, bool suit, Color? dye, Vector2 feet, float since, Pose pose = Pose.Cheer)
     {
-        int step = (int)(since * 9);
-        (int row, int frame) = step < 7 ? (6, step) : Resting(Look(job, suit), since) ?? (0, (int)(since * 4) % 4);
+        (int row, int frame) = Acting(pose, since) ?? Resting(Look(job, suit), since) ?? (0, (int)(since * 4) % 4);
         c.DrawTextureRectRegion(dye is { } color ? Sheet(job, suit, color) : Skins[Look(job, suit)], new(feet - new Vector2(Cell / 2, FootY), Cell, Cell), new(frame * Cell, row * Cell, Cell, Cell));
     }
 
