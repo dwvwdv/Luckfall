@@ -24,6 +24,7 @@ public partial class TitleBook(Settings settings) : Panel
     ];
 
     private Action _close = null!;
+    private TrialBlast _trial = null!;
     private readonly List<(string Name, string Idle, Label Mark)> _earned = [];
 
     public TitleBook() : this(new()) { }
@@ -54,6 +55,7 @@ public partial class TitleBook(Settings settings) : Panel
     public override void _Ready()
     {
         _close = Ui.Cover(this);
+        _trial = new(settings);
         var file = new ConfigFile();
         file.Load(Path);
         VBoxContainer box = Ui.Screen(this, .6f);
@@ -76,12 +78,12 @@ public partial class TitleBook(Settings settings) : Panel
             table.AddChild(count);
         }
         Action link = () => { };
-        if (career == null) box.AddChild(table);
+        if (career == null) box.AddChild(Beside(table));
         else
         {
             var (heads, pages) = Ui.Tabs(("稱號", table), ("各職業成績", career));
             box.AddChild(heads);
-            box.AddChild(pages);
+            box.AddChild(Beside(pages));
             link = () => Link([.. heads.GetChildren().Cast<Button>()], pages.GetCurrentTabControl(), [.. box.GetChild(-1).GetChildren().OfType<Button>()]);
             pages.TabChanged += _ => link();
         }
@@ -94,6 +96,16 @@ public partial class TitleBook(Settings settings) : Panel
         box.AddChild(foot);
         link();
         done.GrabFocus();
+        // 還沒戴就先放一種得過的，一打開就看得到花樣
+        _trial.Try(settings.Title != "" ? settings.Title : _earned.Select(t => t.Name).FirstOrDefault(""));
+
+        // 試炸台擺在右邊，換分頁時不動
+        HBoxContainer Beside(Control list)
+        {
+            HBoxContainer row = Ui.Row(list, _trial);
+            row.AddThemeConstantOverride("separation", 16);
+            return row;
+        }
 
         // 練成了可以戴上，還沒練成就寫進度
         Control Master(Profession job, int wins)
@@ -144,7 +156,11 @@ public partial class TitleBook(Settings settings) : Panel
             settings.Title = settings.Title == name ? "" : name;
             settings.Save();
             Refresh();
+            _trial.Try(settings.Title, again: true);
         });
+        // 指到或選到就先看花樣，不必戴上
+        pick.MouseEntered += () => _trial.Try(name);
+        pick.FocusEntered += () => _trial.Try(name);
         // 上下不留白，和還沒得過的那幾列一樣高
         pick.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
         foreach (string state in (string[])["hover", "pressed"]) pick.AddThemeStyleboxOverride(state, Ui.Skin($"quiet_{state}", 0, 0));

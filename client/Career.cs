@@ -80,7 +80,7 @@ public static class Career
         card.AddThemeConstantOverride("separation", 10);
         card.AddChild(Ui.Centered($"打過 {Get(Total, "matches")} 局　奪運 {Get(Total, "wins")} 次　炸中 {Get(Total, "hits")}　被炸 {Get(Total, "taken")}　撿到 {Get(Total, "picked")} 氣運", 24, Palette.Ink));
         var jobs = new GridContainer { Columns = 4, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
-        jobs.AddThemeConstantOverride("h_separation", 24);
+        jobs.AddThemeConstantOverride("h_separation", 6);
         jobs.AddThemeConstantOverride("v_separation", 16);
         Profession[] all = Enum.GetValues<Profession>();
         int most = all.Max(p => Get(Played, $"{p}"));
@@ -89,9 +89,9 @@ public static class Career
             int played = Get(Played, $"{job}");
             var words = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
             words.AddThemeConstantOverride("separation", 0);
-            // 最常用的那一個標成紅字
+            // 上千局時不空格，四欄加上試炸台才放得下；最常用的那一個標成紅字
             words.AddChild(Ui.Text(job.Info().Name, 24, played == most && most > 0 ? Palette.Cinnabar : Palette.InkSoft));
-            words.AddChild(Ui.Text(played == 0 ? "還沒用過" : $"{played} 局 {Get(Won, $"{job}")} 勝", 24, played == 0 ? Palette.InkSoft : Palette.Ink));
+            words.AddChild(Ui.Text(played == 0 ? "還沒用過" : played < 1000 ? $"{played} 局 {Get(Won, $"{job}")} 勝" : $"{played}局{Get(Won, $"{job}")}勝", 24, played == 0 ? Palette.InkSoft : Palette.Ink));
             words.AddChild(title(job, Get(Won, $"{job}")));
             HBoxContainer one = Ui.Row(Ui.Picture(Art.Portrait(job, suit: (suits >> (int)job & 1) != 0), 2), words);
             one.Alignment = BoxContainer.AlignmentMode.Begin;
