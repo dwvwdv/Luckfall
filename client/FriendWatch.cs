@@ -54,6 +54,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     public event Action<BackendClient, Handoff>? Joined;
     /// <summary>紙牌貼著上緣時底部的位置；沒有顯示則為 0。</summary>
     public static float Bottom { get; private set; }
+    /// <summary>現在畫面正顯示可以按加入／同意的邀請卡片，手把 Back 須讓給邀請卡片。</summary>
+    public static bool Offering { get; private set; }
     /// <summary>現在有幾個人在找對手，或在開放的房間裡等人；不知道時是 0。</summary>
     public static int Waiting { get; private set; }
     /// <summary>已經說過有人在等。</summary>
@@ -91,7 +93,11 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         AddChild(_card);
     }
 
-    public override void _ExitTree() => _closed.Cancel();
+    public override void _ExitTree()
+    {
+        Offering = false;
+        _closed.Cancel();
+    }
 
     public override void _Process(double delta)
     {
@@ -113,6 +119,7 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         });
         Bottom = 0;
         if (_card.Visible) Fill();
+        Offering = _card.Visible && _choices.Visible;
         if (!_active || _polling || _joining || (_untilPoll -= delta) > 0) return;
         _untilPoll = PollSeconds;
         Poll();

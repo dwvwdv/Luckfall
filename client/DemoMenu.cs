@@ -15,6 +15,7 @@ public partial class DemoMenu(Profession first) : Panel
     private TouchPad? _pad;
     private Demo? _current;
     private bool _trying;
+    private ulong _startedFrame;
     /// <summary>自己試試時還沒按過的鈕。</summary>
     private List<Buttons> _untried = [];
 
@@ -100,6 +101,7 @@ public partial class DemoMenu(Profession first) : Panel
     {
         if (_trying || _current == null) return;
         _trying = true;
+        _startedFrame = Engine.GetProcessFrames();
         _try.Text = "回示範";
         Ui.Dress(_try, Ui.Look.Dark);
         _reset.Visible = true;
@@ -165,11 +167,15 @@ public partial class DemoMenu(Profession first) : Panel
         }
     }
 
+    private static bool BackFree => PlayerInput.Pad.ActionFor((int)JoyButton.Back) < 0;
+
     private static string TryHint() => PlayerInput.UsingTouch
         ? "用左右操作鈕試試看，按「回示範」或返回鍵結束"
         : PlayerInput.UsingPad
-            ? "自由練習中：用手把操作（B 是技能），按 Start 回到示範"
-            : "自由練習中：用自己的按鍵操作，按 Esc 回到示範";
+            ? BackFree
+                ? $"自由練習中：用手把操作（B 是技能），按 {PlayerInput.PadName(JoyButton.Back)} 重設，Start 回到示範"
+                : "自由練習中：用手把操作（B 是技能），按 Start 回到示範"
+            : "自由練習中：用自己的按鍵操作，按 Enter 重設，Esc 回到示範";
 
     /// <summary>畫面上方排出會用到的按鍵，按到哪個就亮哪個。用的是玩家自己的按鍵設定。</summary>
     private void ShowKeys(Demo demo)
@@ -201,6 +207,19 @@ public partial class DemoMenu(Profession first) : Panel
             {
                 GetViewport().SetInputAsHandled();
                 StopTry();
+            }
+            // Enter 不可自訂給任何對局動作；忽略剛進入練習的同一幀，避免按 Enter 進來順便重設
+            else if (e is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.Enter or Key.KpEnter } enter
+                && !enter.CtrlPressed && !enter.AltPressed && !enter.MetaPressed && Engine.GetProcessFrames() != _startedFrame)
+            {
+                GetViewport().SetInputAsHandled();
+                ResetTry();
+            }
+            // 手把 Back 未被自訂且目前沒有好友邀請卡片時用來重設；邀請卡片出現時讓給接受邀請
+            else if (e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.Back } back && !back.IsEcho() && BackFree && !FriendWatch.Offering)
+            {
+                GetViewport().SetInputAsHandled();
+                ResetTry();
             }
             // 手把 B 在練習中是技能鍵，吃掉事件以免漏給底下的頁面觸發返回
             else if (PlayerInput.IsBack(e))
