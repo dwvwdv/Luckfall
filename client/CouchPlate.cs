@@ -5,7 +5,7 @@ namespace Luckfall.Client;
 
 /// <summary>多人同機時每個人的狀態牌，分在時鐘兩邊。</summary>
 /// <param name="small">三個人以上時排得下的大小：不放半身像與名次。</param>
-public partial class CouchPlate(int id, Profession job, bool small) : PanelContainer
+public partial class CouchPlate(int id, int seat, Profession job, bool small) : PanelContainer
 {
     private readonly Label _luck = Ui.Text("", 36, Palette.Cinnabar), _place = Ui.Text("", 24, Palette.InkSoft), _skill = Ui.Text("", 24, Palette.Jade);
     private readonly TextureRect _icon = Ui.SkillIcon(job), _trick = Ui.Picture(Art.Icon(Trick.None), 2);
@@ -14,7 +14,7 @@ public partial class CouchPlate(int id, Profession job, bool small) : PanelConta
     private bool _dazed;
     private int _landed;
 
-    public CouchPlate() : this(0, default, false) { }
+    public CouchPlate() : this(0, 0, default, false) { }
 
     public override void _Ready()
     {
@@ -27,7 +27,7 @@ public partial class CouchPlate(int id, Profession job, bool small) : PanelConta
         _place.SizeFlagsVertical = SizeFlags.ShrinkEnd;
         var lines = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         lines.AddThemeConstantOverride("separation", 4);
-        foreach (HBoxContainer row in (HBoxContainer[])[Ui.Row(Ui.Text($"{id + 1}P", 36, Palette.Players[id]), _luck, _place), Ui.Row(_icon, _skill, _trick)])
+        foreach (HBoxContainer row in (HBoxContainer[])[Ui.Row(Ui.Text($"{seat + 1}P", 36, Palette.Players[id]), _luck, _place), Ui.Row(_icon, _skill, _trick)])
         {
             (row.Alignment, row.MouseFilter) = (BoxContainer.AlignmentMode.Begin, MouseFilterEnum.Ignore);
             row.AddThemeConstantOverride("separation", 8);

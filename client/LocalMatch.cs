@@ -26,7 +26,7 @@ public sealed class LocalMatch : IMatchSource
 
     /// <param name="demo">展示模式：玩家 0 也交給 Bot。</param>
     /// <param name="guests">幾個人用同一台電腦時，2P 起每個人的職業；2P 是玩家 1，依此類推。</param>
-    public LocalMatch(ArenaMap map, int playerCount, Profession profession, BotLevel level, ulong seed, bool demo, MatchConfig config, bool teamed = false, IReadOnlyList<Profession>? guests = null)
+    public LocalMatch(ArenaMap map, int playerCount, Profession profession, BotLevel level, ulong seed, bool demo, MatchConfig config, int[]? sides = null, IReadOnlyList<Profession>? guests = null)
     {
         if (!Navs.TryGetValue(map, out NavGraph? nav))
         {
@@ -39,8 +39,8 @@ public sealed class LocalMatch : IMatchSource
         GuestInputs = new Buttons[guests.Count];
         string[] real = guests.Count > 0 ? [.. Enumerable.Range(1, guests.Count + 1).Select(i => $"{i}P")] : [demo ? BotTrait.Cast[^1].Name : "你"];
         string[] names = [.. real, .. BotTrait.Cast.Take(playerCount - real.Length).Select(c => c.Name)];
-        int[] teams = [.. Enumerable.Range(0, playerCount).Select(i => !teamed ? Teams.None : i * 2 < playerCount ? Teams.Red : Teams.Blue)];
-        _sim = new(map, names, seed, config, Professions.Cast([profession, .. guests], teams, new(seed ^ 0xCA57), config.DrawLots), teamed ? teams : null);
+        int[] teams = sides ?? new int[playerCount];
+        _sim = new(map, names, seed, config, Professions.Cast([profession, .. guests], teams, new(seed ^ 0xCA57), config.DrawLots), sides);
         _bots = [.. Enumerable.Range(0, playerCount).Select(i => i < _humans ? null : new BotBrain(i, nav, seed + (ulong)i + 1, level, BotTrait.Of(names[i])))];
         _puppeteer = new(nav, seed ^ 0xDEC0);
         _botShouts = new(seed ^ 0x5348_4F55_5453);

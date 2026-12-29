@@ -3,8 +3,8 @@ using Luckfall.Shared;
 
 namespace Luckfall.Client;
 
-/// <summary>幾個人用同一台電腦時怎麼打：只有自己人、加入電腦混戰、同隊打電腦，或一起闖關。</summary>
-public enum CouchMode { Duel, Melee, Allies, Trail }
+/// <summary>幾個人用同一台電腦時怎麼打：只有自己人、加入電腦混戰、同隊打電腦、一起闖關，或分成兩隊。編號會存檔，新的加在最後。</summary>
+public enum CouchMode { Duel, Melee, Allies, Trail, Rivals }
 
 /// <summary>
 /// 多人同機的準備頁：一人一格，用自己對局時的鍵選職業，每個人都按跳就開始。手把按 Start 加入或退出。
@@ -36,9 +36,22 @@ public partial class CouchMenu(Settings settings) : Panel
         CouchMode.Duel => CouchPilot.Crew,
         CouchMode.Melee => Math.Max(s.PlayerCount, CouchPilot.Crew),
         CouchMode.Trail => Trail.Players,
+        // 兩個人時各帶一名電腦，一對一就和單挑一樣了
+        CouchMode.Rivals => Math.Max(s.PlayerCount + s.PlayerCount % 2, 4),
         // 兩隊一樣多人
         _ => Math.Max(s.PlayerCount / 2, CouchPilot.Crew) * 2,
     };
+
+    /// <summary>每個人在哪一隊：同隊打電腦時前一半是自己人；分兩隊時單數與雙數各一隊，一個鍵盤的左右兩邊剛好是對手。</summary>
+    public static int[]? Sides(CouchMode mode, int players) => mode switch
+    {
+        CouchMode.Allies => Teams.Halves(players),
+        CouchMode.Rivals => Teams.Alternate(players),
+        _ => null,
+    };
+
+    /// <summary>換玩法的順序。</summary>
+    private static readonly CouchMode[] Modes = [CouchMode.Duel, CouchMode.Melee, CouchMode.Rivals, CouchMode.Allies, CouchMode.Trail];
 
     public override void _Ready()
     {
@@ -130,7 +143,7 @@ public partial class CouchMenu(Settings settings) : Panel
             }
             if (tapped.HasFlag(Buttons.Down))
             {
-                settings.Couch = (CouchMode)(((int)settings.Couch + 1) % Enum.GetValues<CouchMode>().Length);
+                settings.Couch = Modes[(Array.IndexOf(Modes, settings.Couch) + 1) % Modes.Length];
                 Audio.Instance?.Play(Audio.Sound.Move);
                 Describe();
             }
@@ -235,6 +248,13 @@ public partial class CouchMenu(Settings settings) : Panel
             : CouchPilot.PadOf(0) < 0 ? $"1P 用鍵盤，{others}用手把{more}" : $"1P 用鍵盤或另一支手把，{others}用手把{more}";
     }
 
+    /// <summary>哪幾個人一隊，剩下的位子由電腦補。</summary>
+    private static string RivalText(int crew, int players)
+    {
+        string Side(int first) => string.Join("", Enumerable.Range(1, crew).Where(i => i % 2 == first % 2).Select(i => $"{i}P"));
+        return $"{Side(1)} 對 {Side(2)}{(players > crew ? $"（{players / 2} 對 {players / 2}，電腦補位）" : "")}";
+    }
+
     private void Describe()
     {
         bool trail = settings.Couch == CouchMode.Trail, daily = settings.Map == ArenaStore.Daily;
@@ -260,7 +280,7 @@ public partial class CouchMenu(Settings settings) : Panel
             return;
         }
         int players = Players(settings);
-        _mode.Text = settings.Couch switch { CouchMode.Duel => players == 2 ? "兩人單挑" : $"只有{CouchPilot.People(players)}，沒有電腦", CouchMode.Melee => $"{players} 人混戰", _ => $"同隊打電腦（{players / 2} 對 {players / 2}）" };
+        _mode.Text = settings.Couch switch { CouchMode.Duel => players == 2 ? "兩人單挑" : $"只有{CouchPilot.People(players)}，沒有電腦", CouchMode.Melee => $"{players} 人混戰", CouchMode.Rivals => RivalText(CouchPilot.Crew, players), _ => $"同隊打電腦（{players / 2} 對 {players / 2}）" };
         string twistKey = BackFree && CouchPilot.Pads().Count > 0 ? "Enter／Back" : "Enter";
         string twistHint = daily ? "" : $"　{twistKey} 換特別玩法";
         _rules.Text = (settings.Couch == CouchMode.Duel ? "按「拋」換場地　「放」換時間" : "按「拋」換場地　「放」換時間　「技能」換電腦") + twistHint;

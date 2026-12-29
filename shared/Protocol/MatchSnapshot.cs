@@ -30,7 +30,7 @@ public sealed class MatchSnapshot
     public required MatchPhase Phase { get; init; }
     public required int CountdownLeft { get; init; }
     public required int TicksLeft { get; init; }
-    public required Vec2? PendingNatural { get; init; }
+    public required Vec2? PendingNatural { get; set; }
     public required PlayerView[] Players { get; init; }
     public required BombView[] Bombs { get; set; }
     public required OrbView[] Orbs { get; init; }
@@ -38,9 +38,9 @@ public sealed class MatchSnapshot
     public required BagView[] Bags { get; init; }
     /// <summary>聚寶盆，見 <see cref="BowlState"/>；沒有時是 null。</summary>
     public BowlView? Bowl { get; init; }
-    public required DecoyView[] Decoys { get; init; }
+    public required DecoyView[] Decoys { get; set; }
     /// <summary>收件者看得到的毒菇：自己與隊友的，以及走近了的。</summary>
-    public required TrapView[] Traps { get; init; }
+    public required TrapView[] Traps { get; set; }
     /// <summary>木匠改過的地方，依動工先後。</summary>
     public required WorkView[] Works { get; init; }
     /// <summary>倒下的屏風，每面一個位元。</summary>
