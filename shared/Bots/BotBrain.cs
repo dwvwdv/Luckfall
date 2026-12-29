@@ -44,6 +44,8 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
     private Vec2 _anchor;
     /// <summary>起跳前對準格子中心已經花了多久。</summary>
     private int _aligning;
+    /// <summary>同一段路接連跳失敗幾次了。</summary>
+    private (int From, int To, int Times) _missed;
     /// <summary>沒有照著路線、卻一直在半空中的時間，以及因此決定往哪邊離開。</summary>
     private int _adrift;
     private Buttons _way;
@@ -102,6 +104,13 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
             bool overdue = me.Motion.OnGround ? _edgeTick > running.Ticks + 6 : _edgeTick > 70;
             if (!arrived && !overdue) return running.Input(_edgeTick++);
             _edge = null;
+            // 撞到天花板再被風吹落到隔壁格，也算沒跳成
+            if (running.Kind != NavGraph.Kind.Walk && me.Motion.OnGround)
+            {
+                bool again = (running.From, running.To) == (_missed.From, _missed.To);
+                if (nav.NodeUnder(me.Motion.Pos) != running.To) _missed = (running.From, running.To, again ? _missed.Times + 1 : 1);
+                else if (again) _missed = default;
+            }
             // 起跳點差一兩個像素就可能撞到天花板落回原地；照原路再試通常還是失敗，先往別處走幾步
             if (!arrived && me.Motion.OnGround && running.Kind != NavGraph.Kind.Walk)
                 (_goal, _rethink, _retreat) = (Somewhere(), 20, 0);
@@ -153,7 +162,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
 
         if (edge.Kind != NavGraph.Kind.Walk)
         {
-            float off = nav.Feet(here).X - me.Motion.Pos.X;
+            float off = nav.Feet(here).X + Shift(sim, me, edge) - me.Motion.Pos.X;
             if (MathF.Abs(off) > 3f) { _aligning++; return off > 0 ? Buttons.Right : Buttons.Left; }
             // 滾貨道會一直把人推離中心，等不到停穩；對準過久就直接跳
             if (MathF.Abs(me.Motion.Vel.X) > 20f && _aligning++ < 15) return Buttons.None;
@@ -164,6 +173,14 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         _edge = edge;
         _edgeTick = 0;
         return edge.Input(_edgeTick++);
+    }
+
+    /// <summary>同一段路接連失敗，多半是每次都差同樣的一點點：往上風那一側挪一些再跳，沒有風就左右輪流試。</summary>
+    private float Shift(MatchSim sim, PlayerState me, in NavGraph.Edge edge)
+    {
+        if (_missed.Times < 2 || (edge.From, edge.To) != (_missed.From, _missed.To)) return 0;
+        int gust = sim.Map.GustAt(ArenaMap.ToTile(me.Motion.Pos.X), ArenaMap.ToTile(me.Motion.Pos.Y - 1));
+        return 3f * (gust != 0 ? -gust : _missed.Times % 2 == 0 ? 1 : -1);
     }
 
     private static bool WalledOff(MatchSim sim, PlayerState me, int dir)
