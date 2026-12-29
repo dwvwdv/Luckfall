@@ -645,6 +645,23 @@ public class RoomTests
         Assert.Equal(1, lan.Rooms.RoomCount);
     }
 
+    [Fact]
+    public void An_abandoned_match_waits_three_minutes_but_not_when_the_server_is_closing()
+    {
+        var lan = new Lan(4);
+        (int c, NetClient a) = lan.Join("家");
+        a.SetReady(true);
+        lan.Tick(5);
+        lan.Leave(c);
+        lan.Tick(120 * MatchConfig.TickRate);
+        (int again, NetClient back) = lan.Join("", a.Token);
+        Assert.Equal(NetState.Playing, back.State);
+        lan.Leave(again);
+        lan.Rooms.Closing = true;
+        lan.Tick(RoomDirectory.KeepClosingTicks + 1);
+        Assert.Equal(0, lan.Rooms.RoomCount);
+    }
+
     [Theory]
     [InlineData(2, 6, 4)]
     [InlineData(4, 4, 0)]
