@@ -22,6 +22,7 @@ func _run() -> void:
 	await _wait(.1)
 	root.size = PHONE if phone else DESKTOP
 	_seed_career()
+	_seed_journal()
 	# 當成很後面的版本，「新東西」才會是還沒出版的那一筆：各線都會往裡面加字，擠出畫面要在出版前發現
 	ProjectSettings.set_setting("application/config/version", "99.0.0")
 	change_scene_to_file("res://client/Main.tscn")
@@ -47,6 +48,7 @@ func _run() -> void:
 	await _open("稱號簿", "稱號簿")
 	for tab: String in ["稱號", "各職業成績"]: await _open(tab, "稱號簿・" + tab)
 	await _open("最近對局", "最近對局")
+	for tab: String in ["單機", "連線", "全部"]: await _open(tab, "最近對局・" + tab)
 	await _back(1)
 	await _open("裝扮", "裝扮")
 	await _back(2)
@@ -109,6 +111,29 @@ func _seed_career() -> void:
 	for job: String in ["TalismanAdept", "FormationMaster", "FortuneTeller", "Commoner", "ShadowPuppeteer", "NightWatchman", "GuWitch", "Carpenter"]:
 		file.set_value("played", job, 1234)
 		file.set_value("won", job, 1234)
+	file.save(PATH)
+
+
+## 預先放滿 12 筆最長的最近對局並附上一筆有「重看」的假錄影，確保滿表加上摘要仍放得進畫面。
+func _seed_journal() -> void:
+	const PATH := "user://journal.cfg"
+	if FileAccess.file_exists(PATH): return
+	DirAccess.make_dir_recursive_absolute("user://tapes")
+	var ver := 70
+	var wire := FileAccess.get_file_as_string("res://shared/Net/Wire.cs")
+	var m := RegEx.create_from_string("Version\\s*=\\s*(\\d+)").search(wire)
+	if m: ver = int(m.get_string(1))
+	var tape := FileAccess.open("user://tapes/seed0.tape", FileAccess.WRITE)
+	if tape:
+		tape.store_8(ver)
+		tape.close()
+	var rows: Array = []
+	for i: int in 12:
+		var mode := "連線" if i % 2 == 0 else "單機"
+		var outcome := "隊伍贏" if i % 3 == 0 else ("第 8 名" if i % 3 == 1 else "平手")
+		rows.append(PackedStringArray(["2026-12-31 23:59", mode, "青龍白虎朱雀玄武", "皮影師", outcome, "999", "99", "99", "過眼雲煙", "seed0" if i < 2 else ""]))
+	var file := ConfigFile.new()
+	file.set_value("games", "rows", rows)
 	file.save(PATH)
 
 

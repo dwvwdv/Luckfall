@@ -17,6 +17,13 @@ public partial class Journal : Panel
     public static Action<MatchTape>? Rewatch { private get; set; }
     /// <summary>正在讀檔，還沒好之前不再收下一次。</summary>
     private Task<MatchTape?>? _loading;
+    private Button? _loadingButton;
+    private string[][] _all = [];
+    private JournalFilter _filter = JournalFilter.All;
+    private Button[] _filters = [];
+    private readonly VBoxContainer _body = new() { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+    private readonly Label _summary = Ui.Centered("", 24, Palette.Jade);
+    private Button _done = null!;
 
     /// <param name="outcome">這一局寫成什麼結果，像是「第 2 名」。</param>
     private static string[] Row(string place, bool online, string outcome, PlayerView me, string title, string tape) =>
@@ -58,38 +65,160 @@ public partial class Journal : Panel
     {
         _close = Ui.Cover(this);
         VBoxContainer box = Ui.Screen(this);
+        // 滿 12 筆紀錄再加上近況摘要時，稍微收斂上下留白才放得進 720
+        ((PanelContainer)box.GetParent()).AddThemeStyleboxOverride("panel", Ui.Skin("plate", 24, 18));
+        box.AddThemeConstantOverride("separation", 10);
         box.AddChild(Ui.Centered("最近對局", 48, Palette.Cinnabar));
-        string[][] rows = Load();
-        if (rows.Length == 0) box.AddChild(Ui.Centered("還沒有紀錄，打完一局就會寫在這裡", 24, Palette.InkSoft));
-        else
+        box.AddChild(_summary);
+        box.AddChild(_body);
+
+        _all = Load();
+        _done = Ui.Button("完成", () => _close());
+        if (_all.Length > 0)
+        {
+            (string Name, JournalFilter Kind)[] choices = [("全部", JournalFilter.All), ("單機", JournalFilter.Solo), ("連線", JournalFilter.Online)];
+            _filters = [.. choices.Select(c =>
+            {
+                Button b = Ui.Small(c.Name, () => SetFilter(c.Kind));
+                b.CustomMinimumSize = new(96, 0);
+                return b;
+            })];
+        }
+        box.AddChild(Ui.Row([.. _filters, _done]));
+        Rebuild();
+        _done.GrabFocus();
+    }
+
+    private void SetFilter(JournalFilter filter)
+    {
+        if (_loading != null || _filter == filter) return;
+        _filter = filter;
+        Rebuild();
+    }
+
+    private void Rebuild()
+    {
+        foreach (Node child in _body.GetChildren())
+        {
+            _body.RemoveChild(child);
+            child.QueueFree();
+        }
+        for (int i = 0; i < _filters.Length; i++)
+            Ui.Dress(_filters[i], (JournalFilter)i == _filter ? Ui.Look.Main : Ui.Look.Quiet);
+
+        string[][] rows = JournalStats.Filter(_all, _filter);
+        JournalSummary stats = JournalStats.Summarize(rows);
+        _summary.Text = JournalStats.Format(stats, _filter, rows.Length);
+        _summary.LabelSettings.FontColor = rows.Length > 0 && stats.Matches > 0 ? Palette.Jade : Palette.InkSoft;
+
+        var replays = new List<Button>();
+        if (rows.Length > 0)
         {
             var table = new GridContainer { Columns = Heads.Length, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
-            table.AddThemeConstantOverride("h_separation", 26);
-            table.AddThemeConstantOverride("v_separation", 6);
+            table.AddThemeConstantOverride("h_separation", 22);
+            table.AddThemeConstantOverride("v_separation", 4);
             foreach (string head in Heads) table.AddChild(Ui.Text(head, 24, Palette.InkSoft));
             foreach (string[] row in rows)
             {
-                bool won = row[4] is "奪運" or "隊伍贏";
+                bool won = JournalStats.IsWin(row[4]);
                 for (int i = 0; i < Tape; i++)
                 {
                     Label cell = Ui.Text(i == 0 ? When(row[0]) : row[i], 24, i == 4 && won ? Palette.Cinnabar : i is 0 or 1 ? Palette.InkSoft : i == 8 ? Palette.Jade : Palette.Ink);
                     if (i is >= 5 and <= 7) cell.HorizontalAlignment = HorizontalAlignment.Right;
                     table.AddChild(cell);
                 }
-                table.AddChild(row[Tape] != "" && TapeStore.Has(row[Tape]) ? Ui.Link("▶ 重看", () => _loading ??= TapeStore.Load(row[Tape])) : Ui.Text("", 24, Palette.Ink));
+                if (row[Tape] != "" && TapeStore.Has(row[Tape]))
+                {
+                    string tapeName = row[Tape];
+                    Button watch = null!;
+                    watch = Ui.Link("▶ 重看", () => StartReplay(tapeName, watch));
+                    replays.Add(watch);
+                    table.AddChild(watch);
+                }
+                else
+                {
+                    table.AddChild(Ui.Text("", 24, Palette.Ink));
+                }
             }
-            box.AddChild(table);
+            _body.AddChild(table);
         }
-        Button done = Ui.Button("完成", () => _close());
-        box.AddChild(Ui.Row(done));
-        done.GrabFocus();
+        LinkFocus([.. replays]);
+    }
+
+    /// <summary>重看鈕靠最右欄，方向鍵照位置找可能跳過，手動接好上下順序。</summary>
+    private void LinkFocus(Button[] replays)
+    {
+        for (int i = 0; i < replays.Length; i++)
+        {
+            if (i > 0) replays[i].FocusNeighborTop = replays[i].GetPathTo(replays[i - 1]);
+            if (i + 1 < replays.Length) replays[i].FocusNeighborBottom = replays[i].GetPathTo(replays[i + 1]);
+        }
+        Button[] foot = _all.Length > 0 ? [.. _filters, _done] : [_done];
+        if (replays.Length == 0)
+        {
+            foreach (Button b in foot) b.FocusNeighborTop = new NodePath();
+            return;
+        }
+        Button last = replays[^1];
+        foreach (Button b in foot) b.FocusNeighborTop = b.GetPathTo(last);
+        last.FocusNeighborBottom = last.GetPathTo(_done);
+    }
+
+    private void StartReplay(string tapeName, Button button)
+    {
+        if (_loading != null) return;
+        _loadingButton = button;
+        button.Text = "讀取中…";
+        button.Disabled = true;
+        SetFiltersDisabled(true);
+        try
+        {
+            _loading = TapeStore.Load(tapeName);
+        }
+        catch
+        {
+            FailReplay();
+        }
+    }
+
+    private void SetFiltersDisabled(bool disabled)
+    {
+        foreach (Button b in _filters) b.Disabled = disabled;
+    }
+
+    private void RestoreLoadingButton()
+    {
+        if (_loadingButton is { } btn && IsInstanceValid(btn))
+        {
+            btn.Text = "▶ 重看";
+            btn.Disabled = false;
+        }
+        _loadingButton = null;
+    }
+
+    private void FailReplay()
+    {
+        _loading = null;
+        RestoreLoadingButton();
+        SetFiltersDisabled(false);
+        _summary.Text = "這一場的錄影打不開";
+        _summary.LabelSettings.FontColor = Palette.Cinnabar;
     }
 
     public override void _Process(double delta)
     {
         if (_loading is not { IsCompleted: true } done) return;
         _loading = null;
-        if (done.IsCompletedSuccessfully && done.Result is { } tape) Rewatch?.Invoke(tape);
+        if (done.IsCompletedSuccessfully && done.Result is { } tape)
+        {
+            RestoreLoadingButton();
+            SetFiltersDisabled(false);
+            Rewatch?.Invoke(tape);
+        }
+        else
+        {
+            FailReplay();
+        }
     }
 
     /// <summary>今天的只寫時間，以前的寫日期。</summary>
