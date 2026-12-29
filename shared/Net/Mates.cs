@@ -2,7 +2,7 @@ namespace Luckfall.Shared;
 
 /// <summary>
 /// 幾個人用同一台電腦進同一間線上房間。伺服器上每個人都是一般的連線與座位，
-/// 只有 1P 需要票證；2P 拿 1P 的座位憑證進房，1P 被請離時也一起離開。
+/// 只有 1P 需要票證；其他人拿 1P 的座位憑證進房，1P 被請離時也一起離開。
 /// </summary>
 public static class Mates
 {
@@ -21,14 +21,15 @@ public static class Mates
 
     /// <summary>把旁邊的人看到的併進 1P 的畫面：他自己的位置與剛放的爆竹用他那邊預測的，兩個人誰看得到都算。</summary>
     /// <param name="mate">他的玩家編號。</param>
-    public static void Join(MatchSnapshot mine, MatchSnapshot his, int mate)
+    /// <param name="nth">第幾個旁邊的人，2P 是 1；先畫出來的爆竹編號照這個錯開。</param>
+    public static void Join(MatchSnapshot mine, MatchSnapshot his, int mate, int nth = 1)
     {
         PlayerView own = his.Players[mate];
         for (int i = 0; i < mine.Players.Length; i++)
             if (Night.Hides(mine.Players[i].Pos) && !Night.Hides(his.Players[i].Pos)) mine.Players[i] = his.Players[i];
         // 分身會讓別人看到對調過的位置，所以一定用他自己那份
         mine.Players[mate] = mine.Players[mate] with { Pos = own.Pos, Vel = own.Vel, Facing = own.Facing, OnGround = own.OnGround, Rolling = own.Rolling };
-        mine.Bombs = [.. mine.Bombs.Where(b => b.OwnerId != mate), .. his.Bombs.Where(b => b.OwnerId == mate).Select(b => b.Id < 0 ? b with { Id = b.Id - BombShift } : b)];
+        mine.Bombs = [.. mine.Bombs.Where(b => b.OwnerId != mate), .. his.Bombs.Where(b => b.OwnerId == mate).Select(b => b.Id < 0 ? b with { Id = b.Id - nth * BombShift } : b)];
         mine.Traps = [.. mine.Traps, .. his.Traps.ExceptBy(mine.Traps.Select(t => t.Id), t => t.Id)];
         mine.PendingNatural ??= his.PendingNatural;
         DecoyView[] decoys = [.. mine.Decoys.Where(d => d.OwnerId != mate), .. his.Decoys.Where(d => d.OwnerId == mate)];

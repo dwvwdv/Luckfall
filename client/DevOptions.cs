@@ -5,7 +5,7 @@ namespace Luckfall.Client;
 
 /// <summary>
 /// 命令列參數（放在 -- 之後）。
-/// 專用伺服器：--server --port=7777 --rooms=10 --per-ip=8。直接連線：--connect=位址 --port=7777 --name=名字 --room=房號 --ticket=票證。
+/// 專用伺服器：--server --port=7777 --rooms=10 --per-ip=12。直接連線：--connect=位址 --port=7777 --name=名字 --room=房號 --ticket=票證。
 /// --online=後端位址 以一次性帳號登入並立刻配對。
 /// 自動更新內部使用：--apply-update=暫存資料夾、--update-failed=原因。--update-from=網址 改從別處取 update.json 與安裝檔，無畫面時也會更新。
 /// 開發用：--match-seconds=N 縮短伺服器對局、--demo 自動對戰、--seed=N、--speed=N、--profession=0..3、--map=0..11（伺服器也適用，省略則輪替）、
@@ -38,8 +38,8 @@ public sealed class DevOptions
     public int? MatchSeconds { get; private init; }
     /// <summary>連線展示模式等大廳到齊幾人才準備。</summary>
     public int ReadyAt { get; private init; }
-    /// <summary>連線時自動帶 2P 進房。</summary>
-    public bool Mate { get; private init; }
+    /// <summary>連線時自動帶幾個人進房。</summary>
+    public int Guests { get; private init; }
     /// <summary>分隊對戰；沒指定就照設定。</summary>
     public bool? Teams { get; private init; }
     /// <summary>指定天候；沒指定就用抽的。</summary>
@@ -57,7 +57,7 @@ public sealed class DevOptions
         return new()
         {
             Demo = args.Contains("--demo"),
-            Mate = args.Contains("--mate"),
+            Guests = int.Parse(Get("guests") ?? "0"),
             Seed = ulong.TryParse(Get("seed"), out ulong s) ? s : null,
             Speed = double.TryParse(Get("speed"), out double v) ? v : 1,
             QuitOnFinish = args.Contains("--quit-on-finish"),
@@ -66,7 +66,7 @@ public sealed class DevOptions
             Connect = Get("connect"),
             Name = Get("name"),
             Rooms = int.TryParse(Get("rooms"), out int rooms) && rooms > 0 ? rooms : 10,
-            PerAddress = int.TryParse(Get("per-ip"), out int per) && per > 0 ? per : 8,
+            PerAddress = int.TryParse(Get("per-ip"), out int per) && per > 0 ? per : new GuardConfig().MaxPerAddress,
             Room = Wire.CleanRoom(Get("room")),
             Ticket = Get("ticket") ?? "",
             Online = Get("online"),

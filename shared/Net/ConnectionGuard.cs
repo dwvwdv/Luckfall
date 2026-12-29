@@ -5,8 +5,8 @@ namespace Luckfall.Shared;
 
 public sealed record GuardConfig
 {
-    /// <summary>同一位址同時的連線數。同一個家庭或網咖會共用位址，不能設太小。</summary>
-    public int MaxPerAddress { get; init; } = 8;
+    /// <summary>同一位址同時的連線數。同一個家庭會共用位址，一台電腦又能坐四個人；兩台坐滿時其中一台閃退重開，舊連線還要一會兒才逾時，所以留三台的份。</summary>
+    public int MaxPerAddress { get; init; } = 12;
     /// <summary>同一位址在 <see cref="ConnectWindowTicks"/> 內可以嘗試連線的次數。</summary>
     public int ConnectsPerWindow { get; init; } = 20;
     public int ConnectWindowTicks { get; init; } = 30 * MatchConfig.TickRate;

@@ -28,6 +28,8 @@ public sealed class Settings
     /// <summary>單機使用的地圖編號；-1 為隨機，-2 起是自己做的場地，見 <see cref="ArenaStore.Slot"/>；<see cref="ArenaStore.Fresh"/> 是每局現排，<see cref="ArenaStore.Daily"/> 是今日場地。</summary>
     public int Map { get; set; } = -1;
     public BotLevel BotLevel { get; set; } = BotLevel.Easy;
+    /// <summary>最近幾局和電腦打得順不順，見 <see cref="Client.Pace"/>。</summary>
+    public Pace Pace { get; set; }
     /// <summary>單機的對局秒數，也是自己開房時的初始值。</summary>
     public int MatchSeconds { get; set; } = new MatchConfig().MatchTicks / MatchConfig.TickRate;
     /// <summary>單機的特別玩法。朋友房不沿用：選了就不列入戰績，要當場決定。</summary>
@@ -118,6 +120,7 @@ public sealed class Settings
         s.Fullscreen = file.GetValue("video", "fullscreen", false).AsBool();
         s.Map = Math.Clamp(file.GetValue("solo", "map", s.Map).AsInt32(), ArenaStore.Daily, Maps.All.Count - 1);
         s.BotLevel = (BotLevel)Math.Clamp(file.GetValue("solo", "level", (int)s.BotLevel).AsInt32(), 0, BotTuning.All.Count - 1);
+        s.Pace = new(s.BotLevel, Math.Clamp(file.GetValue("solo", "pace", 0).AsInt32(), -9, 9));
         s.Twist = (Twist)Math.Clamp(file.GetValue("solo", "twist", 0).AsInt32(), 0, Twists.All.Count - 1);
         s.Sky = file.GetValue("solo", "sky", -1).AsInt32() is >= 0 and var sky && Enum.IsDefined((Weather)sky) ? (Weather)sky : null;
         s.Skipped = [.. file.GetValue("solo", "skipped", "").AsString().Split(',', StringSplitOptions.RemoveEmptyEntries)];
@@ -179,6 +182,7 @@ public sealed class Settings
         file.SetValue("solo", "teamed", Teamed);
         file.SetValue("solo", "map", Map);
         file.SetValue("solo", "level", (int)BotLevel);
+        file.SetValue("solo", "pace", Pace.Level == BotLevel ? Pace.Run : 0);
         file.SetValue("solo", "seconds", MatchSeconds);
         file.SetValue("solo", "twist", (int)Twist);
         file.SetValue("solo", "sky", Sky is { } sky ? (int)sky : -1);
