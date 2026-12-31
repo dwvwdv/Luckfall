@@ -61,6 +61,7 @@ func _run() -> void:
 	await _try_feats("稱號簿・看絕活", "已練熟")
 	await _back(1)
 	await _open("最近對局", "最近對局")
+	if _find("▶ 重看") == null: _fail("最近對局沒有「重看」，假錄影的版本對不上")
 	for tab: String in ["單機", "連線", "全部"]: await _open(tab, "最近對局・" + tab)
 	await _back(1)
 	await _open("裝扮", "裝扮")
@@ -254,7 +255,7 @@ func _seed_journal() -> void:
 	DirAccess.make_dir_recursive_absolute("user://tapes")
 	var ver := 70
 	var wire := FileAccess.get_file_as_string("res://shared/Net/Wire.cs")
-	var m := RegEx.create_from_string("Version\\s*=\\s*(\\d+)").search(wire)
+	var m := RegEx.create_from_string("const\\s+byte\\s+Version\\s*=\\s*(\\d+)").search(wire)
 	if m: ver = int(m.get_string(1))
 	var tape := FileAccess.open("user://tapes/seed0.tape", FileAccess.WRITE)
 	if tape:
