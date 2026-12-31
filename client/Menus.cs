@@ -265,7 +265,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _twist = Setting("玩法", null);
         _twist.Pressed += () =>
         {
-            if (Lobby is { } l && !IsInstanceValid(_twistMenu)) AddChild(_twistMenu = new(l.Settings.Twist, twist => { if (Lobby is { } then) Decide(then.Settings with { Twist = twist }, then); }));
+            if (Lobby is { } l && !IsInstanceValid(_twistMenu)) AddChild(_twistMenu = new(l.Settings.Twist, twist => { if (Lobby is { } then) Decide(Current(then) with { Twist = twist }, then); }));
         };
         _series = Setting("系列賽", s => s with { Series = RoomSettings.NextSeries(s.Series) });
         var rules = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkBegin };
@@ -469,7 +469,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         bool hadPending = _wantFresh || _pendingArena != "" || (_asked != "" && _sinceArena < ArenaWait);
         (_wantFresh, _pendingArena, _asked) = (false, "", "");
         if (target != l.Settings.MapIndex)
-            session.Client.SetRoom(l.Settings with { MapIndex = target });
+            session.Client.SetRoom(Current(l) with { MapIndex = target });
         // 目標和原本的 MapIndex 相同時，SetRoom 會被伺服器略過；改送空代碼清掉自訂場地
         else if (l.CanEvict && (l.Arena != "" || hadPending))
             session.Client.SetArena("");
@@ -549,13 +549,28 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             return;
         }
         if (settings.RoomRules is not { } r || !lobby.IsHost || lobby.Seats.Length > 1 || lobby.FillLocked || lobby.LengthLocked) return;
-        session.Client.SetRoom(lobby.Settings with { BotLevel = r.BotLevel, MatchSeconds = r.MatchSeconds, FillTo = r.FillTo, Teamed = r.Teamed, Bots = r.Bots, Series = r.Series });
+        _recalled = (lobby.Settings with { BotLevel = r.BotLevel, MatchSeconds = r.MatchSeconds, FillTo = r.FillTo, Teamed = r.Teamed, Bots = r.Bots, Series = r.Series }, Time.GetTicksMsec());
+        session.Client.SetRoom(_recalled.Value.Settings);
+    }
+
+    /// <summary>剛套上、伺服器還沒回報的上次設定，和送出的時間。</summary>
+    private (RoomSettings Settings, ulong At)? _recalled;
+    private const ulong RecallWaitMsec = 3000;
+
+    /// <summary>
+    /// 按設定鈕時從哪一組設定改起。剛開房套上上次的設定、伺服器還沒回報前就按，要從套上的那組改，
+    /// 不然會從預設值改起，連帶把記著的設定也蓋掉。
+    /// </summary>
+    private RoomSettings Current(LobbyInfo l)
+    {
+        if (_recalled is { } r && (l.Settings == r.Settings || Time.GetTicksMsec() - r.At > RecallWaitMsec)) _recalled = null;
+        return _recalled?.Settings ?? l.Settings;
     }
 
     /// <summary>每按一次換下一個值的設定按鈕。顯示的永遠是伺服器回報的設定。</summary>
     private Button Setting(string label, Func<RoomSettings, RoomSettings>? next)
     {
-        Button b = Ui.Small(label, () => { if (next != null && Lobby is { } l) Decide(next(l.Settings), l); });
+        Button b = Ui.Small(label, () => { if (next != null && Lobby is { } l) Decide(next(Current(l)), l); });
         // 分隊時一排有六個，用預設寬度會超出畫面
         b.CustomMinimumSize = new(150, 0);
         b.Disabled = true;
