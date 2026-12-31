@@ -534,6 +534,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 // 換到另一台裝置：舊的那台整台離開，坐在那台旁邊的人不會跟到新的裝置
                 Refuse(moved, RejectReason.Moved);
                 EvictMates(seat.Token);
+                // 剛好斷線、還在等回來的也一樣不留
+                _away.RemoveAll(s => s.Leader == seat.Token);
                 seat.Token = NewToken();
             }
             // 同一台重開、沒帶憑證回來，坐在旁邊的人還是跟著他

@@ -116,6 +116,19 @@ public class MatesTests
         Assert.Equal(NetState.Rejected, net.Join("", token: mate.Token).Client.State);
     }
 
+    [Fact]
+    public void A_mate_who_dropped_just_before_the_move_cannot_come_back_either()
+    {
+        var net = new Net(backend: true, user: Guid.NewGuid());
+        NetClient first = net.Join("小明@ABCD").Client;
+        var (c, mate) = net.Join(Mates.Ticket(first.Token));
+        ulong token = mate.Token;
+        net.Leave(c);
+        net.Join("小明@ABCD");
+        Assert.Equal((NetState.Rejected, RejectReason.Moved), (first.State, first.Rejection));
+        Assert.Equal(NetState.Rejected, net.Join("", token: token).Client.State);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
