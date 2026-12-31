@@ -75,7 +75,7 @@ public partial class ArenaEditor(int slot) : Panel
             ? "方向鍵移動，按住 A 拉出一塊，X 擦掉，LB／RB 換工具，Y 復原，按下右搖桿重做，B 回工具列"
             : "方向鍵移動，按住 Enter 拉出一塊，Delete 擦掉，PageUp／Down 換工具，Ctrl+Z／Y 復原重做，Esc 回工具列", wide: true);
         _stage.Sampled += tile => Choose(Array.FindIndex(Tools, t => t.Tile == tile));
-        _stage.Left += () => _tools[_tool].GrabFocus();
+        _stage.Left += () => { _tools[_tool].GrabFocus(); _returned = true; };
         HBoxContainer top = Ui.Row(_stage, Side());
         top.AddThemeConstantOverride("separation", 10);
         page.AddChild(top);
@@ -134,11 +134,15 @@ public partial class ArenaEditor(int slot) : Panel
             int tool = i;
             Button b = _tools[i] = Ui.Small(Tools[i].Name, () =>
             {
-                // 已經拿著搬移時再按一次就換成複製，手機與手把沒有 Shift 可按
-                if (tool == _tool && Tools[tool].Tile == Stage.Hand) Twin(!_stage.Twin);
+                bool keyed = Input.IsActionJustReleased("ui_accept") || Input.IsActionJustPressed("ui_accept");
+                // 已經拿著搬移時再按一次就換成複製，手機與手把沒有 Shift 可按；
+                // 剛從場地退回工具列再按確認，只是要回場地接著用，不換
+                if (keyed && _returned && tool == _tool) { }
+                else if (tool == _tool && Tools[tool].Tile == Stage.Hand) Twin(!_stage.Twin);
                 else Pick(tool);
+                _returned = false;
                 // 用鍵盤或手把選的，直接到場地上去畫；用滑鼠的自己會移過去
-                if (Input.IsActionJustReleased("ui_accept") || Input.IsActionJustPressed("ui_accept")) _stage.GrabFocus();
+                if (keyed) _stage.GrabFocus();
             });
             b.CustomMinimumSize = new((_sideWidth - 6 * (_columns - 1)) / _columns, _columns > 2 ? 64 : 0);
             (b.ToggleMode, b.ButtonGroup, b.ButtonPressed) = (true, group, i == 0);
@@ -182,6 +186,9 @@ public partial class ArenaEditor(int slot) : Panel
         side.AddChild(_help);
         return side;
     }
+
+    /// <summary>剛從場地退回工具列，焦點落在原本的工具上，還沒按過別的。</summary>
+    private bool _returned;
 
     private void Pick(int tool)
     {
