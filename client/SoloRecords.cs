@@ -32,7 +32,7 @@ public static class SoloRecords
     }
 
     /// <summary>給好友比的單機成績，別台裝置的也算。</summary>
-    public static SoloMarks Marks() => new(new Trail().Best, TitleBook.Count(), Feats().Count);
+    public static SoloMarks Marks() => new(Trail.SavedBest(), TitleBook.Count(), Feats().Count);
 
     /// <summary>使出過絕活（<see cref="Feat"/>）的場地。</summary>
     public static HashSet<string> Feats() => [.. FeatCounts().Where(p => p.Value > 0).Select(p => p.Key)];

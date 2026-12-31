@@ -152,7 +152,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         return names.Length == 0 ? null : $"{string.Join("、", names.Take(3))}{(names.Length > 3 ? $" 等 {names.Length} 人" : "")} 答應了你的好友邀請";
     }
 
-    private bool _soloSent;
+    /// <summary>上次送出的單機成績。連線打的絕活與稱號、別台裝置同步過來的也會變，所以每次都比一下，變了才送。</summary>
+    private SoloMarks? _soloSent;
 
     private async void Poll()
     {
@@ -160,9 +161,10 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         try
         {
             if (!await SignedIn()) { (_untilPoll, Waiting) = (double.MaxValue, 0); return; }
-            // 成績只在打完一局回來時會變，回來後送一次就夠
-            FriendList list = await _backend!.Friends(cancel: _closed.Token, solo: _soloSent || playing() ? null : SoloRecords.Marks());
-            _soloSent = !playing();
+            SoloMarks? solo = playing() ? null : SoloRecords.Marks();
+            if (solo == _soloSent) solo = null;
+            FriendList list = await _backend!.Friends(cancel: _closed.Token, solo: solo);
+            if (solo != null) _soloSent = solo;
             Friend[] friends = list.Friends;
             // 自己剛離開的房間還會列著幾秒，不要算進去
             Waiting = list.Searching + (list.Open ?? []).Where(r => r.Waiting && !(r.Players == 1 && r.Name == _backend?.Profile?.Name)).Sum(r => r.Players);
