@@ -68,7 +68,8 @@ online() {
 godot --headless -- --server --port=7800 --match-seconds=15 --quit-on-finish > server.log 2>&1 & server=$!
 sleep 5
 launch "--,--connect=10.0.2.2,--port=7800,--name=Phone,--demo,--quit-on-finish"
-wait_for MATCH_FINISHED 120
+# 等不到時看伺服器那邊有沒有人進來，才分得出是手機連不上還是對局沒打完
+wait_for MATCH_FINISHED 120 || { kill $server 2> /dev/null || true; cat server.log; return 1; }
 clean
 wait $server
 cat server.log
