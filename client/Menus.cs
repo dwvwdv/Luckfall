@@ -668,7 +668,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         bool uneven = !room.Bots && room.Teamed && !alone && playing.Count(s => s.Team == Teams.Red) * 2 != playing.Length;
         _status.Text = $"房號 {lobby.Room}，{start}{(playing.Length < total ? $"，電腦補 {total - playing.Length} 人" : uneven ? "，兩隊人數不同就比平均氣運" : "，沒有電腦")}";
         ArenaMap map = _arena.Map ?? Maps.All[lobby.MapIndex];
-        string misfit = lobby.Settings.MapIndex != null && !lobby.MapLocked ? MapCard.Misfit(map, Math.Max(total, playing.Length), "輪替") : "";
+        string misfit = lobby.Settings.MapIndex != null && !lobby.MapLocked ? MapCard.Misfit(map, Math.Max(total, playing.Length), lobby.IsHost ? "輪替" : null) : "";
         _place.Text = $"{(today ? "今日場地" : "場地")}「{map.Name}」：{(today ? $"每天一張，{MapCard.Gimmicks(map)}" : _arena.Map != null ? $"房主準備的，{MapCard.Gimmicks(_arena.Map)}" : misfit != "" ? misfit : MapCard.Blurb(lobby.MapIndex))}";
         _thumb.Show(map);
         // 坐在旁邊的人在他們自己那一頁離開
