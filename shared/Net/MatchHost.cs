@@ -110,6 +110,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         public int Idle;
         public readonly SortedDictionary<uint, Buttons> Inputs = [];
         public readonly ChatLimit Chat = new(ChatLimit.HostSeconds);
+        /// <summary>在等待室裡的樣子；還沒走動過是 null。</summary>
+        public Stroll? Strolled;
+        public int StrolledAt = -1;
+        public int Id => Order & 0xFFFF;
     }
 
     private readonly DetRandom _rng = new(seed);
@@ -293,7 +297,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void Handle(int connection, MessageKind kind, BinaryReader r)
     {
         Seat? seat = Find(connection);
-        if (seat != null && Sim == null && kind != MessageKind.Input && seat == _seats[HostSeat]) HostStirred();
+        // 等待室的位置沒在動也會隔一陣子重送，不算房主有動靜；他真的在按鍵時客戶端另外會送 Attire
+        if (seat != null && Sim == null && kind is not (MessageKind.Input or MessageKind.Stroll) && seat == _seats[HostSeat]) HostStirred();
         switch (kind)
         {
             case MessageKind.Hello when seat == null && _pending.ContainsKey(connection):
@@ -383,6 +388,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             case MessageKind.Evict when seat != null && Sim == null:
                 string name = Wire.ReadEvict(r);
                 if (CanEvict && seat == _seats[HostSeat] && _seats.Find(s => s.Name == name) is { } target && target != seat) Evict(target);
+                break;
+            // 一個 tick 只收一次，客戶端本來就只照固定步調送
+            case MessageKind.Stroll when seat != null && Sim == null && seat.StrolledAt != _ticks:
+                (seat.Strolled, seat.StrolledAt, _yardStale) = (Yard.Clamp(Wire.ReadStroll(r, seat.Id)), _ticks, true);
                 break;
             case MessageKind.Input when seat != null && Sim != null:
                 var (newest, recent) = Wire.ReadInput(r);
@@ -580,7 +589,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         seat.Connection = connection;
         Send(connection, Wire.Welcome(seat.Token), true);
         Log?.Invoke($"{seat.Name} 加入（{HumanCount} 人）");
-        if (Sim == null) { SendLobby(); return; }
+        // 新來的人也要看到其他人站在哪裡，即使大家都沒在動
+        if (Sim == null) { SendLobby(); _yardStale = true; return; }
         Mark(seat, away: false);
         SendStart(seat);
         _againStale = true;
@@ -691,6 +701,17 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         // 等場地檢查完再開局，但最多等到可以再送一次為止
         if (EnoughPeople && (_checking == null || _ticks >= _arenaAllowedAt) && (_timer <= 0 || Players.All(s => s.Ready))) StartMatch();
         else if (_timer % MatchConfig.TickRate == 0 || _lobbyStale) SendLobby();
+        if (Sim == null && _yardStale && _ticks % Yard.SendEvery == 0) SendYard();
+    }
+
+    private bool _yardStale;
+
+    /// <summary>有人走動才送；不必每個都送到，下一次就會補上，所以走不可靠的通道。</summary>
+    private void SendYard()
+    {
+        _yardStale = false;
+        byte[] packet = Wire.Yard([.. _seats.Where(s => s.Connection != null).Select(s => s.Strolled).OfType<Stroll>()]);
+        foreach (Seat s in _seats) if (s.Connection is { } c) Send(c, packet, false);
     }
 
     /// <summary>每次變動都要送給全房間，所以連續濫改時合併，之後的 tick 再補送最新狀態。</summary>
@@ -704,7 +725,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _lobbyStale = _lobbyBudget < LobbyRefillTicks;
         if (_lobbyStale) return;
         _lobbyBudget -= LobbyRefillTicks;
-        var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready, _settings.Teamed ? s.Team : Teams.None, s.Wins, s.Title, s.Rest, s.Dye, s.Pal, s.Suits))],
+        var info = new LobbyInfo([.. _seats.Select(s => new LobbySeat(s.Name, s.Profession, s.Ready, _settings.Teamed ? s.Team : Teams.None, s.Wins, s.Title, s.Rest, s.Dye, s.Pal, s.Suits, s.Id))],
             Counting ? Math.Clamp((_timer + MatchConfig.TickRate - 1) / MatchConfig.TickRate, 1, 255) : 0, _map, config.RoomCode,
             _settings, HostSeat, 0, config.MapIndex != null, _lengthLocked, config.LengthLocked, CanEvict, config.CanOpen, _arena?.Code ?? "", Series);
         for (int i = 0; i < _seats.Count; i++)
@@ -753,7 +774,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _bots = [.. Enumerable.Range(0, total).Select(i => new BotBrain(i, nav, _rng.NextULong(), _settings.BotLevel, i < players.Length ? null : BotTrait.Of(_cards[i].Name)))];
         foreach (Seat s in _seats)
         {
-            s.Ready = false;
+            // 打完回到等待室，大家從頭站好
+            (s.Ready, s.Strolled) = (false, null);
             (s.PlayerId, s.AckSeq, s.Last, s.BusySeconds, s.BusyAt, s.Idle) = (Array.IndexOf(players, s), 0, Buttons.None, 0, -1, 0);
             s.Inputs.Clear();
         }

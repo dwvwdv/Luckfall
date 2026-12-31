@@ -126,6 +126,15 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     }
     /// <summary>房主在大廳有動滑鼠或按鍵，讓伺服器知道人還在。重送一次裝扮，內容相同時伺服器不會廣播。</summary>
     public void Stir() => Send(Wire.Attire(title, pal, dye, suits), true);
+
+    /// <summary>等待室裡其他人最後的樣子，伺服器轉來的；裡面也有自己的，畫自己時用本機算的就好。</summary>
+    public IReadOnlyList<Stroll> Yard { get; private set; } = [];
+
+    /// <summary>告訴大家自己在等待室走到哪裡。漏掉也沒關係，下一次會帶最新的。</summary>
+    public void Stroll(Stroll s)
+    {
+        if (State == NetState.Lobby) Send(Wire.Stroll(s), false);
+    }
     public void Rest(bool rest) => Send(Wire.Rest(rest), true);
     public void Vote(int choice) => Send(Wire.Vote(choice), true);
 
@@ -173,6 +182,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
             case MessageKind.Welcome: Token = r.ReadUInt64(); break;
             case MessageKind.Reject: (State, Rejection) = (NetState.Rejected, (RejectReason)r.ReadByte()); break;
             case MessageKind.Lobby: (State, Lobby) = (NetState.Lobby, Wire.ReadLobby(r)); break;
+            case MessageKind.Yard when State == NetState.Lobby: Yard = Wire.ReadYard(r); break;
             case MessageKind.MatchStart: Begin(Wire.ReadMatchStart(r)); break;
             case MessageKind.Roster when State == NetState.Playing:
                 PlayerCard[] cards = Wire.ReadRoster(r);
@@ -194,6 +204,7 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
 
     private void Begin(MatchStartInfo info)
     {
+        Yard = [];
         (LocalId, Map, _cards, Watching) = (info.LocalId, info.BuildMap(), info.Cards, info.Watching);
         _ground = Map;
         _unacked.Clear();
