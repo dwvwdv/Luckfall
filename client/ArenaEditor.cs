@@ -372,10 +372,18 @@ public partial class ArenaEditor(int slot) : Panel
     public override void _Input(InputEvent e)
     {
         if (_name.HasFocus() || FocusBehaviorRecursive == FocusBehaviorRecursiveEnum.Disabled) return;
-        // Tab 會在進入 _UnhandledInput 前被焦點導覽吃掉；有多個問題時用來依序查看
-        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Tab } && _problems.Count > 1)
+        Control? focus = GetViewport().GuiGetFocusOwner();
+        // Tab 會在進入 _UnhandledInput 前被焦點導覽吃掉；有多個問題時用來依序查看。
+        // 焦點在工具列上、或按著 Shift 往回時，照常在按鈕間移動，鍵盤才走得到每一顆
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Tab, ShiftPressed: false } && _problems.Count > 1 && (focus == null || focus == _stage))
         {
             NextProblem();
+            GetViewport().SetInputAsHandled();
+        }
+        // 用滑鼠按過的按鈕留著焦點；指著場地按住空白鍵是要拖曳畫面，不能順便又按一次那顆鈕（復原、試打……）
+        else if (e is InputEventKey { Pressed: true, Keycode: Key.Space } && focus is BaseButton && _stage.GetGlobalRect().HasPoint(GetGlobalMousePosition()))
+        {
+            GetViewport().GuiReleaseFocus();
             GetViewport().SetInputAsHandled();
         }
     }
