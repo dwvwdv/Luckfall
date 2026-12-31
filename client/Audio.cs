@@ -78,6 +78,9 @@ public partial class Audio(Settings settings) : Node
     public override void _Ready()
     {
         Instance = this;
+        // 在背景開遊戲時不會收到切走的通知
+        _away = !DisplayServer.WindowIsFocused();
+        _near = _away ? AwayLevel : 1;
         GetViewport().GuiFocusChanged += Moved;
         // 多個爆炸同時響也不會破音；所有聲像子匯流排皆送回 Master 經過同一個限幅器
         if (AudioServer.GetBusEffectCount(0) == 0) AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = -1 });
@@ -222,12 +225,13 @@ public partial class Audio(Settings settings) : Node
     {
         // 用平方根交接，換曲途中總音量才不會凹下去
         _home.VolumeLinear = settings.MusicVolume * _near * Mathf.Sqrt(1 - _fight);
-        _battle.VolumeLinear = settings.MusicVolume * _near * Mathf.Sqrt(_fight);
+        // 戰鼓和曲子放在同一條，壓低曲子時鼓要另外算，切去別的視窗也聽得到最後衝刺
+        _battle.VolumeLinear = settings.MusicVolume * Mathf.Sqrt(_fight);
         float evening = _evening.Stream != null ? Dusk : 0;
         _air.VolumeLinear = settings.SoundVolume * AirLevel * _near * _fight * Mathf.Sqrt(1 - evening);
         _evening.VolumeLinear = settings.SoundVolume * AirLevel * _near * _fight * Mathf.Sqrt(evening);
         _battle.PitchScale = 1 + _drums * .08f;
-        float[] volumes = [.. _shares.Select(Mathf.Sqrt), _drums * DrumLevel];
+        float[] volumes = [.. _shares.Select(share => Mathf.Sqrt(share) * _near), _drums * DrumLevel];
         for (int i = 0; i < volumes.Length; i++) _score.SetSyncStreamVolume(i, Mathf.Max(Silent, Mathf.LinearToDb(volumes[i])));
     }
 
