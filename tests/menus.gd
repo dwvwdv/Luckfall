@@ -89,8 +89,10 @@ func _run() -> void:
 		await _open("多人同機", "多人同機")
 		await _open("特別玩法：", "多人同機，選玩法")
 		await _open("抽籤上陣", "多人同機，換成抽籤上陣")
+		if _find("特別玩法：抽籤上陣") == null: _fail("多人同機選了抽籤上陣，按鈕沒有跟著改")
 		await _open("特別玩法：", "多人同機，再選玩法")
 		await _open("一般", "多人同機，換回一般")
+		if _find("特別玩法：一般") == null: _fail("多人同機換回一般，按鈕沒有跟著改")
 		await _back(1)
 	# 結算頁的內容最多；換成分隊再打一局
 	for kind: String in ["", "，分隊"]:

@@ -8,6 +8,8 @@ public sealed partial class TwistMenu(Twist now, Action<Twist> pick) : Panel
 {
     private const int Columns = 3, Wide = 372;
     private Action? _close;
+    /// <summary>用手把 Back 打開的，再按一次 Back 也能關上（多人同機頁）。</summary>
+    public bool BackCloses { get; init; }
 
     public TwistMenu() : this(Twist.None, _ => { }) { }
 
@@ -57,7 +59,8 @@ public sealed partial class TwistMenu(Twist now, Action<Twist> pick) : Panel
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (!PlayerInput.IsBack(e)) return;
+        bool again = BackCloses && e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.Back } back && !back.IsEcho() && PlayerInput.Pad.ActionFor((int)JoyButton.Back) < 0;
+        if (!again && !PlayerInput.IsBack(e)) return;
         GetViewport().SetInputAsHandled();
         Close();
     }

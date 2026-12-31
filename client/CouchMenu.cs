@@ -220,7 +220,7 @@ public partial class CouchMenu(Settings settings) : Panel
     {
         if (Covering || settings.Couch == CouchMode.Trail || settings.Map == ArenaStore.Daily) return;
         _wait = 0;
-        _twistMenu = new(settings.Twist, PickTwist);
+        _twistMenu = new(settings.Twist, PickTwist) { BackCloses = true };
         _twistMenu.Closed += () =>
         {
             _twistMenu = null;
