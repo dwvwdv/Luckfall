@@ -605,7 +605,8 @@ public partial class Hud : CanvasLayer
     /// <summary>畫面中央的臨時訊息，下一次 Refresh 會蓋掉。</summary>
     public void Notice(string text)
     {
-        _center.Text = text;
+        // 剛好接在藍隊反超之後時，字會留著藍色
+        (_center.Text, _center.LabelSettings.FontColor) = (text, Palette.Cinnabar);
         HideCoachBehindText();
     }
 
@@ -696,7 +697,8 @@ public partial class Hud : CanvasLayer
         Label Score(int team) => Ui.Text($"{s.TeamLuck(team)}", 60, Palette.Team(team));
         HBoxContainer tally = Ui.Row(Score(Teams.Red), Ui.Text("：", 60, Palette.InkSoft), Score(Teams.Blue));
         tally.AddThemeConstantOverride("separation", 0);
-        tally.Visible = false;
+        // 先占好位子只是看不見，揭曉時標題才不會往旁邊跳
+        (tally.Visible, tally.Modulate) = (s.Teamed, Colors.Transparent);
         HBoxContainer heading = Ui.Row(title, tally);
         heading.AddThemeConstantOverride("separation", 48);
         box.AddChild(heading);
@@ -800,7 +802,7 @@ public partial class Hud : CanvasLayer
             // 對局的曲子到這裡才收，揭曉名次時還要有緊張感
             // 奪運次數會先說出輸贏，揭曉後才寫
             _settled = true;
-            tally.Visible = s.Teamed;
+            tally.Modulate = Colors.White;
             if (!Online && _record != null) _record.Text = _recordText;
             if (advise != null) advise.Visible = true;
             ShowNews();
