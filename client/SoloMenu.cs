@@ -20,6 +20,8 @@ public partial class SoloMenu(Settings settings) : Panel
     public Func<ArenaMap, int, BotLevel, Task<DailyScore[]>>? Scores { private get; init; }
     private int _shown;
     private readonly ArenaDraft?[] _own = [.. Enumerable.Range(0, ArenaStore.Slots).Select(ArenaStore.Load)];
+    /// <summary>自己畫的場地有哪些機關。滑鼠或手把每經過一格都要說明一次，別每次都重排整張場地。</summary>
+    private readonly string?[] _gimmicks = new string?[ArenaStore.Slots];
     private Button _edit = null!, _delete = null!, _feat = null!, _skip = null!, _sky = null!;
     private bool _sure;
     /// <summary>剛從新手的設定換回一般的，說一聲；動過任何選項就不再提。</summary>
@@ -154,7 +156,7 @@ public partial class SoloMenu(Settings settings) : Panel
     private Weather? Fixed => ArenaStore.Slot(settings.Map) is { } slot && _own[slot] is { Sky: not null } draft ? Skies.On(draft.Build()) : null;
 
     /// <summary>選好的場地會有的天候；還不知道會抽到哪張時全部都能選。</summary>
-    private Weather[] Skylines => settings.Map == ArenaStore.Daily ? [_today is { } today ? Skies.Daily(today.Build()) : Weather.Usual] : Fixed is { } sky ? [sky] : settings.Map >= 0 ? [Weather.Usual, .. Skies.Of(Maps.All[settings.Map])] : Enum.GetValues<Weather>();
+    private Weather[] Skylines => settings.Map == ArenaStore.Daily ? [_todayMap is { } today ? Skies.Daily(today) : Weather.Usual] : Fixed is { } sky ? [sky] : settings.Map >= 0 ? [Weather.Usual, .. Skies.Of(Maps.All[settings.Map])] : Enum.GetValues<Weather>();
 
     /// <summary>指定的天候這張場地沒有時，打起來就是平常的樣子，照實寫；今日場地大家都一樣，不能挑。</summary>
     private string SkyText() => $"天候：{(Skylines.Length == 1 ? Skies.NameOf(Skylines[0]) : settings.Sky is { } sky ? Skies.NameOf(Skylines.Contains(sky) ? sky : Weather.Usual) : "隨機")}";
@@ -170,13 +172,14 @@ public partial class SoloMenu(Settings settings) : Panel
 
     private MapCard.Thumb _todayCell = null!;
     private ArenaDraft? _today;
+    private ArenaMap? _todayMap;
 
     public override void _Process(double delta)
     {
         // 今日場地在背景排，排好了才畫得出縮圖
         if (_today != null || FreshArena.Today() is not { IsCompletedSuccessfully: true, Result: { } draft }) return;
         _today = draft;
-        ArenaMap map = draft.Build();
+        ArenaMap map = _todayMap = draft.Build();
         int known = SoloRecords.FeatTimes(SoloRecords.Today);
         (_todayCell.Skilled, _todayCell.Expert) = (known > 0, known >= Feat.Mastery(map));
         _todayCell.Show(map);
@@ -255,7 +258,7 @@ public partial class SoloMenu(Settings settings) : Panel
         if (!_sure) { (_sure, _delete.Text) = (true, "確定？"); return; }
         int slot = ArenaStore.Slot(settings.Map)!.Value;
         ArenaStore.Delete(slot);
-        _own[slot] = null;
+        (_own[slot], _gimmicks[slot]) = (null, null);
         _cells[slot].Show(null);
         ShowEdit();
         ShowSky();
@@ -270,7 +273,7 @@ public partial class SoloMenu(Settings settings) : Panel
         if (ArenaStore.Slot(map) is { } slot)
         {
             _place.Text = _own[slot] is { Name: not "" } draft ? draft.Name : ArenaEditor.NameOf(slot);
-            _blurb.Text = _own[slot] is { } kept ? MapCard.Gimmicks(kept.Build()) : "這一格空出來了，按「畫新的」就能再畫一張";
+            _blurb.Text = _own[slot] is { } kept ? $"{_gimmicks[slot] ??= MapCard.Gimmicks(kept.Build())}\n按「編輯」就能改" : "這一格空出來了，按「畫新的」就能再畫一張";
             return;
         }
         if (map == ArenaStore.Fresh)
@@ -281,8 +284,7 @@ public partial class SoloMenu(Settings settings) : Panel
         if (map == ArenaStore.Daily)
         {
             (_place.Text, _blurb.Text) = ("今日場地", "每天一張，大家拿到的都一樣，和朋友比誰拿得多");
-            if (_today is not { } d) return;
-            ArenaMap today = d.Build();
+            if (_today is not { } d || _todayMap is not { } today) return;
             (_place.Text, _blurb.Text) = ($"今日場地「{d.Name}」", $"每天一張，{MapCard.Gimmicks(today)}\n絕活：{Feat.How(today)}");
             return;
         }
