@@ -1364,7 +1364,9 @@ public partial class MatchView : Node2D
         if (leader == _leader) return;
         if (leader >= 0 && leader != _lastLeader)
         {
-            if (_lastLeader < 0) _crownFrom = V(_now.Players[leader].Pos) + new Vector2(0, -120);
+            // 前一位榜首還有看不穿的分身時，皇冠從本尊身上飛走就看得出哪個是真的；改成像第一次那樣從上面落下
+            bool hidden = _lastLeader >= 0 && (_now.Decoys.Any(d => d.OwnerId == _lastLeader && !d.Known) || _prev.Decoys.Any(d => d.OwnerId == _lastLeader && !d.Known));
+            if (_lastLeader < 0 || hidden) _crownFrom = V(_now.Players[leader].Pos) + new Vector2(0, -120);
             bool friend = _now.Teamed && _now.Players[leader].Team == _now.Players[_localId].Team;
             _lostLead = !Watching && _lastLeader == _localId && !friend && _now.Phase == MatchPhase.Playing && _time - _crowned > ReignWorthMissing;
             (_crowned, _landed) = (_time, false);
