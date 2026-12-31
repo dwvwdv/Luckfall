@@ -56,6 +56,10 @@ public class LanTests
         // 只是我斷線時不跟原本的房主，那間房由重連處理
         Assert.Null(Succession.Of(room, false)!.Find([(From("房主"), "f")]));
         Assert.Equal("e", Succession.Of(room, false)!.Find([(From("阿明"), "e")])!.Value.Address);
+        // 房主叫「阿明」、另一人是重名的「阿明2」時，只是我斷線就聽到的「阿明」是原本的房主，不跟
+        LobbyInfo same = room with { Seats = [new("阿明", 0, false), new("我", 0, false), new("阿明2", 0, false)] };
+        Assert.Null(Succession.Of(same, false)!.Find([(From("阿明"), "g")]));
+        Assert.Equal("g", Succession.Of(same, true)!.Find([(From("阿明"), "g")])!.Value.Address);
         // 只剩自己時沒有人會跟來；自己就是房主也不必接手
         Assert.Null(Succession.Of(room with { Seats = room.Seats[..2] }, true));
         Assert.Null(Succession.Of(room with { LocalSeat = 0 }, true));

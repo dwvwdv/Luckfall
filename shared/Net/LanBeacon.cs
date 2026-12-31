@@ -62,7 +62,12 @@ public sealed record Succession(LobbyInfo Room, bool Closed)
     public (LanBeacon Beacon, string Address)? Find(IEnumerable<(LanBeacon Beacon, string Address)> rooms)
     {
         foreach (var r in rooms)
-            if (r.Beacon.CanJoin && Room.Seats.Where((_, i) => i != Room.LocalSeat && (Closed || i != Room.HostSeat)).Any(s => Same(r.Beacon.Host, s.Name))) return r;
+        {
+            if (!r.Beacon.CanJoin) continue;
+            // 只是我斷線時，房主的公告可能和另一個人的名字對得上（房主「阿明」、另一人「阿明2」），那也是原本那間房，不跟
+            if (!Closed && Same(r.Beacon.Host, Room.Seats[Room.HostSeat].Name)) continue;
+            if (Room.Seats.Where((_, i) => i != Room.LocalSeat && (Closed || i != Room.HostSeat)).Any(s => Same(r.Beacon.Host, s.Name))) return r;
+        }
         return null;
     }
 
