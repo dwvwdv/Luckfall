@@ -132,7 +132,12 @@ public partial class NetSession(string host, int port, Settings settings, string
     /// <summary>區網房主離開了，留下來的人可以接著玩；不適用時是 null。</summary>
     public Succession? Heirs { get; private set; }
     /// <summary>和區網房主斷線了，還在試著接回；這時不想等的人也可以接手。</summary>
-    public Succession? Stranded => _retries > 0 && cert == "" && !_guest ? Succession.Of(_lastLobby, false) : null;
+    /// <summary>
+    /// 斷線過了這麼久才算房主不見了，可以跟著接手的人走。只是頓一下、或是自己的網路剛切換，重連就接得回去，
+    /// 不能一斷線就被拉到別人（甚至只是同名的陌生人）開的房間。
+    /// </summary>
+    private const double StrandedAfter = 8;
+    public Succession? Stranded => _retries > 0 && _trying >= StrandedAfter && cert == "" && !_guest ? Succession.Of(_lastLobby, false) : null;
     /// <summary>斷線期間聽著有沒有同房的人已經接手。</summary>
     private LanBrowser? _browser;
     /// <summary>已經有人接手，新房間的位址。</summary>
