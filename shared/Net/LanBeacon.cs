@@ -58,6 +58,15 @@ public sealed record Succession(LobbyInfo Room, bool Closed)
     /// <summary>除了我和離開的房主還有別人，才值得接手。</summary>
     public static Succession? Of(LobbyInfo? room, bool closed) => room is { IsHost: false, Seats.Length: > 2 } ? new(room, closed) : null;
 
+    /// <summary>
+    /// 輪到我接手前要排在幾個人後面：依原本房裡的座位，房主以外最前面的先。
+    /// 兩個人同時按接手會各開一間、把大家拆散，所以後面的人要多等一下。
+    /// </summary>
+    public int Turn => Enumerable.Range(0, Room.Seats.Length).Where(i => i != Room.HostSeat).ToList().IndexOf(Room.LocalSeat);
+
+    /// <summary>排在最前面、應該先接手的人。</summary>
+    public string First => Room.Seats[Enumerable.Range(0, Room.Seats.Length).First(i => i != Room.HostSeat)].Name;
+
     /// <summary>接手的人開好的房間；還沒有就是 null。</summary>
     public (LanBeacon Beacon, string Address)? Find(IEnumerable<(LanBeacon Beacon, string Address)> rooms)
     {
