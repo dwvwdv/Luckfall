@@ -588,7 +588,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         seat.Connection = connection;
         Send(connection, Wire.Welcome(seat.Token), true);
         Log?.Invoke($"{seat.Name} 加入（{HumanCount} 人）");
-        if (Sim == null) { SendLobby(); return; }
+        // 新來的人也要看到其他人站在哪裡，即使大家都沒在動
+        if (Sim == null) { SendLobby(); _yardStale = true; return; }
         Mark(seat, away: false);
         SendStart(seat);
         _againStale = true;

@@ -46,12 +46,27 @@ public class YardTests
     }
 
     [Fact]
+    public void Someone_new_sees_where_the_others_stand()
+    {
+        NetClient a = Join();
+        Tick(2);
+        a.Stroll(new(0, new(120, 100), default, 1, true));
+        Tick(10);
+        NetClient late = Join();
+        Tick(Yard.SendEvery);
+        Assert.Equal(IdOf(a), Assert.Single(late.Yard).Id);
+    }
+
+    [Fact]
     public void Nothing_is_sent_while_nobody_moves()
     {
         Join();
         Join();
         Tick(30);
-        Assert.DoesNotContain(_sent, s => s.Kind == MessageKind.Yard);
+        // 有人進來時會送一次，之後沒人走動就不再送
+        int sent = _sent.Count(s => s.Kind == MessageKind.Yard);
+        Tick(30);
+        Assert.Equal(sent, _sent.Count(s => s.Kind == MessageKind.Yard));
     }
 
     [Fact]
