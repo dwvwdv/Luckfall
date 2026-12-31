@@ -933,9 +933,11 @@ function rpcMapStats(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrun
     // 中途離開或掛機時是電腦代打，贏過誰都不算他的
     `SELECT (s.value->>'map')::int AS map, count(*) AS matches,
        count(*) FILTER (WHERE (m->>'rank')::int = 1 AND ${PLAYED_ALONE}) AS wins,
-       coalesce(sum(jsonb_array_length(s.value->'players') - (m->>'rank')::int) FILTER (WHERE ${PLAYED_ALONE}), 0) AS beaten,
+       coalesce(sum(b.beaten) FILTER (WHERE ${PLAYED_ALONE}), 0) AS beaten,
        coalesce(sum(jsonb_array_length(s.value->'players') - 1) FILTER (WHERE ${PLAYED_ALONE}), 0) AS rivals
-     FROM storage s, jsonb_array_elements(s.value->'players') m
+     FROM storage s, jsonb_array_elements(s.value->'players') m,
+       -- 並列時名次相同（1、1、3），不能拿人數減名次；數名次比我後面的人
+       LATERAL (SELECT count(*) AS beaten FROM jsonb_array_elements(s.value->'players') o WHERE (o->>'rank')::int > (m->>'rank')::int) b
      WHERE s.collection = 'matches' AND s.value @> jsonb_build_object('ranked', true, 'players', jsonb_build_array(jsonb_build_object('userId', $1::text)))
        AND m->>'userId' = $1 GROUP BY 1`, [id]);
   return JSON.stringify({ maps: rows.map(function (r) { return { map: Number(r.map), matches: Number(r.matches), wins: Number(r.wins), beaten: Number(r.beaten), rivals: Number(r.rivals) }; }) });

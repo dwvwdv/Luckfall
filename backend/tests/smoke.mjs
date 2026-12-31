@@ -229,6 +229,13 @@ test("房主改過時間的對局只留在歷史", async () => {
   assert.deepEqual([p.stats.matches, p.history.length], [0, 1]);
 });
 
+test("場地統計遇到並列時，只算名次在自己後面的人", async () => {
+  const [a, b] = await Promise.all(["甲", "乙"].map(login));
+  const m = match(player(a.id, 1, 5), player(b.id, 1, 5), player(null, 3, 1, { name: "電腦" }));
+  assert.equal((await report(m)).body.ranked, true);
+  assert.deepEqual((await a.rpc("map_stats")).body.maps, [{ map: m.map, matches: 1, wins: 1, beaten: 1, rivals: 2 }]);
+});
+
 test("掛機的帳號不算真人，不能拿來刷戰績", async () => {
   const [a, b, c] = await Promise.all(["甲", "掛", "丙"].map(login));
   assert.equal((await report(match(player(a.id, 1, 5), player(b.id, 2, 1, { idle: true })))).body.ranked, false);
