@@ -947,7 +947,7 @@ public partial class Hud : CanvasLayer
             _keepsake = new(box, row, save)
             {
                 Hide = [line, table.GetChild(0).GetChild(0).GetChild<Label>(-1), .. again.Select(a => a.Cell), .. extra],
-                Ready = () => shown,
+                Ready = () => shown && !_stamping,
                 Place = Place,
                 Film = film,
             };
@@ -961,7 +961,7 @@ public partial class Hud : CanvasLayer
                 Ui.Button(Drafting ? "繼續改場地" : Trail is { } trail ? trail.Pair ? "換職業或玩法" : "闖關路線" : "換職業或場地", () => SetupRequested?.Invoke()),
                 Ui.Button("回主選單", () => MenuRequested?.Invoke()),
                 flip, save);
-            _keepsake = new(box, row, save) { Name = Settings.PlayerName, Hide = advise != null ? [.. extra, advise] : extra, Ready = () => shown, Place = Place, Film = film };
+            _keepsake = new(box, row, save) { Name = Settings.PlayerName, Hide = advise != null ? [.. extra, advise] : extra, Ready = () => shown && !_stamping, Place = Place, Film = film };
         }
     }
 
@@ -997,20 +997,33 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>結算曲的第一句過後，新稱號與差事像蓋章一樣落下來，不會和名次搶著看。</summary>
+    /// <summary>新稱號還在落下；存成圖片要等蓋好，才不會拍到空白或拍到不該拍的提示。</summary>
+    private bool _stamping;
+
     private void Stamp(params Label[] news)
     {
         const float wait = .8f, fall = .12f;
         Label[] shown = [.. news.Where(l => l.Visible && l.Text != "")];
+        _stamping = shown.Length > 0;
         if (shown.Length == 0) return;
         foreach (Label l in shown) l.Modulate = Colors.Transparent;
         Tween tween = shown[0].CreateTween();
+        tween.Finished += () => _stamping = false;
         tween.TweenInterval(wait);
         tween.TweenCallback(Callable.From(() =>
         {
             foreach (Label l in shown) (l.PivotOffset, l.Modulate) = (l.Size / 2, Colors.White);
             Audio.Instance?.Play(Audio.Sound.Stamp);
         }));
-        foreach (Label l in shown) tween.Parallel().TweenProperty(l, "scale", Vector2.One, fall).From(Vector2.One * 1.7f).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+        foreach (Label l in shown) tween.Parallel().TweenProperty(l, "scale", Vector2.One, fall).From(Vector2.One * Big(l)).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+    }
+
+    /// <summary>蓋章從多大落下：從中間放大，靠邊或很長的字放到 1.7 倍會超出畫面，就放小一點。</summary>
+    private static float Big(Label l)
+    {
+        Rect2 area = l.GetGlobalRect();
+        float room = Mathf.Min(area.GetCenter().X, l.GetViewportRect().Size.X - area.GetCenter().X) - 4;
+        return area.Size.X <= 0 ? 1.7f : Mathf.Clamp(room / (area.Size.X / 2), 1, 1.7f);
     }
 
     /// <summary>從最後一名往上逐列揭曉，頒獎台跟著第三、二、一名亮起，最後才公布自己的名次。</summary>

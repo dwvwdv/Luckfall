@@ -486,10 +486,20 @@ public partial class MatchView : Node2D
     {
         for (int i = 0; i < _now.Players.Length; i++)
         {
-            if (PalOf(i) == 0 || !Swapped(i, _prev.Players[i].Pos, _now.Players[i].Pos)) continue;
-            List<(int Key, Vec2 Pos)> was = [(i, _prev.Players[i].Pos), .. _decoyPrev.Values.Where(d => d.OwnerId == i).Select(d => (KeyOf(d), d.Pos))];
-            _pals.Rename([.. _now.Decoys.Where(d => d.OwnerId == i).Select(d => (Key: KeyOf(d), d.Pos)).Prepend((Key: i, _now.Players[i].Pos))
-                .Select(b => (was.MinBy(w => w.Pos.DistanceTo(b.Pos)).Key, b.Key))]);
+            if (PalOf(i) == 0) continue;
+            int owner = i;
+            // 兩個分身在場時散掉一個，換位子的可能是另一個分身，本尊那格沒動
+            bool moved = Swapped(i, _prev.Players[i].Pos, _now.Players[i].Pos)
+                || _now.Decoys.Any(d => d.OwnerId == owner && _decoyPrev.TryGetValue(d.Id, out DecoyView old) && Swapped(owner, old.Pos, d.Pos));
+            if (!moved) continue;
+            List<(int Key, Vec2 Pos)> was = [(i, _prev.Players[i].Pos), .. _decoyPrev.Values.Where(d => d.OwnerId == owner).Select(d => (KeyOf(d), d.Pos))];
+            List<(int Key, Vec2 Pos)> now = [(i, _now.Players[i].Pos), .. _now.Decoys.Where(d => d.OwnerId == owner).Select(d => (KeyOf(d), d.Pos))];
+            // 由近到遠一對一配，兩個身體不會搶同一隻跟班；配不到的照自己的編號
+            var mapping = new List<(int From, int To)>();
+            HashSet<int> usedFrom = [], usedTo = [];
+            foreach (var (w, b) in was.SelectMany(w => now.Select(b => (w, b))).OrderBy(p => p.w.Pos.DistanceTo(p.b.Pos)))
+                if (!usedFrom.Contains(w.Key) && !usedTo.Contains(b.Key)) { usedFrom.Add(w.Key); usedTo.Add(b.Key); mapping.Add((w.Key, b.Key)); }
+            _pals.Rename([.. mapping]);
         }
     }
 

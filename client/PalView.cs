@@ -82,6 +82,9 @@ public sealed class PalView
     {
         var moved = keys.Where(k => _pals.ContainsKey(k.From)).Select(k => (k.To, Pal: _pals[k.From])).ToArray();
         var scared = keys.Select(k => (k.To, Fright: _frights.GetValueOrDefault(k.From, (Vector2.Zero, -Calm)))).ToArray();
+        // 原本那個身體還沒畫過跟班，這一格留著的是前一個身體的，不清掉會從那裡飛過來
+        int[] fresh = [.. keys.Where(k => !_pals.ContainsKey(k.From)).Select(k => k.To)];
+        foreach (int to in fresh) _pals.Remove(to);
         foreach (var (to, pal) in moved) _pals[to] = pal;
         foreach (var (to, fright) in scared) _frights[to] = fright;
     }
