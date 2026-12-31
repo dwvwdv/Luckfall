@@ -415,6 +415,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     /// <summary>帶他們進來的人不在了，同一台電腦的人也一起離開。</summary>
     private void EvictMates(ulong leader)
     {
+        // 剛好斷線、還在等回來的也一樣不留，否則拿自己的憑證又坐回來
+        _away.RemoveAll(s => s.Leader == leader);
         foreach (Seat mate in _seats.Where(s => s.Leader == leader).ToArray())
         {
             // 打到一半時座位留著給電腦代打
@@ -534,8 +536,6 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
                 // 換到另一台裝置：舊的那台整台離開，坐在那台旁邊的人不會跟到新的裝置
                 Refuse(moved, RejectReason.Moved);
                 EvictMates(seat.Token);
-                // 剛好斷線、還在等回來的也一樣不留
-                _away.RemoveAll(s => s.Leader == seat.Token);
                 seat.Token = NewToken();
             }
             // 同一台重開、沒帶憑證回來，坐在旁邊的人還是跟著他
