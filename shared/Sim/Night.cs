@@ -31,6 +31,21 @@ public static class Night
         return false;
     }
 
+    /// <summary>
+    /// 這件事要不要讓 viewer 知道。看不到的人放技能、擋下爆炸、踩到蠱罐、撿走東西，事件裡就有他的位置，送出去等於告訴大家他在哪；
+    /// 和自己或隊友有關的照送。被炸到的人身上冒火星本來就看得到，所以炸中照送，結算的統計才完整。
+    /// </summary>
+    public static bool Shows(MatchSim sim, int viewerId, GameEvent e)
+    {
+        if (sim.Config.Sight <= 0 || e.Kind is not (EventKind.SkillUsed or EventKind.Warded or EventKind.TrapSprung or EventKind.LuckPicked or EventKind.BagPicked)) return true;
+        if (e.PlayerId < 0 || e.PlayerId >= sim.Players.Count || viewerId < 0 || viewerId >= sim.Players.Count) return true;
+        PlayerState viewer = sim.Players[viewerId];
+        if (Teams.Allied(viewer, sim.Players[e.PlayerId]) || e.PlayerId == viewerId) return true;
+        if (e.OtherId >= 0 && e.OtherId < sim.Players.Count && (e.OtherId == viewerId || Teams.Allied(viewer, sim.Players[e.OtherId]))) return true;
+        PlayerState who = sim.Players[e.PlayerId];
+        return Sees(sim, viewer, who, who.Motion.Pos);
+    }
+
     /// <summary>氣運是不是單獨最多；並列時沒有人戴皇冠。分身跟著本尊戴。</summary>
     private static bool Crowned(MatchSim sim, int id)
     {
