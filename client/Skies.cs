@@ -538,24 +538,27 @@ public sealed partial class StormView : Node2D
     /// <summary>月洞門外的院子在遠景圖上的位置。</summary>
     private static readonly Rect2 Door = new(294, 247, 52, 82);
     private static readonly Color Dim = new(.3f, .38f, .52f, .5f), Flash = new(.86f, .93f, 1), Drop = new(.8f, .88f, .96f, .5f);
-    private readonly ImageTexture _panes;
+    /// <summary>遠景圖上的窗紙。每局都從整張圖逐點找一次會讓開場卡一下，找過就留著。</summary>
+    private static ImageTexture? _found;
+    private readonly ImageTexture _panes = Panes();
     private float _time = Every - 4;
 
-    public StormView()
+    private static ImageTexture Panes()
     {
+        if (_found != null) return _found;
         Image image = Art.ThemeOf(Maps.Teahouse).Backdrop.GetImage();
         if (image.IsCompressed()) image.Decompress();
+        image.Convert(Image.Format.Rgba8);
         (int wide, int tall) = (image.GetWidth(), image.GetHeight());
+        byte[] from = image.GetData();
         var pixels = new byte[wide * tall * 2];
-        for (int y = 0; y < tall; y++)
-            for (int x = 0; x < wide; x++)
-            {
-                Color c = image.GetPixel(x, y);
-                pixels[(y * wide + x) * 2] = 255;
-                // 窗紙是整張圖裡最亮的一塊
-                if (c.R > .8f && c.G > .66f) pixels[(y * wide + x) * 2 + 1] = 255;
-            }
-        _panes = ImageTexture.CreateFromImage(Image.CreateFromData(wide, tall, false, Image.Format.La8, pixels));
+        for (int i = 0; i < wide * tall; i++)
+        {
+            pixels[i * 2] = 255;
+            // 窗紙是整張圖裡最亮的一塊：R > .8、G > .66
+            if (from[i * 4] > 204 && from[i * 4 + 1] > 168) pixels[i * 2 + 1] = 255;
+        }
+        return _found = ImageTexture.CreateFromImage(Image.CreateFromData(wide, tall, false, Image.Format.La8, pixels));
     }
 
     public override void _Process(double delta)
