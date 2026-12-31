@@ -61,7 +61,8 @@ public partial class Showcase : SubViewportContainer
         // 過節時先播應景的那張，今日場地排在它後面
         Festival? feast = _greeted ? null : Festival.On(DateOnly.FromDateTime(DateTime.Now));
         _greeted = true;
-        if (feast != null) _map = Enumerable.Range(0, Maps.All.Count).First(i => Maps.All[i].Name == feast.Map);
+        // 節日寫的場地找不到時（例如改了名）照常輪播，主頁不能因此壞掉
+        if (feast != null && Maps.All.ToList().FindIndex(m => m.Name == feast.Map) is >= 0 and var at) _map = at;
         ArenaDraft? today = feast == null && !_introduced && FreshArena.Today() is { IsCompletedSuccessfully: true, Result: { } draft } ? draft : null;
         _introduced |= today != null;
         ArenaMap map = today?.Build() ?? Maps.All[_map];
