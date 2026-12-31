@@ -166,7 +166,7 @@ func _seed_feats() -> void:
 	const PATH := "user://solo.cfg"
 	var file := ConfigFile.new()
 	file.load(PATH)
-	var sample := {"廟埕": 1, "市集": 3, "茶樓": 2, "戲台": 2, "染坊": 5, "冰河": 2, "雲海": 2}
+	var sample := {"廟埕": 1, "市集": 3, "茶樓": 2, "戲台": 2, "染坊": 5, "寒江": 2, "雲海": 2}
 	for place: String in sample:
 		if not file.has_section_key("feat", place): file.set_value("feat", place, sample[place])
 	file.save(PATH)
