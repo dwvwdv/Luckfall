@@ -25,7 +25,7 @@ public static partial class MapCard
         "街門相通，爆竹往牌樓下滾，兩、三人對打最熱鬧",
         "整張在水底，跳得高、落得慢，順著氣泡上樓",
         "間歇泉每隔幾秒一起噴，把人和爆竹沖上屋頂",
-        "雲台每隔幾秒會散開，上下兩層輪流，別站太久",
+        "雲台每隔幾秒會散開，中央兩道氣流送你上樓",
     ];
 
     public static string Blurb(int index) => Blurbs[index];
