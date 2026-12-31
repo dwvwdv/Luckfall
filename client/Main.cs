@@ -472,7 +472,12 @@ public partial class Main : Node
             return;
         }
         (_back, _learned, _skilled) = (null, back.Learned, back.Skilled);
-        if (_feat is { Times: > 0 } feat) _hud!.Feat = FeatSoFar(feat);
+        if (_feat is { Times: > 0 } feat)
+        {
+            // 和照常打的時候一樣：已經練熟（包括這局在被收掉前練熟的）就不再數，也不再寫進度
+            if (SoloRecords.FeatTimes(FeatPlace) >= Feat.Mastery(_match!.Map)) (_feat, _hud!.Feat) = (null, "");
+            else _hud!.Feat = FeatSoFar(feat);
+        }
         _view.Advance(match.Current!, []);
         // 暫停時不會再畫，先把人和鏡頭都擺到現在的位置
         _view.Render(1, 1);
@@ -489,8 +494,9 @@ public partial class Main : Node
     {
         LeaveEverything();
         (_daily, _trail) = (null, trail);
-        _rules = (_dev.MatchSeconds ?? (trail != null ? Trail.Seconds : _settings.MatchSeconds), _dev.Bots ?? trail?.Now.Level ?? _settings.BotLevel, trail?.Now.Twist ?? _twists.Next(twist));
-        if (back != null) _rules = (back.Seconds, back.Level, back.Twist);
+        // 接著打的那局照存下來的設定；不能先抽一次特別玩法，否則輪替會跳掉一個
+        _rules = back != null ? (back.Seconds, back.Level, back.Twist)
+            : (_dev.MatchSeconds ?? (trail != null ? Trail.Seconds : _settings.MatchSeconds), _dev.Bots ?? trail?.Now.Level ?? _settings.BotLevel, trail?.Now.Twist ?? _twists.Next(twist));
         bool couch = trail?.Pair ?? _couch;
         if (couch) (_keys, _guests) = (new(new CouchPilot(0)), [.. Enumerable.Range(1, CouchPilot.Crew - 1).Select(i => new InputLatch(new CouchPilot(i)))]);
         _us = [.. Enumerable.Range(0, _guests.Length + 1)];
