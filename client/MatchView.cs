@@ -1234,11 +1234,13 @@ public partial class MatchView : Node2D
                 DrawRect(new Rect2(at.X - 15, at.Y - 10, 12, 12), Ghost(foe ? Palette.Cinnabar : Split ? Palette.Team(p.Team) : Palette.Gold));
                 DrawString(_font, new(at.X - 15, at.Y), foe ? "仇" : Split ? Teams.Names[p.Team][..1] : "友", HorizontalAlignment.Left, -1, font, Ghost(foe || Split ? Palette.Paper : Palette.Ink));
             }
+            // 名字往旁邊挪了，箭頭與皇冠也跟著挪，才不會落在別人的名字上
+            float mark = feet.X + box.Position.X - home;
             // 名字用氣運榜的顏色；自己另有箭頭，當上榜首時換成皇冠
-            if (Mine(p.Id) && p.Id != _leader && !Showcase) Effects.DrawMarker(this, new(feet.X, at.Y - font - 1 - above), Palette.Players[p.Id]);
+            if (Mine(p.Id) && p.Id != _leader && !Showcase) Effects.DrawMarker(this, new(mark, at.Y - font - 1 - above), Palette.Players[p.Id]);
             // 榜首標記：告訴所有人現在炸誰最值得
-            if (p.Id == _leader && decoy) Effects.DrawCrown(this, new Vector2(feet.X, at.Y - font - 6 - above + Mathf.Sin(_time * 4) * 2).Round());
-            else if (p.Id == _leader) DrawCrown(new(feet.X, at.Y - font - 6 - above + Mathf.Sin(_time * 4) * 2));
+            if (p.Id == _leader && decoy) Effects.DrawCrown(this, new Vector2(mark, at.Y - font - 6 - above + Mathf.Sin(_time * 4) * 2).Round());
+            else if (p.Id == _leader) DrawCrown(new(mark, at.Y - font - 6 - above + Mathf.Sin(_time * 4) * 2));
         }
     }
 
