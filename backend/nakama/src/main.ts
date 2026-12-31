@@ -1170,8 +1170,15 @@ function rpcReportMatch(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
 function winningSide(players: ReportedPlayer[]): number {
   const sums = [0, 0, 0], counts = [0, 0, 0];
   players.forEach(function (p) { sums[p.team] += p.luck; counts[p.team]++; });
-  const score = function (team: number): number { return counts[1] === counts[2] || counts[team] === 0 ? sums[team] : Math.round(sums[team] / counts[team]); };
+  // 和遊戲的 Teams.Luck 一樣四捨六入五成雙：2.5 是 2，否則遊戲裡平手、這裡卻記成有一隊贏
+  const score = function (team: number): number { return counts[1] === counts[2] || counts[team] === 0 ? sums[team] : roundHalfEven(sums[team] / counts[team]); };
   return score(1) === score(2) ? 0 : score(1) > score(2) ? 1 : 2;
+}
+
+/** 和 C# 的 MathF.Round 相同：剛好一半時取偶數。 */
+function roundHalfEven(x: number): number {
+  const down = Math.floor(x), rest = x - down;
+  return rest > 0.5 || rest === 0.5 && down % 2 !== 0 ? down + 1 : down;
 }
 
 function withSide(entry: HistoryEntry, team: number, side: number): HistoryEntry {
