@@ -105,6 +105,12 @@ public class LanTests
         Assert.Empty(list.Rooms);
         list.Expire(4);
         Assert.Null(list.Foreign);
+        // 一新一舊輪流聽到時，留著新的；新的不見了才換成舊的
+        list.HeardForeign(9, 10);
+        list.HeardForeign(5, 10.5);
+        Assert.Equal((byte)9, list.Foreign);
+        list.HeardForeign(5, 14);
+        Assert.Equal((byte)5, list.Foreign);
     }
 
     [Fact]

@@ -23,7 +23,7 @@ public partial class Updater(string? folder, string? failed, Action<bool>? check
 
     public Updater() : this(null, null) { }
 
-    public override void _Ready() => _settled = Handheld.Is ? Task.CompletedTask : Task.Run(() => new UpdateInstaller(_exe.GetBaseDir()).Settle());
+    public override void _Ready() => _settled = Handheld.Android ? Task.CompletedTask : Task.Run(() => new UpdateInstaller(_exe.GetBaseDir()).Settle());
 
     public override void _ExitTree()
     {
@@ -47,12 +47,13 @@ public partial class Updater(string? folder, string? failed, Action<bool>? check
             {
                 _nextCheck = DateTime.UtcNow + Interval;
                 await _settled;
-                if (Handheld.Is) File.Delete(UpdatePanel.Apk);
+                // 刪不掉就留著，下次再刪；別讓檢查更新整個掛掉
+                if (Handheld.Android) try { File.Delete(UpdatePanel.Apk); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 checkedOnce?.Invoke(true);
                 return;
             }
             string name = $"有新版 {latest.Version}";
-            bool phone = Handheld.Is && latest.Files.ContainsKey("android");
+            bool phone = Handheld.Android && latest.Files.ContainsKey("android");
             bool possible = UpdateInstaller.Platform is { } platform && latest.Files.ContainsKey(platform) && _exe.GetFile() == UpdateInstaller.ExeName;
             bool early = (possible || phone) && await TooEarly(latest.Protocol);
             await _settled;
@@ -78,7 +79,7 @@ public partial class Updater(string? folder, string? failed, Action<bool>? check
     private void Open(MainMenu menu, UpdateManifest latest)
     {
         menu.ClearUpdate();
-        var panel = new UpdatePanel(_source, latest, latest.Files[Handheld.Is ? "android" : UpdateInstaller.Platform!], _exe.GetBaseDir());
+        var panel = new UpdatePanel(_source, latest, latest.Files[Handheld.Android ? "android" : UpdateInstaller.Platform!], _exe.GetBaseDir());
         panel.Declined += () => { _paused = true; menu.ShowUpdate($"有新版 {latest.Version}，現在更新", "", () => Open(menu, latest)); };
         menu.AddChild(panel);
     }
@@ -138,7 +139,7 @@ public partial class UpdatePanel(UpdateSource source, UpdateManifest latest, Upd
         _install.Visible = false;
         box.AddChild(Ui.Row(_install, _later));
         _later.GrabFocus();
-        if (Handheld.Is) RunPhone(); else Run();
+        if (Handheld.Android) RunPhone(); else Run();
     }
 
     public override void _ExitTree() => _closed.Cancel();
@@ -148,7 +149,7 @@ public partial class UpdatePanel(UpdateSource source, UpdateManifest latest, Upd
         if (!_downloading) return;
         long received = Interlocked.Read(ref _received);
         _bar.Value = (double)received / file.Size;
-        _status.Text = $"下載中 {received / Megabyte:0} / {file.Size / Megabyte:0} MB，{(Handheld.Is ? "完成後會請你按安裝" : "完成後會自動重新開啟")}";
+        _status.Text = $"下載中 {received / Megabyte:0} / {file.Size / Megabyte:0} MB，{(Handheld.Android ? "完成後會請你按安裝" : "完成後會自動重新開啟")}";
     }
 
     private async void Run()
@@ -192,6 +193,8 @@ public partial class UpdatePanel(UpdateSource source, UpdateManifest latest, Upd
             {
                 if (!await UpdateSource.Matches(file, Apk, _closed.Token)) await source.Download(latest, file, Apk, n => Interlocked.Exchange(ref _received, n), _closed.Token);
             });
+            // 下載剛好在按下「這次先不更新」時完成：已經說不要了，就別再跳出安裝畫面
+            if (_closed.IsCancellationRequested) return;
             // 玩家在這時切到別的程式的話，這裡要等回到遊戲才會繼續，安裝畫面不會被系統擋下
             (_downloading, _bar.Value, _install.Visible) = (false, 1, true);
             _status.Text = "下載好了，在跳出的畫面按「更新」，裝完再打開遊戲。系統要你先允許奪運安裝程式的話，允許後再按一次就好";
