@@ -382,7 +382,8 @@ func _find(text: String) -> Button:
 
 
 func _loading(node: Node) -> bool:
-	if node is Label and node.is_visible_in_tree() and node.text.ends_with("……"): return true
+	# 區網找房間一直找下去，不是在等回覆；不跳過的話每次打開「連線對戰」都白等 10 秒
+	if node is Label and node.is_visible_in_tree() and node.text.ends_with("……") and not node.text.begins_with("正在尋找同一個網路"): return true
 	return node.get_children().any(_loading)
 
 

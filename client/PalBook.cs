@@ -83,6 +83,9 @@ public partial class PalBook(Settings settings, Action? changed = null) : Panel
         Button first = Pick(_chips[0]), last = Pick(_chips[^1]);
         _suit.FocusNeighborRight = _suit.GetPathTo(first);
         _keep.FocusNeighborLeft = _keep.GetPathTo(last);
+        // 從色票往回也要回到旁邊的按鈕
+        first.FocusNeighborLeft = first.GetPathTo(_suit);
+        last.FocusNeighborRight = last.GetPathTo(_keep);
         Refresh();
         done.GrabFocus();
 
