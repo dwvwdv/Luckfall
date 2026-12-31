@@ -750,6 +750,8 @@ public partial class Main : Node
         if (_trail == null)
         {
             (_settings.Pace, hud.Advice) = s.Teamed ? _settings.Pace.After(_rules.Level, Won(s, me) ? 1 : 2, 2) : _settings.Pace.After(_rules.Level, s.Ranking().First(r => r.PlayerId == me.Id).Rank, s.Players.Length);
+            // 特別玩法沒有紀錄那一行，紀錄太長也放不下按鈕；沒說出口的建議不算提過
+            if (hud.Advice is { } advice) hud.AdviceUnheard = () => { _settings.Pace = _settings.Pace.Unheard(advice); _settings.Save(); };
             _settings.Save();
             return;
         }

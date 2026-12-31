@@ -21,4 +21,8 @@ public readonly record struct Pace(BotLevel Level, int Run)
         int next = (int)level + Math.Sign(run);
         return (new(level, 0), next is >= 0 and <= (int)BotLevel.Hard ? (BotLevel)next : null);
     }
+
+    /// <summary>建議了卻沒說出口（結算放不下那顆按鈕）：這一串不算提過，下一局再名列前茅或墊底就再提。</summary>
+    /// <param name="advice">原本要建議的難度。</param>
+    public Pace Unheard(BotLevel advice) => this with { Run = Math.Sign((int)advice - (int)Level) * Enough };
 }
