@@ -226,6 +226,8 @@ public partial class Main : Node
     private void StartCouch()
     {
         _couch = true;
+        // 上一局拔掉的手把不再占位子；「再來一局」不經過準備頁，不然那個人會站著不動
+        CouchPilot.DropMissing();
         int[] roster = CouchPilot.Roster();
         if (!_duelRoster.SequenceEqual(roster)) { ResetDuel(); _duelRoster = roster; }
         if (_settings.Couch == CouchMode.Trail) StartTrail(new(true), ShowCouch, StartCouch);
