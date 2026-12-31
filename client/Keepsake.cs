@@ -23,7 +23,7 @@ public sealed class Keepsake(Control card, HBoxContainer buttons, Button press)
     /// <summary>存好的動圖，傳給朋友時和圖片一起給。</summary>
     private string? _moving;
     /// <summary>手機沒有資料夾可開，圖片會直接出現在相簿，再按就傳給朋友。舊的安卓不讓遊戲寫相簿，那時只能分享。</summary>
-    private string Stored => !Handheld.Is ? "開啟資料夾" : _saved!.StartsWith(OS.GetSystemDir(OS.SystemDir.Pictures)) ? "已存，分享" : "分享圖片";
+    private string Stored => !Handheld.Is ? "開啟資料夾" : OS.GetSystemDir(OS.SystemDir.Pictures) is { Length: > 0 } album && _saved!.StartsWith(album) ? "已存，分享" : "分享圖片";
     private bool _busy;
     /// <summary>正在拍；這時蓋上別的頁面會被拍進去。</summary>
     public bool Busy => _busy;
