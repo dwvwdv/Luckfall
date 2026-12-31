@@ -434,6 +434,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     /// <summary>想換成新排的場地，還沒排好。</summary>
     private bool _wantFresh;
     private ArenaPicker? _arenaPicker;
+    /// <summary>視窗打開時列了全新與自訂場地。</summary>
+    private bool _pickerEvicts;
     private TwistMenu? _twistMenu;
 
     /// <summary>開起縮圖選場地視窗，一次挑好再送給伺服器，避免中途反覆取消大家的準備。</summary>
@@ -441,12 +443,13 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     {
         if (Lobby is not { IsHost: true, MapLocked: false } l || IsInstanceValid(_arenaPicker)) return;
         bool fresh = l.Arena != "" && l.Arena == session.FreshArena;
+        _pickerEvicts = l.CanEvict;
         ArenaPicker.Entry[] entries =
         [
             new("輪替", "?", null, "每局自動輪替場地，結算時可投票選下一張", Palette.Ink,
                 l.Arena == "" && l.Settings.MapIndex == null && !_wantFresh && _pendingArena == "", () => ChooseBuiltIn(null)),
             .. l.CanEvict ? (ArenaPicker.Entry[])[
-                new("全新", "新", null, "每局現排一張全新的場地，朋友不必先下載", Palette.Ink, fresh || _wantFresh, ChooseFresh),
+                new("全新", "新", null, "每局現排一張全新的場地，朋友不必先下載", Palette.Ink, fresh && _pendingArena == "" || _wantFresh, ChooseFresh),
                 .. _today.Map is { } today ? (ArenaPicker.Entry[])[
                     new("今日場地", "今", today, $"「{today.Name}」，每天一張。{MapCard.Gimmicks(today)}", Palette.Ink, Using(_today.Code), () => ChooseCustom(_today.Code)),
                 ] : [],
@@ -474,7 +477,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
 
     private void ChooseFresh()
     {
-        if (Lobby is not { IsHost: true, MapLocked: false, CanEvict: true }) return;
+        if (Lobby is not { IsHost: true, MapLocked: false, CanEvict: true } l) return;
+        // 已經在用全新場地、也沒有別的還沒送出時，再選一次只是保留原本那張，和其他卡片一樣；不然手把開視窗按確認就換掉，大家的準備也被取消
+        bool preparing = _pendingArena != "" || (_sinceArena < ArenaWait && _asked != l.Arena);
+        if (!preparing && l.Arena != "" && l.Arena == session.FreshArena) return;
         (_wantFresh, _pendingArena) = (true, "");
     }
 
@@ -590,7 +596,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             CloseArenaPicker();
             CloseTwistMenu();
             if (IsInstanceValid(_mateMenu)) _mateMenu!.Close();
-            (_wantFresh, _pendingArena, _asked) = (false, "", "");
+            // 還沒送出的場地留著，重連回來仍是房主就照送；送過的以重連後房間的狀態為準
+            _asked = "";
             _status.Text = session.Reconnecting ? session.RetryingInFull
                 : session.Waiting ? "已經進房，大家正在看結算，馬上就能一起玩" : "連線中……";
             _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = _open.Disabled = _twist.Disabled = _series.Disabled = _rest.Disabled = _mate.Disabled = _deal.Disabled = _redeal.Disabled = true;
@@ -603,7 +610,12 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             CloseArenaPicker();
             (_wantFresh, _pendingArena, _asked) = (false, "", "");
         }
-        else if (!lobby.CanEvict) (_wantFresh, _pendingArena, _asked) = (false, "", "");
+        else if (!lobby.CanEvict)
+        {
+            // 視窗裡的全新與自訂場地這時選了也送不出去，收起來免得按了沒反應
+            if (_wantFresh || _pendingArena != "" || IsInstanceValid(_arenaPicker) && _pickerEvicts) CloseArenaPicker();
+            (_wantFresh, _pendingArena, _asked) = (false, "", "");
+        }
         // 改設定會取消所有人的準備，所以以伺服器的狀態為準
         bool ready = lobby.Seats[lobby.LocalSeat].Ready;
         LobbySeat[] playing = [.. lobby.Seats.Where(s => !s.Rest)];
