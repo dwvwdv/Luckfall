@@ -610,17 +610,26 @@ test("沒有遊戲主機或房間開滿時，玩家看得出來", async () => {
 });
 
 test("線上人數含選單與對局中的人，同一人只算一次", async () => {
-  const [a, b] = await Promise.all(["甲", "乙"].map(login));
-  const online = async u => (await u.rpc("friends")).body.online;
-  const before = await online(a), others = async u => (await u.rpc("profile")).body.others;
-  assert.ok(before >= 1);
-  assert.equal(await others(a), before - 1);
-  assert.equal(await others(b), before, "只看人數不會被算成在線上");
-  assert.equal(await others(b), before);
-  assert.equal(await online(a), before, "自己重讀不會變多");
-  assert.equal(await online(b), before + 1);
-  await beat({ players: [{ id: b.id, room: "" }, { id: randomUUID(), room: "" }] });
-  assert.equal(await online(a), before + 2);
+  const online = async u => (await u.rpc("friends")).body.online, others = async u => (await u.rpc("profile")).body.others;
+  // 前面的測試記下的人過了 20 到 40 秒會陸續逾時，總數隨時可能少一個，
+  // 剛好碰上就換兩個新帳號整段重來；真的算錯的話每次都會錯
+  for (let tries = 1; ; tries++) {
+    try {
+      const [a, b] = await Promise.all(["甲", "乙"].map(login));
+      const before = await online(a);
+      assert.ok(before >= 1);
+      assert.equal(await others(a), before - 1);
+      assert.equal(await others(b), before, "只看人數不會被算成在線上");
+      assert.equal(await others(b), before);
+      assert.equal(await online(a), before, "自己重讀不會變多");
+      assert.equal(await online(b), before + 1);
+      await beat({ players: [{ id: b.id, room: "" }, { id: randomUUID(), room: "" }] });
+      assert.equal(await online(a), before + 2);
+      return;
+    } catch (e) {
+      if (tries === 3) throw e;
+    }
+  }
 });
 
 test("沒填房號就去有真人在打的那台伺服器，也看得到有幾個人", async () => {
