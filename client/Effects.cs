@@ -125,6 +125,9 @@ public sealed class Effects
         return far;
     }
 
+    /// <summary>同一刻炸到的人相隔多遠以上就算不同處：比大爆竹炸得到的範圍（半徑 80）的直徑再寬一點。</summary>
+    private const float ShockApart = 170;
+
     public void Advance(MatchSnapshot prev, MatchSnapshot now, IReadOnlyList<GameEvent> events, int localId)
     {
         ChainGrew = 0;
@@ -134,11 +137,20 @@ public sealed class Effects
         if (MatchView.ShakeOn)
             foreach (IGrouping<int, GameEvent> multi in events.Where(e => e.Kind == EventKind.PlayerHit && e.OtherId >= 0 && e.OtherId != e.PlayerId).GroupBy(e => e.OtherId))
             {
-                GameEvent[] hits = [.. multi];
-                if (hits.Length < 2) continue;
-                Vector2 center = hits.Aggregate(Vector2.Zero, (sum, h) => sum + V(h.Pos)) / hits.Length;
-                if (Everywhere || Far(center, now, localId) < Nearby)
-                    _shocks.Add(new() { Pos = center, MaxRadius = 62f, Life = .30f, Color = Palette.Cinnabar.Lerp(Palette.Gold, .5f) });
+                // 同一個人同一刻在兩頭各炸到人（催符一起引爆）時是兩處，各算各的，不能把圈畫在兩處中間沒東西的地方
+                var spots = new List<List<Vector2>>();
+                foreach (GameEvent h in multi)
+                {
+                    Vector2 at = V(h.Pos);
+                    if (spots.FirstOrDefault(c => c[0].DistanceTo(at) < ShockApart) is { } near) near.Add(at);
+                    else spots.Add([at]);
+                }
+                foreach (List<Vector2> hits in spots.Where(c => c.Count >= 2))
+                {
+                    Vector2 center = hits.Aggregate(Vector2.Zero, (sum, h) => sum + h) / hits.Count;
+                    if (Everywhere || Far(center, now, localId) < Nearby)
+                        _shocks.Add(new() { Pos = center, MaxRadius = 62f, Life = .30f, Color = Palette.Cinnabar.Lerp(Palette.Gold, .5f) });
+                }
             }
         for (int i = 0; i < now.Players.Length; i++)
         {
