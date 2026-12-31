@@ -98,6 +98,27 @@ public class MatesTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public void Taking_the_seat_on_another_device_leaves_the_old_devices_mate_behind(bool playing)
+    {
+        var user = Guid.NewGuid();
+        var net = new Net(backend: true, user: user, config: new() { Match = new() { CountdownTicks = 1, MatchTicks = 3000 } });
+        NetClient first = net.Join("小明@ABCD").Client;
+        NetClient mate = net.Join(Mates.Ticket(first.Token)).Client;
+        if (playing) { first.SetReady(true); mate.SetReady(true); net.Tick(30); }
+        // 同一個帳號在另一台裝置打開，先前那台還連著
+        NetClient phone = net.Join("小明@ABCD").Client;
+        Assert.Equal((NetState.Rejected, RejectReason.Moved), (first.State, first.Rejection));
+        Assert.Equal((NetState.Rejected, RejectReason.Evicted), (mate.State, mate.Rejection));
+        net.Tick(20);
+        // 新的裝置可以帶滿自己的人
+        for (int i = 0; i < Mates.Most; i++) Assert.NotEqual(NetState.Rejected, net.Join(Mates.Ticket(phone.Token)).Client.State);
+        // 舊那台的 2P 也拿不回座位
+        Assert.Equal(NetState.Rejected, net.Join("", token: mate.Token).Client.State);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public void Nobody_gets_in_with_a_made_up_leader(bool backend)
     {
         var net = new Net(backend);
