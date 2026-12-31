@@ -114,6 +114,17 @@ public class FeatTests
         Assert.Equal(2, feat.Times);
     }
 
+    /// <summary>掛機由電腦代打時使出的不算，回來之後照常算。</summary>
+    [Fact]
+    public void Feats_while_the_computer_covers_do_not_count()
+    {
+        var feat = new Feat(Maps.Cliff, 0);
+        Assert.False(feat.Step(At(Maps.Cliff, 0, new(100, 100), new(100, 400)), [Hit(1, 0)], counts: false));
+        Assert.Equal(0, feat.Times);
+        Assert.True(feat.Step(At(Maps.Cliff, 30, new(100, 100), new(100, 400)), [Hit(1, 0)]));
+        Assert.Equal(1, feat.Times);
+    }
+
     [Fact]
     public void Leitai_starts_counting_again_after_each_feat()
     {

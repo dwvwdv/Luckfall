@@ -1016,7 +1016,7 @@ public partial class Main : Node
             _view.Say(_match.Said);
             _tape?.Add(now, _match.Events, _match.Said, CardsOf(now));
             if (_view.Praise is { } praise) _hud!.Praise(praise, _view.PraiseColor);
-            if (_feat?.Step(now, _match.Events) == true && _session?.Client.Covered != true)
+            if (_feat?.Step(now, _match.Events, _session?.Client.Covered != true) == true)
             {
                 string place = FeatPlace;
                 int times = _feat.Times, enough = Feat.Mastery(_match.Map), known = SoloRecords.FeatTimes(place);
