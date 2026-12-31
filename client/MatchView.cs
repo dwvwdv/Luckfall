@@ -406,7 +406,8 @@ public partial class MatchView : Node2D
         }
         else if (Readied(_prev.SkillCooldown, next.SkillCooldown, _prev.Players[_localId], next.Players[_localId])) MarkReady(_localId);
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId) && !Whole) _hurt = 1;
-        Scored = _tookLead || events.Any(e => e.Kind == EventKind.PlayerHit && Mine(e.OtherId) && e.PlayerId != e.OtherId);
+        // 觀戰時誰登上榜首都會說，但只有自己看的那位登上才算他得分
+        Scored = _tookLead && Mine(_leader) || events.Any(e => e.Kind == EventKind.PlayerHit && Mine(e.OtherId) && e.PlayerId != e.OtherId);
         if (_audio != null)
         {
             if (Moody)
@@ -417,8 +418,9 @@ public partial class MatchView : Node2D
             PlaySounds(shown, _audio);
             // 炸到越多人鼓聲越高
             if (_fx.ChainGrew > 0) _audio.Play(Audio.Sound.Drum, default, .9f + _fx.ChainGrew * .15f);
-            else if (_overtake != null) _audio.Play(Audio.Sound.Drum, default, _side > 0 ? 1.4f : .7f);
-            else if (_avenged && !Couch || _tookLead) _audio.Play(Audio.Sound.Drum, default, 1.4f);
+            // 觀戰時不站在哪一邊，別人反超或登上榜首用平平的鼓聲
+            else if (_overtake != null) _audio.Play(Audio.Sound.Drum, default, Watching ? 1 : _side > 0 ? 1.4f : .7f);
+            else if (_avenged && !Couch || _tookLead) _audio.Play(Audio.Sound.Drum, default, _tookLead && !Mine(_leader) ? 1 : 1.4f);
             else if (_lostLead && !Couch) _audio.Play(Audio.Sound.Drum, default, .7f);
             if (_dodged) _audio.Play(Audio.Sound.Whoosh, default, 1.6f);
         }
