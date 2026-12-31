@@ -10,7 +10,8 @@ namespace Luckfall.Client;
 /// <param name="watching">觀戰時只有換人看與遠近。</param>
 /// <param name="online">連線才能聊天。</param>
 /// <param name="bare">練習示範用：只留左右操作鈕，不畫上方的選單、喊話與聊天鈕。</param>
-public partial class TouchPad(Profession profession, bool watching, bool online, bool bare = false) : Control
+/// <param name="walkOnly">大廳的等待室：右下只有跳，不能放爆竹也不能用技能。</param>
+public partial class TouchPad(Profession profession, bool watching, bool online, bool bare = false, bool walkOnly = false) : Control
 {
     /// <summary>玩家選的大小：圓鈕多大，以及離角落多遠。大的那組剛好不碰到氣運榜。</summary>
     private static readonly (string Name, float Size, float Spread)[] Sizes = [("小", .85f, .9f), ("中", 1, 1), ("大", 1.2f, 1.12f)];
@@ -71,7 +72,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
     [
         .. watching
             ? (Pad[])[new(Left, "", 0, new(110, -110), 62, Mark.Prev), new(Right, "", 0, new(260, -110), 62, Mark.Next), new(Jump, "", 1, new(-110, -110), 62, Mark.Whole)]
-            : Thumbs,
+            : walkOnly ? [.. Thumbs.Where(p => p.Action == Jump)] : Thumbs,
         .. bare ? (Pad[])[] :
         [
             new("", "", .5f, new(120, 46), 32, Mark.Menu),

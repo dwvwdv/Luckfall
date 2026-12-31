@@ -127,7 +127,8 @@ func _run() -> void:
 	await _back(1)
 
 	await _open("連線對戰", "連線對戰")
-	await _open("開房間", "大廳")
+	await _open("開房間", "等待室")
+	await _open("房間設定", "大廳")
 	if not phone:
 		await _open("加入 2P", "大廳，2P")
 		await _back(1)
@@ -145,6 +146,10 @@ func _run() -> void:
 	for twist: String in TWISTS:
 		await _open("玩法：", "大廳，選玩法")
 		await _open(twist, "大廳，換成" + twist)
+	# 收起房間設定回到等待室，選單鍵再打開
+	await _open("回等待室", "等待室")
+	await _back(1)
+	if _find("回等待室") == null: _fail("等待室按選單鍵沒有打開房間設定")
 	await _open("離開", "連線對戰")
 	await _back(1)
 	await _open("線上配對", "線上配對")

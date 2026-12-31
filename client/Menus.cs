@@ -135,7 +135,7 @@ public partial class OnlineMenu(Settings settings, string? notice, Succession? h
 public partial class LobbyMenu(NetSession session, Settings settings, Func<string> hint, Func<string, InvitePanel>? invite = null) : Panel
 {
     /// <summary>聊天疊在座位表下半；人多時那裡坐滿了，改疊在職業說明上，才看得到誰準備好了。</summary>
-    public Rect2 ChatArea => (Lobby?.Seats.Length > RoomyTable ? _picker : (Control)_table).GetGlobalRect();
+    public Rect2 ChatArea => !_card.Visible ? _yard.ChatArea : (Lobby?.Seats.Length > RoomyTable ? _picker : (Control)_table).GetGlobalRect();
     private const int RoomyTable = 4;
 
     /// <summary>說話的人頭像跳一下，人多時才找得到是誰。</summary>
@@ -170,9 +170,32 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         session.Client.Stir();
     }
 
+    /// <summary>房間設定那張紙；收起來時看得到底下的等待室。</summary>
+    private Control _card = null!;
+    private YardView _yard = null!;
+    /// <summary>在等待室時的上下兩排：房間狀態，和準備、設定、聊天、離開。</summary>
+    private Control _bar = null!;
+    private Label _yardStatus = null!;
+    private Button _yardReady = null!;
+    /// <summary>打開後才加進來的視窗，例如選玩法、先練習。</summary>
+    private HashSet<Node> _base = [];
+    private bool Covered => GetChildren().Any(c => !_base.Contains(c));
+
     public override void _Ready()
     {
         VBoxContainer box = Ui.Screen(this);
+        _card = (Control)box.GetParent().GetParent();
+        AddChild(_yard = new YardView(session)
+        {
+            // 紅毯和按鈕一樣：場地準備中不能準備，1P 的也要記得是自己按的
+            CanReady = () => !_ready.Disabled,
+            Readied = (who, ready) =>
+            {
+                if (who == session) (_agreed, _undone) = (_agreed && ready, false);
+                who.Client.SetReady(ready);
+            },
+        });
+        MoveChild(_yard, _card.GetIndex());
         // 滿 8 人、位址又折成兩行時剛好放得下
         box.AddThemeConstantOverride("separation", 8);
         var title = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -187,7 +210,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             (b.CustomMinimumSize, b.Visible, b.SizeFlagsVertical) = (new(124, 0), false, SizeFlags.ShrinkCenter);
             foreach (string state in (string[])["normal", "hover", "pressed"]) b.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 16, 7));
         }
-        HBoxContainer heading = Ui.Row(Ui.Text("大廳", 48, Palette.Cinnabar), _rest, _mate, _deal, _redeal);
+        Button yard = Ui.Small("回等待室", () => ShowCard(false));
+        (yard.CustomMinimumSize, yard.SizeFlagsVertical) = (new(124, 0), SizeFlags.ShrinkCenter);
+        foreach (string state in (string[])["normal", "hover", "pressed"]) yard.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 16, 7));
+        HBoxContainer heading = Ui.Row(Ui.Text("大廳", 48, Palette.Cinnabar), yard, _rest, _mate, _deal, _redeal);
         (heading.Alignment, heading.SizeFlagsHorizontal) = (BoxContainer.AlignmentMode.Begin, SizeFlags.Fill);
         heading.AddThemeConstantOverride("separation", 16);
         title.AddChild(heading);
@@ -274,7 +300,59 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             actions.MoveChild(actions.GetChild(-1), 2);
         }
         box.AddChild(actions);
-        _ready.GrabFocus();
+        AddChild(_bar = YardBar());
+        _base = [.. GetChildren()];
+        ShowCard(false);
+    }
+
+    /// <summary>等待室上下的字與按鈕。按鈕只給滑鼠與觸控按：方向鍵與手把在這裡是走路用的，房間設定用選單鍵打開。</summary>
+    private Control YardBar()
+    {
+        var bar = new Control { MouseFilter = MouseFilterEnum.Ignore };
+        bar.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _yardStatus = Ui.Text("", 24, Palette.Paper, Palette.Ink);
+        (_yardStatus.HorizontalAlignment, _yardStatus.AutowrapMode) = (HorizontalAlignment.Center, TextServer.AutowrapMode.WordSmart);
+        var top = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        top.SetAnchorsAndOffsetsPreset(LayoutPreset.TopWide);
+        (top.OffsetLeft, top.OffsetRight, top.OffsetTop) = (24, -24, 14);
+        top.AddChild(_yardStatus);
+        bar.AddChild(top);
+        _yardReady = Ui.Dress(Ui.Button("準備", () => { if (!_ready.Disabled) _ready.EmitSignal(BaseButton.SignalName.Pressed); }), Ui.Look.Main);
+        HBoxContainer row = Ui.Row(_yardReady, Ui.Button(PlayerInput.UsingTouch ? "房間設定" : $"房間設定（{(PlayerInput.UsingPad ? "Start" : "Esc")}）", () => ShowCard(true)),
+            Ui.Button(PlayerInput.UsingTouch ? "聊天" : "聊天（Enter）", () => ChatRequested?.Invoke()), Ui.Button("離開", () => LeaveRequested?.Invoke()));
+        foreach (Button b in row.GetChildren().OfType<Button>()) b.FocusMode = FocusModeEnum.None;
+        // 觸控時下面是圓盤與跳，按鈕接在狀態下面，狀態折成兩行也不會疊在一起
+        if (_yard.Touch)
+        {
+            top.AddChild(row);
+            return bar;
+        }
+        row.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterBottom);
+        row.GrowHorizontal = GrowDirection.Both;
+        row.OffsetTop = row.OffsetBottom = -16;
+        row.GrowVertical = GrowDirection.Begin;
+        bar.AddChild(row);
+        return bar;
+    }
+
+    /// <summary>打開或收起房間設定；收起來就回到等待室走動。</summary>
+    private void ShowCard(bool show)
+    {
+        _card.Visible = show;
+        _bar.Visible = !show;
+        _yard.Modulate = show ? new(.7f, .7f, .7f) : Colors.White;
+        FocusBehaviorRecursive = show ? FocusBehaviorRecursiveEnum.Inherited : FocusBehaviorRecursiveEnum.Disabled;
+        if (show) _ready.GrabFocus();
+        else GetViewport()?.GuiReleaseFocus();
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (PlayerInput.Typing || Covered) return;
+        if (!_card.Visible && e.IsActionPressed(PlayerInput.Menu)) ShowCard(true);
+        else if (_card.Visible && PlayerInput.IsBack(e)) ShowCard(false);
+        else return;
+        GetViewport().SetInputAsHandled();
     }
 
     private Button _practice = null!;
@@ -459,6 +537,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             Audio.Instance?.Play(news);
         (_people, _readied) = (people, readied);
         _ready.Disabled = _practice.Disabled = lobby == null;
+        _yard.Walking = !_card.Visible && !Covered;
         if (lobby == null)
         {
             CloseArenaPicker();
@@ -468,6 +547,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             _status.Text = session.Reconnecting ? session.RetryingInFull
                 : session.Waiting ? "已經進房，大家正在看結算，馬上就能一起玩" : "連線中……";
             _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = _open.Disabled = _twist.Disabled = _series.Disabled = _rest.Disabled = _mate.Disabled = true;
+            Mirror();
             return;
         }
         if (!lobby.IsHost) CloseTwistMenu();
@@ -552,6 +632,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         // 緩緩一明一暗，別人在等的時候才看得到
         _time += (float)delta;
         _ready.SelfModulate = Colors.White.Lerp(new(1.35f, 1.35f, 1.35f), justMe ? .5f - .5f * Mathf.Cos(_time * 5) : 0);
+        _yardReady.SelfModulate = _ready.SelfModulate;
         string start = justMe ? lobby.SecondsLeft > 0 ? $"就等你按「準備」，否則 {lobby.SecondsLeft} 秒後開局" : "大家都準備好了，就等你按「準備」" : playing.Length == 0 ? "大家都先觀戰，要有人下場才能開始" : alone ? lobby.Seats.Length > 1 && playing.Length < 2 ? "至少要兩個人下場才能開始" : room.Teamed && playing.Length > 1 ? "兩隊都要有人才能開始" : "等朋友加入，至少要兩個人"
             : lobby.SecondsLeft > 0 ? $"全員準備後開始，否則 {lobby.SecondsLeft} 秒後開局"
             : lobby.LengthLocked || lobby.Seats[lobby.HostSeat].Rest ? "有人準備後開始倒數"
@@ -586,6 +667,15 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         if (focus is { } f && IsAncestorOf(f) && !f.IsVisibleInTree()
             || FocusBehaviorRecursive != FocusBehaviorRecursiveEnum.Disabled && GetViewport().GuiGetFocusOwner() == null)
             _ready.GrabFocus();
+        Mirror();
+    }
+
+    /// <summary>等待室的狀態與準備鈕跟著紙上的走；在等待室裡多一個準備的方法。</summary>
+    private void Mirror()
+    {
+        string status = _status.Text.Replace("按「準備」", "站上紅毯或按「準備」");
+        _yardStatus.Text = _undone ? $"{status}\n剛才改了設定，要準備請再站一次紅毯或按「準備」" : status;
+        (_yardReady.Text, _yardReady.Disabled) = (_ready.Text, _ready.Disabled);
     }
 
     /// <summary>座位的一列：頭像、名字、準備狀態，房主另有請離按鈕。</summary>
