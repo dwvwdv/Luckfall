@@ -174,6 +174,8 @@ public partial class ArenaEditor(int slot) : Panel
         {
             if (_draft.Look == look) return false;
             _draft.Look = look;
+            // 新的外觀沒有這種天候時就不再指定，免得換回來時沒選過的天候自己冒出來，分享出去的代碼也帶著它
+            if (_draft.Sky is { } sky && sky != Weather.Usual && !Skies.Of(Maps.All[look]).Contains(sky)) _draft.Sky = null;
             return true;
         })) { Extra = SkyButton() }));
         _look.CustomMinimumSize = new(_sideWidth - small - 6, 0);
@@ -259,7 +261,11 @@ public partial class ArenaEditor(int slot) : Panel
     {
         string name = _draft.Name;
         if (map == TemplatePicker.Random) { MakeRandom(name); return; }
-        Replace(map < 0 ? ArenaDraft.Blank(name, _draft.Look) : ArenaDraft.From(map, name));
+        if (map >= 0) { Replace(ArenaDraft.From(map, name)); return; }
+        // 空場地沿用原本的外觀，指定的天候也一起留著
+        ArenaDraft blank = ArenaDraft.Blank(name, _draft.Look);
+        blank.Sky = _draft.Sky;
+        Replace(blank);
     }
 
     private async void MakeRandom(string name)
@@ -350,7 +356,8 @@ public partial class ArenaEditor(int slot) : Panel
         _again.Disabled = _redo.Count == 0;
         _size.Text = $"{Sizes.Last(s => s.Width <= Math.Max(_draft.Width, Sizes[0].Width)).Name}型";
         // 指定了天候就寫出來，字數和「外觀：」差不多
-        _look.Text = _draft.Sky != null && Skies.On(map) is var sky && sky != Weather.Usual ? $"{Maps.All[_draft.Look].Name}・{Skies.NameOf(sky)}" : $"外觀：{Maps.All[_draft.Look].Name}";
+        // 指定了「平常」也要寫出來，和沒指定（每局不同）分得開
+        _look.Text = _draft.Sky != null ? $"{Maps.All[_draft.Look].Name}・{Skies.NameOf(Skies.On(map))}" : $"外觀：{Maps.All[_draft.Look].Name}";
         if (_name.Text != _draft.Name && !_name.HasFocus()) _name.Text = _draft.Name;
     }
 
