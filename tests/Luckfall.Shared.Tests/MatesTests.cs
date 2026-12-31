@@ -116,6 +116,37 @@ public class MatesTests
         Assert.Equal(NetState.Rejected, net.Join("", token: mate.Token).Client.State);
     }
 
+    [Fact]
+    public void A_mate_who_dropped_just_before_the_move_cannot_come_back_either()
+    {
+        var net = new Net(backend: true, user: Guid.NewGuid());
+        NetClient first = net.Join("小明@ABCD").Client;
+        var (c, mate) = net.Join(Mates.Ticket(first.Token));
+        ulong token = mate.Token;
+        net.Leave(c);
+        net.Join("小明@ABCD");
+        Assert.Equal((NetState.Rejected, RejectReason.Moved), (first.State, first.Rejection));
+        Assert.Equal(NetState.Rejected, net.Join("", token: token).Client.State);
+    }
+
+    [Fact]
+    public void A_mate_who_dropped_before_the_leader_was_evicted_cannot_come_back()
+    {
+        var net = new Net();
+        NetClient host = net.Join("").Client, first = net.Join("").Client;
+        var (c, mate) = net.Join(Mates.Ticket(first.Token));
+        ulong token = mate.Token;
+        net.Tick(3);
+        net.Leave(c);
+        net.Tick(3);
+        host.Evict(first.Lobby!.Seats[first.Lobby.LocalSeat].Name);
+        net.Tick(3);
+        Assert.Equal(RejectReason.Evicted, first.Rejection);
+        // 這間房誰都能進來，但只能當新來的人，拿不回 2P 的座位
+        NetClient back = net.Join("", token: token).Client;
+        Assert.NotEqual(token, back.Token);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -415,6 +415,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     /// <summary>帶他們進來的人不在了，同一台電腦的人也一起離開。</summary>
     private void EvictMates(ulong leader)
     {
+        // 剛好斷線、還在等回來的也一樣不留，否則拿自己的憑證又坐回來
+        _away.RemoveAll(s => s.Leader == leader);
         foreach (Seat mate in _seats.Where(s => s.Leader == leader).ToArray())
         {
             // 打到一半時座位留著給電腦代打
