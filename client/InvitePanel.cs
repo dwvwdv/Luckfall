@@ -84,7 +84,7 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         _full = full;
         bool anyone = friends.Any(CanInvite);
         // 只在有沒有人可以邀請改變時換說明，才不會蓋掉剛按下的結果
-        if (full) Say($"房間已經坐滿 {MatchSim.MaxPlayers} 個人，有人離開才能再邀請", true);
+        if (full) Say(FullText, true);
         else if (_shown == null || turned || anyone != _shown.Any(CanInvite))
             Say(anyone ? $"按「邀請」，好友按「加入」就會到房號 {room}" : $"現在沒有能邀請的好友，按「{Handheld.GiveLabel("複製邀請")}」{(Handheld.Is ? "" : "傳給朋友")}也可以");
         _shown = friends;
@@ -95,14 +95,19 @@ public partial class InvitePanel(BackendClient backend, string room, string host
         foreach (Node child in _rows.GetChildren()) { _rows.RemoveChild(child); child.QueueFree(); }
         if (friends.Length == 0) _rows.AddChild(Ui.Centered("還沒有好友。離開房間後可以在「好友」加", 24, Palette.InkSoft));
         foreach (Friend friend in friends) _rows.AddChild(Row(friend));
-        if (focused != null) ((_rows.FindChild(focused, true, false) as Control) ?? _back).GrabFocus();
+        // 房間滿了時邀請鈕都藏起來，不能把焦點放回看不見的鈕上
+        if (focused != null) (_rows.FindChild(focused, true, false) is Control { Visible: true } again ? again : _back).GrabFocus();
     }
+
+    private static string FullText => $"房間已經坐滿 {MatchSim.MaxPlayers} 個人，有人離開才能再邀請";
 
     private void InviteAll() => Do(async () =>
     {
         int sent = 0;
         foreach (Friend f in _shown!.Where(CanInvite).ToArray())
         {
+            // 送到一半房間坐滿了，剩下的人進不來，不必再邀
+            if (Full()) break;
             // 有人剛好離線或解除好友，不影響其他人
             try { await backend.InviteFriend(f.Id, room, host, port, _closed.Token); }
             catch (BackendException) { continue; }
@@ -110,7 +115,8 @@ public partial class InvitePanel(BackendClient backend, string room, string host
             _invited.Add(f.Id);
             if (!_closed.IsCancellationRequested && _rows.FindChild("invite" + f.Id, true, false) is Button b) b.Text = "再邀一次";
         }
-        if (sent > 0) Say($"已邀請 {sent} 位好友，三分鐘內有效"); else Say("邀請沒有送出，請稍後再試", true);
+        if (Full()) Say(FullText, true);
+        else if (sent > 0) Say($"已邀請 {sent} 位好友，三分鐘內有效"); else Say("邀請沒有送出，請稍後再試", true);
     });
 
     /// <summary>離線或在別的房間裡的人看不到邀請；剛說不來的人，等邀請過期再問。</summary>
@@ -126,7 +132,8 @@ public partial class InvitePanel(BackendClient backend, string room, string host
             await backend.InviteFriend(f.Id, room, host, port, _closed.Token);
             _invited.Add(f.Id);
             if (IsInstanceValid(invite)) invite.Text = "再邀一次";
-            Say($"已邀請 {f.Name}，三分鐘內有效");
+            // 送出的時候房間剛好坐滿，他按了加入也進不來
+            Say(Full() ? FullText : $"已邀請 {f.Name}，三分鐘內有效", Full());
         });
         invite.Visible = !_full && CanInvite(f);
         return BackendMenu.Line(false, BackendMenu.Cell(f.Name, 226), BackendMenu.Cell(text, 200, color), new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new(0, 56) }, invite);
