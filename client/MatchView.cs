@@ -510,9 +510,11 @@ public partial class MatchView : Node2D
     {
         bool Got(EventKind kind) => events.Any(e => e.Kind == kind && e.PlayerId == id);
         bool Did(EventKind kind) => events.Any(e => e.Kind == kind && e.OtherId == id);
+        // 分身用的是本尊的編號，分身踩到的蠱罐離本尊很遠，本尊沒有被拖慢
+        bool Stepped() => events.Any(e => e.Kind == EventKind.TrapSprung && e.PlayerId == id && V(e.Pos).DistanceTo(V(_now.Players[id].Pos)) < 3 * ArenaMap.TileSize);
         return Got(EventKind.PlayerHit) ? (.9f, .3f)
             // 中蠱時不一定正看著自己的腳下
-            : Got(EventKind.TrapSprung) ? (.6f, .25f)
+            : Stepped() ? (.6f, .25f)
             : Got(EventKind.Warded) || Did(EventKind.PlayerHit) ? (.5f, .15f)
             : Did(EventKind.TrapSprung) || Bounced(id) ? (.4f, .12f)
             : null;
