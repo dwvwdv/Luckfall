@@ -105,10 +105,27 @@ public partial class NetSession(string host, int port, Settings settings, string
 
     private static int TitleId(Settings settings) => Math.Max(0, Titles.Worn.ToList().IndexOf(settings.Title));
 
-    /// <summary>在大廳換了裝扮，告訴同房的人。</summary>
+    /// <summary>在大廳換了裝扮，告訴同房的人。不在大廳時送不出去，回到大廳時由 <see cref="KeepDressed"/> 補送。</summary>
     public void Dress(Settings settings)
     {
-        if (Client.State == NetState.Lobby) Client.Dress(TitleId(settings), settings.Pal, settings.Dye, Career.Suits(settings));
+        if (Client.State != NetState.Lobby) return;
+        _sent = Attire(settings);
+        Client.Dress(_sent.Value.Title, _sent.Value.Pal, _sent.Value.Dye, _sent.Value.Suits);
+    }
+
+    /// <summary>最後一次送出的裝扮。</summary>
+    private (int Title, int Pal, int Dye, int Suits)? _sent;
+
+    private static (int Title, int Pal, int Dye, int Suits) Attire(Settings settings) => (TitleId(settings), settings.Pal, settings.Dye, Career.Suits(settings));
+
+    /// <summary>
+    /// 伺服器記的和現在穿的不一樣時補送一次：開局時、重連途中換了裝扮，或剛打完一局練成名家。
+    /// 送過同一套還不一樣（伺服器不收）就不再送，免得一直重送。
+    /// </summary>
+    public void KeepDressed(LobbySeat seat, Settings settings)
+    {
+        var now = Attire(settings);
+        if ((seat.Title, seat.Pal, seat.Dye, seat.Suits) != now && _sent != now) Dress(settings);
     }
 
     public NetClient Client => _client;
