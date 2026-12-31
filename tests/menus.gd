@@ -56,6 +56,10 @@ func _run() -> void:
 	await _open("稱號簿", "稱號簿")
 	for tab: String in ["稱號", "各職業成績", "場地絕活"]: await _open(tab, "稱號簿・" + tab)
 	await _check_feats_scroll()
+	# 清單最後一張已練熟，看絕活要寫出練熟與單局最多幾次
+	await _open("示範", "稱號簿・看絕活")
+	await _try_feats("稱號簿・看絕活", "已練熟")
+	await _back(1)
 	await _open("最近對局", "最近對局")
 	for tab: String in ["單機", "連線", "全部"]: await _open(tab, "最近對局・" + tab)
 	await _back(1)
@@ -79,6 +83,7 @@ func _run() -> void:
 	await _open("▶ 看謝幕", "闖關・謝幕")
 	await _back(2)
 	await _open("看絕活", "看絕活")
+	await _try_feats("看絕活", "單局最多使出")
 	await _back(1)
 	if not phone:
 		await _open("多人同機", "多人同機")
@@ -192,6 +197,34 @@ func _check_feats_scroll() -> void:
 	var foot := root.gui_get_focus_owner()
 	if not (foot is Button and foot.text == "完成"):
 		_fail("「稱號簿・場地絕活」最後一列往下沒走到底部按鈕")
+
+
+## 看絕活：寫出自己的進度；找到第一段後「重播這段」與「換一段」按得下去，按完焦點留在原處、方向鍵還走得到別的按鈕。
+func _try_feats(page: String, progress: String) -> void:
+	if not _has_label(root, progress): _fail("「%s」沒寫出進度「%s」" % [page, progress])
+	var skip: Button = null
+	for i: int in 60:
+		skip = _find("換一段")
+		if skip != null: break
+		await _wait(.25)
+	if skip == null:
+		_fail("「%s」一直找不到下一段，「換一段」按不下去" % page)
+		return
+	for text: String in ["換一段", "重播這段"]:
+		var button := _find(text)
+		if button == null:
+			_fail("「%s」的「%s」按不下去" % [page, text])
+			continue
+		button.grab_focus()
+		button.pressed.emit()
+		await _wait(.3)
+		if root.gui_get_focus_owner() != button: _fail("「%s」按了「%s」之後焦點跑掉了" % [page, text])
+		_check(page + "，按了" + text)
+
+
+func _has_label(node: Node, text: String) -> bool:
+	if node is Label and node.is_visible_in_tree() and text in node.text: return true
+	return node.get_children().any(func(c: Node) -> bool: return _has_label(c, text))
 
 
 func _find_scroll(node: Node) -> ScrollContainer:
