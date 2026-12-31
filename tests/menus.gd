@@ -128,8 +128,6 @@ func _run() -> void:
 
 	await _open("連線對戰", "連線對戰")
 	await _open("開房間", "大廳")
-	await _wait(1.5)
-	root.get_texture().get_image().save_png("/tmp/lobby_%s.png" % ("phone" if phone else "desk"))
 	if not phone:
 		await _open("加入 2P", "大廳，2P")
 		await _back(1)
