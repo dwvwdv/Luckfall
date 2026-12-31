@@ -108,9 +108,10 @@ public sealed class Feat
         if (_map.Passed(was.Pos, me.Pos)) _emerged = FreshTicks;
 
         while (_recent.Count > 0 && now.Tick - _recent.Peek() > BurstTicks) _recent.Dequeue();
-        int[] foes = [.. events.Where(e => e.Kind == EventKind.PlayerHit && e.OtherId == _me && e.PlayerId != _me && !(me.Team != Teams.None && me.Team == now.Players[e.PlayerId].Team)).Select(e => e.PlayerId).Distinct()];
-        foreach (int _ in foes) _recent.Enqueue(now.Tick);
-        bool done = foes.Any(id => rule.Tell(this, new(was, last.Players[id])));
+        GameEvent[] hits = [.. events.Where(e => e.Kind == EventKind.PlayerHit && e.OtherId == _me && e.PlayerId != _me && !(me.Team != Teams.None && me.Team == now.Players[e.PlayerId].Team)).DistinctBy(e => e.PlayerId)];
+        // 「接連」炸到：同一刻一炸炸到好幾個人只算一次
+        if (hits.Length > 0) _recent.Enqueue(now.Tick);
+        bool done = hits.Any(e => rule.Tell(this, new(was, Victim(last, e))));
         if (rule.Along != Along.Nothing)
         {
             _hit = done ? SameTicks : _hit - 1;
@@ -141,6 +142,13 @@ public sealed class Feat
             (_emerged, _hit, _along, _bouncing) = (0, 0, 0, false);
         }
         return done;
+    }
+
+    /// <summary>被炸到的人。他有分身在場時，快照裡那一格畫的可能是分身；炸中的是本尊，位置照炸中的地方。</summary>
+    private static PlayerView Victim(MatchSnapshot last, GameEvent hit)
+    {
+        PlayerView foe = last.Players[hit.PlayerId];
+        return last.Decoys.Any(d => d.OwnerId == hit.PlayerId) ? foe with { Pos = hit.Pos + new Vec2(0, PlayerMotion.Height / 2) } : foe;
     }
 
     private static bool Rising(in PlayerView p) => !p.OnGround && p.Vel.Y < 0;
