@@ -8,6 +8,9 @@ public static class Handheld
     /// <summary>在手機或平板上。電腦上加 --handheld 可以看手機版的介面。</summary>
     public static bool Is { get; } = OS.HasFeature("mobile") || OS.GetCmdlineUserArgs().Contains("--handheld");
 
+    /// <summary>真的跑在安卓上。--handheld 只換介面，更新與安裝還是走電腦的那套。</summary>
+    public static bool Android { get; } = OS.GetName() == "Android";
+
     /// <summary>左右兩側被瀏海或圓角吃掉多寬，以介面的單位計。</summary>
     public static (float Left, float Right) SafeSides(Viewport view)
     {
