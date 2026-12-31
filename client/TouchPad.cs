@@ -143,12 +143,15 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
     /// </summary>
     public static bool TakeStolen()
     {
-        bool was = _stolen;
+        // 只算剛剛被拿走的：系統拿走手勢時馬上就會送返回，過了一陣子才按的返回是另一回事
+        bool was = _stolen && Time.GetTicksMsec() - _stolenAt < StolenMs;
         _stolen = false;
         return was;
     }
 
     private static bool _stolen;
+    private static ulong _stolenAt;
+    private const ulong StolenMs = 1000;
 
     /// <summary>每個 tick 呼叫：手上的特殊爆竹、技能還剩幾成冷卻，以及人是不是站著。</summary>
     public void Refresh(Trick trick, float cooling, bool standing) => (_trick, _cooling, _standing) = (trick, cooling, standing);
@@ -204,7 +207,7 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
         {
             case InputEventScreenTouch { Pressed: true } t: Press(t.Index, t.Position - GlobalPosition); break;
             case InputEventScreenTouch t:
-                _stolen |= t.Canceled && !watching && (t.Index == _stick || _fingers.ContainsKey(t.Index));
+                if (t.Canceled && !watching && (t.Index == _stick || _fingers.ContainsKey(t.Index))) (_stolen, _stolenAt) = (true, Time.GetTicksMsec());
                 Lift(t.Index);
                 break;
             case InputEventScreenDrag d: Slide(d.Index, d.Position - GlobalPosition); break;
