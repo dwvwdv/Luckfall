@@ -164,7 +164,11 @@ public partial class PalBook(Settings settings, Action? changed = null) : Panel
         _suit.Text = _wins < Titles.MasteryWins ? $"名家裝 {_wins}/{Titles.MasteryWins} 勝" : settings.Suit ? "換回便服" : "穿名家裝";
         _me.Cheer();
         (_kept, _keep.Text) = (null, "存成名片");
+        _changes++;
     }
+
+    /// <summary>換過幾次裝扮；拍名片途中又換了，拍到的就不是現在的樣子。</summary>
+    private int _changes;
 
     private async void Keep()
     {
@@ -174,9 +178,12 @@ public partial class PalBook(Settings settings, Action? changed = null) : Panel
             return;
         }
         _keep.Disabled = true;
+        int before = _changes;
         Image shot = await NameCard.Take(this, settings);
         if (!IsInstanceValid(this) || !IsInsideTree()) return;
         _keep.Disabled = false;
+        // 拍的時候又換了顏色或跟班，這張不算，按鈕照舊是「存成名片」
+        if (_changes != before) return;
         _kept = Keepsake.Write(shot);
         if (_kept != null) Handheld.ShowInAlbum(_kept);
         _keep.Text = _kept == null ? "存不進去" : Handheld.Is ? "傳給朋友" : "開啟資料夾";
