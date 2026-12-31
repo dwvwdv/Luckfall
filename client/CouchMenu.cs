@@ -331,7 +331,8 @@ public partial class CouchMenu(Settings settings) : Panel
             Seat(true);
             return;
         }
-        if (e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.Back } back && !back.IsEcho() && BackFree)
+        // 有人邀請時 Back 是加入鍵，讓給邀請卡
+        if (e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.Back } back && !back.IsEcho() && BackFree && !(FriendWatch.Offering && PlayerInput.IsJoin(e)))
         {
             GetViewport().SetInputAsHandled();
             OpenTwist();
