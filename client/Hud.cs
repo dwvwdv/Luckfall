@@ -54,7 +54,9 @@ public partial class Hud : CanvasLayer
     /// <summary>這個人帶著的跟班，沒帶是 0。</summary>
     public Func<int, int> PalOf { private get; init; } = _ => 0;
     /// <summary>這一局剛得到的跟班。</summary>
-    public int[] Joined { get; set; } = [];
+    private int[] Joined { get; set; } = [];
+    /// <summary>這一局剛解鎖的跟班。結算記下新稱號之後才問，收集稱號解鎖的那隻才會在同一局說出來。</summary>
+    public Func<int[]>? FreshPals { private get; set; }
     /// <summary>這一局剛做完的今日差事，沒有就是空字串。</summary>
     public string Errand { get; set; } = "";
     /// <summary>單機連著幾局太輕鬆或太難時，建議換成哪一種電腦。</summary>
@@ -729,6 +731,8 @@ public partial class Hud : CanvasLayer
         rivals.AddChild(podium);
         string own = titles[_localId];
         bool debut = own != "" && !Watching && !Couch && !Drafting && !Instant && TitleBook.Keep(own);
+        // 只問一次：問過的跟班就不算新的了
+        if (FreshPals is { } ask) (Joined, FreshPals) = (ask(), null);
         string news = string.Join("、", ((string[])[Mastered, debut ? own : ""]).Where(t => t != ""));
         Label fresh = Ui.Centered("", 24, Palette.Cinnabar), tip = Ui.Centered("", 24, Palette.Jade);
         List<Label> told = [];
