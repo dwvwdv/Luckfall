@@ -248,6 +248,8 @@ public partial class SoloMenu(Settings settings) : Panel
         bool skip = settings.Skipped.Add(name);
         if (!skip) settings.Skipped.Remove(name);
         _places[settings.Map].Skipped = skip;
+        // 手機上可能直接把遊戲滑掉，不會經過「返回」或「開始」
+        settings.Save();
         ShowEdit();
         _blurb.Text = skip ? "選「隨機」時不會再抽到這張" : "選「隨機」時又會抽到這張了";
     }
