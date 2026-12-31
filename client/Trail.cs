@@ -109,7 +109,8 @@ public sealed class Trail
     public string Onward(bool passed) => Over ? "重新闖關" : passed ? "下一關" : "再試一次";
 
     public static string Goal(int need) => need == 1 ? "第 1 名" : $"前 {need} 名";
-    public static string Tell(int stage) => $"{BotTuning.All[(int)Stages[stage].Level].Name}電腦，{Goal(Stages[stage].Need)}";
+    /// <summary>這一關怎麼算過：只寫「前 4 名」看起來像在說對手。</summary>
+    public static string Tell(int stage) => $"{BotTuning.All[(int)Stages[stage].Level].Name}電腦，{Goal(Stages[stage].Need)}過關";
 
     private void Save()
     {
