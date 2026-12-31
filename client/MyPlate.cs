@@ -38,7 +38,7 @@ public partial class MyPlate(Settings settings) : PanelContainer
         _name.Text = settings.PlayerName;
         _worn = settings.Title;
         _title.Text = _worn == "" ? "換裝扮" : _worn;
-        _badge.Texture = Flourish.Picture(_worn).Texture;
+        _badge.Texture = Flourish.Texture(_worn);
         _badge.Visible = Flourish.Of(_worn) != null;
     }
 }

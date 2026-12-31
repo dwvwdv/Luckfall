@@ -99,8 +99,13 @@ func _run() -> void:
 			await _unplug()
 			_check("手把斷線")
 			await _open("繼續", "對局")
+			if phone:
+				await _killed()
+				_check("接回打到一半的對局")
+				await _open("繼續", "對局")
 		await _settled("結算" + kind)
 		await _open("走勢", "走勢" + kind)
+		await _open("炸點", "炸點" + kind)
 		await _open("名次", "結算" + kind)
 		await _open("換職業或場地", "單機對戰")
 	await _back(1)
@@ -111,6 +116,15 @@ func _run() -> void:
 		await _open("加入 2P", "大廳，2P")
 		await _back(1)
 		await _open("2P：", "大廳，2P 已加入")
+		await _start(5)
+		_check("大廳，三人同機")
+		if _find("3P 離開") == null: _fail("手把按 Start，3P 沒有加入")
+		await _start(6)
+		_check("大廳，四人同機")
+		if _find("4P 離開") == null: _fail("手把按 Start，4P 沒有加入")
+		await _start(5)
+		if _find("4P 離開") != null or _find("3P 離開") == null: _fail("3P 離開後，4P 沒有遞補")
+		await _open("3P 離開", "大廳，2P 還在")
 		await _open("2P 離開", "大廳")
 	for twist: String in TWISTS:
 		await _open("玩法：", "大廳，選玩法")
@@ -273,6 +287,30 @@ func _unplug() -> void:
 		await _wait(.05)
 	Input.joy_connection_changed.emit(0, false)
 	await _wait(.3)
+
+
+## 這支手把按一下 Start。
+func _start(device: int) -> void:
+	for down: bool in [true, false]:
+		var press := InputEventJoypadButton.new()
+		press.device = device
+		press.button_index = JOY_BUTTON_START
+		press.pressed = down
+		Input.parse_input_event(press)
+		await _wait(.05)
+	await _wait(.5)
+
+
+## 手機在背景把遊戲收掉，再打開要接著打。
+func _killed() -> void:
+	root.propagate_notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	await _wait(.2)
+	reload_current_scene()
+	for i in 100:
+		await _wait(.1)
+		if _find("繼續") != null: return
+	print("沒有接回對局")
+	_failed = true
 
 
 ## 疊在最上面的那一頁優先，所以從後面找起。

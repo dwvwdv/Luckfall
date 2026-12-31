@@ -181,7 +181,7 @@ public partial class SoloMenu(Settings settings) : Panel
 
     private Button MapButton(int index, ButtonGroup group)
     {
-        var thumb = new MapCard.Thumb(2, 26) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", ArenaStore.Daily => "今", < -1 => "+", _ => "?" }, Seal = Seal(index), Skilled = index >= 0 && _feats.Contains(Maps.All[index].Name), Expert = index >= 0 && _experts.Contains(Maps.All[index].Name), Call = index < 0 ? "" : Maps.All[index].Name == _feast?.Map ? _feast.Name : Maps.All[index] == _wanted ? "差事" : "" };
+        var thumb = new MapCard.Thumb(2, 26) { Position = new(4, 4), Mark = index switch { ArenaStore.Fresh => "新", ArenaStore.Daily => "今", < -1 => "+", _ => "?" }, Seal = Seal(index), Skilled = index >= 0 && _feats.Contains(Maps.All[index].Name), Expert = index >= 0 && _experts.Contains(Maps.All[index].Name), Reason = index < 0 ? "" : Maps.All[index].Name == _feast?.Map ? _feast.Name : Maps.All[index] == _wanted ? "差事" : "" };
         thumb.Show(index >= 0 ? Maps.All[index] : ArenaStore.Slot(index) is { } slot ? _own[slot]?.Build() : null);
         if (ArenaStore.Slot(index) is { } own) _cells[own] = thumb;
         if (index == ArenaStore.Daily) _todayCell = thumb;

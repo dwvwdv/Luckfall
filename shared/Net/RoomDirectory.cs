@@ -29,8 +29,10 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
     /// 完全不擋的話，改個名字就能立刻回來。
     /// </summary>
     public const int AddressBarTicks = 15 * MatchConfig.TickRate;
-    /// <summary>全員離線後保留多久，讓人有時間重連。</summary>
-    public const int KeepEmptyTicks = 60 * MatchConfig.TickRate;
+    /// <summary>全員離線後保留多久。手機切出去接電話、回訊息常超過一分鐘，自己和電腦打時房裡就沒有別人了。</summary>
+    public const int KeepEmptyTicks = 180 * MatchConfig.TickRate;
+    /// <summary>伺服器等著關閉時只留這麼久，不讓沒人的房間拖住更新。</summary>
+    public const int KeepClosingTicks = 60 * MatchConfig.TickRate;
     /// <summary>房間開滿時，離線超過這麼久的空房可以先讓給新的人。比客戶端自動重連的間隔長。</summary>
     public const int ReclaimTicks = 10 * MatchConfig.TickRate;
     private const int RefuseTicks = 15;
@@ -224,7 +226,7 @@ public sealed class RoomDirectory(HostConfig config, int maxRooms, ulong seed)
             room.Bars.RemoveAll(b => _now >= b.Until);
             room.EmptyTicks = room.Host.HumanCount > 0 ? 0 : room.EmptyTicks + 1;
             // 大廳裡離線的人，座位由 MatchHost 決定留多久；都沒有了就不必等
-            bool keep = room.Host.Sim != null ? room.EmptyTicks < KeepEmptyTicks : !Closing && (room.Host.Expecting || room.EmptyTicks < RefuseTicks * 2);
+            bool keep = room.Host.Sim != null ? room.EmptyTicks < (Closing ? KeepClosingTicks : KeepEmptyTicks) : !Closing && (room.Host.Expecting || room.EmptyTicks < RefuseTicks * 2);
             if (keep) continue;
             Close(room);
         }

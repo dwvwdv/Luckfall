@@ -406,6 +406,13 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
   assert.deepEqual(sides((await b.rpc("history", { skip: 0 })).body.matches).sort(), sides(mine).sort());
   assert.equal((await a.rpc("match_detail", { matchId: his.recent[0].matchId })).body.players.length, his.recent[0].players, "同場的那一局點得開");
   assert.equal((await a.rpc("friend_profile", { id: c.id })).status, 403, "不是好友看不到");
+  // 單機的成績由玩家自己送來，只有好友看得到；格式不對的不收，也不影響名單
+  const solo = async () => (await a.rpc("friend_profile", { id: b.id })).body.solo;
+  assert.equal(await solo(), null);
+  for (const [sent, kept] of [[{ trail: 9, titles: 12, feats: 30, extra: "x" }, 9], [{ trail: -1, titles: 1, feats: 1 }, 9], ["x", 9], [undefined, 9], [{ trail: 8, titles: 12, feats: 30 }, 8]]) {
+    assert.equal((await b.rpc("friends", { solo: sent })).status, 200);
+    assert.deepEqual(await solo(), { trail: kept, titles: 12, feats: 30 });
+  }
   assert.equal((await b.rpc("friend_remove", { id: a.id })).status, 200);
   assert.deepEqual([(await list(a)).friends, (await list(b)).friends], [[], []]);
   const auth = { Authorization: `Bearer ${a.token}` };

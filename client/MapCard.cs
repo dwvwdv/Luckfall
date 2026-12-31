@@ -114,7 +114,7 @@ public static partial class MapCard
         /// <summary>絕活練熟了，章換成金色。</summary>
         public bool Expert { private get; set { field = value; QueueRedraw(); } }
         /// <summary>今天為什麼該去這張場地：「差事」或節日名，左下角蓋章；沒有就不蓋。</summary>
-        public string Call { private get; init; } = "";
+        public string Reason { private get; init; } = "";
         /// <summary>選「隨機」時不會抽到，畫淡一點，右下角蓋章。</summary>
         public bool Skipped { get; set { field = value; QueueRedraw(); } }
 
@@ -171,7 +171,7 @@ public static partial class MapCard
             }
             if (Seal != "") Stamp(Seal, new(Frame.X - 16, 2), Palette.Cinnabar);
             if (Skilled) Stamp("絕", new(2, 2), Expert ? Palette.Gold : Palette.Jade);
-            if (Call != "") Stamp(Call, new(2, Frame.Y - 16), Palette.Cinnabar);
+            if (Reason != "") Stamp(Reason, new(2, Frame.Y - 16), Palette.Cinnabar);
         }
 
         private void Stamp(string text, Vector2 at, Color color)

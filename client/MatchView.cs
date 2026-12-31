@@ -236,6 +236,15 @@ public partial class MatchView : Node2D
     /// <summary>重播結束後把鏡頭拿回來。</summary>
     public void Focus() => _camera.MakeCurrent();
 
+    /// <summary>快轉用：只記結算要說的次數，不演特效也不出聲。</summary>
+    public void Skim(MatchSnapshot next, IReadOnlyList<GameEvent> events)
+    {
+        if (!next.Works.Select(w => w.Site).SequenceEqual(_now.Works.Select(w => w.Site))) _ripples.Ground = _ground = next.Ground(_map);
+        _prev = _now = next;
+        KeepGrudge(events);
+        if (next.Phase == MatchPhase.Playing) _dodges.Advance(_ground, next, events, _localId);
+    }
+
     public void Advance(MatchSnapshot next, IReadOnlyList<GameEvent> events)
     {
         _bombPrev.Clear();
@@ -538,6 +547,10 @@ public partial class MatchView : Node2D
 
     private static (int, int)? Most(int[] hits) => hits.Max() is var top and > 1 ? (Array.IndexOf(hits, top), top) : null;
 
+    private readonly List<(Vec2 Pos, int By, int On)> _spots = [];
+    /// <summary>這一局每次命中的位置，結算的「炸點」用。</summary>
+    public IReadOnlyList<(Vec2 Pos, int By, int On)> Spots => _spots;
+
     private void KeepGrudge(IReadOnlyList<GameEvent> events)
     {
         _avenged = false;
@@ -546,6 +559,7 @@ public partial class MatchView : Node2D
         {
             if (e.Kind == EventKind.DecoyGone && e.PlayerId == _localId && e.OtherId >= 0 && e.OtherId != _localId
                 && (!_now.Teamed || _now.Players[_localId].Team != _now.Players[e.OtherId].Team)) Fooled++;
+            if (e.Kind == EventKind.PlayerHit) _spots.Add((e.Pos, e.OtherId, e.PlayerId));
             if (e.Kind != EventKind.PlayerHit || e.OtherId < 0 || e.OtherId == e.PlayerId) continue;
             _blows[e.OtherId, e.PlayerId]++;
             if (e.PlayerId == _localId) _hitBy[e.OtherId]++;

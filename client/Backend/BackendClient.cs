@@ -68,7 +68,11 @@ public sealed record Versus(long Time, int Map, int Mine, int His, string? Match
 /// <summary>好友的總戰績與各職業戰績。</summary>
 /// <param name="Recent">最近幾次同場，新的在前；舊版後端沒有這項。</param>
 /// <param name="Together">舊版後端沒有這項。</param>
-public sealed record FriendProfile(PlayerStats Stats, JobStats[] Jobs, Versus[]? Recent = null, Together? Together = null);
+/// <param name="Solo">舊版後端或他還沒更新時沒有這項。</param>
+public sealed record FriendProfile(PlayerStats Stats, JobStats[] Jobs, Versus[]? Recent = null, Together? Together = null, SoloMarks? Solo = null);
+
+/// <summary>單機的成績：闖關最多過幾關、得過幾種稱號、學會幾張場地的絕活。只給好友看。</summary>
+public sealed record SoloMarks(int Trail, int Titles, int Feats);
 
 /// <summary>一起打完的局數，不列入戰績的也算；其中同隊幾局、贏幾局。</summary>
 public sealed record Together(int Matches, int Allied, int Won);
@@ -276,8 +280,9 @@ public sealed class BackendClient
     /// <summary>告訴好友我幾點會來，null 是不約了。</summary>
     public Task Plan(DateTimeOffset? time, CancellationToken cancel = default) => Guard(() => Call<object>("plan", new { time = time?.ToUnixTimeSeconds() ?? 0 }, cancel));
 
-    public Task<FriendList> Friends(bool inRoom = false, CancellationToken cancel = default, bool searching = false) =>
-        Guard(() => Call<FriendList>("friends", new { inRoom, searching, version = Wire.Version }, cancel));
+    /// <param name="solo">順便送出單機的成績，好友才比得到。</param>
+    public Task<FriendList> Friends(bool inRoom = false, CancellationToken cancel = default, bool searching = false, SoloMarks? solo = null) =>
+        Guard(() => Call<FriendList>("friends", new { inRoom, searching, version = Wire.Version, solo }, cancel));
 
     /// <summary>用代碼送出好友邀請。</summary>
     public Task<Asked> AddFriend(string code, CancellationToken cancel = default) => Guard(() => Call<Asked>("friend_add", new { code }, cancel));

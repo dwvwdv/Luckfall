@@ -44,6 +44,8 @@ public partial class Hud : CanvasLayer
     /// <summary>離開前該知道的事，沒有就是空字串。</summary>
     /// <summary>打開邀請好友的那一頁；沒有好友可邀的對局是 null。</summary>
     public Func<InvitePanel>? Invite { private get; init; }
+    /// <summary>身邊的人也下場，接手一個電腦；現在不能加時是 null。</summary>
+    public Func<(string Text, Action Pressed)?>? Bring { private get; init; }
     public Func<string> LeaveNote { private get; init; } = () => "";
     /// <summary>這場會送到後端，結算時留一行給 <see cref="ShowRecord"/>。</summary>
     public bool Recorded { private get; init; }
@@ -55,6 +57,10 @@ public partial class Hud : CanvasLayer
     public int[] Joined { get; set; } = [];
     /// <summary>這一局剛做完的今日差事，沒有就是空字串。</summary>
     public string Errand { get; set; } = "";
+    /// <summary>單機連著幾局太輕鬆或太難時，建議換成哪一種電腦。</summary>
+    public BotLevel? Advice { get; set; }
+    /// <summary>照建議換電腦再打一局。</summary>
+    public event Action<BotLevel>? LevelRequested;
     private Label? _record;
     /// <summary>那行最寬多少，紙牌才不會比排行表撐得更寬。</summary>
     private const float RecordWidth = 1120;
@@ -95,6 +101,8 @@ public partial class Hud : CanvasLayer
     public bool Instant { get; init; }
     /// <summary>這一局的最佳一炸，與播放它的方法；播完才翻結算。</summary>
     public Highlight? Highlight { get; init; }
+    /// <summary>這一局每次命中的位置，誰炸誰。</summary>
+    public Func<IReadOnlyList<(Vec2 Pos, int By, int On)>> Spots { private get; init; } = () => [];
     /// <summary>這局最常炸自己與最常被自己炸的人。</summary>
     public Func<((int Id, int Times)? By, (int Id, int Times)? On)>? Rivals { get; init; }
     /// <summary>這局驚險閃過幾次；太少就不值得寫。</summary>
@@ -265,7 +273,7 @@ public partial class Hud : CanvasLayer
         if (drawn != null || Untried)
         {
             // 認識新職業時旁邊站著立繪，只取上半身，牌子才不會太高
-            AtlasTexture bust = Art.Standing(first.Players[localId].Profession);
+            AtlasTexture bust = Art.Standing(first.Players[localId].Profession, Palette.Suited(localId, first.Players[localId].Profession));
             bust.Region = new(bust.Region.Position, new(96, 62));
             parts.Insert(0, Ui.Plate(Ui.Picture(bust, 2), "inset", 6));
             about.Alignment = BoxContainer.AlignmentMode.Center;
@@ -416,6 +424,21 @@ public partial class Hud : CanvasLayer
         return string.Join(tight ? "　　" : "　　　", parts);
     }
 
+    /// <summary>快轉用：只記走勢與時間。</summary>
+    public void Skim(MatchSnapshot s)
+    {
+        _ticksLeft = s.TicksLeft;
+        string clock = Clock(s);
+        if (clock == _timer.Text && _trace.Count > 0) return;
+        if (s.Phase == MatchPhase.Playing) Trace(s);
+        _timer.Text = clock;
+    }
+
+    private static int Seconds(MatchSnapshot s) => (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
+    /// <summary>最後十秒直接在時鐘牌上放大倒數，不擋住場上的人。</summary>
+    private static bool Closing(MatchSnapshot s) => s.Phase == MatchPhase.Playing && Seconds(s) <= 10;
+    private static string Clock(MatchSnapshot s) => Closing(s) ? $"{Seconds(s)}" : $"{Seconds(s) / 60}:{Seconds(s) % 60:00}";
+
     public void Refresh(MatchSnapshot s)
     {
         string help = Help();
@@ -423,10 +446,9 @@ public partial class Hud : CanvasLayer
         if (_help.Text != help) { _help.Text = help; _strip.ResetSize(); }
         _strip.Visible = !Rewatching && (_overlay != null || Watching || News != null || ++_refreshes < HelpTicks && !PlayerInput.UsingTouch);
         _over = s.Phase == MatchPhase.Finished;
-        int seconds = (s.TicksLeft + MatchConfig.TickRate - 1) / MatchConfig.TickRate;
-        // 最後十秒直接在時鐘牌上放大倒數，不擋住場上的人
-        bool closing = s.Phase == MatchPhase.Playing && seconds <= 10;
-        string clock = closing ? $"{seconds}" : $"{seconds / 60}:{seconds % 60:00}";
+        int seconds = Seconds(s);
+        bool closing = Closing(s);
+        string clock = Clock(s);
         if (closing && clock != _timer.Text) _tick = 1;
         if (s.Phase == MatchPhase.Playing && (clock != _timer.Text || _trace.Count == 0)) Trace(s);
         if (s.Phase == MatchPhase.Playing && seconds == RushSeconds && _timer.Text == "0:31") Praise("最後三十秒！");
@@ -738,13 +760,15 @@ public partial class Hud : CanvasLayer
         Button? keep = KeepButton();
         if (keep != null) rivals.AddChild(keep);
         // 只對自己有用的，存成圖片時藏起來
+        Button? advise = null;
         Control[] extra = keep != null ? [tip, keep] : [tip];
         Trace(s);
         int me = s.Teamed ? side - 1 : _localId;
         var chart = new LuckChart(_trace, (_traceFrom - s.TicksLeft) / MatchConfig.TickRate,
             s.Teamed ? [("紅隊", Palette.Team(Teams.Red)), ("藍隊", Palette.Team(Teams.Blue))] : [.. s.Players.Select(p => (p.Name, Palette.Players[p.Id]))],
             Watching ? -1 : me) { Visible = false };
-        HBoxContainer board = Ui.Row(rivals, table, chart);
+        var spots = new BlastChart(_map, Spots(), Watching ? [] : Couch ? [.. Us.Select((id, seat) => (id, $"{seat + 1}P"))] : [(_localId, "")]) { Visible = false };
+        HBoxContainer board = Ui.Row(rivals, table, chart, spots);
         board.AddThemeConstantOverride("separation", 36);
         box.AddChild(board);
         // 自己或自己這隊贏了才灑，和其他名次的結算分得開
@@ -768,21 +792,32 @@ public partial class Hud : CanvasLayer
             _settled = true;
             tally.Visible = s.Teamed;
             if (!Online && _record != null) _record.Text = _recordText;
+            if (advise != null) advise.Visible = true;
             ShowNews();
             if (tip.Visible || fresh.Visible) Stamp(fresh, tip);
             Audio.Instance?.Home();
             Audio.Instance?.Play(mineToo ? Audio.Sound.Victory : Audio.Sound.Settled);
         };
-        if (Recorded || Online || _recordText != "") box.AddChild(_record = Ui.Centered("", 24, Palette.Jade));
+        if (Recorded || Online || _recordText != "") _record = Ui.Centered("", 24, Palette.Jade);
+        // 紀錄太長時同一行放不下按鈕，這次就不提
+        if (Advice is { } level && _record != null && _record.GetThemeDefaultFont().GetStringSize(_recordText, fontSize: 24).X < RecordWidth - 360)
+        {
+            // 名次揭曉後才出現，不會先說出打得好不好
+            advise = Ui.Small($"換「{BotTuning.All[(int)level].Name}」電腦再打", () => LevelRequested?.Invoke(level));
+            advise.Visible = false;
+            box.AddChild(Ui.Row(_record, advise));
+        }
+        else if (_record != null) box.AddChild(_record);
         Button flip = null!;
         flip = Ui.Button("走勢", () =>
         {
             // 還在揭曉時先不給看，免得說出輸贏
             if (!shown) return;
-            // 兩頁一樣大，紙牌才不會跳動
-            if (table.Visible) chart.CustomMinimumSize = table.Size;
-            (table.Visible, chart.Visible) = (!table.Visible, !chart.Visible);
-            flip.Text = chart.Visible ? "名次" : "走勢";
+            // 三頁一樣大，紙牌才不會跳動
+            if (table.Visible) chart.CustomMinimumSize = spots.CustomMinimumSize = table.Size;
+            // 名次、走勢、炸點輪流；按鈕寫的是下一頁
+            (table.Visible, chart.Visible, spots.Visible) = (spots.Visible, table.Visible, chart.Visible);
+            flip.Text = table.Visible ? "走勢" : chart.Visible ? "炸點" : "名次";
         });
         // 五顆按鈕並排，字少的這顆縮窄才放得進紙牌
         flip.CustomMinimumSize = new(130, 0);
@@ -903,7 +938,7 @@ public partial class Hud : CanvasLayer
                 Ui.Button(Drafting ? "繼續改場地" : Trail is { } trail ? trail.Pair ? "換職業或玩法" : "闖關路線" : "換職業或場地", () => SetupRequested?.Invoke()),
                 Ui.Button("回主選單", () => MenuRequested?.Invoke()),
                 flip, save);
-            _keepsake = new(box, row, save) { Name = Settings.PlayerName, Hide = extra, Ready = () => shown, Place = Place, Film = film };
+            _keepsake = new(box, row, save) { Name = Settings.PlayerName, Hide = advise != null ? [.. extra, advise] : extra, Ready = () => shown, Place = Place, Film = film };
         }
     }
 
@@ -1236,6 +1271,9 @@ public partial class Hud : CanvasLayer
     }
 
     /// <param name="why">不是自己按的暫停，說明原因。</param>
+    /// <summary>正在快轉回上次打到的地方，這時沒有什麼可按。</summary>
+    public void ShowCatchUp() => OpenOverlay().AddChild(Ui.Centered("接回剛才那一局…", 48, Palette.Ink));
+
     public void ShowPause(string why = "")
     {
         VBoxContainer box = OpenOverlay();
@@ -1258,6 +1296,7 @@ public partial class Hud : CanvasLayer
         HBoxContainer more = Ui.Row(Ui.Small("設定", () => _overlay!.AddChild(new OptionsMenu(Settings))), Ui.Small("玩法說明", () => _overlay!.AddChild(new RulesMenu())));
         // 晚到的朋友接手電腦就能一起玩，不必等回大廳
         if (Invite is { } invite) more.AddChild(Ui.Small("邀請好友", () => _overlay!.AddChild(invite())));
+        if (Bring?.Invoke() is { } bring) more.AddChild(Ui.Small(bring.Text, bring.Pressed));
         foreach (Button button in more.GetChildren().Cast<Button>()) button.CustomMinimumSize = new(200, 0);
         box.AddChild(more);
     }

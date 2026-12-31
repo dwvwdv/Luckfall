@@ -63,6 +63,7 @@ for (const f of [waiting, inviter, away, planner, playing, asking]) {
   if (f !== asking) await me.rpc("friend_accept", { id: f.id });
 }
 await me.rpc("friend_add", { id: asked.id });
+await away.rpc("friends", { solo: { trail: 9, titles: 28, feats: 38 } });
 const hour = 3600, soon = (Math.floor(Date.now() / 1000 / hour) + 30) * hour;
 await planner.rpc("plan", { time: soon });
 await me.rpc("plan", { time: soon + hour });

@@ -10,6 +10,8 @@ public sealed class AccountFile
 {
     private const string Path = "user://account.cfg";
     private const string LocalUrl = "http://127.0.0.1:7350";
+    /// <summary>官方伺服器，沒有選過別台的人就連這裡。從原始碼執行時是 null：開發與自動測試不該在上面留下帳號。</summary>
+    private static readonly string? Official = OS.HasFeature("editor") ? null : "https://luckfall.lazyrhythm.com";
     public string Url { get; private set; } = LocalUrl;
     public string DeviceId { get; private set; } = NewDeviceId();
     /// <summary>沒有人指定過伺服器在哪裡。</summary>
@@ -21,6 +23,7 @@ public sealed class AccountFile
     private Godot.Collections.Dictionary<string, string> _names = [], _notices = [];
     /// <summary>執行檔旁的 server.cfg 指定的伺服器，沒有就是 null。</summary>
     private static readonly string? Bundled = ReadBundled();
+    private static string Default => Bundled ?? Official ?? LocalUrl;
     /// <summary>上次提醒綁定信箱時打了幾場。</summary>
     private int _reminded;
 
@@ -29,8 +32,8 @@ public sealed class AccountFile
     /// <summary>不讀也不存檔的一次性帳號，供自動測試在同一台電腦開多個客戶端。</summary>
     public static AccountFile Temporary(string url) => new() { Url = url, _temporary = true };
 
-    /// <summary>可以選的伺服器：登入過的、server.cfg 指定的，以及現在這台。順序固定，換來換去時位置不會跳。</summary>
-    public IEnumerable<string> Servers => _known.Keys.Concat(Bundled is { } b ? [b] : (string[])[]).Concat(Unconfigured ? (string[])[] : [Url]).Distinct().Order(StringComparer.Ordinal);
+    /// <summary>可以選的伺服器：登入過的、server.cfg 指定的、官方的，以及現在這台。順序固定，換來換去時位置不會跳。</summary>
+    public IEnumerable<string> Servers => _known.Keys.Concat(new[] { Bundled, Official }.OfType<string>()).Concat(Unconfigured ? (string[])[] : [Url]).Distinct().Order(StringComparer.Ordinal);
 
     /// <summary>整理成固定寫法，同一台才不會因為大小寫或結尾的斜線被當成兩台；只填網域會補上 https://。看不懂時是 null。</summary>
     public static string? Clean(string typed)
@@ -58,7 +61,7 @@ public sealed class AccountFile
     }
 
     /// <summary>這台取的名字，沒有就是空白。</summary>
-    public string NameOf(string url) => _names.TryGetValue(url, out string? name) ? name : "";
+    public string NameOf(string url) => _names.TryGetValue(url, out string? name) ? name : url == Official ? "官方伺服器" : "";
 
     /// <summary>登入成功，記住這台、這組編號與它的名字。</summary>
     /// <returns>還沒看過的公告；沒有就是 null。</returns>
@@ -88,8 +91,8 @@ public sealed class AccountFile
     /// <summary>在那台登入過的裝置編號；沒登入過是 null。只能送給那台。</summary>
     public string? DeviceAt(string url) => _known.TryGetValue(url, out string? id) ? id : null;
 
-    /// <summary>server.cfg 指定的會一直在清單上，現在這台要先換走。</summary>
-    public bool CanForget(string url) => url != Url && url != Bundled;
+    /// <summary>官方與 server.cfg 指定的會一直在清單上，現在這台要先換走。</summary>
+    public bool CanForget(string url) => url != Url && url != Bundled && url != Official;
 
     /// <summary>忘掉一台伺服器。那裡的帳號沒綁信箱的話就登不回去了。</summary>
     public void Forget(string url)
@@ -125,7 +128,7 @@ public sealed class AccountFile
         {
             // 讀不懂的那份留著，沒綁信箱的人還有機會從裡面找回編號
             if (Godot.FileAccess.FileExists(Path)) DirAccess.CopyAbsolute(Path, Path + ".bad");
-            a.Url = Bundled ?? LocalUrl;
+            a.Url = Default;
             a.Save();
             return a;
         }
@@ -138,16 +141,16 @@ public sealed class AccountFile
         string id = file.GetValue("backend", "device", "").AsString();
         bool usable = Guid.TryParse(id, out _);
         if (usable) a.DeviceId = id;
-        // 還沒選過伺服器的人，之後拿到 server.cfg 也會用上。1.0.7 以前在那裡用的就是檔案裡這組編號
-        if (a.Unconfigured && Bundled != null)
+        bool untried = file.GetValue("backend", "untried", false).AsBool(), moved = a.Unconfigured && Default != LocalUrl;
+        // 還沒選過伺服器的人，之後拿到 server.cfg 或有了官方伺服器也會用上。1.0.7 以前在 server.cfg 那台用的就是檔案裡這組編號
+        if (moved)
         {
-            a.Url = Bundled;
-            if (a._known.TryGetValue(Bundled, out string? device)) a.DeviceId = device;
-            a.Save();
+            (a.Url, untried) = (Default, Bundled == null);
+            if (a._known.TryGetValue(a.Url, out string? device)) a.DeviceId = device;
         }
-        else if (!usable) a.Save();
         // 1.0.7 以前沒把現在這台放進清單；不補上的話，換走後就找不回這個帳號
-        if (!a.Unconfigured) a._known.TryAdd(a.Url, a.DeviceId);
+        if (!a.Unconfigured && !untried) a._known.TryAdd(a.Url, a.DeviceId);
+        if (moved || !usable) a.Save();
         return a;
     }
 
@@ -164,6 +167,8 @@ public sealed class AccountFile
         var file = new ConfigFile();
         file.SetValue("backend", "url", _saved = Url);
         file.SetValue("backend", "device", DeviceId);
+        // 還沒在這台登入過，之後第一次登入時才不會被當成帳號不見了
+        if (!_known.ContainsKey(Url)) file.SetValue("backend", "untried", true);
         if (_reminded > 0) file.SetValue("backend", "reminded", _reminded);
         if (_known.Count > 0) file.SetValue("backend", "others", _known);
         if (_names.Count > 0) file.SetValue("backend", "names", _names);

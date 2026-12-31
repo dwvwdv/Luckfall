@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""README 的職業合照 docs/images/professions.webp，直接用遊戲的角色圖集與字型排。新增職業時在 JOBS 補一筆。"""
+"""README 的職業合照 docs/images/professions.webp，直接用遊戲的立繪、角色圖集與字型排。新增職業時在 JOBS 補一筆。"""
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -15,7 +15,8 @@ JOBS = [
     ("gu_witch", "蠱師", "埋蠱", "種下毒菇，踩中就慢"),
     ("carpenter", "木匠", "動土", "立牆、搭台、拆平台"),
 ]
-CELL, ZOOM, COLUMNS, W, H, GAP = 48, 4, 4, 288, 216, 12
+CELL, ZOOM, COLUMNS, W, H, GAP = 48, 2, 4, 336, 256, 12
+TALL = 96  # 立繪一格的大小，與 Art.Standing 相同
 PAPER, FRAME, INK, RED = "#e6dcc4", "#d3c6a5", "#2a2632", "#b5342b"
 CHEER = [2, 3, 4, 5, 6]  # 圖集第 7 列的勝利動作，與 Art.cs 的 Pose.Victory 相同
 
@@ -30,14 +31,17 @@ def main() -> None:
     draw = ImageDraw.Draw(base)
     draw.fontmode = "1"
     spots = []
+    portraits = Image.open(ROOT / "assets/characters/portraits.png").convert("RGBA")
     for i, (skin, name, skill, line) in enumerate(JOBS):
         x, y = GAP + i % COLUMNS * (W + GAP), GAP + i // COLUMNS * (H + GAP)
         draw.rectangle((x, y, x + W - 1, y + H - 1), fill=PAPER)
-        draw.rectangle((x + 12, y + 12, x + 139, y + 155), fill=FRAME)
-        draw.text((x + 156, y + 36), name, INK, font(36))
-        draw.text((x + 156, y + 92), skill, RED, font(24))
-        draw.text((x + 14, y + 172), line, INK, font(24))
-        spots.append((Image.open(ROOT / f"assets/characters/{skin}.png").convert("RGBA"), (x + 12, y + 12)))
+        draw.rectangle((x + 12, y + 12, x + 203, y + 203), fill=FRAME)
+        big = portraits.crop((i * TALL, 0, (i + 1) * TALL, TALL)).resize((TALL * 2, TALL * 2), Image.Resampling.NEAREST)
+        base.paste(big, (x + 12, y + 12), big)
+        draw.text((x + 216, y + 24), name, INK, font(36))
+        draw.text((x + 216, y + 76), skill, RED, font(24))
+        draw.text((x + 14, y + 216), line, INK, font(24))
+        spots.append((Image.open(ROOT / f"assets/characters/{skin}.png").convert("RGBA"), (x + 216, y + 128)))
     frames = []
     for step in range(len(CHEER)):
         frame = base.copy()

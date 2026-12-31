@@ -139,7 +139,7 @@ public class AbuseTests(ITestOutputHelper output)
     public void One_ipv6_network_counts_as_one_address()
     {
         var guard = new ConnectionGuard(new());
-        Assert.Equal(8, Enumerable.Range(1, 20).Count(i => guard.Accept(i, $"2001:db8:1:2::{i:x}")));
+        Assert.Equal(new GuardConfig().MaxPerAddress, Enumerable.Range(1, 20).Count(i => guard.Accept(i, $"2001:db8:1:2::{i:x}")));
         Assert.True(guard.Accept(100, "2001:db8:1:3::1"));
         // 區網的 link-local 位址網段都一樣，仍要分開算
         Assert.Equal(20, Enumerable.Range(200, 20).Count(i => guard.Accept(i, $"fe80::{i:x}")));

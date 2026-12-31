@@ -144,10 +144,12 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         _offline = reason;
         bool none = account.Unconfigured;
         Page(none ? "線上配對目前沒有開放" : "線上配對", none ? "想和朋友一起玩，可以在「連線對戰」開房間，或加入朋友的房間" : $"{Short(account.Url)}：{reason}", !none);
-        Button direct = Ui.Button("連線對戰", () => DirectRequested?.Invoke()), retry = Ui.Button("重試", Connect);
+        Button direct = Ui.Button("連線對戰", () => DirectRequested?.Invoke());
+        // 沒放上去的按鈕不會跟著頁面清掉，用得到才做
+        Button? retry = none ? null : Ui.Button("重試", Connect);
         Button servers = Ui.Button(none ? "填伺服器網址" : "換伺服器", ShowServers);
-        Button main = Ui.Dress(none ? direct : retry, Ui.Look.Main);
-        Add(none ? [direct, servers, Ui.Button("返回", Back)] : [retry, servers, direct, Ui.Button("返回", Back)]);
+        Button main = Ui.Dress(retry ?? direct, Ui.Look.Main);
+        Add(retry == null ? [direct, servers, Ui.Button("返回", Back)] : [retry, servers, direct, Ui.Button("返回", Back)]);
         // 剛裝好遊戲的人拿著邀請進來，按一下就到朋友的房間
         Button come = Ui.Dress(Ui.Button("", () => { if (_invited is { } i) { settings.Room = i.Room; JoinAt(i.Url); } }), Ui.Look.Main);
         come.Visible = false;
@@ -721,10 +723,12 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             var left = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkBegin };
             left.AddThemeConstantOverride("separation", 12);
             left.AddChild(List([Line(false, Cell("", 330), Cell("你", 110, Palette.InkSoft, true), Cell("對方", 110, Palette.InkSoft, true)),
-                Compare("真人對局", me.Matches, he.Matches), Compare("奪運", me.Wins, he.Wins), Compare("最高氣運", me.BestLuck, he.BestLuck)]));
+                Compare("真人對局", me.Matches, he.Matches), Compare("奪運", me.Wins, he.Wins), Compare("最高氣運", me.BestLuck, he.BestLuck),
+                .. his.Solo is { } solo && SoloRecords.Marks() is var own ? (PanelContainer[])[Compare("闖關過了幾關", own.Trail, solo.Trail), Compare("得過幾種稱號", own.Titles, solo.Titles), Compare("學會幾招絕活", own.Feats, solo.Feats)] : []]));
             if (his.Recent is { Length: > 0 } recent)
                 left.AddChild(List([Line(false, Cell("最近幾次同場", 330, Palette.InkSoft), Cell("你", 110, Palette.InkSoft, true), Cell("對方", 110, Palette.InkSoft, true)),
-                    .. recent.Select(v =>
+                    // 手機的列比較高，多了單機三列就放不下五場
+                    .. recent.Take(Handheld.Is && his.Solo != null ? 3 : recent.Length).Select(v =>
                     {
                         PanelContainer line = Line(false, Cell(When(v.Time), 200, Palette.InkSoft), Cell(MapName(v.Map), 120), Place(v.Mine, v.His), Place(v.His, v.Mine));
                         if (v.MatchId is not { } id) return line;
