@@ -113,7 +113,12 @@ public sealed class LanRoomList
     /// <summary>附近有人用別的版本開房，連不進去。是那個連線版本，沒有就是 null。</summary>
     public byte? Foreign => _foreign?.Version;
 
-    public void HeardForeign(byte version, double now) => _foreign = (version, now);
+    /// <summary>附近同時有比較新與比較舊的版本時，留著最新的那個，提示才不會每秒在「請更新」與「請對方更新」之間跳。</summary>
+    public void HeardForeign(byte version, double now)
+    {
+        if (_foreign is { } kept && kept.Version > version && now - kept.Seen <= ExpireSeconds) return;
+        _foreign = (version, now);
+    }
 
     public void Expire(double now)
     {
