@@ -1052,9 +1052,10 @@ public partial class Main : Node
             Connect(home.Address, "", home.Beacon.Port);
             return false;
         }
-        // 旁邊有人時鍵盤與手把分給大家
+        // 旁邊有人時鍵盤與手把分給大家。對局中按「加入 2P」時，2P 還在連線，或沒有電腦可接手只能先觀戰，1P 照舊用全部的鍵，不必先讓出一半
         int guests = _session.Guests.Count;
-        if (guests != _guests.Length) (_keys, _guests) = (guests > 0 ? new(new CouchPilot(0)) : new(), [.. Enumerable.Range(1, guests).Select(i => new InputLatch(new CouchPilot(i)))]);
+        bool split = guests > 0 && (_session.Client.State != NetState.Playing || _session.Us.Length > 1);
+        if (guests != _guests.Length || split != _keys.Shared) (_keys, _guests) = (split ? new(new CouchPilot(0)) : new(), [.. Enumerable.Range(1, guests).Select(i => new InputLatch(new CouchPilot(i)))]);
         if (_session.Reconnecting) _hud?.Notice(_session.Retrying);
         NetClient client = _session.Client;
         if (client.State == NetState.Lobby && _view != null) ShowLobby();

@@ -7,6 +7,8 @@ namespace Luckfall.Client;
 public sealed class InputLatch(IPilot? pilot = null)
 {
     private readonly IPilot _pilot = pilot ?? new SolePilot();
+    /// <summary>和旁邊的人分著用鍵盤與手把。</summary>
+    public bool Shared => _pilot is CouchPilot;
     private Buttons _latched, _held, _sent;
     /// <summary>關選單時還按著的鍵。放開之前不算，免得按 B 返回時順便放了技能。</summary>
     private Buttons _stale;
