@@ -528,8 +528,16 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             int? old = seat.Connection;
             // 先放開，踢掉舊連線時才不會把這個座位也當成離線收走
             seat.Connection = null;
-            if (old is { } left) { if (seat.Token == hello.Token) Kick(left); else Refuse(left, RejectReason.Moved); }
-            if (seat.Token != hello.Token) Reissue(seat);
+            if (old is { } left && seat.Token == hello.Token) Kick(left);
+            else if (old is { } moved)
+            {
+                // 換到另一台裝置：舊的那台整台離開，坐在那台旁邊的人不會跟到新的裝置
+                Refuse(moved, RejectReason.Moved);
+                EvictMates(seat.Token);
+                seat.Token = NewToken();
+            }
+            // 同一台重開、沒帶憑證回來，坐在旁邊的人還是跟著他
+            else if (seat.Token != hello.Token) Reissue(seat);
             seat.Inputs.Clear();
             (seat.AckSeq, seat.Last, seat.Idle) = (0, Buttons.None, 0);
         }
