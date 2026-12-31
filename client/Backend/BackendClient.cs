@@ -9,7 +9,8 @@ public sealed record PlayerStats(int Matches, int Wins, int BestLuck);
 /// <param name="Ranked">至少兩名沒有掛機的真人才列入戰績。</param>
 /// <param name="Team">分隊時自己在哪一隊；這一項推出前的對局沒有。</param>
 /// <param name="Side">哪一隊贏，平手是 <see cref="Teams.None"/>。</param>
-public sealed record PastMatch(string MatchId, long Time, int Map, int Rank, int Players, int Luck, int Profession, bool Ranked, int Team = Teams.None, int Side = Teams.None);
+/// <param name="Carried">中途離開或掛機、由電腦代打的；名次不算奪運。</param>
+public sealed record PastMatch(string MatchId, long Time, int Map, int Rank, int Players, int Luck, int Profession, bool Ranked, int Team = Teams.None, int Side = Teams.None, bool Carried = false);
 /// <param name="More">還有更早的。</param>
 public sealed record PastPage(PastMatch[] Matches, bool More);
 /// <param name="Name">空白表示帳號已經刪除。</param>

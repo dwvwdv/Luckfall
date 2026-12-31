@@ -68,8 +68,8 @@ const WEEK_ORIGIN = 3 * 86400 + 16 * 3600;
 interface JobStats { matches: number; wins: number }
 /** weekWins 只在 week 是本週時有效；jobs 以職業編號為鍵。早期的資料沒有這三欄。 */
 interface Stats { matches: number; wins: number; bestLuck: number; week?: number; weekWins?: number; jobs?: { [profession: string]: JobStats } }
-/** 分隊局才有 team 與 side：自己在哪一隊、哪一隊贏（0 是平手）。 */
-interface HistoryEntry { matchId: string; time: number; map: number; rank: number; players: number; luck: number; profession: number; ranked: boolean; team?: number; side?: number }
+/** 分隊局才有 team 與 side：自己在哪一隊、哪一隊贏（0 是平手）。中途離開或掛機、由電腦代打的才有 carried，那一局的名次不算奪運。 */
+interface HistoryEntry { matchId: string; time: number; map: number; rank: number; players: number; luck: number; profession: number; ranked: boolean; team?: number; side?: number; carried?: boolean }
 interface GameServer { id: string; host: string; port: number; rooms: number; maxRooms: number; cert: string; version: number; open: number; time: number }
 interface Handoff { host: string; port: number; room: string; ticket: string; cert: string }
 interface ReportedPlayer { userId: string | null; name: string; profession: number; luck: number; rank: number; hits: number; taken: number; left: boolean; idle: boolean; team: number; with?: string }
@@ -907,12 +907,14 @@ function rpcHistory(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunt
   const rows = nk.sqlQuery(
     `SELECT s.key AS id, (s.value->>'time')::bigint AS time, (s.value->>'map')::int AS map, (m->>'rank')::int AS rank, jsonb_array_length(s.value->'players') AS players,
        (m->>'luck')::int AS luck, (m->>'profession')::int AS profession, (s.value->>'ranked')::boolean AS ranked,
-       coalesce((m->>'team')::int, 0) AS team, (s.value->>'side')::int AS side
+       coalesce((m->>'team')::int, 0) AS team, (s.value->>'side')::int AS side,
+       coalesce((m->>'left')::boolean, false) OR coalesce((m->>'idle')::boolean, false) AS carried
      FROM storage s, jsonb_array_elements(s.value->'players') m
      WHERE s.collection = 'matches' AND s.value @> jsonb_build_object('players', jsonb_build_array(jsonb_build_object('userId', $1::text))) AND m->>'userId' = $1
      ORDER BY 2 DESC, 1 LIMIT ${HISTORY_PAGE + 1} OFFSET $2`, [id, skip]);
   const matches: HistoryEntry[] = rows.slice(0, HISTORY_PAGE).map(function (r) {
     const entry: HistoryEntry = { matchId: r.id, time: Number(r.time), map: Number(r.map), rank: Number(r.rank), players: Number(r.players), luck: Number(r.luck), profession: Number(r.profession), ranked: r.ranked === true };
+    if (r.carried === true) entry.carried = true;
     // 舊的對局沒有存哪一隊贏
     return Number(r.team) > 0 && r.side !== null ? withSide(entry, Number(r.team), Number(r.side)) : entry;
   });
@@ -1216,6 +1218,7 @@ function saveReport(nk: nkruntime.Nakama, report: Report, members: ReportedPlaye
         writes.push({ collection: "player", key: "stats", userId: id, version: s.statsVersion, permissionRead: 1, permissionWrite: 0, value: stats });
       }
       const entry: HistoryEntry = { matchId: report.matchId, time: time, map: report.map, rank: p.rank, players: report.players.length, luck: p.luck, profession: p.profession, ranked: ranked };
+      if (p.left || p.idle) entry.carried = true;
       writes.push({ collection: "player", key: "history", userId: id, version: s.historyVersion, permissionRead: 1, permissionWrite: 0, value: { matches: [p.team > 0 ? withSide(entry, p.team, side) : entry].concat(s.history).slice(0, HISTORY_KEEP) } });
     });
     try {
