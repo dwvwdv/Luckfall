@@ -37,11 +37,14 @@ docker compose up -d --no-build --wait
 for s in https backup; do
   if docker compose ps --status running --services | grep -qx "$s"; then docker compose restart "$s"; fi
 done
-# 每一版的映像都留著會慢慢占滿硬碟。留這一版與上一版，要退回更舊的會再拉一次；還有容器在用的刪不掉
-if [ "$old" != "$new" ]; then
-  docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr\.io/dwvwdv/luckfall-(nakama|game):[0-9.]+$' | grep -vE ":(${old:-$new}|$new)\$" |
-    while read -r image; do docker image rm "$image" > /dev/null 2>&1 && echo "清掉舊版 $image" || true; done
-fi
 # 遊戲伺服器啟動後要幾秒才會登記
 sleep 5
 ./check.sh
+# 每一版的映像都留著會慢慢占滿硬碟。留這一版與上一版，要退回更舊的會再拉一次；還有容器在用的刪不掉。
+# 確定新版沒問題才清，檢查沒過時上一版還在，退回去不必重拉。版本裡的點要當成點比對；自己建的 local 不動
+if [ "$old" != "$new" ]; then
+  case $old in ""|*[!0-9A-Za-z._-]*) old=$new;; esac
+  keep="$(printf '%s' "$old" | sed 's/\./\\./g')|$(printf '%s' "$new" | sed 's/\./\\./g')"
+  docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr\.io/dwvwdv/luckfall-(nakama|game):[0-9A-Za-z._-]+$' | grep -vE ":(${keep}|local)\$" |
+    while read -r image; do docker image rm "$image" > /dev/null 2>&1 && echo "清掉舊版 $image" || true; done
+fi
