@@ -68,6 +68,7 @@ public sealed class Keepsake(Control card, HBoxContainer buttons, Button press)
         var all = new Rect2I(Vector2I.Zero, shot.GetSize());
         shot = shot.GetRegion(new Rect2I((Vector2I)area.Position.Round(), (Vector2I)area.Size.Round()).Intersection(all));
         foreach (var (line, text) in mine) line.Text = text;
+        foreach (LuckChart chart in Charts(paper)) chart.Told = null;
         _saved = Write(shot);
         if (_saved != null) Handheld.ShowInAlbum(_saved);
         _press.Text = _saved == null ? "存不進去" : Film == null ? Stored : "動圖製作中";
@@ -92,8 +93,12 @@ public sealed class Keepsake(Control card, HBoxContainer buttons, Button press)
             changed.Add((line, text));
             line.Text = told;
         }
+        // 翻到走勢圖時，線旁寫的「你」也換成名字
+        if (Name != "") foreach (LuckChart chart in Charts(paper)) chart.Told = Name;
         return changed;
     }
+
+    private static IEnumerable<LuckChart> Charts(Control paper) => paper.FindChildren("*", "", true, false).OfType<LuckChart>();
 
     /// <summary>壓縮要一兩秒，放到背景做；這段時間離開也會存完。</summary>
     private async void Develop(Gif gif)

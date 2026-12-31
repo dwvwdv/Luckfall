@@ -9,6 +9,13 @@ namespace Luckfall.Client;
 /// <param name="mine">要畫粗的那一條；觀戰時為 -1。</param>
 public sealed partial class LuckChart(IReadOnlyList<int[]> all, int seconds, (string Name, Color Color)[] lines, int mine) : Control
 {
+    /// <summary>存成圖片時，自己那條線原本寫「你」的改寫這個名字；null 照原本的寫。分隊時線是隊名，不換。</summary>
+    public string? Told
+    {
+        get;
+        set { field = value; QueueRedraw(); }
+    }
+
     private const int FontSize = 24, Left = 60, Right = 132, Top = 14, Bottom = 40, RowGap = 28;
     private const float DrawSeconds = 1.2f;
     /// <summary>點太密會擠成一團鋸齒，整場最多取這麼多點。</summary>
@@ -101,7 +108,7 @@ public sealed partial class LuckChart(IReadOnlyList<int[]> all, int seconds, (st
         {
             var line = lines[order[k]];
             DrawLine(new(plot.End.X + 7, Y(_samples[^1][order[k]])), new(plot.End.X + 20, rows[k]), line.Color, 2);
-            DrawString(font, new(plot.End.X + 26, rows[k] + 8), Fit(font, line.Name), HorizontalAlignment.Left, -1, FontSize, line.Color);
+            DrawString(font, new(plot.End.X + 26, rows[k] + 8), Fit(font, order[k] == mine && line.Name == "你" && Told is { } told ? told : line.Name), HorizontalAlignment.Left, -1, FontSize, line.Color);
         }
     }
 
