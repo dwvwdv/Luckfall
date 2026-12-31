@@ -51,6 +51,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     private static readonly HashSet<string> Asked = [];
     private string _notice = "";
     private double _untilPoll, _shown;
+    /// <summary>正在說的是錯過的邀請或約好的時間到了，說完之前不讓別的消息蓋掉。</summary>
+    private bool _sticky;
     private bool _active, _polling, _joining, _polled, _back;
 
     public event Action<BackendClient, Handoff>? Joined;
@@ -182,7 +184,7 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             // 三分鐘內都沒有回應，多半是人剛好不在，回來時要知道誰找過
             if (host == null && !playing() && _host is { Room: not "" } missed)
             {
-                (_notice, _shown, _held) = ($"{missed.Name} {_asked:HH:mm} 邀請過你", 0, true);
+                (_notice, _shown, _held, _sticky) = ($"{missed.Name} {_asked:HH:mm} 邀請過你", 0, true, true);
                 // 對方還在大廳等的話，接著再問一次要不要加入
                 _told.Remove(missed.Id);
             }
@@ -211,7 +213,7 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
                 foreach (Friend f in online) _seen[f.Id] = seen;
                 string[] here = [.. online.Select(f => f.Name)];
                 string who = here.Length switch { 0 => "好友還沒上線", <= 2 => $"{string.Join("、", here)} 在線上", _ => $"{here.Length} 位好友在線上" };
-                (_notice, _shown, _held) = ($"你約的 {BackendMenu.PlanText(list.Plan)} 到了{(playing() ? "\n" : "，")}{who}", 0, !playing());
+                (_notice, _shown, _held, _sticky) = ($"你約的 {BackendMenu.PlanText(list.Plan)} 到了{(playing() ? "\n" : "，")}{who}", 0, !playing(), true);
                 Called?.Invoke();
                 return;
             }
@@ -219,9 +221,14 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             if (playing()) return;
             ulong now = Time.GetTicksMsec();
             string[] back = [.. online.Where(f => !_seen.TryGetValue(f.Id, out ulong last) || now - last > AwayMsec).Select(f => f.Name)];
+            // 人不在時也要記著誰一直在線上，回來時才不會把他們都當成剛上線
+            if (_held) foreach (Friend f in online) _seen[f.Id] = now;
             // 有邀請或申請要處理時，那個比較重要
             if (host != null || _held) return;
             foreach (Friend f in online) _seen[f.Id] = now;
+            // 錯過的邀請和約好的時間要讓人看完，回來一動滑鼠就被別的消息蓋掉就白說了
+            if (_sticky && _notice != "" && _shown < ShowSeconds) return;
+            _sticky = false;
             // 剛答應的人多半也剛上線，只說這件事就好
             if (Accepted(friends) is { } accepted) { (_notice, _shown) = (accepted, 0); return; }
             // 先說改名，接著看到新名字上線才知道是誰
