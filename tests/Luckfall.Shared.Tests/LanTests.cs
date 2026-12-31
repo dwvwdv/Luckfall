@@ -63,6 +63,17 @@ public class LanTests
     }
 
     [Fact]
+    public void Friends_follow_an_heir_whose_name_ends_in_a_digit()
+    {
+        // 預設名字以數字結尾，重名時房裡寫成「錦鯉17-2」，公告上是「錦鯉17」
+        LobbyInfo room = new([new("房主", 0, false), new("我", 0, false), new("錦鯉17-2", 0, false)], 0, 0, "1234", new(null, BotLevel.Normal, 300), 0, 1, false, false);
+        var heirs = Succession.Of(room, true)!;
+        LanBeacon From(string name) => Sample with { Host = name, CanJoin = true };
+        Assert.Equal("a", heirs.Find([(From("錦鯉17"), "a")])!.Value.Address);
+        Assert.Null(heirs.Find([(From("錦鯉1"), "b"), (From("錦鯉"), "c")]));
+    }
+
+    [Fact]
     public void A_room_of_another_version_is_mentioned_until_it_goes_quiet()
     {
         byte[] other = Sample.Encode();
