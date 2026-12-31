@@ -207,7 +207,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         title.AddThemeConstantOverride("separation", 0);
         // 設定那一排已經滿了，不是每次都用得到的放在標題旁邊；比標題矮，出現時整頁不會變高
         _rest = Ui.Small("", () => { if (Lobby is { } l) session.Client.Rest(!l.Seats[l.LocalSeat].Rest); });
-        _deal = Ui.Small("重新分隊", session.Client.DealSides);
+        // 重新連線會換掉 session.Client，要按下時才拿
+        _deal = Ui.Small("重新分隊", () => session.Client.DealSides());
         _redeal = Setting("每局換隊友", s => s with { Redeal = !s.Redeal });
         _mate = Ui.Small("", OpenMate);
         foreach (Button b in (Button[])[_rest, _mate, _deal, _redeal])
@@ -555,7 +556,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             (_wantFresh, _pendingArena, _asked) = (false, "", "");
             _status.Text = session.Reconnecting ? session.RetryingInFull
                 : session.Waiting ? "已經進房，大家正在看結算，馬上就能一起玩" : "連線中……";
-            _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = _open.Disabled = _twist.Disabled = _series.Disabled = _rest.Disabled = _mate.Disabled = true;
+            _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = _open.Disabled = _twist.Disabled = _series.Disabled = _rest.Disabled = _mate.Disabled = _deal.Disabled = _redeal.Disabled = true;
             Mirror();
             return;
         }
@@ -571,7 +572,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         LobbySeat[] playing = [.. lobby.Seats.Where(s => !s.Rest)];
         bool resting = lobby.Seats[lobby.LocalSeat].Rest;
         _rest.Visible = !lobby.FillLocked;
-        _rest.Disabled = _mate.Disabled = false;
+        _rest.Disabled = _mate.Disabled = _deal.Disabled = false;
         // 手機的螢幕上放不下兩個人的操作鈕
         _mate.Visible = !lobby.FillLocked && !Handheld.Is && (session.Guests.Count > 0 || lobby.Seats.Length < MatchSim.MaxPlayers);
         _mate.Text = session.Guests.Count switch { 0 => "加入 2P", > 1 and var more => $"同機 {more + 1} 人", _ => lobby.Seats[lobby.LocalSeat].Team != Teams.None && lobby.Seats.Length >= Teams.DealFrom ? "2P" : $"2P：{settings.Guests[0].Info().Name}" }; // 分隊的按鈕也出現時放不下職業
