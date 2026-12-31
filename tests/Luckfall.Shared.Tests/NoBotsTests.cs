@@ -277,6 +277,28 @@ public class NoBotsTests
         Assert.Equal((1, 2), (late.Series.Rounds, late.Series.Standings.Length));
     }
 
+    [Fact]
+    public void Watching_the_whole_series_does_not_hand_out_the_crown()
+    {
+        NetClient[] all = [Join(), Join()];
+        all[0].SetRoom(all[0].Lobby!.Settings with { Bots = true, Series = 3 });
+        Tick(5);
+        all[1].Rest(true);
+        Tick(5);
+        for (int round = 1; round <= 3; round++)
+        {
+            all[0].SetReady(true);
+            Tick(60);
+            Tick(39 * MatchConfig.TickRate + 10);
+            Assert.Equal(MatchPhase.Finished, _host.Sim!.Phase);
+            if (round < 3) Tick(80);
+        }
+        SeriesInfo over = all[0].Series;
+        // 只有一個人真的打過，沒有贏過誰
+        Assert.Equal((3, 1), (over.Rounds, over.Standings.Length));
+        Assert.False(over.Crowns(over.Standings[0].Name));
+    }
+
     /// <summary>從大廳打完一局，讓第二位多拿一些氣運，停在結算。</summary>
     private void PlayRound(NetClient[] all, int extra)
     {

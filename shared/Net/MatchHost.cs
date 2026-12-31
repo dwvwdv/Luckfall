@@ -88,6 +88,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         public bool Ready;
         /// <summary>先觀戰：開局不等他也不算人數，直到他改回來。</summary>
         public bool Rest;
+        /// <summary>這輪系列賽下場打過；從頭到尾都在看的人不排進名次，不然一個人打電腦也能「贏過朋友」。</summary>
+        public bool Played;
         /// <summary>選的隊伍；個人戰時也記著，但不使用。</summary>
         public int Team;
         /// <summary>沒有下場時跟著誰觀戰。</summary>
@@ -509,7 +511,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void RestartSeries()
     {
         (_rounds, _final) = (0, null);
-        foreach (Seat s in _seats.Concat(_away)) s.Score = 0;
+        foreach (Seat s in _seats.Concat(_away)) (s.Score, s.Played) = (0, false);
     }
 
     /// <summary>把剛打完的這局算進系列賽。每位真人累計自己的氣運，分隊時累計整隊的；離線由電腦代打的也算。</summary>
@@ -519,11 +521,11 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         _rounds++;
         foreach (Seat s in _seats)
             if (s.PlayerId >= 0 && Sim!.Players[s.PlayerId] is var p)
-                s.Score = Math.Min(s.Score + (p.Team == Teams.None ? p.Luck : Teams.Luck(Sim.Players.Select(o => (o.Team, o.Luck)), p.Team)), ushort.MaxValue);
+                (s.Played, s.Score) = (true, Math.Min(s.Score + (p.Team == Teams.None ? p.Luck : Teams.Luck(Sim.Players.Select(o => (o.Team, o.Luck)), p.Team)), ushort.MaxValue));
         if (_rounds == _settings.Series) _final = Standings();
     }
 
-    private (string, int)[] Standings() => [.. _seats.Concat(_away).OrderByDescending(s => s.Score).ThenBy(s => s.Order).Take(MatchSim.MaxPlayers).Select(s => (s.Name, s.Score))];
+    private (string, int)[] Standings() => [.. _seats.Concat(_away).Where(s => s.Played || _rounds == 0).OrderByDescending(s => s.Score).ThenBy(s => s.Order).Take(MatchSim.MaxPlayers).Select(s => (s.Name, s.Score))];
 
     private SeriesInfo Series => _settings.Series == 0 ? SeriesInfo.None : new(_rounds, _settings.Series, _final ?? Standings());
 
