@@ -304,7 +304,15 @@ public partial class MatchView : Node2D
         _seized = keeper == _localId && _prev.Bowl?.HolderId != _localId;
         int before = _prev.Bowl?.HolderId ?? -1;
         if (keeper >= 0 && keeper != before) _audio?.Play(Audio.Sound.Bowl, V(next.Players[keeper].Pos) - Ear);
-        else if (keeper < 0 && before >= 0 && next.Bowl is { } fallen) _audio?.Play(Audio.Sound.BowlDrop, V(fallen.Pos) - Ear);
+        // 被炸飛的聚寶盆先往上拋，往下掉到停住的那一刻才是落地的聲音
+        if (keeper >= 0 || next.Bowl == null) _bowlFall = null;
+        else if (before >= 0) _bowlFall = 0;
+        else if (_bowlFall is { } falling && _prev.Bowl is { } was && next.Bowl is { } now)
+        {
+            float drop = now.Pos.Y - was.Pos.Y;
+            if (falling > 0 && drop <= 0) { _audio?.Play(Audio.Sound.BowlDrop, V(now.Pos) - Ear); _bowlFall = null; }
+            else _bowlFall = drop;
+        }
         FindMoves();
         KeepPals();
         FindLeader();
@@ -977,6 +985,9 @@ public partial class MatchView : Node2D
             .. _now.Bombs.Select(b => new Rect2(ToScreen(BombPos(b)) - new Vector2(12, 12), new(24, 24)))];
 
     private Vector2 ToScreen(Vector2 at) => (at - _camera.GetScreenCenterPosition()) * Zoom + GetViewportRect().Size / 2;
+
+    /// <summary>被炸飛、還沒落地的聚寶盆上一步往下掉了多少；沒在飛就是 null。</summary>
+    private float? _bowlFall;
 
     private Vector2 PlayerPos(int id) => Swapped(id, _prev.Players[id].Pos, _now.Players[id].Pos) ? V(_now.Players[id].Pos) : Between(V(_prev.Players[id].Pos), V(_now.Players[id].Pos));
 
