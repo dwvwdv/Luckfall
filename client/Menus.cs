@@ -29,7 +29,16 @@ public partial class OnlineMenu(Settings settings, string? notice, Succession? h
         // 多一行通知時剛好放得進 720
         box.AddThemeConstantOverride("separation", 10);
         box.AddChild(Ui.Centered("連線對戰", 48, Palette.Cinnabar));
-        if (heirs != null) box.AddChild(Ui.Row(Ui.Text($"{notice}。由你接手，或等別人接手就會自動跟過去", 24, Palette.Cinnabar), take = Ui.Small("接手開房", () => Go(TakeOverRequested))));
+        if (heirs != null)
+        {
+            // 排在後面的人先等前面的接手，免得兩個人同時開房把大家拆成兩間
+            _takeAt = heirs.Turn * TurnSeconds;
+            string words = heirs.Turn == 0 ? $"{notice}。由你接手，或等別人接手就會自動跟過去" : $"{notice}。{heirs.First} 接手後就會自動跟過去";
+            Label say = Ui.Text(words, 24, Palette.Cinnabar);
+            (say.AutowrapMode, say.CustomMinimumSize) = (TextServer.AutowrapMode.Arbitrary, new(880, 0));
+            box.AddChild(Ui.Row(say, take = _take = Ui.Small("接手開房", () => Go(TakeOverRequested))));
+            Waiting(0);
+        }
         else if (unfinished != null) box.AddChild(Ui.Row(Ui.Text(notice ?? "剛才的對局可能還沒打完，現在由電腦代打", 24, Palette.Cinnabar), take = Ui.Small("回到對局", () => ResumeRequested?.Invoke(unfinished))));
         else if (notice != null) box.AddChild(Ui.Centered(notice, 24, Palette.Cinnabar));
 
@@ -94,8 +103,23 @@ public partial class OnlineMenu(Settings settings, string? notice, Succession? h
 
     private string InternetText() => $"外網朋友加入：{(settings.OpenToInternet ? "開" : "關")}";
 
+    /// <summary>每往後排一位，多等幾秒才能自己接手。</summary>
+    private const float TurnSeconds = 4;
+    private float _takeAt, _waited;
+    private Button? _take;
+
+    private void Waiting(double delta)
+    {
+        if (_take == null) return;
+        _waited += (float)delta;
+        int left = Mathf.CeilToInt(_takeAt - _waited);
+        _take.Disabled = left > 0;
+        _take.Text = left > 0 ? $"接手開房（{left}）" : "接手開房";
+    }
+
     public override void _Process(double delta)
     {
+        Waiting(delta);
         var rooms = _browser.Rooms.ToArray();
         if (heirs?.Find(rooms) is { } next)
         {
