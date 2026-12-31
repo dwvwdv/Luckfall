@@ -1059,6 +1059,9 @@ public partial class MatchView : Node2D
     private Vector2 DecoyPos(DecoyView d) => _decoyPrev.TryGetValue(d.Id, out DecoyView was) && !Swapped(d.OwnerId, was.Pos, d.Pos) ? Between(V(was.Pos), V(d.Pos)) : V(d.Pos);
 
     /// <summary>分身照本尊的樣子畫，只有位置與動作是它自己的。</summary>
+    /// <summary>本尊與對手分不出真假的分身，休息動作要一起算。</summary>
+    private IEnumerable<int> Together(int owner) => _now.Decoys.Any(d => d.OwnerId == owner && !d.Known) ? [owner, .. _now.Decoys.Where(d => d.OwnerId == owner && !d.Known).Select(KeyOf)] : [];
+
     private PlayerView Mimic(DecoyView d) => _now.Players[d.OwnerId] with { Pos = d.Pos, Vel = d.Vel, Facing = d.Facing, OnGround = d.OnGround, Stunned = false, Slowed = d.Slowed };
 
     private Vector2 Between(Vector2 from, Vector2 to) => from.DistanceTo(to) > ArenaMap.Teleport ? to : from.Lerp(to, _alpha);
@@ -1115,6 +1118,8 @@ public partial class MatchView : Node2D
         // 畫在所有人後面，再擠也不會擋住角色；分身也有，才看不出真假
         foreach (PlayerView p in _now.Players) if (!Night.Hides(p.Pos) && PalOf(p.Id) is > 0 and var pal) _pals.Draw(this, p.Id, pal, p, PlayerPos(p.Id), _time, 1);
         foreach (DecoyView d in _now.Decoys) if (!Night.Hides(d.Pos) && PalOf(d.OwnerId) is > 0 and var pal) _pals.Draw(this, KeyOf(d), pal, Mimic(d), DecoyPos(d), _time, d.Known ? .5f : 1);
+        // 消失的分身不必再記著站了多久
+        foreach (int gone in _still.Keys.Where(k => k < 0 && !_now.Decoys.Any(d => KeyOf(d) == k)).ToArray()) _still.Remove(gone);
         foreach (DecoyView d in _now.Decoys)
         {
             if (Night.Hides(d.Pos)) continue;
@@ -1213,10 +1218,12 @@ public partial class MatchView : Node2D
         // 出手的一定是本尊，那一刻誰都看得出來
         if (key < 0 && pose == Art.Pose.Throw) pose = Art.Pose.Auto;
         if (!_still.TryGetValue(key, out var stand) || stand.Feet != feet || p.Stunned || pose != Art.Pose.Auto && _time - since < .1f) _still[key] = stand = (feet, _time);
+        // 對手看得到的分身和本尊一起開始休息，誰先伸懶腰就露餡了
+        float rested = faint ? stand.Since : Together(p.Id).Aggregate(stand.Since, (late, k) => _still.TryGetValue(k, out var other) ? Mathf.Max(late, other.Since) : late);
         // 剛被炸到的那一下左右抖動
         Vector2 body = struck ? feet + new Vector2((int)(_time * 60) % 2 == 0 ? 2 : -2, 0) : feet;
         DrawSetTransform(body.Round(), 0, Stretch(key));
-        Art.DrawPlayer(this, p, Vector2.Zero, _time, struck ? new Color(4, 4, 4) : blink ? new Color(1.8f, 1.8f, 1.8f, .75f) : faint ? new Color(.75f, .85f, 1.1f, .5f) : Colors.White, pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color, feet.X, _time - stand.Since, InWater(feet - new Vector2(0, PlayerMotion.Height / 2)));
+        Art.DrawPlayer(this, p, Vector2.Zero, _time, struck ? new Color(4, 4, 4) : blink ? new Color(1.8f, 1.8f, 1.8f, .75f) : faint ? new Color(.75f, .85f, 1.1f, .5f) : Colors.White, pose, p.Rolling ? _fx.RollTime(p.Id) : _time - since, color, feet.X, _time - rested, InWater(feet - new Vector2(0, PlayerMotion.Height / 2)));
         DrawSetTransform(Vector2.Zero);
 
         if (p.Slowed) Effects.DrawSlow(this, feet, _time);
