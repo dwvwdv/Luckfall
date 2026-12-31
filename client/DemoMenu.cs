@@ -268,7 +268,13 @@ public partial class DemoStage : SubViewportContainer
     public bool Holding(Buttons what)
     {
         if (!_trying) return _demo?.Holding(what, _tick) == true;
-        bool active = what == PlayerInput.Throw ? _held.HasFlag(Buttons.Up) && _held.HasFlag(Buttons.Bomb) : _held.HasFlag(what);
+        // 拋是上加放，按拋的時候不算按了放，不然教放爆竹的那一圈會被跳過
+        bool active = what switch
+        {
+            PlayerInput.Throw => _held.HasFlag(Buttons.Up) && _held.HasFlag(Buttons.Bomb),
+            Buttons.Bomb => _held.HasFlag(Buttons.Bomb) && !_held.HasFlag(Buttons.Up),
+            _ => _held.HasFlag(what),
+        };
         return active || _flash.GetValueOrDefault(what) > 0;
     }
 
