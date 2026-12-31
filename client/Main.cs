@@ -947,7 +947,8 @@ public partial class Main : Node
         {
             if (!InviteClip.Linked) return;
             if (_session == null && _menu is SoloMenu or OnlineMenu) ShowMenu();
-            else if (_match != null && _menuOpen && _back == null) _hud?.ShowPause();
+            // 打完了就是結算頁，暫停選單已經收起來，蓋上去就回不到結算了
+            else if (_match != null && _menuOpen && !_finished && _back == null) _hud?.ShowPause();
         };
         // 接電話或切到別的程式時，單機先暫停
         else if (what == NotificationApplicationPaused && _match != null && _session == null && !_dev.Demo)
