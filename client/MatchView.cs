@@ -1152,10 +1152,15 @@ public partial class MatchView : Node2D
     private bool Won(PlayerView p) =>
         _now.Teamed ? _now.TeamLuck(p.Team) > _now.TeamLuck(Teams.Other(p.Team)) : p.Luck == _now.Players.Max(o => o.Luck);
 
-    /// <summary>時辰到時，沒贏的人轉向最近的贏家作揖。</summary>
+    /// <summary>
+    /// 時辰到時，沒贏的人轉向最近的贏家作揖。對局停在最後一格，正在跑、被炸暈或翻滾的人會一直停在那個樣子，
+    /// 作揖與勝利動作都輪不到，所以先當作站定了。
+    /// </summary>
     private PlayerView Bowing(PlayerView p)
     {
-        if (_now.Phase != MatchPhase.Finished || Staged || Won(p)) return p;
+        if (_now.Phase != MatchPhase.Finished || Staged) return p;
+        p = p with { Vel = default, Stunned = false, Rolling = false };
+        if (Won(p)) return p;
         float[] winners = [.. _now.Players.Where(Won).Select(o => V(o.Pos).X - V(p.Pos).X).OrderBy(Mathf.Abs)];
         return winners.Length == 0 || winners[0] == 0 ? p : p with { Facing = (sbyte)Mathf.Sign(winners[0]) };
     }
