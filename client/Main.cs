@@ -664,7 +664,13 @@ public partial class Main : Node
             Keep = _drafting || _dev.Demo || _match!.Map.Look == _match.Map || ArenaStore.Has(_match.Map) ? null : _match.Map,
             Watching = _session?.Client.Watching == true,
             Online = _session != null,
-            Invite = _invite is { } invite && (_session?.Client.Lobby?.Room ?? _room) is { Length: > 0 } code ? () => invite(code) : null,
+            // 和大廳一樣，坐滿時先說明，不讓好友答應了才被擋在外面
+            Invite = _invite is { } invite && (_session?.Client.Lobby?.Room ?? _room) is { Length: > 0 } code ? () =>
+            {
+                InvitePanel panel = invite(code);
+                panel.Full = () => _session?.Client.Lobby is { Seats.Length: >= MatchSim.MaxPlayers };
+                return panel;
+            } : null,
             Bring = () => _session is { Client: { Watching: false, Lobby: null or { FillLocked: false, Settings.Bots: true } } } && !Handheld.Is && _session.Guests.Count is var beside && beside < Mates.Most && (beside == 0 || CouchPilot.Spare) ? ($"加入 {beside + 2}P", BringGuest) : null,
             LeaveNote = () => _server != null ? "你是房主，離開後這間房就會關掉" : _session?.Stranded != null ? "不想等房主的話，離開後可以接手開房" : "",
             Recorded = _backend != null,
