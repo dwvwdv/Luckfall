@@ -703,7 +703,7 @@ public partial class Hud : CanvasLayer
         int champions = !s.Teamed || Lead(s) == 0 ? Teams.None : won ? side : Teams.Other(side);
         HBoxContainer podium = champions != Teams.None
             ? Ui.Row(Stage([.. top.Select(r => s.Players[r.PlayerId]).Where(p => p.Team == champions)]))
-            : Ui.Row([.. ((int[])[1, 0, 2]).Where(i => i < top.Count).Select(i => Step(s.Players[top[i].PlayerId], top[i].Rank))]);
+            : Ui.Row([.. ((int[])[1, 0, 2]).Where(i => i < top.Count).Select(i => Step(s.Players[top[i].PlayerId], top[i].Rank, i))]);
         podium.AddThemeConstantOverride("separation", 6);
         podium.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
 
@@ -1047,12 +1047,13 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>頒獎台的一階：名次越前面站得越高。</summary>
-    private VBoxContainer Step(PlayerView p, int rank)
+    /// <param name="place">站在第幾階：0 中間、1 左邊、2 右邊。並列時名次和位置不一定對得上，臉要朝中間的人。</param>
+    private VBoxContainer Step(PlayerView p, int rank, int place)
     {
         var step = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
         step.AddThemeConstantOverride("separation", 0);
         if (rank == 1) step.AddChild(Ui.Picture(Ui.Image("crown"), 2));
-        var winner = new Winner(p, PalOf(p.Id), rank);
+        var winner = new Winner(p with { Facing = place switch { 1 => 1, 2 => -1, _ => p.Facing } }, PalOf(p.Id), rank);
         _onStage.Add((winner, winner.Say));
         step.AddChild(winner);
         Label number = Ui.Centered($"{rank}", 48, rank == 1 ? new("f0c860") : Palette.Paper);
@@ -1158,7 +1159,7 @@ public partial class Hud : CanvasLayer
             // 冠軍的跟班每四秒翻一圈；主人大笑或歡呼時也翻
             PalView.Stand(this, pal, new(16, 34), _time, _pose is Art.Pose.Laugh or Art.Pose.Cheer && _time - _since < 1 ? _time - _since : rank == 1 ? _time % 4 : 1);
             // 時辰到的時候可能還在半空或暈著，上台就站好；左右兩邊的人都看向中間
-            PlayerView standing = player with { Facing = rank switch { 2 => 1, 3 => -1, _ => player.Facing }, OnGround = true, Vel = default, Stunned = false, Rolling = false };
+            PlayerView standing = player with { OnGround = true, Vel = default, Stunned = false, Rolling = false };
             if (Art.Busy(_pose, _time - _since)) Art.DrawPlayer(this, standing, new(16, 34), _time, Colors.White, _pose, _time - _since);
             else Art.DrawPlayer(this, standing, new(16, 34), _time, Colors.White, rank switch { 1 => Art.Pose.Victory, 2 => Art.Pose.Salute, _ => Art.Pose.Auto }, _time % 4, still: rank > 2 ? _time + 2 : 0);
         }
