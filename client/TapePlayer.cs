@@ -33,6 +33,8 @@ public partial class TapePlayer(MatchTape tape) : Panel
     private bool _paused, _whole, _following, _snapped;
     /// <summary>只看精彩：正在看的人炸中別人或被炸的前後，中間沒事的跳過。</summary>
     private bool _reel;
+    /// <summary>自己跳過去之後，看精彩要等到這一格才又開始跳過安靜的地方。</summary>
+    private int _freeUntil = -1;
     /// <summary>正在看的人炸中別人或被炸的每一格。</summary>
     private int[] _hits = [];
     /// <summary>正在看的人炸中別人的每一格（不含炸到自己），供「下一炸／上一炸」使用。</summary>
@@ -160,7 +162,7 @@ public partial class TapePlayer(MatchTape tape) : Panel
     private void Toggle()
     {
         if (_seek >= 0) FlushSeek();
-        if (AtEnd) Jump(0);
+        if (AtEnd) Jump(0, byHand: false);
         else
         {
             _paused = !_paused;
@@ -174,15 +176,17 @@ public partial class TapePlayer(MatchTape tape) : Panel
     private void ToggleReel()
     {
         _reel = !_reel;
-        if (_reel && AtEnd) Jump(0);
+        if (_reel && AtEnd) Jump(0, byHand: false);
     }
 
     private void ToggleWhole() => _whole = _view.Whole = !_whole;
 
-    private void Jump(int to, bool pause = false)
+    /// <param name="byHand">自己拖進度條或按跳轉時，看精彩也先照常播到下一次炸中，否則一跳到安靜的地方又馬上被跳走。</param>
+    private void Jump(int to, bool pause = false, bool byHand = true)
     {
         _seek = -1;
         _at = Math.Clamp(to, 0, tape.Frames.Count - 1);
+        _freeUntil = byHand ? _hits.FirstOrDefault(h => h >= _at, int.MaxValue) : -1;
         if (!pause && AtEnd) _at = Math.Max(0, _at - 1);
         _paused = pause;
         HideToast();
@@ -236,7 +240,8 @@ public partial class TapePlayer(MatchTape tape) : Panel
     {
         const int after = MatchConfig.TickRate;
         int next = _hits.FirstOrDefault(h => h >= _at - after, tape.Frames.Count - 1);
-        if (next - _at > Lead) Jump(next - Lead);
+        if (_at < _freeUntil) return;
+        if (next - _at > Lead) Jump(next - Lead, byHand: false);
     }
 
     private void FindHits()
