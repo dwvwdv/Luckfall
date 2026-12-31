@@ -734,6 +734,9 @@ function rpcRecentPlayers(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: 
 }
 
 /** 兩個人都自己打完，沒有中途離開或掛機。 */
+/** 我（m）自己打完、沒有掛機。 */
+const PLAYED_ALONE = `NOT coalesce((m->>'left')::boolean, false) AND NOT coalesce((m->>'idle')::boolean, false)`;
+
 const PLAYED = `NOT coalesce((m->>'left')::boolean, false) AND NOT coalesce((f->>'left')::boolean, false)
        AND NOT coalesce((m->>'idle')::boolean, false) AND NOT coalesce((f->>'idle')::boolean, false)`;
 
@@ -927,8 +930,11 @@ function rpcMapStats(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrun
   // 要掃過所有對局
   limit(nk, "maps:" + id, 20, 60);
   const rows = nk.sqlQuery(
-    `SELECT (s.value->>'map')::int AS map, count(*) AS matches, count(*) FILTER (WHERE (m->>'rank')::int = 1 AND NOT coalesce((m->>'left')::boolean, false) AND NOT coalesce((m->>'idle')::boolean, false)) AS wins,
-       sum(jsonb_array_length(s.value->'players') - (m->>'rank')::int) AS beaten, sum(jsonb_array_length(s.value->'players') - 1) AS rivals
+    // 中途離開或掛機時是電腦代打，贏過誰都不算他的
+    `SELECT (s.value->>'map')::int AS map, count(*) AS matches,
+       count(*) FILTER (WHERE (m->>'rank')::int = 1 AND ${PLAYED_ALONE}) AS wins,
+       coalesce(sum(jsonb_array_length(s.value->'players') - (m->>'rank')::int) FILTER (WHERE ${PLAYED_ALONE}), 0) AS beaten,
+       coalesce(sum(jsonb_array_length(s.value->'players') - 1) FILTER (WHERE ${PLAYED_ALONE}), 0) AS rivals
      FROM storage s, jsonb_array_elements(s.value->'players') m
      WHERE s.collection = 'matches' AND s.value @> jsonb_build_object('ranked', true, 'players', jsonb_build_array(jsonb_build_object('userId', $1::text)))
        AND m->>'userId' = $1 GROUP BY 1`, [id]);
