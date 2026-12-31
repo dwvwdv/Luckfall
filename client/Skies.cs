@@ -339,21 +339,37 @@ public sealed partial class MeteorView : Node2D
     private readonly bool[] _clear;
     private readonly int _wide, _tall;
     private float _time;
+    /// <summary>找過的天空。每局都從遠景圖逐點找一次會讓開場卡一下，找過就留著。</summary>
+    private static readonly Dictionary<ArenaMap, (bool[], int, int)> Found = [];
 
     public MeteorView() : this(Maps.CloudSea) { }
 
     public MeteorView(ArenaMap map)
     {
+        if (!Found.TryGetValue(map.Look, out var sky)) Found[map.Look] = sky = Find(map);
+        (_clear, _wide, _tall) = sky;
+    }
+
+    private static (bool[], int, int) Find(ArenaMap map)
+    {
         Rect2[] open = Skyline.GetValueOrDefault(map.Look, []);
         Art.Theme theme = Art.ThemeOf(map);
         Image image = theme.Backdrop.GetImage();
         if (image.IsCompressed()) image.Decompress();
-        (_wide, _tall) = (image.GetWidth(), (int)open.Select(o => o.End.Y).DefaultIfEmpty(0).Max());
-        _clear = new bool[_wide * _tall];
-        // 天燈、月亮與雲都比天空亮，流星從它們後面過去
-        for (int y = 0; y < _tall; y++)
-            for (int x = 0; x < _wide; x++)
-                _clear[y * _wide + x] = open.Any(o => o.HasPoint(new(x, y))) && image.GetPixel(x, y).Luminance < theme.Sky.Luminance + .07f;
+        image.Convert(Image.Format.Rgba8);
+        byte[] from = image.GetData();
+        (int wide, int tall) = (image.GetWidth(), (int)open.Select(o => o.End.Y).DefaultIfEmpty(0).Max());
+        var clear = new bool[wide * tall];
+        float bright = (theme.Sky.Luminance + .07f) * 255;
+        // 天燈、月亮與雲都比天空亮，流星從它們後面過去。亮度的算法和 Color.Luminance 相同
+        foreach (Rect2 o in open)
+            for (int y = (int)o.Position.Y; y < Math.Min(tall, (int)o.End.Y); y++)
+                for (int x = (int)o.Position.X; x < Math.Min(wide, (int)o.End.X); x++)
+                {
+                    int i = (y * wide + x) * 4;
+                    clear[y * wide + x] = .2126f * from[i] + .7152f * from[i + 1] + .0722f * from[i + 2] < bright;
+                }
+        return (clear, wide, tall);
     }
 
     public override void _Process(double delta)
