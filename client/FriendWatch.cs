@@ -174,6 +174,9 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             Friend[] friends = list.Friends;
             // 自己剛離開的房間還會列著幾秒，不要算進去
             Waiting = list.Searching + (list.Open ?? []).Where(r => r.Waiting && !(r.Players == 1 && r.Name == _backend?.Profile?.Name)).Sum(r => r.Players);
+            // 等的人走光、或主選單的按鈕上已經寫著，都要每次更新就記下，不能等到後面才記：前面常有別的消息先說完就停了
+            if (Waiting == 0) _crowd = false;
+            else if (Showcase.OnScreen) _crowd = true;
             if (!playing()) Elsewhere.Sync(_backend, _closed.Token);
             Friend[] hosts = [.. friends.Where(f => f.Room != "")];
             if (!_active || _joining) return;
@@ -248,9 +251,7 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
                 return;
             }
             // 主選單的按鈕上已經寫著，在單機頁或剛打完單機時才說；等的人走光了再有人來才會再說
-            if (Waiting == 0) _crowd = false;
-            else if (Showcase.OnScreen) _crowd = true;
-            else if (!_crowd)
+            if (Waiting > 0 && !Showcase.OnScreen && !_crowd)
             {
                 _crowd = true;
                 (_notice, _shown) = ($"線上有 {Waiting} 人在等，回主選單就能一起打", 0);
