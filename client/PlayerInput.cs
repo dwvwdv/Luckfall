@@ -180,14 +180,22 @@ public static class PlayerInput
         }
         // Godot 內建的確認動作只有鍵盤，手把在選單按不了按鈕
         InputMap.ActionAddEvent("ui_accept", new InputEventJoypadButton { ButtonIndex = JoyButton.A });
-        InputMap.AddAction(Menu);
+        Add(Menu);
         InputMap.ActionAddEvent(Menu, new InputEventKey { PhysicalKeycode = Key.Escape });
         InputMap.ActionAddEvent(Menu, new InputEventJoypadButton { ButtonIndex = JoyButton.Start });
-        InputMap.AddAction(Fullscreen);
+        Add(Fullscreen);
         InputMap.ActionAddEvent(Fullscreen, new InputEventKey { PhysicalKeycode = Key.F11 });
-        foreach (var (_, name, _) in Actions) InputMap.AddAction(name, .4f);
-        foreach (var (name, _, _) in ShoutSticks) InputMap.AddAction(name, .7f);
+        foreach (var (_, name, _) in Actions) Add(name, .4f);
+        foreach (var (name, _, _) in ShoutSticks) Add(name, .7f);
         Apply();
+
+        // 選單檢查會模擬手機把遊戲關掉再開，同一個程式裡會登記第二次
+        static void Add(StringName name, float? deadzone = null)
+        {
+            if (InputMap.HasAction(name)) InputMap.EraseAction(name);
+            if (deadzone is { } d) InputMap.AddAction(name, d);
+            else InputMap.AddAction(name);
+        }
     }
 
     /// <summary>改完對應表後呼叫，讓新的鍵生效並存進設定。</summary>
