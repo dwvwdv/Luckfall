@@ -323,6 +323,12 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
         _fingers.Clear();
         (_stick, _shouting) = (null, false);
         Send();
+        // 搬到一半被打斷（關掉選單、切出去），就當作在這裡放手：檢查有沒有疊到別顆、存起來，之後也拿得起別顆
+        if (_grabbed is not { } held) return;
+        _grabbed = null;
+        Drop(held);
+        Arranged?.Invoke();
+        QueueRedraw();
     }
 
     public override void _Notification(int what)
