@@ -236,6 +236,21 @@ public class TradeTests
         Assert.Equal(Tile.OneWay, sim.Ground.At(6, 8));
     }
 
+    /// <summary>拆開雲台再搭台：搭的是木板，雲散的時候不會跟著不見；別的地方的雲照舊。</summary>
+    [Fact]
+    public void A_stage_over_an_opened_cloud_stays_when_the_cloud_disperses()
+    {
+        ArenaMap map = Maps.CloudSea;
+        (int x, int y) = Enumerable.Range(0, map.Height).SelectMany(y => Enumerable.Range(0, map.Width - 10).Select(x => (x, y)))
+            .First(t => Enumerable.Range(0, WorkSite.Span + 1).All(i => map.CloudAt(t.x + i, t.y)));
+        int gone = Enumerable.Range(0, 2000).First(t => Cloud.Gone(t, y));
+        const byte all = (1 << WorkSite.Span) - 1;
+        ArenaMap ground = WorkSite.Apply(map, [new(WorkKind.Gap, x, y, all), new(WorkKind.Stage, x, y, all)]);
+        Assert.True(ground.PlatformAt(x, y, gone));
+        Assert.False(ground.PlatformAt(x + WorkSite.Span, y, gone));
+        Assert.False(map.PlatformAt(x, y, gone));
+    }
+
     [Fact]
     public void Solid_ground_cannot_be_opened()
     {

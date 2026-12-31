@@ -25,7 +25,7 @@ public sealed class ArenaMap
     private readonly bool[] _water;
     private readonly sbyte[] _gust;
     private readonly bool[] _geyser;
-    private readonly bool[] _cloud;
+    private bool[] _cloud;
 
     public string Name { get; }
     public int Width { get; }
@@ -138,6 +138,7 @@ public sealed class ArenaMap
     {
         var copy = (ArenaMap)MemberwiseClone();
         copy._tiles = [.. _tiles];
+        copy._cloud = [.. _cloud];
         return copy;
     }
 
@@ -148,7 +149,11 @@ public sealed class ArenaMap
         {
             Tile now = At(x, y);
             if (site.Kind == WorkKind.Gap ? now == Tile.OneWay : now == Tile.Empty)
+            {
                 _tiles[y * Width + x] = site.Kind switch { WorkKind.Wall => Tile.Solid, WorkKind.Stage => Tile.OneWay, _ => Tile.Empty };
+                // 拆開的雲台上再搭台，搭的是木板，不會跟著雲散掉
+                if (site.Kind != WorkKind.Gap) _cloud[y * Width + x] = false;
+            }
         }
     }
 
