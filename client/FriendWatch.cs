@@ -45,6 +45,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     /// <summary>多久看一次今日場地有沒有被好友超過。</summary>
     private const ulong CompareMsec = 3 * 60 * 1000;
     private ulong _nextCompare;
+    /// <summary>問上週好友排行失敗後，什麼時候再問。</summary>
+    private ulong _nextWeek;
     /// <summary>說到哪一週了，以及說過哪些好友和我約在同一個時間。</summary>
     private const string WeekPath = "user://week.cfg";
     /// <summary>送出好友邀請、還在等對方答應的人。「線上配對」頁也用同一份，才不會兩邊各說一次。</summary>
@@ -348,12 +350,13 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         long week = (DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 8 * 3600 - 4 * 86400) / (7 * 86400);
         var file = new ConfigFile();
         file.Load(WeekPath);
-        if (file.GetValue("week", "told", 0).AsInt64() >= week) return null;
+        if (file.GetValue("week", "told", 0).AsInt64() >= week || Time.GetTicksMsec() < _nextWeek) return null;
         Champions? last;
         try { last = (await _backend!.Leaderboard("week_wins", true, _closed.Token)).Last; }
-        catch (BackendException) { return null; }
-        // 等回覆時開打了，下次回到選單再說
-        if (playing()) return null;
+        // 伺服器出問題時別每次更新都問，隔一陣子再試
+        catch (BackendException) { _nextWeek = Time.GetTicksMsec() + CompareMsec; return null; }
+        // 等回覆時開打了、去了線上配對、進了房間或有人邀請，這張卡出不來；下次再說，這週還沒算說過
+        if (playing() || !_active || _host != null) return null;
         file.SetValue("week", "told", week);
         file.Store(WeekPath);
         return last == null ? null : Told(last);
