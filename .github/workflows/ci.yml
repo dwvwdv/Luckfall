@@ -51,7 +51,8 @@ jobs:
           for kind in "" --handheld; do
             XDG_DATA_HOME="$RUNNER_TEMP/menus$kind" timeout 200 godot --headless -s tests/menus.gd -- --match-seconds=6 $kind 2>&1 | tee menus.log
             grep -q MENUS_OK menus.log
-            ! grep Exception menus.log
+            # 迴圈裡的 ! 不會讓 bash -e 停下，第一輪有錯也會被下一輪蓋掉
+            if grep -E "ERROR|Exception" menus.log; then exit 1; fi
           done
       - name: 專用伺服器加四個客戶端
         run: |
