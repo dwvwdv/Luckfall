@@ -66,8 +66,14 @@ public sealed record Succession(LobbyInfo Room, bool Closed)
         return null;
     }
 
-    /// <summary>房裡重名的人會加上編號，公告上則是他本來的名字。</summary>
-    private static bool Same(string given, string seated) => seated.StartsWith(given, StringComparison.Ordinal) && seated.AsSpan(given.Length).IndexOfAnyExceptInRange('0', '9') < 0;
+    /// <summary>房裡重名的人會加上編號，公告上則是他本來的名字。名字本來就以數字結尾時，編號前面多一個「-」（見 MatchHost.UniqueName）。</summary>
+    private static bool Same(string given, string seated)
+    {
+        if (!seated.StartsWith(given, StringComparison.Ordinal)) return false;
+        ReadOnlySpan<char> number = seated.AsSpan(given.Length);
+        if (given.Length > 0 && char.IsAsciiDigit(given[^1]) && number.StartsWith("-")) number = number[1..].IsEmpty ? "x" : number[1..];
+        return number.IndexOfAnyExceptInRange('0', '9') < 0;
+    }
 }
 
 /// <summary>目前看得到的區網房間。幾秒沒再聽到公告就移除。</summary>
