@@ -162,7 +162,7 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
 
         if (edge.Kind != NavGraph.Kind.Walk)
         {
-            float off = nav.Feet(here).X + Shift(sim, me, edge) - me.Motion.Pos.X;
+            float off = nav.Feet(here).X + Shift(sim, nav.Feet(here), edge) - me.Motion.Pos.X;
             if (MathF.Abs(off) > 3f) { _aligning++; return off > 0 ? Buttons.Right : Buttons.Left; }
             // 滾貨道會一直把人推離中心，等不到停穩；對準過久就直接跳
             if (MathF.Abs(me.Motion.Vel.X) > 20f && _aligning++ < 15) return Buttons.None;
@@ -175,11 +175,14 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         return edge.Input(_edgeTick++);
     }
 
-    /// <summary>同一段路接連失敗，多半是每次都差同樣的一點點：往上風那一側挪一些再跳，沒有風就左右輪流試。</summary>
-    private float Shift(MatchSim sim, PlayerState me, in NavGraph.Edge edge)
+    /// <summary>
+    /// 同一段路接連失敗，多半是每次都差同樣的一點點：往上風那一側挪一些再跳，沒有風就左右輪流試。
+    /// 風看起跳點身體中間那一格，和 <see cref="PlayerMotion"/> 一樣；看起跳點而不是人在哪，走到一半跨過風的邊界時才不會左右來回。
+    /// </summary>
+    private float Shift(MatchSim sim, Vec2 from, in NavGraph.Edge edge)
     {
         if (_missed.Times < 2 || (edge.From, edge.To) != (_missed.From, _missed.To)) return 0;
-        int gust = sim.Map.GustAt(ArenaMap.ToTile(me.Motion.Pos.X), ArenaMap.ToTile(me.Motion.Pos.Y - 1));
+        int gust = sim.Map.GustAt(ArenaMap.ToTile(from.X), ArenaMap.ToTile(from.Y - PlayerMotion.Height / 2));
         return 3f * (gust != 0 ? -gust : _missed.Times % 2 == 0 ? 1 : -1);
     }
 
