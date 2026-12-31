@@ -702,8 +702,8 @@ def trades():
     bugs = np.random.default_rng(89)
     crack = mix(.1, (0, 1, sweep(.1, 720, 380, 40) * env(.1, 38)), (0, .6, sweep(.1, 1530, 1210, 40) * env(.1, 60)), (0, .5, lowpass(bugs.uniform(-1, 1, int(.02 * RATE)), 6000) * env(.02, 150)))
     tick = lambda: (lambda n: n - lowpass(n, 3000))(bugs.uniform(-1, 1, int(.012 * RATE))) * env(.012, 260)
-    skitter = [(.07 + i * .028 + bugs.uniform(0, .015), .32 * .9 ** i, tick()) for i in range(11)]
-    save("gu_jar", mix(.5, (0, 1, crack), (.03, .5, (lowpass(puff, 3800) - lowpass(puff, 600)) * env(.45, 11)), *skitter), .5)
+    skitter = [(.07 + i * .028 + bugs.uniform(0, .015), .55 * .92 ** i, tick()) for i in range(11)]
+    save("gu_jar", mix(.5, (0, .55, crack), (.03, .75, (lowpass(puff, 3800) - lowpass(puff, 600)) * env(.45, 9)), *skitter), .5)
     # 木板斷裂：一聲悶響與散落的碎片
     chips = [(.03 + i * .055 + own.uniform(0, .03), .55 * .82 ** i, knock(own.uniform(420, 900), .1)) for i in range(7)]
     save("splinter", mix(.6, (0, 1, knock(150, .25)), (0, .7, lowpass(noise(.09), 6000) * env(.09, 45)), *chips), .6)
