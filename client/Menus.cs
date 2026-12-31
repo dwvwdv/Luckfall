@@ -631,7 +631,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         if (_side.Visible) _side.Text = $"換到{Teams.Names[Teams.Other(team)]}";
         _deal.Visible = lobby.IsHost && team != Teams.None && playing.Length >= Teams.DealFrom;
         // 不是房主的人只在打開時才需要知道
-        _redeal.Visible = team != Teams.None && playing.Length >= Teams.DealFrom && (lobby.IsHost || room.Redeal);
+        _redeal.Visible = !lobby.FillLocked && team != Teams.None && playing.Length >= Teams.DealFrom && (lobby.IsHost || room.Redeal);
         _redeal.Text = room.Redeal ? "每局換隊友：開" : "每局換隊友：關";
         _redeal.Disabled = !lobby.IsHost;
         // 開打後的位置：先觀戰的人不下場，排在最後
