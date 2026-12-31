@@ -261,12 +261,17 @@ public partial class Audio(Settings settings) : Node
     }
 
     /// <summary>八個人混戰時一直在響，近處的輪流換，不連著用同一種；遠處與水裡的只剩悶響，聽得出離自己多遠。</summary>
-    public void Explode(Vector2 offset, bool big, bool wet)
+    /// <param name="wet">在水池裡炸的。</param>
+    /// <param name="deep">整張場地都在水底：每一聲都是水裡炸的，就不分水聲，照樣分遠近、輪流換，只是悶一點。</param>
+    public void Explode(Vector2 offset, bool big, bool wet, bool deep = false)
     {
         Sound sound = wet ? Sound.ExplodeWet : Sound.ExplodeFar;
         if (!wet && offset.Length() < FarBlast)
-            sound = _lastBlast = Blasts.Where(b => b != _lastBlast).ElementAt((int)(GD.Randi() % 2));
-        Play(sound, offset, big ? .68f : 1);
+        {
+            Sound[] others = [.. Blasts.Where(b => b != _lastBlast)];
+            sound = _lastBlast = others[GD.Randi() % others.Length];
+        }
+        Play(sound, offset, (big ? .68f : 1) * (deep ? .85f : 1));
     }
 
     /// <summary>連續撿取時音高逐步上升。</summary>
