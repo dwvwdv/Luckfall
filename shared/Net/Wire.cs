@@ -132,14 +132,18 @@ public static class Wire
     /// <summary>去掉控制字元、換行與頭尾空白，並限制長度。</summary>
     public static string CleanName(string? name) => CleanText(name, MaxNameLength) is { Length: > 0 } clean ? clean : "無名氏";
 
-    /// <summary>別人寫的一行字：去掉控制字元、換行與頭尾空白，並限制長度。</summary>
+    /// <summary>別人寫的一行字：去掉控制字元、換行與頭尾空白，並限制長度。看不見的字和疊太多的附加符號和聊天一樣擋掉（見 Chat.Clean）。</summary>
     public static string CleanText(string? text, int max)
     {
         var clean = new StringBuilder();
-        int count = 0;
+        int count = 0, marks = 0;
         foreach (Rune rune in (text ?? "").Trim().EnumerateRunes())
         {
-            if (Rune.IsControl(rune) || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator || Blank(rune.Value)) continue;
+            UnicodeCategory kind = Rune.GetUnicodeCategory(rune);
+            if (Rune.IsControl(rune) || kind is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned
+                || Blank(rune.Value)) continue;
+            marks = kind is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark ? marks + 1 : 0;
+            if (marks > 2) continue;
             clean.Append(rune);
             if (++count == max) break;
         }
