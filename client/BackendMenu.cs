@@ -118,7 +118,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     /// <summary>剪貼簿裡有沒有還沒提過的邀請。</summary>
     private static string? NewClip()
     {
-        string? text = InviteClip.Look();
+        string? text = InviteClip.Look(old: true);
         if (text != null) InviteClip.See(text);
         return text;
     }
@@ -181,16 +181,18 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Add(come);
         _paste = () =>
         {
+            // 切回遊戲時會再看一次；沒有新的邀請就別把焦點從玩家正在按的鈕上搶走
+            bool focus = !come.Visible;
             if (NewClip() is { } clip && RoomInvite.Parse(clip) is { } i && AccountFile.Clean(i.Server) is { } url)
             {
-                _invited = (i.Room, url);
+                (_invited, focus) = ((i.Room, url), true);
                 Say($"剪貼簿裡有朋友的邀請，在 {Short(url)}");
             }
             // 去過了但連不上的邀請只留按鈕，上面那行要說為什麼連不上
             if (_invited is { } invited) (come.Text, come.Visible) = ($"加入房號 {invited.Room}", true);
             else if (_befriend is { } b) (come.Text, come.Visible) = ($"加好友 {b.Code}", true);
             else return;
-            come.GrabFocus();
+            if (focus) come.GrabFocus();
         };
         main.GrabFocus();
         _paste();

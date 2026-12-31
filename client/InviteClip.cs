@@ -26,11 +26,13 @@ public static class InviteClip
 
     /// <summary>還沒提過的邀請，沒有就是 null。看過不算提過，要另外呼叫 <see cref="See"/>。</summary>
     /// <param name="any">好友代碼與場地也算，不只是房間邀請。</param>
-    public static string? Look(bool any = false)
+    /// <param name="old">很久以前複製的也算。主選單沒人問就去讀，只看剛複製的；到了「線上配對」是要找朋友玩，
+    /// 先複製邀請、再去裝遊戲的新玩家，打開時早就過了十分鐘。</param>
+    public static string? Look(bool any = false, bool old = false)
     {
         // 特地點了連結的一定要提，就算是處理過的同一間房
         if (Linked && (any || RoomInvite.IsFromFriend(_link))) return _link;
-        if (!DisplayServer.HasFeature(DisplayServer.Feature.Clipboard) || !Handheld.JustCopied()) return null;
+        if (!DisplayServer.HasFeature(DisplayServer.Feature.Clipboard) || !old && !Handheld.JustCopied()) return null;
         string text = DisplayServer.ClipboardGet();
         return text != _seen && (RoomInvite.IsFromFriend(text) || any && (FriendCode.Parse(text) != null || ArenaGift.Parse(text) != null)) && Name(text) != Done ? text : null;
     }
