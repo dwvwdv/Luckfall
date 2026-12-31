@@ -151,6 +151,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     private readonly MapCard.Thumb _thumb = new();
     private Seat[] _seats = [];
     private Label _vacant = null!;
+    private VBoxContainer _teamTools = null!;
     private Button _ready = null!, _map = null!, _fill = null!, _level = null!, _length = null!, _side = null!, _open = null!, _deal = null!, _redeal = null!, _twist = null!, _series = null!, _rest = null!, _mate = null!;
 
     public event Action? LeaveRequested, ChatRequested;
@@ -218,7 +219,16 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         Button yard = Ui.Small("回等待室", () => ShowCard(false));
         (yard.CustomMinimumSize, yard.SizeFlagsVertical) = (new(124, 0), SizeFlags.ShrinkCenter);
         foreach (string state in (string[])["normal", "hover", "pressed"]) yard.AddThemeStyleboxOverride(state, Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 16, 7));
-        HBoxContainer heading = Ui.Row(Ui.Text("大廳", 48, Palette.Cinnabar), yard, _rest, _mate, _deal, _redeal);
+        // 分隊的兩顆疊成一欄：橫排時分隊房主的標題列會比畫面寬
+        _teamTools = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter, Visible = false };
+        _teamTools.AddThemeConstantOverride("separation", 2);
+        foreach (Button b in (Button[])[_deal, _redeal])
+        {
+            b.AddThemeFontSizeOverride("font_size", 20);
+            foreach (string state in (string[])["normal", "hover", "pressed", "disabled"]) b.AddThemeStyleboxOverride(state, state == "disabled" ? new StyleBoxEmpty() : Ui.Skin(state == "normal" ? "quiet" : $"quiet_{state}", 16, 3));
+            _teamTools.AddChild(b);
+        }
+        HBoxContainer heading = Ui.Row(Ui.Text("大廳", 48, Palette.Cinnabar), yard, _rest, _mate, _teamTools);
         (heading.Alignment, heading.SizeFlagsHorizontal) = (BoxContainer.AlignmentMode.Begin, SizeFlags.Fill);
         heading.AddThemeConstantOverride("separation", 16);
         title.AddChild(heading);
@@ -634,6 +644,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _redeal.Visible = !lobby.FillLocked && team != Teams.None && playing.Length >= Teams.DealFrom && (lobby.IsHost || room.Redeal);
         _redeal.Text = room.Redeal ? "每局換隊友：開" : "每局換隊友：關";
         _redeal.Disabled = !lobby.IsHost;
+        _teamTools.Visible = _deal.Visible || _redeal.Visible;
         // 開打後的位置：先觀戰的人不下場，排在最後
         int[] lineup = [.. Enumerable.Range(0, lobby.Seats.Length).OrderBy(i => lobby.Seats[i].Rest)];
         // 練習中的顏色由那一局決定

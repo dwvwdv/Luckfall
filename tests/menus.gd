@@ -103,9 +103,17 @@ func _run() -> void:
 		await _back(1)
 	# 結算頁的內容最多；換成分隊再打一局
 	for kind: String in ["", "，分隊"]:
-		# 八人之後是一對一分隊，再按三下是四對四
+		# 人數一直按下去，八人之後是分隊，按到四對四；新存檔從四人開始，不能數著按幾下
 		if kind != "":
-			for i: int in 4: await _open("人數：", "單機對戰" + kind)
+			for i: int in 12:
+				if _find("分隊：4對4") != null: break
+				var count := _find("人數：")
+				if count == null: count = _find("分隊：")
+				if count == null: break
+				count.pressed.emit()
+				await _wait(.2)
+			if _find("分隊：4對4") == null: _fail("單機的人數按不到四對四")
+			_check("單機對戰" + kind)
 		await _open("開始", "對局" + kind)
 		if kind == "":
 			await _back(1)
@@ -313,6 +321,7 @@ func _settled(page: String) -> void:
 		_check("對局或揭曉中")
 		var again := _find("再來一局")
 		if again: break
+	if _find("再來一局") == null: _fail("「%s」等不到「再來一局」" % page)
 	await _wait(1.5)
 	_check(page)
 
