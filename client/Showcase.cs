@@ -72,8 +72,20 @@ public partial class Showcase : SubViewportContainer
 
     private void Open()
     {
+        // 剛回到主頁時還在準備，就在這裡等；背景那一場出錯的話換下一張，不要每一幀都再丟一次例外
+        Task<LocalMatch> next = _next!;
+        try { next.Wait(); }
+        catch (AggregateException) { }
+        if (!next.IsCompletedSuccessfully)
+        {
+            GD.PushWarning($"示範對局沒準備好，換下一張：{next.Exception?.GetBaseException().Message}");
+            _introduced = true;
+            _map = (_map + 1) % Maps.All.Count;
+            Prepare();
+            return;
+        }
         _view?.QueueFree();
-        (_match, _next, _warm, _plate.Visible) = (_next!.Result, null, true, true);
+        (_match, _next, _warm, _plate.Visible) = (next.Result, null, true, true);
         Palette.Assign([.. _match.Current!.Players.Select(p => p.Team)]);
         _view = new() { Showcase = true };
         _port.AddChild(_view);
