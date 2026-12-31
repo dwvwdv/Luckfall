@@ -135,8 +135,16 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
         if (!watching && !Arranging) Handheld.KeepEdges(true);
     }
 
+    /// <summary>畫面上的操作鈕；按著鈕的手指不能再被挪去按旁邊的按鈕，見 <see cref="TapHelp"/>。</summary>
+    private static readonly List<TouchPad> Live = [];
+    public override void _EnterTree() => Live.Add(this);
+
+    /// <summary>這根手指正按著哪個操作鈕或圓盤，或正在搬操作鈕。</summary>
+    public static bool Holding(int finger) => Live.Any(p => p._stick == finger || p._fingers.ContainsKey(finger) || p._grabbed != null && p._grabber == finger);
+
     public override void _ExitTree()
     {
+        Live.Remove(this);
         if (!watching && !Arranging) Handheld.KeepEdges(false);
         ReleaseAll();
         _stolen = false;
