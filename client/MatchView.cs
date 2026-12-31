@@ -253,8 +253,8 @@ public partial class MatchView : Node2D
     private const float ChimeEvery = 1.5f;
     private float _chimeAfter;
     private static readonly float[] Chimes = [1, 1.125f, 1.25f, 1.5f];
-    /// <summary>煙火在很遠的地方，聲音小。</summary>
-    private static readonly Vector2 FarAway = new(300, 0);
+    /// <summary>煙火在很遠的地方，聲音小。放在正上方，左右聲道一樣大，不會每一響都從右邊來。</summary>
+    private static readonly Vector2 FarAway = new(0, -300);
     private ScrapView _scraps = null!;
     private MothView? _moths;
     private SettleView? _settled;

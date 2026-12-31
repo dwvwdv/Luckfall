@@ -123,7 +123,7 @@ public partial class Audio(Settings settings) : Node
 
     /// <summary>依聲源水平偏移決定聲像分段；offsetX 為 0（介面音效、自己的動作）必回正中央。</summary>
     public static int PanSlot(float offsetX) =>
-        PanSteps + (int)MathF.Round(Math.Clamp(offsetX / PanRange, -1f, 1f) * PanSteps);
+        PanSteps + (int)MathF.Round(Math.Clamp(offsetX / PanRange, -1f, 1f) * PanSteps, MidpointRounding.AwayFromZero);
 
     private static AudioStreamOggVorbis HomeTrack() => Track(Festival.On(DateOnly.FromDateTime(DateTime.Now)) is { Drums: true } ? "feast" : "home");
 
