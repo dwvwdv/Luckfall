@@ -26,7 +26,7 @@ public struct MotionState
     public byte Roll;
     /// <summary>早按的技能還留幾格，用掉就歸零。翻滾在這裡用掉，其他職業的由 <see cref="MatchSim"/> 用掉。</summary>
     public byte SkillBuffer;
-    /// <summary>踩到毒菇後還要慢多久。</summary>
+    /// <summary>中蠱後還要慢多久。</summary>
     public byte Slow;
 
     public readonly Vec2 Center => new(Pos.X, Pos.Y - PlayerMotion.Height / 2);

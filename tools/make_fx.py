@@ -350,13 +350,17 @@ def pals():
     )])
 
 
-def spore():
-    """蠱師的毒菇，16x14，底邊貼地：剛冒出來的小菇、長好的大菇。紫配螢光綠，不能像氣運或福袋。"""
-    c = {"k": INK, "v": (0x8F, 0x4F, 0xC0), "V": (0xB8, 0x80, 0xDC), "d": (0x5F, 0x2F, 0x86), "l": (0xA8, 0xE0, 0x60), "p": PAPER, "s": SHADE}
-    strip("spore", [art(rows, c) for rows in (
-        ["................"] * 7 + [".......kk.......", "......kVvk......", ".....kVlvvk.....", ".....kvvvlk.....", "......kpsk......", "......kpsk......", "......kkkk......"],
-        ["................", ".....kkkkkk.....", "...kkVVvvvvkk...", "..kVVllvvvvvvk..", ".kVVvllvvvllvvk.", ".kVvvvvvvvllvvk.", "kVvvvvllvvvvvvvk", "kvllvvllvvvvllvk",
-         "kvllvvvvvvvvllvk", "kddddddddddddddk", ".kkkkkppsskkkkk.", ".....kppssk.....", ".....kppssk.....", ".....kkkkkk....."],
+def gu():
+    """蠱師埋的蠱罐，16x14，底邊貼地：剛埋下只露出封口、長好後半截罐身露出土，封口的紅布底下有蠱蟲爬出來。
+    紫釉配螢光綠，不能像氣運或福袋。"""
+    c = {"k": INK, "v": (0x6A, 0x2F, 0x7A), "V": (0x9A, 0x5C, 0xB0), "d": (0x45, 0x13, 0x49), "l": (0xA8, 0xE0, 0x60),
+         "r": RED, "R": (0xE0, 0x6A, 0x4C), "y": GOLD, "s": SHADE, "S": (0x9C, 0x8E, 0x70)}
+    strip("gu", [art(rows, c) for rows in (
+        ["................"] * 7 + ["......kkkk......", ".....krRrrk.....", ".....kyyyyk.....", "......kvdk......", "...kkkvvvdkkk...",
+                                   "..kSssssssssSk..", "...kkkkkkkkkk..."],
+        ["................", ".....kkkkkk.....", "....krRRrrrk.l..", "....krrrrrrkl...", ".....kyyyyk.....", "......kvdk......",
+         "...kkVvvvvvkk...", "..kVVvvvvvvvdk..", ".kVvlvvlvvlvvdk.", ".kVvvlvvlvvlvdk.", ".kVvvvvvvvvvddk.",
+         "kSkVvvvvvvvddkSk", "kSSkkkkkkkkkkSSk", ".kkkkkkkkkkkkkk."],
     )])
 
 
@@ -409,7 +413,7 @@ def timber():
     s.save("timber")
 
 
-for make in (spore, timber, tricks, flourish, pals, blast, reach_ring, zone, taiji, ward, puff, pulse, small):
+for make in (gu, timber, tricks, flourish, pals, blast, reach_ring, zone, taiji, ward, puff, pulse, small):
     make()
 # 大爆竹的半徑見 Tricks.BigPercent
 reach_ring("reach_big", 80)

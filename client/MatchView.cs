@@ -483,7 +483,7 @@ public partial class MatchView : Node2D
         bool Got(EventKind kind) => events.Any(e => e.Kind == kind && e.PlayerId == id);
         bool Did(EventKind kind) => events.Any(e => e.Kind == kind && e.OtherId == id);
         return Got(EventKind.PlayerHit) ? (.9f, .3f)
-            // 踩到毒菇時不一定正看著自己的腳下
+            // 中蠱時不一定正看著自己的腳下
             : Got(EventKind.TrapSprung) ? (.6f, .25f)
             : Got(EventKind.Warded) || Did(EventKind.PlayerHit) ? (.5f, .15f)
             : Did(EventKind.TrapSprung) || Bounced(id) ? (.4f, .12f)
@@ -615,7 +615,7 @@ public partial class MatchView : Node2D
                 case EventKind.NaturalSpawned: audio.Play(Audio.Sound.Natural); break;
                 case EventKind.BagPicked: audio.Play(Audio.Sound.Bag, at); break;
                 case EventKind.Warded: audio.Play(Audio.Sound.Ward, at); break;
-                case EventKind.TrapSprung: audio.Play(Audio.Sound.Spore, at); break;
+                case EventKind.TrapSprung: audio.Play(Audio.Sound.Gu, at); break;
                 case EventKind.WorkBroken: audio.Play(Audio.Sound.Splinter, at); break;
                 case EventKind.DecoyGone: audio.Play(Audio.Sound.Whoosh, at, 1.3f); break;
                 case EventKind.SkillUsed: audio.Play(Audio.Sound.SkillTalisman + e.Amount, at); break;

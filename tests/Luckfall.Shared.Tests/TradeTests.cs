@@ -2,7 +2,7 @@ using Luckfall.Shared;
 
 namespace Luckfall.Tests;
 
-/// <summary>更夫的倒更、蠱師的毒菇、木匠的木作。</summary>
+/// <summary>更夫的倒更、蠱師的蠱罐、木匠的木作。</summary>
 public class TradeTests
 {
     private const Profession Watchman = Profession.NightWatchman, Witch = Profession.GuWitch, Carpenter = Profession.Carpenter, Plain = Profession.TalismanAdept;
@@ -97,7 +97,7 @@ public class TradeTests
     // ── 蠱師 ──
 
     [Fact]
-    public void A_grown_mushroom_slows_the_foe_who_steps_on_it()
+    public void A_ready_gu_jar_slows_the_foe_who_steps_on_it()
     {
         MatchSim sim = Start([Witch, Plain], [10, 20]);
         sim.Step([Buttons.Skill]);
@@ -125,7 +125,7 @@ public class TradeTests
     }
 
     [Fact]
-    public void The_witch_and_her_teammates_walk_over_mushrooms_safely()
+    public void The_witch_and_her_teammates_walk_over_gu_jars_safely()
     {
         MatchSim sim = Start([Witch, Plain, Plain], [10, 10.5f, 27], [Teams.Red, Teams.Red, Teams.Blue]);
         sim.Step([Buttons.Skill]);
@@ -135,7 +135,7 @@ public class TradeTests
     }
 
     [Fact]
-    public void The_fourth_mushroom_replaces_the_oldest()
+    public void The_fourth_gu_jar_replaces_the_oldest()
     {
         MatchSim sim = Start([Witch, Plain], [5, 27]);
         var ids = new List<int>();
@@ -148,9 +148,9 @@ public class TradeTests
         Assert.Equal(ids.Skip(1), sim.Traps.Select(t => t.Id));
     }
 
-    /// <summary>看不到的毒菇連封包裡都沒有，改客戶端也偷看不到。</summary>
+    /// <summary>看不到的蠱罐連封包裡都沒有，改客戶端也偷看不到。</summary>
     [Fact]
-    public void Foes_only_receive_mushrooms_they_are_close_to()
+    public void Foes_only_receive_gu_jars_they_are_close_to()
     {
         MatchSim sim = Start([Witch, Plain, Plain], [10, 20, 26], [Teams.Red, Teams.Blue, Teams.Red]);
         sim.Step([Buttons.Skill]);
@@ -165,7 +165,7 @@ public class TradeTests
     }
 
     [Fact]
-    public void Shadows_spring_mushrooms_too()
+    public void Shadows_spring_gu_jars_too()
     {
         MatchSim sim = Start([Witch, Profession.ShadowPuppeteer], [6, 14]);
         sim.Step([Buttons.Skill, Buttons.Skill]);

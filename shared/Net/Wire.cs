@@ -594,7 +594,7 @@ public static class Wire
         {
             int id = r.ReadUInt16();
             byte f = r.ReadByte();
-            if ((f & 15) >= players.Length) throw new InvalidDataException("毒菇沒有主人");
+            if ((f & 15) >= players.Length) throw new InvalidDataException("蠱罐沒有主人");
             traps[i] = new(id, f & 15, ReadPos(r), (f & 16) != 0);
         }
         var works = new WorkView[r.ReadByte()];

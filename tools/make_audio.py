@@ -681,7 +681,7 @@ def more_shouts():
 
 
 def trades():
-    """更夫倒更、蠱師埋蠱、木匠動土，以及踩中毒菇、木牆被炸壞。用自己的亂數。"""
+    """更夫倒更、蠱師埋蠱、木匠動土，以及踩破蠱罐、木牆被炸壞。用自己的亂數。"""
     own = np.random.default_rng(88)
     env = lambda n, k: np.exp(-seconds(n) * k)
     noise = lambda n: own.uniform(-1, 1, int(n * RATE))
@@ -696,9 +696,14 @@ def trades():
     # 木槌兩下，第二下較重
     knock = lambda f, n=.2: mix(n, (0, 1, sweep(n, f * 1.5, f, 45) * env(n, 26)), (0, .5, sweep(n, f * 2.7, f * 2.5, 45) * env(n, 45)), (0, .5, lowpass(noise(.03), 3500) * env(.03, 110)))
     save("skill_build", mix(.42, (0, .75, knock(330)), (.17, 1, knock(262, .24))), .55)
-    # 噗地一聲，孢子散開
+    # 陶罐喀地裂開，冒出一口蠱氣，接著一串蠱蟲窸窣爬開
     puff = noise(.45)
-    save("spore", mix(.5, (0, 1, sweep(.12, 210, 80, 30) * env(.12, 22)), (.015, .7, (lowpass(puff, 3800) - lowpass(puff, 600)) * env(.45, 9))), .5)
+    # 另用一組亂數，後面木屑的聲音才不會跟著變
+    bugs = np.random.default_rng(89)
+    crack = mix(.1, (0, 1, sweep(.1, 720, 380, 40) * env(.1, 38)), (0, .6, sweep(.1, 1530, 1210, 40) * env(.1, 60)), (0, .5, lowpass(bugs.uniform(-1, 1, int(.02 * RATE)), 6000) * env(.02, 150)))
+    tick = lambda: (lambda n: n - lowpass(n, 3000))(bugs.uniform(-1, 1, int(.012 * RATE))) * env(.012, 260)
+    skitter = [(.07 + i * .028 + bugs.uniform(0, .015), .32 * .9 ** i, tick()) for i in range(11)]
+    save("gu_jar", mix(.5, (0, 1, crack), (.03, .5, (lowpass(puff, 3800) - lowpass(puff, 600)) * env(.45, 11)), *skitter), .5)
     # 木板斷裂：一聲悶響與散落的碎片
     chips = [(.03 + i * .055 + own.uniform(0, .03), .55 * .82 ** i, knock(own.uniform(420, 900), .1)) for i in range(7)]
     save("splinter", mix(.6, (0, 1, knock(150, .25)), (0, .7, lowpass(noise(.09), 6000) * env(.09, 45)), *chips), .6)

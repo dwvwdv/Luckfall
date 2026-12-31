@@ -15,7 +15,7 @@ public readonly record struct DecoyView(int Id, int OwnerId, Vec2 Pos, Vec2 Vel,
     /// <summary>收件者看得出是假的。</summary>
     public bool Known => TicksLeft > 0;
 }
-/// <param name="Armed">長好了，踩到會中。</param>
+/// <param name="Armed">養好了，踩破會中蠱。</param>
 public readonly record struct TrapView(int Id, int OwnerId, Vec2 Pos, bool Armed);
 public readonly record struct WorkView(int Id, int OwnerId, WorkSite Site, int TicksLeft);
 public readonly record struct OrbView(int Id, Vec2 Pos, int Value, bool Natural, int Life);
@@ -39,7 +39,7 @@ public sealed class MatchSnapshot
     /// <summary>聚寶盆，見 <see cref="BowlState"/>；沒有時是 null。</summary>
     public BowlView? Bowl { get; init; }
     public required DecoyView[] Decoys { get; set; }
-    /// <summary>收件者看得到的毒菇：自己與隊友的，以及走近了的。</summary>
+    /// <summary>收件者看得到的蠱罐：自己與隊友的，以及走近了的。</summary>
     public required TrapView[] Traps { get; set; }
     /// <summary>木匠改過的地方，依動工先後。</summary>
     public required WorkView[] Works { get; init; }

@@ -95,7 +95,7 @@ public sealed partial class BotBrain
         {
             // 爆炸時還在僵直或保護中的人炸了也沒用
             if (Friendly(me, p) || p.Motion.Stun + p.Protect >= sim.Config.BombFuseTicks - 4) continue;
-            // 對方會動，落點差一點也值得逼他閃；被自己的陣或毒菇拖慢的人優先
+            // 對方會動，落點差一點也值得逼他閃；被自己的陣或蠱罐拖慢的人優先
             if (sim.BlastReaches(body.Pos, p.Motion.Pos, sim.Config.Blast(me.Trick) + 20)) value += InMyZone(sim, p) || p.Motion.Slow > 10 ? p.Luck * 2 : p.Luck;
         }
         return value;

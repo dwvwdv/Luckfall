@@ -25,7 +25,7 @@ public sealed class Effects
 
     private static readonly Texture2D Blast = Load("blast"), Reach = Load("reach"), BigReach = Load("reach_big"), Zone = Load("zone"), Taiji = Load("taiji"),
         Ward = Load("ward"), Puff = Load("puff"), Pulse = Load("pulse"), Talisman = Load("talisman"), Spark = Load("spark"),
-        Star = Load("star"), Crown = Load("crown"), Foot = Load("foot"), Badge = Load("badge"), Spore = Load("spore");
+        Star = Load("star"), Crown = Load("crown"), Foot = Load("foot"), Badge = Load("badge"), Gu = Load("gu");
     private static readonly Color LossColor = Palette.Cinnabar, DealtColor = new("c25a14"), GainColor = new("a86a00");
 
     private enum BitKind { Paper, Spark, Dust, Talisman, Bubble, Flourish }
@@ -174,8 +174,8 @@ public sealed class Effects
     /// <summary>皮影師的紙屑：靛藍的袍子與琥珀色的皮影。</summary>
     private static readonly Color Robe = new("585baa"), Amber = new("e08a2c");
 
-    /// <summary>毒菇的紫與螢光綠、木匠的木色與刨花。</summary>
-    private static readonly Color Venom = new("8f4fc0"), Glow = new("7cc04c"), Timber = new("a86a38"), Shaving = new("e0a868");
+    /// <summary>蠱罐的紫釉與蠱蟲的螢光綠、木匠的木色與刨花。</summary>
+    private static readonly Color Venom = new("8f4fc0"), Glaze = new("6a2f7a"), Glow = new("7cc04c"), Soil = new("9c8e70"), Timber = new("a86a38"), Shaving = new("e0a868");
 
     /// <summary>更夫沿著剛走過的路一格一格倒退，最後在原地亮一圈。</summary>
     /// <param name="trail">走過的地方，最舊的在前面。</param>
@@ -430,8 +430,13 @@ public sealed class Effects
                     Vanish(at, 6);
                     if (own) Count(e.PlayerId, -Professions.DecoyCost, at + new Vector2(0, -20), 12, LossColor, .8f);
                 }
-                // 往下撒一把孢子、敲出幾片木屑
-                if (job == Profession.GuWitch) for (int i = 0; i < 8; i++) Scatter(BitKind.Spark, at, 70, .5f, i % 2 == 0 ? Venom : Glow);
+                // 撥開一把土埋下蠱罐、敲出幾片木屑
+                if (job == Profession.GuWitch)
+                    for (int i = 0; i < 8; i++)
+                    {
+                        bool dirt = i % 2 == 0 && !Wet(at);
+                        Scatter(dirt ? BitKind.Dust : BitKind.Spark, at, 70, .5f, dirt ? Soil : i % 4 == 1 ? Venom : Glow);
+                    }
                 if (job == Profession.Carpenter) for (int i = 0; i < 8; i++) Scatter(BitKind.Paper, at, 110, .7f, i % 3 == 0 ? Shaving : Timber);
                 // 只標自己的招式名，八個人同時出招才不會滿畫面是字
                 if (own)
@@ -448,7 +453,9 @@ public sealed class Effects
             case EventKind.TrapSprung when near:
                 for (int i = 0; i < 10; i++) Scatter(Wet(at) ? BitKind.Bubble : BitKind.Dust, at + new Vector2(0, -6 - i % 3 * 5), 80, .8f, i % 3 == 0 ? Glow : Venom);
                 for (int i = 0; i < 10; i++) Scatter(BitKind.Spark, at + new Vector2(0, -6), 130, .5f, i % 2 == 0 ? Glow : Venom);
-                if (own) Say("踩到毒菇", at + new Vector2(0, -36), Venom, 1.1f);
+                // 罐子被踩破，碎片和封口的紅布飛開
+                for (int i = 0; i < 6; i++) Scatter(BitKind.Paper, at + new Vector2(0, -4), 150, .6f, i % 3 == 0 ? Palette.Cinnabar : Glaze);
+                if (own) Say("中蠱了", at + new Vector2(0, -36), Venom, 1.1f);
                 else if (Ours(e.OtherId, localId)) Say("踩中了！", at + new Vector2(0, -36), Palette.Jade, 1.1f);
                 break;
             case EventKind.WorkBroken when near:
@@ -756,13 +763,13 @@ public sealed class Effects
         c.DrawRect(dot, fill);
     }
 
-    /// <summary>毒菇：還沒長好的小小一朵，長好了就輕輕一脹一縮。底下的色圈看得出是誰埋的。</summary>
+    /// <summary>蠱罐：剛埋下只露出封口，養好了封布會輕輕一跳。底下的色圈看得出是誰埋的。</summary>
     public static void DrawTrap(CanvasItem c, TrapView t, Color owner, float time)
     {
         Vector2 foot = V(t.Pos) + new Vector2(0, TrapState.Radius);
         if (t.Armed) Sprite(c, Foot, 1, 0, foot, owner);
         // 圖高 14，底邊貼地
-        Sprite(c, Spore, 2, t.Armed ? 1 : 0, foot + new Vector2(0, -7 + (t.Armed && Mathf.Sin(time * 5 + t.Id) > .6f ? 1 : 0)));
+        Sprite(c, Gu, 2, t.Armed ? 1 : 0, foot + new Vector2(0, -7 + (t.Armed && Mathf.Sin(time * 5 + t.Id) > .6f ? 1 : 0)));
     }
 
     /// <summary>更夫三秒前的影子：現在用倒更就會回到這裡。還在冷卻時淡一些。</summary>
@@ -773,15 +780,19 @@ public sealed class Effects
         Art.DrawPlayer(c, then, V(then.Pos), 0, new Color(.6f, .9f, 1.4f, alpha));
     }
 
-    /// <summary>踩到毒菇走不快：腳邊一直冒紫色的孢子。</summary>
+    /// <summary>中蠱走不快：幾隻蠱蟲繞著腳邊爬，偶爾往腿上鑽。</summary>
     public static void DrawSlow(CanvasItem c, Vector2 feet, float time)
     {
-        for (int i = 0; i < 7; i++)
+        for (int i = 0; i < 5; i++)
         {
-            float t = Mathf.PosMod(time * 1.4f + i * .377f, 1);
-            Vector2 at = (feet + new Vector2(Mathf.Sin(i * 2.4f + time * 2) * 10, -1 - t * 16)).Round();
-            c.DrawRect(new Rect2(at - Vector2.One, 4, 4), new Color(Palette.Ink, .7f * (1 - t)));
-            c.DrawRect(new Rect2(at, 2, 2), new Color(i % 3 == 0 ? Glow : Venom.Lightened(.25f), 1 - t * .6f));
+            float turn = time * (1.6f + i * .23f) * (i % 2 == 0 ? 1 : -1) + i * 1.26f;
+            float climb = Mathf.Max(0, Mathf.Sin(time * 2.1f + i * 1.9f)) * 9;
+            Vector2 at = (feet + new Vector2(Mathf.Cos(turn) * 9, Mathf.Sin(turn) * 3 - 1 - climb)).Round();
+            // 身體兩格、朝爬的方向多一格頭
+            Vector2 head = new(Mathf.Sin(turn) * (i % 2 == 0 ? -1 : 1) > 0 ? 2 : -1, 0);
+            c.DrawRect(new Rect2(at - Vector2.One, 4, 3), new Color(Palette.Ink, .75f));
+            c.DrawRect(new Rect2(at, 2, 1), i % 2 == 0 ? Glow : Venom.Lightened(.25f));
+            c.DrawRect(new Rect2(at + head, 1, 1), Palette.Ink);
         }
     }
 
