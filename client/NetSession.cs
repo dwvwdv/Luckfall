@@ -273,11 +273,17 @@ public partial class NetSession(string host, int port, Settings settings, string
         if (!RememberSeat) return;
         bool finished = _client.State is NetState.Lobby or NetState.Rejected || Current?.Phase == MatchPhase.Finished;
         if (finished) { if (_remembered != null || Seat != 0) ResumeFile.Delete(); _remembered = null; }
-        // 旁邊的人還沒接回來時留著原本的紀錄，這時又關掉遊戲也還找得到他們
-        else if (_client.State == NetState.Playing && _guests.Select(g => g._client.Token).ToArray() is var guests && !guests.Contains(0ul) && (_remembered == null || !guests.SequenceEqual(_remembered)))
+        else if (_client.State == NetState.Playing)
         {
-            new ResumeFile(host, port, _client.Token, cert, Home, guests).Save();
-            _remembered = guests;
+            ulong[] guests = [.. _guests.Select(g => g._client.Token)];
+            bool settled = !guests.Contains(0ul);
+            // 旁邊的人還沒接回來時留著原本的紀錄，這時又關掉遊戲也還找得到他們。
+            // 不是接回來的這一局還沒有紀錄：旁邊的人還在連線也先記下 1P 與已經坐好的人，否則這時關掉遊戲，1P 也回不去
+            bool first = _remembered == null && Seat == 0;
+            if (!settled && !first || _remembered != null && guests.SequenceEqual(_remembered)) return;
+            ulong[] kept = [.. guests.Where(t => t != 0)];
+            new ResumeFile(host, port, _client.Token, cert, Home, kept).Save();
+            _remembered = settled ? guests : kept;
         }
     }
 
