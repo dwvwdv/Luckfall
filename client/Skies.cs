@@ -271,22 +271,31 @@ public sealed partial class MoonView : Node2D
         [Maps.BambooGrove] = new(318, 88), [Maps.Dyeworks] = new(402, 62), [Maps.Beacon] = new(430, 72), [Maps.FrozenRiver] = new(262, 62),
     };
     private readonly Vector2 _at;
-    private readonly List<Vector2> _stars = [];
+    private readonly List<Vector2> _stars;
+    /// <summary>各張場地找好的星星。每局都把遠景圖整張讀出來會讓開場卡一下，找過就留著。</summary>
+    private static readonly Dictionary<ArenaMap, List<Vector2>> Found = [];
 
     public MoonView() : this(Maps.Courtyard) { }
 
     public MoonView(ArenaMap map)
     {
         _at = Places.GetValueOrDefault(map.Look, new(230, 62));
+        if (!Found.TryGetValue(map.Look, out _stars!)) Found[map.Look] = _stars = Find(map, _at);
+    }
+
+    private static List<Vector2> Find(ArenaMap map, Vector2 moon)
+    {
         Art.Theme theme = Art.ThemeOf(map);
         Image image = theme.Backdrop.GetImage();
         if (image.IsCompressed()) image.Decompress();
         (int wide, int tall) = (image.GetWidth(), image.GetHeight());
+        List<Vector2> stars = [];
         for (uint i = 0; i < Stars; i++)
         {
             int x = (int)(i * .7549f % 1 * wide), y = (int)(i * .5698f % 1 * tall / 2);
-            if (new Vector2(x, y).DistanceTo(_at) > Radius * 2 && Sky(x, y)) _stars.Add(new(x, y));
+            if (new Vector2(x, y).DistanceTo(moon) > Radius * 2 && Sky(x, y)) stars.Add(new(x, y));
         }
+        return stars;
 
         // 和底色差不多的地方就是天空
         bool Sky(int x, int y)
