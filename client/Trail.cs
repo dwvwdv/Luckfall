@@ -24,7 +24,8 @@ public sealed class Trail
     private const string Run = "run", Total = "total";
 
     private string[] _places;
-    private string Path => Pair ? "user://trail2.cfg" : "user://trail.cfg";
+    private const string AlonePath = "user://trail.cfg";
+    private string Path => Pair ? "user://trail2.cfg" : AlonePath;
 
     /// <summary>多人同機一起闖，其中一個進名次就過關。進度另外存，不和一個人的混在一起，也不同步到別台裝置。</summary>
     public bool Pair { get; }
@@ -59,6 +60,14 @@ public sealed class Trail
         _places = file.GetValue(Run, "places", System.Array.Empty<string>()).AsStringArray();
         if (Over || _places.Length != Stages.Length) Restart();
         else if (unfinished) Save();
+    }
+
+    /// <summary>最遠闖到第幾關，別台裝置的也算。只讀檔，不像建構時那樣會重抽打完的這一輪。</summary>
+    public static int SavedBest()
+    {
+        var file = new ConfigFile();
+        file.Load(AlonePath);
+        return Math.Max(file.GetValue(Total, "best", 0).AsInt32(), Elsewhere.Most("trail", Total, "best"));
     }
 
     /// <summary>從第一關重來，重新抽九張場地。</summary>
