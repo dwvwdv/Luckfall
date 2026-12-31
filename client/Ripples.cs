@@ -77,5 +77,6 @@ public sealed class Ripples(ArenaMap map)
         return Math.Clamp(lift, -Tallest, Tallest / 2) - jet;
     }
 
-    private bool Surface(int x, int y) => _water.WaterAt(x, y) && !_water.WaterAt(x, y - 1);
+    /// <summary>露天的水面：和畫水的地方一樣，平台底下的水看不到水面，不會起浪或噴水柱。</summary>
+    private bool Surface(int x, int y) => _water.WaterAt(x, y) && !_water.WaterAt(x, y - 1) && _water.At(x, y - 1) == Tile.Empty;
 }
