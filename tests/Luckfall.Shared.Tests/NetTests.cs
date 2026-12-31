@@ -386,6 +386,21 @@ public class NetTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_newcomer_does_not_take_the_name_of_someone_who_just_left()
+    {
+        var net = new FakeNetwork(new() { LobbyTicks = 10_000 });
+        var (gone, _) = net.Join("阿明");
+        var (_, stays) = net.Join("小華");
+        net.Tick(10);
+        net.Drop(gone);
+        net.Tick(10);
+        net.Join("阿明");
+        net.Tick(10);
+        // 系列賽的累計還列著原本的阿明，新來的同名要換個名字才分得開
+        Assert.Equal(["小華", "阿明2"], stays.Lobby!.Seats.Select(s => s.Name));
+    }
+
+    [Fact]
     public void Flooding_inputs_does_not_make_a_player_faster()
     {
         var (net, clients) = StartMatch(1);

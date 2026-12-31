@@ -620,7 +620,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     {
         // 預設的名字後面就有數字，直接接上去會像另一個人
         string result = name, gap = name.Length > 0 && char.IsAsciiDigit(name[^1]) ? "-" : "";
-        for (int n = 2; _seats.Exists(s => s.Name == result) || (Sim != null && Array.Exists(_cards, c => c.Name == result)); n++) result = $"{name}{gap}{n}";
+        // 剛離開、座位還留著的人也算：系列賽的累計會列出他，重名的話後來的人會把他的分數當成自己的
+        for (int n = 2; _seats.Exists(s => s.Name == result) || _away.Exists(s => s.Name == result) || (Sim != null && Array.Exists(_cards, c => c.Name == result)); n++) result = $"{name}{gap}{n}";
         return result;
     }
 
