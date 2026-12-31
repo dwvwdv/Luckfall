@@ -123,8 +123,13 @@ public sealed class MatchTape
     public static int PrevBlast(IReadOnlyList<int> blasts, int at, int lead)
     {
         if (blasts.Count == 0) return -1;
+        // 正在等著看的那一炸（起跳格已過、還沒炸到）不算「上一炸」；
+        // 兩炸隔不到 lead 時起跳格會落在前一炸之前，所以要比起跳格，不能比炸中的那一格
+        int current = -1;
+        for (int i = blasts.Count - 1; i >= 0 && current < 0; i--)
+            if (Math.Max(0, blasts[i] - lead) <= at && at <= blasts[i]) current = i;
         for (int i = blasts.Count - 1; i >= 0; i--)
-            if (blasts[i] < at) return Math.Max(0, blasts[i] - lead);
+            if (i != current && Math.Max(0, blasts[i] - lead) < at) return Math.Max(0, blasts[i] - lead);
         return Math.Max(0, blasts[^1] - lead);
     }
 

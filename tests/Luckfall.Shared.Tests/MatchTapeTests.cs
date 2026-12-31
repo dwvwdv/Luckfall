@@ -126,6 +126,12 @@ public class MatchTapeTests
         Assert.Equal(140, MatchTape.PrevBlast(early, 250, lead));
         Assert.Equal(0, MatchTape.PrevBlast(early, 140, lead));
         Assert.Equal(140, MatchTape.PrevBlast(early, 0, lead));
+
+        // 兩炸隔不到 lead：起跳格 70 在第一炸 100 之前，上一炸仍要退到第一炸的起跳格，不能卡住
+        int[] close = [100, 130];
+        Assert.Equal(70, MatchTape.NextBlast(close, MatchTape.NextBlast(close, 0, lead), lead));
+        Assert.Equal(40, MatchTape.PrevBlast(close, 70, lead));
+        Assert.Equal(70, MatchTape.PrevBlast(close, 40, lead));
     }
 
     [Fact]
