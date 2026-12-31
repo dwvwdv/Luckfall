@@ -72,6 +72,9 @@ public class FeatTests
         Assert.False(feat.Step(At(map, 1, new(500, mouth), foe), [Hit(1, 0)]));
         feat.Step(At(map, 20, new(500, mouth - 100), foe), []);
         Assert.False(feat.Step(At(map, 21, new(20, mouth), foe), [Hit(1, 0)]));
+        // 從洞口跑遠了再倒更回到洞口旁，同一層，但不是對稱的位置
+        feat.Step(At(map, 40, new(420, mouth), foe), []);
+        Assert.False(feat.Step(At(map, 41, new(20, mouth), foe), [Hit(1, 0)]));
     }
 
     /// <summary>最左邊那個洞口的地面高度。</summary>
