@@ -683,7 +683,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private void ShowPlan(long mine, Friend[] friends, int day = 0)
     {
         Page("幾點會來？", _backend!.Server.Discord ? "好友會在名單和主選單看到，這台伺服器的 Discord 頻道也會說一聲" : "好友會在名單和主選單看到。過了半小時就自動取消");
-        DateTime next = day == 0 ? DateTime.Now.Date.AddHours(DateTime.Now.Hour + 1) : DateTime.Now.Date.AddDays(day).AddHours(12);
+        // 今天是接下來的十二個小時；之後的日子從早上八點列到晚上十一點，早上也約得到
+        DateTime next = day == 0 ? DateTime.Now.Date.AddHours(DateTime.Now.Hour + 1) : DateTime.Now.Date.AddDays(day).AddHours(8);
+        int count = day == 0 ? 12 : 16;
         Button[] days = [.. Enumerable.Range(0, 7).Select(d => Small(d == 0 ? "今天" : DayText(DateTime.Now.Date.AddDays(d)), () => ShowPlan(mine, friends, d)))];
         // 正在看的那天用深底標出來
         Ui.Dress(days[day], Ui.Look.Dark);
@@ -692,7 +694,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             .Select(g => Small($"{g.First().Name}{(g.Count() > 1 ? $" 等 {g.Count()} 人" : "")}　{PlanText(g.Key)}", () => Set(DateTimeOffset.FromUnixTimeSeconds(g.Key))))];
         if (theirs.Length > 0) Add([Ui.Text("和好友約同一個時間", 24, Palette.InkSoft), .. theirs]);
         Add(days);
-        Button[] hours = [.. Enumerable.Range(0, 12).Select(i => new DateTimeOffset(next.AddHours(i))).Select(at => Small(day == 0 ? PlanText(at.ToUnixTimeSeconds()) : at.ToString("HH:mm"), () => Set(at)))];
+        Button[] hours = [.. Enumerable.Range(0, count).Select(i => new DateTimeOffset(next.AddHours(i))).Select(at => Small(day == 0 ? PlanText(at.ToUnixTimeSeconds()) : at.ToString("HH:mm"), () => Set(at)))];
         // 有「明天」的比較寬，全部一樣寬才排得齊
         foreach (Button hour in hours) hour.CustomMinimumSize = new(160, 0);
         foreach (Button[] row in hours.Chunk(4)) Add(row);
