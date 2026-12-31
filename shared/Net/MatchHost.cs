@@ -800,8 +800,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         Sim!.Step(inputs);
 
         SendSnapshots(reliable: false);
-        if (Sim.Events.Count > 0)
-            foreach (GameEvent[] chunk in Sim.Events.Chunk(200)) Broadcast(Wire.Events(Sim.Tick, chunk));
+        if (Sim.Events.Count > 0) SendEvents();
         // 斷線的人由電腦代打，但不替他說話
         if (_settings.Bots && _botShouts.React(Sim.Events, id => !_seats.Exists(s => s.PlayerId == id)) is { } shout) SendShout(shout);
         if (Sim.Phase != MatchPhase.Finished) return;
@@ -852,6 +851,23 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             int id = s.PlayerId >= 0 ? s.PlayerId : s.Watches;
             if (id >= 0 && s.Connection is { } c)
                 Send(c, Wire.Snapshot(MatchSnapshot.Capture(Sim!, id), s.AckSeq, Sim!.Players[id].Motion, s.PlayerId < 0 || Covered(s)), reliable);
+        }
+    }
+
+    /// <summary>夜黑風高時每人只收看得到的事件，見 <see cref="Night.Shows"/>；其他玩法大家收一樣的。</summary>
+    private void SendEvents()
+    {
+        if (Sim!.Config.Sight <= 0)
+        {
+            foreach (GameEvent[] chunk in Sim.Events.Chunk(200)) Broadcast(Wire.Events(Sim.Tick, chunk));
+            return;
+        }
+        foreach (Seat s in _seats)
+        {
+            if (s.Connection is not { } c) continue;
+            int id = s.PlayerId >= 0 ? s.PlayerId : s.Watches;
+            GameEvent[] seen = [.. Sim.Events.Where(e => Night.Shows(Sim, id, e))];
+            foreach (GameEvent[] chunk in seen.Chunk(200)) Send(c, Wire.Events(Sim.Tick, chunk), true);
         }
     }
 

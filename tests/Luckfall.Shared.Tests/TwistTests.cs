@@ -131,6 +131,29 @@ public class TwistTests
         Assert.True(Sees(teamed, 0, 2));
     }
 
+    /// <summary>看不到的人放技能、撿東西的事件不送給看不到他的人；和自己有關的、被炸到的照送，平常的玩法全部照送。</summary>
+    [Fact]
+    public void Night_keeps_unseen_players_doings_out_of_the_events()
+    {
+        MatchConfig rules = Twist.Night.Apply(new());
+        var sim = new MatchSim(Maps.Courtyard, ["甲", "乙", "丙"], 5, rules);
+        for (int i = 0; i <= rules.CountdownTicks; i++) sim.Step([]);
+        for (int i = 0; i < 3; i++) sim.Players[i].Motion.Pos = new(100 + i * (rules.Sight + 20), 200);
+        GameEvent skill = new(EventKind.SkillUsed, sim.Players[1].Motion.Pos, 1, -1, 0), picked = new(EventKind.LuckPicked, sim.Players[1].Motion.Pos, 1, -1, 1);
+        Assert.False(Night.Shows(sim, 0, skill));
+        Assert.False(Night.Shows(sim, 0, picked));
+        Assert.True(Night.Shows(sim, 1, skill));
+        // 踩到自己埋的蠱罐、被炸到，都要讓自己知道
+        Assert.True(Night.Shows(sim, 0, new(EventKind.TrapSprung, sim.Players[1].Motion.Pos, 1, 0)));
+        Assert.True(Night.Shows(sim, 0, new(EventKind.PlayerHit, sim.Players[1].Motion.Pos, 1, 2)));
+        sim.Players[1].Motion.Pos = new(100 + rules.Sight - 5, 200);
+        Assert.True(Night.Shows(sim, 0, skill));
+
+        var day = new MatchSim(Maps.Courtyard, ["甲", "乙", "丙"], 5, new MatchConfig());
+        for (int i = 0; i < 3; i++) day.Players[i].Motion.Pos = new(100 + i * 400, 200);
+        Assert.True(Night.Shows(day, 0, skill));
+    }
+
     /// <summary>抱著就生財、跑得慢；被炸到就掉出來，剛被炸的人搶不回去；沒人撿就換地方。</summary>
     [Fact]
     public void Bowl_pays_its_holder_until_someone_blasts_it_loose()
