@@ -653,7 +653,8 @@ public partial class Main : Node
         {
             PalOf = PalOf,
             Feat = feat,
-            Untried = _session?.Client.Watching != true && !_dev.Demo && Crew == 1 && _settings.TutorialDone && Career.Untried(first.Players[_match!.LocalId].Profession),
+            // 試玩自己畫的場地不記職業，不排除的話每次倒數都會當成第一次
+            Untried = _session?.Client.Watching != true && !_dev.Demo && !_drafting && Crew == 1 && _settings.TutorialDone && Career.Untried(first.Players[_match!.LocalId].Profession),
             Us = _us,
             Cooldown = Cooldown,
             Exchange = () => _view?.Exchange ?? [],
