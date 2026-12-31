@@ -48,18 +48,20 @@ public sealed partial class BlastChart(ArenaMap map, IReadOnlyList<(Vec2 Pos, in
     {
         if (_cell == 0) return;
         float scale = (float)_cell / ArenaMap.TileSize, left = 2 + (60 - map.Width) / 2 * _cell;
-        // 事件記的是腳底，往上移到身體中間
-        Vector2 At(Vec2 p) => new Vector2(left + p.X * scale, 2 + (p.Y - PlayerMotion.Height / 2) * scale).Round();
+        // 事件記的已經是身體中間（PlayerMotion.Center），不必再往上移
+        Vector2 At(Vec2 p) => new Vector2(left + p.X * scale, 2 + p.Y * scale).Round();
         bool Taken((Vec2 Pos, int By, int On) b) => ours.Count == 0 || ours.Any(o => o.Id == b.On);
         Color Hue(int id) => ours.Count > 1 ? Palette.Players[id] : Palette.Cinnabar;
         (Vec2 Pos, int By, int On)[] hits = [.. blows.Where(Taken)];
         Vec2[] hurt = [.. hits.Select(b => b.Pos)], landed = [.. blows.Where(b => !Taken(b) && ours.Any(o => o.Id == b.By)).Select(b => b.Pos)];
 
-        Vec2[] worst = [.. hurt.Select(p => hurt.Where(q => p.DistanceTo(q) <= Near).ToArray()).MaxBy(c => c.Length) ?? []];
+        // 圈是以那一次為中心、Near 為半徑數的，畫在同一個中心，圈外的才不會被數進「圈內」
+        (Vec2 At, Vec2[] Near)? most = hurt.Length == 0 ? null : hurt.Select(p => (p, hurt.Where(q => p.DistanceTo(q) <= Near).ToArray())).MaxBy(c => c.Item2.Length);
+        Vec2[] worst = most?.Near ?? [];
         bool telling = worst.Length >= WorthTelling;
         if (telling)
         {
-            Vector2 middle = At(new(worst.Average(p => p.X), worst.Average(p => p.Y)));
+            Vector2 middle = At(most!.Value.At);
             float ring = Math.Max(14, Near * scale + 6);
             _marks.DrawArc(middle, ring, 0, Mathf.Tau, 48, Palette.Ink, 7);
             _marks.DrawArc(middle, ring, 0, Mathf.Tau, 48, Palette.Paper, 3);
