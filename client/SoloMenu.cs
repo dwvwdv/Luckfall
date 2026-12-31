@@ -14,6 +14,7 @@ public partial class SoloMenu(Settings settings) : Panel
     private readonly Label _record = Ui.Text("", 24, Palette.Jade);
     /// <summary>今日場地上好友拿過的最高氣運，選到那格才顯示。</summary>
     private readonly Label _rivals = Ui.Text("", 24, Palette.InkSoft);
+    private TwistMenu? _twistMenu;
     private readonly Dictionary<(int Seconds, BotLevel Level), string> _known = [];
     /// <summary>讀今日場地上自己與好友的成績。</summary>
     public Func<ArenaMap, int, BotLevel, Task<DailyScore[]>>? Scores { private get; init; }
@@ -52,11 +53,16 @@ public partial class SoloMenu(Settings settings) : Panel
         left.AddChild(_picker = new ProfessionPicker(settings));
         string Played() => $"玩法：{Twists.All[(int)settings.Twist].Name}";
         Button twist = null!;
-        twist = Ui.Small(Played(), () => AddChild(new TwistMenu(settings.Twist, chosen =>
+        // 同一幀按兩下（觸控加模擬滑鼠）不疊兩層，否則關掉的順序不對會把焦點留在停用
+        twist = Ui.Small(Played(), () =>
         {
-            (_grown, settings.Twist, twist.Text) = (false, chosen, $"玩法：{Twists.All[(int)chosen].Name}");
-            Recall();
-        })));
+            if (IsInstanceValid(_twistMenu)) return;
+            AddChild(_twistMenu = new TwistMenu(settings.Twist, chosen =>
+            {
+                (_grown, settings.Twist, twist.Text) = (false, chosen, $"玩法：{Twists.All[(int)chosen].Name}");
+                Recall();
+            }));
+        });
         _sky = Cycle(SkyText, () => settings.Sky = NextSky());
         // 三欄等寬，和上面的職業牌左右對齊
         Control[] rules = [Ui.Text("對局", 24, Palette.Cinnabar), _sky, twist,
