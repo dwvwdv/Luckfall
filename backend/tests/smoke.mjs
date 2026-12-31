@@ -396,13 +396,13 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
   assert.deepEqual([his.stats.matches, his.jobs.length], [1, 1]);
   assert.deepEqual(his.recent.map(r => [r.map, r.mine, r.his, Math.abs(r.time - Date.now() / 1000) < 60]), [[1, 3, 2, true]]);
   assert.deepEqual(his.together, { matches: 1, allied: 0, won: 0 });
-  // 不列入戰績的分隊局：同隊贏、人數不同時比平均而輸、不同隊、對方中途離開
-  for (const [ours, theirs, team, left] of [[[9, 1], 4, 1], [[9, 1], 6, 1], [[9, 1], 5, 2], [[9, 1], 5, 1, true]])
+  // 不列入戰績的分隊局：同隊贏、人數不同時比平均而輸、不同隊、對方中途離開、平均 2.5 和遊戲一樣算 2 而平手
+  for (const [ours, theirs, team, left] of [[[9, 1], 4, 1], [[9, 1], 6, 1], [[9, 1], 5, 2], [[9, 1], 5, 1, true], [[3, 2], 2, 1]])
     await report({ ...match(player(a.id, 1, ours[0], { team: 1 }), player(b.id, 3, ours[1], { team, left: !!left }), player(null, 2, theirs, { name: "電腦", team: 2 })), casual: true });
-  assert.deepEqual((await a.rpc("friend_profile", { id: b.id })).body.together, { matches: 4, allied: 2, won: 1 });
+  assert.deepEqual((await a.rpc("friend_profile", { id: b.id })).body.together, { matches: 5, allied: 3, won: 1 });
   // 自己的隊伍與哪一隊贏，0 是平手；不是分隊的沒有這兩項
   const sides = matches => matches.map(h => [h.team, h.side]), mine = (await b.rpc("profile")).body.history;
-  assert.deepEqual(sides(mine), [[1, 0], [2, 1], [1, 2], [1, 1], [undefined, undefined]]);
+  assert.deepEqual(sides(mine), [[1, 0], [1, 0], [2, 1], [1, 2], [1, 1], [undefined, undefined]]);
   assert.deepEqual(sides((await b.rpc("history", { skip: 0 })).body.matches).sort(), sides(mine).sort());
   assert.equal((await a.rpc("match_detail", { matchId: his.recent[0].matchId })).body.players.length, his.recent[0].players, "同場的那一局點得開");
   assert.equal((await a.rpc("friend_profile", { id: c.id })).status, 403, "不是好友看不到");
