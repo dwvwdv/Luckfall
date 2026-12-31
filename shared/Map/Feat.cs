@@ -115,7 +115,8 @@ public sealed class Feat
         {
             _hit = done ? SameTicks : _hit - 1;
             bool along = rule.Along == Along.ScreenFell ? (now.Fallen & ~last.Fallen) != 0
-                : last.Bombs.Any(b => b.OwnerId == _me && b.Trick != Trick.None && now.Bombs.All(n => n.Id != b.Id));
+                // 連線時自己的爆竹先照預測畫，編號是負的；確認或被伺服器退回時預測的那顆會不見，不是炸掉了
+                : last.Bombs.Any(b => b.OwnerId == _me && b.Trick != Trick.None && b.Id >= 0 && now.Bombs.All(n => n.Id != b.Id));
             _along = along ? SameTicks : _along - 1;
             done = _hit > 0 && _along > 0;
         }
@@ -133,6 +134,12 @@ public sealed class Feat
         // 泉水也會把人往上沖，不算彈起
         if (me.OnGround || me.Stunned) _bouncing = false;
         else if (me.Vel.Y < -PlayerMotion.JumpSpeed - 30 && me.Vel.Y != -Geyser.Speed) _bouncing = true;
+        // 電腦代打時做到一半的（連續炸到、走過密道、彈起），本人接手後不能接著算
+        if (!counts)
+        {
+            _recent.Clear();
+            (_emerged, _hit, _along, _bouncing) = (0, 0, 0, false);
+        }
         return done;
     }
 

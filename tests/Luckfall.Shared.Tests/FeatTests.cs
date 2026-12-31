@@ -125,6 +125,17 @@ public class FeatTests
         Assert.Equal(1, feat.Times);
     }
 
+    /// <summary>電腦代打時接連炸到的兩次，本人接手後再炸一次不能湊成三次。</summary>
+    [Fact]
+    public void Hits_while_covered_do_not_add_up_with_later_ones()
+    {
+        var feat = new Feat(Maps.Leitai, 0);
+        feat.Step(At(Maps.Leitai, 0, new(100, 100), new(200, 100)), [Hit(1, 0)], counts: false);
+        feat.Step(At(Maps.Leitai, 20, new(100, 100), new(200, 100)), [Hit(1, 0)], counts: false);
+        Assert.False(feat.Step(At(Maps.Leitai, 40, new(100, 100), new(200, 100)), [Hit(1, 0)]));
+        Assert.Equal(0, feat.Times);
+    }
+
     [Fact]
     public void Leitai_starts_counting_again_after_each_feat()
     {
