@@ -160,7 +160,8 @@ start_solo; sleep 30
 adb shell input keyevent HOME
 wait_for " KEPT " 20
 sleep 3
-adb shell am kill $app; sleep 2
+# 系統收掉程式不是馬上的，模擬器慢的時候切到桌面也還沒算進背景，多叫幾次
+for _ in $(seq 10); do adb shell am kill $app; sleep 1; adb shell pidof $app > /dev/null || break; done
 ! adb shell pidof $app || { echo "遊戲沒有被收掉"; return 1; }
 adb shell am start -n $app/com.godot.game.GodotAppLauncher
 wait_for PICKED_UP 60
