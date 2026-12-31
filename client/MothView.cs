@@ -23,10 +23,10 @@ public partial class MothView(Vector2[] lamps) : Node2D
 
     public MothView() : this([]) { }
 
-    /// <summary>下雪、水底、天上，還有蝙蝠出沒的石窟都沒有蛾。</summary>
+    /// <summary>下雪、水底、天上，還有蝙蝠出沒的石窟都沒有蛾。戲台演皮影戲時燈籠照常亮著，蛾也照常飛。</summary>
     public static bool Lives(ArenaMap map) => Skies.Dark(map) && !map.Sunken && map.Look is var look
         && look != Maps.FrozenRiver && look != Maps.NewYearEve && look != Maps.CloudSea && look != Maps.Grotto
-        && Skies.On(map) is Weather.Usual or Weather.Night or Weather.Meteor;
+        && Skies.On(map) is Weather.Usual or Weather.Night or Weather.Meteor or Weather.ShadowPlay;
 
     public void Shake(Vector2 at, float force)
     {
