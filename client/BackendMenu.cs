@@ -654,7 +654,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         // 正在看的那天用深底標出來
         Ui.Dress(days[day], Ui.Look.Dark);
         // 還在線上的好友約了下次的時間，名單上看不到，在這裡可以約同一個
-        Button[] theirs = [.. friends.Where(f => f.State == "friend" && f.Plan > DateTimeOffset.UtcNow.ToUnixTimeSeconds() && f.Plan != mine).GroupBy(f => f.Plan).OrderBy(g => g.Key).Take(2)
+        Button[] theirs = [.. friends.Where(f => f.State == "friend" && f.Place != "offline" && f.Plan > DateTimeOffset.UtcNow.ToUnixTimeSeconds() && f.Plan != mine).GroupBy(f => f.Plan).OrderBy(g => g.Key).Take(2)
             .Select(g => Small($"{g.First().Name}{(g.Count() > 1 ? $" 等 {g.Count()} 人" : "")}　{PlanText(g.Key)}", () => Set(DateTimeOffset.FromUnixTimeSeconds(g.Key))))];
         if (theirs.Length > 0) Add([Ui.Text("和好友約同一個時間", 24, Palette.InkSoft), .. theirs]);
         Add(days);
