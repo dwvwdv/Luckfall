@@ -23,7 +23,8 @@ wait_for() { # 字樣 秒數
   echo "系統紀錄"; adb logcat -d -v time | grep -iE "luckfall|godot|ActivityManager|ActivityTaskManager|WindowManager|lowmemory|libc |vulkan|EGL" | tail -150; adb exec-out screencap -p > "$shots/failed.png"; return 1
 }
 # 打開遊戲，等主頁真的畫出來才往下。剛開機時一格可能卡十幾秒，那時點的兩下會擠在同一格，後一下就不見了
-home() { launch; wait_for MENU_SHOWN 90; sleep "${1:-3}"; }
+# 上一段沒打完的局會讓遊戲直接接著打、不到主頁，先清掉
+home() { adb shell am force-stop $app; adb shell rm -f /data/data/$app/files/interrupted.cfg; launch; wait_for MENU_SHOWN 90; sleep "${1:-3}"; }
 # 模擬器的軟體繪圖裝不下 Godot 的 3D 著色器，這個 2D 遊戲用不到，不算錯
 # 別的程式當掉也會寫進紀錄，只看遊戲自己的
 clean() { ! log | awk 'NR==FNR { if ($6 ~ /^godot/) mine[$3]; next } $6 !~ /^AndroidRuntime/ || $3 in mine' <(log) - | grep -v "SceneShaderGLES3: Program linking failed\|ERROR: Method/function failed" | grep -E "ERROR|Exception|FATAL|檢查更新"; }

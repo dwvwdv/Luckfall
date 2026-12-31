@@ -787,6 +787,9 @@ public partial class Hud : CanvasLayer
             shown = true;
             bool mineToo = won && !Watching;
             if (mineToo) _overlay!.AddChild(new Fortune());
+            // 並列第一時沒有誰能得意；分隊的標題長，沒有空位
+            if (!s.Teamed && top.Count(r => r.Rank == 1) == 1 && s.Players[top[0].PlayerId] is var star)
+                _overlay!.AddChild(_boast = new Boast(star.Profession, Palette.Suited(star.Id, star.Profession), podium, title, table, box.GetParent<Control>()));
             // 對局的曲子到這裡才收，揭曉名次時還要有緊張感
             // 奪運次數會先說出輸贏，揭曉後才寫
             _settled = true;
@@ -795,6 +798,13 @@ public partial class Hud : CanvasLayer
             if (advise != null) advise.Visible = true;
             ShowNews();
             if (tip.Visible || fresh.Visible) Stamp(fresh, tip);
+            // 先讓人看清楚自己過關了，再謝幕
+            if (Trail is { } all && all.Passed == Trail.Stages.Length)
+            {
+                (Profession, bool)[] cast = [.. (Couch ? Us : [_localId]).Select(id => (s.Players[id].Profession, Palette.Suited(id, s.Players[id].Profession)))];
+                Panel stay = _overlay!;
+                stay.CreateTween().TweenCallback(Callable.From(() => stay.AddChild(new Encore(cast, all.Clears)))).SetDelay(2);
+            }
             Audio.Instance?.Home();
             Audio.Instance?.Play(mineToo ? Audio.Sound.Victory : Audio.Sound.Settled);
         };
@@ -1019,6 +1029,8 @@ public partial class Hud : CanvasLayer
     public void Say(ChatLine line)
     {
         _onStage.RemoveAll(w => !IsInstanceValid(w.Who));
+        // 聊天寫在同一塊空位，有人說話就讓給它
+        if (IsInstanceValid(_boast)) _boast!.QueueFree();
         foreach (var (_, say) in _onStage) say(line);
     }
 
@@ -1312,6 +1324,7 @@ public partial class Hud : CanvasLayer
         }
     }
     private Label? _verdict;
+    private Boast? _boast;
 
     public void CloseOverlay() { _overlay?.QueueFree(); (_overlay, _refreshAgain) = (null, null); }
 
