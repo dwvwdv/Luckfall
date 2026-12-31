@@ -18,6 +18,9 @@ public sealed class Ripples(ArenaMap map)
     private record struct Wave(int Row, float Left, float Right, float X, float Tall, float Age, float Jet);
     private readonly List<Wave> _waves = [];
 
+    /// <summary>水只看原本的場地，木作不會蓋掉水面。</summary>
+    private readonly ArenaMap _water = map;
+
     /// <summary>加上木作的地形，木牆擋得住爆炸與水柱。</summary>
     public ArenaMap Ground { private get; set; } = map;
 
@@ -74,5 +77,5 @@ public sealed class Ripples(ArenaMap map)
         return Math.Clamp(lift, -Tallest, Tallest / 2) - jet;
     }
 
-    private bool Surface(int x, int y) => map.WaterAt(x, y) && !map.WaterAt(x, y - 1);
+    private bool Surface(int x, int y) => _water.WaterAt(x, y) && !_water.WaterAt(x, y - 1);
 }

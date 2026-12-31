@@ -20,5 +20,7 @@ public static class Flourish
         c.DrawTextureRectRegion(Sheet, new Rect2((center - Vector2.One * Size / 2).Round(), Vector2.One * Size), Region(frame), new Color(1, 1, 1, alpha));
 
     /// <summary>稱號簿裡擺在名稱前面的小圖。</summary>
-    public static TextureRect Picture(string title) => Ui.Picture(new AtlasTexture { Atlas = Sheet, Region = Region(Of(title) ?? 0) }, 2);
+    public static TextureRect Picture(string title) => Ui.Picture(Texture(title), 2);
+
+    public static AtlasTexture Texture(string title) => new() { Atlas = Sheet, Region = Region(Of(title) ?? 0) };
 }
