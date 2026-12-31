@@ -452,19 +452,20 @@ function keepOpenRooms(nk: nkruntime.Nakama, server: string, players: { id: stri
   if (codes.length === 0) { nk.localcacheDelete("open:" + server); return; }
   // 還在等人的排前面
   codes.sort(function (a, b) { return Number(rooms[b].waiting) - Number(rooms[a].waiting) || rooms[b].players - rooms[a].players; });
-  const kept = codes.slice(0, OPEN_ROOMS), names = displayNames(nk, kept.map(function (c) { return rooms[c].id; }));
+  // 清單只列前幾間，但多記一些：從清單按加入的那一刻，那間房可能剛被擠到後面，還是要讓人進得去
+  const kept = codes.slice(0, OPEN_ROOMS * 4), names = displayNames(nk, kept.map(function (c) { return rooms[c].id; }));
   nk.localcachePut("open:" + server, JSON.stringify(kept.map(function (c) {
     return { server: server, room: c, name: names[rooms[c].id] || DEFAULT_NAME, players: rooms[c].players, waiting: rooms[c].waiting, ends: rooms[c].ends };
   })), PLAYING_SECONDS);
 }
 
 /** 這些伺服器上開放的房間，還在等人的在前面。 */
-function openRooms(nk: nkruntime.Nakama, servers: GameServer[]): OpenRoom[] {
+function openRooms(nk: nkruntime.Nakama, servers: GameServer[], most: number = OPEN_ROOMS): OpenRoom[] {
   const now = Math.floor(Date.now() / 1000);
   let all: any[] = [];
   servers.forEach(function (s) { all = all.concat(JSON.parse(nk.localcacheGet("open:" + s.id, "[]"))); });
   all.sort(function (a, b) { return Number(b.waiting) - Number(a.waiting) || b.players - a.players; });
-  return all.slice(0, OPEN_ROOMS).map(function (r) {
+  return all.slice(0, most).map(function (r) {
     return { server: r.server, room: r.room, name: r.name, players: r.players, waiting: r.waiting, left: Math.max(0, r.ends - now) };
   });
 }
@@ -516,7 +517,7 @@ function rpcPlay(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime
   }
   if (typeof p.server === "string") {
     // 只認清單上的，不能拿來指定任意一台
-    const open = openRooms(nk, servers).filter(function (r) { return r.server === p.server && r.room === room; })[0];
+    const open = openRooms(nk, servers, Infinity).filter(function (r) { return r.server === p.server && r.room === room; })[0];
     server = open ? servers.filter(function (s) { return s.id === open.server; })[0] : null;
     if (server === null) throw fail(nkruntime.Codes.NOT_FOUND, "這間房已經滿了，或不再開放");
   }
