@@ -817,7 +817,12 @@ public partial class MatchView : Node2D
     }
 
     /// <summary>剛被間歇泉沖起來。</summary>
-    private static bool Launched(PlayerView was, PlayerView p) => p.Vel.Y == -Geyser.Speed && was.Vel.Y > -Geyser.Speed;
+    /// <summary>
+    /// 剛被泉水沖起來。跳進噴發中的泉水時本來就比泉水快，慢下來剛好卡在泉水的速度，所以不能只看之前比較慢；
+    /// 跳在半空中也可能剛好減速到同一個數，所以還要看人在不在噴發的泉水裡。
+    /// </summary>
+    private bool Launched(PlayerView was, PlayerView p) => p.Vel.Y == -Geyser.Speed && was.Vel.Y != -Geyser.Speed
+        && Geyser.Erupting(_now.Tick) && _map.GeyserAt(ArenaMap.ToTile(p.Pos.X), ArenaMap.ToTile(p.Pos.Y - PlayerMotion.Height / 2));
     private bool Launched(int id) => Launched(_prev.Players[id], _now.Players[id]);
 
     /// <summary>場上每個身體這一步的前後，分身也算：分身踩了鼓、滑過冰卻沒有反應，對手就看得出是假的。</summary>

@@ -28,7 +28,15 @@ public partial class DrumView(ArenaMap map) : Node2D
     /// <param name="feet">踩上去的那隻腳。</param>
     public void Thump(Vector2 feet)
     {
-        int hit = Array.FindIndex(_drums, d => feet.X >= d.X * S - 6 && feet.X <= (d.X + 2) * S + 6 && Mathf.Abs(feet.Y - d.Y * S) < S * 2);
+        // 並排的鼓兩邊都放寬了一點，會重疊；踩在誰上面看誰的中心比較近
+        int hit = -1;
+        float best = float.MaxValue;
+        for (int i = 0; i < _drums.Length; i++)
+        {
+            var d = _drums[i];
+            float off = Mathf.Abs(feet.X - (d.X + 1) * S);
+            if (feet.X >= d.X * S - 6 && feet.X <= (d.X + 2) * S + 6 && Mathf.Abs(feet.Y - d.Y * S) < S * 2 && off < best) (hit, best) = (i, off);
+        }
         if (hit < 0) return;
         _ages[hit] = 0;
         QueueRedraw();
