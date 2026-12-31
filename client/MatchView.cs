@@ -925,7 +925,8 @@ public partial class MatchView : Node2D
         Vector2 view = GetViewportRect().Size / Zoom, corner = _camera.GetScreenCenterPosition() - view / 2;
         // 左上的狀態、中間的時鐘、右上的氣運榜，尺寸與 Hud 相同
         // 字比名字長，拉得更遠才放大，免得一塊大牌子擋住場面
-        _hint.Large = Couch && Zoom < 1.5f;
+        // 鏡頭在門檻附近來回時不要一直換大小
+        _hint.Large = Couch && Zoom < (_hint.Large ? 1.55f : 1.45f);
         _hint.Clear(Couch ? Us.SelectMany(Bodies) : [PlayerPos(_localId)],
             // 夜裡看不見的人不算，否則字一淡就知道有人躲著
             _now.Players.Where(p => !Mine(p.Id) && !Night.Hides(p.Pos)).Select(p => PlayerPos(p.Id)).Concat(_now.Decoys.Where(d => !d.Known && !Night.Hides(d.Pos)).Select(DecoyPos)), delta);

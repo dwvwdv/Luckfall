@@ -37,8 +37,15 @@ public partial class GimmickHint(ArenaMap map) : Node2D
     public bool Large
     {
         get => _large;
-        // 位置要跟著重算
-        set { if (_large != value) { _large = value; _text = ""; QueueRedraw(); } }
+        // 字還留著，位置跟著往上或往下讓開；清掉的話跳在半空中時要等落地才會再出來
+        set
+        {
+            if (_large == value) return;
+            int before = Above;
+            _large = value;
+            _at.Y += before - Above;
+            QueueRedraw();
+        }
     }
     private int FontSize => _large ? 24 : 12;
     /// <summary>離腳底多高，要讓過頭上的名字與箭頭。</summary>
