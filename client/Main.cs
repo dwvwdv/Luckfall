@@ -273,7 +273,7 @@ public partial class Main : Node
         menu.ResumeRequested += r =>
         {
             LeaveEverything();
-            Connect(r.Host, "", r.Port, seat: r.Token, guests: r.Guests);
+            Connect(r.Host, "", r.Port, seat: r.Token, guests: r.Guests, resumedRoom: r.Room);
         };
         menu.LanRoomPicked += (address, port) => { LeaveEverything(); Connect(address, "", port); };
         menu.BackRequested += ShowMenu;
@@ -297,7 +297,7 @@ public partial class Main : Node
         menu.ResumeRequested += (backend, r) =>
         {
             LeaveEverything();
-            Connect(r.Host, "", r.Port, "", r.Cert, r.Token, r.Guests, room => new InvitePanel(backend, room, r.Host, r.Port), home: backend.Url);
+            Connect(r.Host, "", r.Port, "", r.Cert, r.Token, r.Guests, room => new InvitePanel(backend, room, r.Host, r.Port), home: backend.Url, resumedRoom: r.Room);
             _leaveRoom = ShowMatchmaking;
             _backend = backend;
         };
@@ -533,9 +533,9 @@ public partial class Main : Node
         Connect(address, room, port);
     }
 
-    private void Connect(string address, string room = "", int? port = null, string? ticket = null, string cert = "", ulong seat = 0, ulong[]? guests = null, Func<string, InvitePanel>? invite = null, string home = "", LobbyInfo? inherited = null)
+    private void Connect(string address, string room = "", int? port = null, string? ticket = null, string cert = "", ulong seat = 0, ulong[]? guests = null, Func<string, InvitePanel>? invite = null, string home = "", LobbyInfo? inherited = null, string resumedRoom = "")
     {
-        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert) { Seat = seat, GuestSeats = guests ?? [], RememberSeat = _server == null && _dev.Online == null, Home = home, Inherited = inherited };
+        _session = new(address, port ?? _dev.Port, _settings, _dev.Name, room, ticket ?? _dev.Ticket, cert) { Seat = seat, GuestSeats = guests ?? [], RememberSeat = _server == null && _dev.Online == null, Home = home, Inherited = inherited, ResumedRoom = resumedRoom };
         AddChild(_session);
         _match = _session;
         // 開著選單或疊在大廳上的頁面時，Enter 仍是按下按鈕
@@ -548,7 +548,7 @@ public partial class Main : Node
             (_menu as LobbyMenu)?.Say(line);
         };
         _leaveRoom = ShowOnline;
-        (_invite, _room) = (invite, room);
+        (_invite, _room) = (invite, room != "" ? room : resumedRoom);
         _shownMatch = 0;
         _hint = () => "";
         ShowLobby();

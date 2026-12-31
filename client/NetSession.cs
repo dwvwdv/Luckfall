@@ -100,6 +100,8 @@ public partial class NetSession(string host, int port, Settings settings, string
     public bool RememberSeat { private get; init; }
     /// <summary>記座位時一起記下登入的是哪台線上伺服器。</summary>
     public string Home { private get; init; } = "";
+    /// <summary>接回來的這一局是哪一間房。打到一半回來收不到大廳的資料，記座位時才不會把房號弄丟。</summary>
+    public string ResumedRoom { private get; init; } = "";
 
     private static int TitleId(Settings settings) => Math.Max(0, Titles.Worn.ToList().IndexOf(settings.Title));
 
@@ -282,7 +284,8 @@ public partial class NetSession(string host, int port, Settings settings, string
             bool first = _remembered == null && Seat == 0;
             if (!settled && !first || _remembered != null && guests.SequenceEqual(_remembered)) return;
             ulong[] kept = [.. guests.Where(t => t != 0)];
-            new ResumeFile(host, port, _client.Token, cert, Home, kept).Save();
+            string code = _client.Lobby?.Room is { Length: > 0 } seen ? seen : room != "" ? room : ResumedRoom;
+            new ResumeFile(host, port, _client.Token, cert, Home, kept, code).Save();
             _remembered = settled ? guests : kept;
         }
     }
