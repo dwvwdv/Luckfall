@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Luckfall.Shared;
 
-public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Side, Arena, Watch, Vote, Rest, Attire, Deal, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted }
+public enum MessageKind : byte { Hello = 1, Input, Ready, Pick, Room, Say, Evict, Chat, Side, Arena, Watch, Vote, Rest, Attire, Deal, Stroll, Welcome = 32, Reject, Lobby, MatchStart, Snapshot, Events, Roster, Said, Again, Chatted, Yard }
 
 public enum RejectReason : byte 
 {
@@ -25,7 +25,8 @@ public readonly record struct PlayerCard(string Name, Profession Profession, int
 /// <param name="Wins">在這間房贏過幾局。</param>
 /// <param name="Title">戴著的稱號，見 <see cref="Titles.Worn"/>。</param>
 /// <param name="Rest">這局先觀戰，開局不必等他。</param>
-public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready, int Team = Teams.None, int Wins = 0, int Title = 0, bool Rest = false, int Dye = 0, int Pal = 0, int Suits = 0);
+/// <param name="Id">進房時拿到的編號，不會因為有人進出而改變；等待室用它認人，見 <see cref="Stroll.Id"/>。</param>
+public readonly record struct LobbySeat(string Name, Profession Profession, bool Ready, int Team = Teams.None, int Wins = 0, int Title = 0, bool Rest = false, int Dye = 0, int Pal = 0, int Suits = 0, int Id = 0);
 /// <param name="Room">房號；空字串為快速配對。</param>
 /// <param name="Ticket">後端簽發的票證；沒有後端時為空字串。</param>
 /// <param name="Title">戴著的稱號。只是好看，伺服器不查有沒有得過。</param>
@@ -105,7 +106,7 @@ public sealed record SnapshotPacket(MatchSnapshot State, uint AckSeq, MotionStat
 /// </summary>
 public static class Wire
 {
-    public const byte Version = 71;
+    public const byte Version = 72;
     public const int MaxNameLength = 8;
     public const int MaxRoomLength = 6;
     public const int InputRedundancy = 8;
@@ -356,7 +357,7 @@ public static class Wire
         w.Write((byte)info.HostSeat);
         w.Write((byte)info.LocalSeat);
         w.Write((byte)info.Seats.Length);
-        foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write((byte)s.Profession); w.Write(s.Ready); w.Write((byte)s.Team); w.Write((byte)s.Wins); w.Write((byte)s.Title); w.Write(s.Rest); w.Write((byte)s.Dye); w.Write((byte)s.Pal); w.Write((byte)s.Suits); }
+        foreach (LobbySeat s in info.Seats) { WriteText(w, s.Name); w.Write((byte)s.Profession); w.Write(s.Ready); w.Write((byte)s.Team); w.Write((byte)s.Wins); w.Write((byte)s.Title); w.Write(s.Rest); w.Write((byte)s.Dye); w.Write((byte)s.Pal); w.Write((byte)s.Suits); w.Write((ushort)s.Id); }
         WriteSeriesInfo(w, info.Series ?? SeriesInfo.None);
     });
 
@@ -370,7 +371,7 @@ public static class Wire
         string arena = ReadCode(r);
         int host = r.ReadByte(), local = r.ReadByte();
         var seats = new LobbySeat[ReadCount(r, MatchSim.MaxPlayers)];
-        for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean(), ReadTeam(r), r.ReadByte(), ReadTitle(r), r.ReadBoolean(), ReadDye(r), ReadPal(r), r.ReadByte());
+        for (int i = 0; i < seats.Length; i++) seats[i] = new(ReadText(r), ReadProfession(r), r.ReadBoolean(), ReadTeam(r), r.ReadByte(), ReadTitle(r), r.ReadBoolean(), ReadDye(r), ReadPal(r), r.ReadByte(), r.ReadUInt16());
         if (host >= seats.Length || local >= seats.Length) throw new InvalidDataException("座位不合法");
         return new(seats, seconds, map, room, settings, host, local, mapLocked, lengthLocked, fillLocked, canEvict, canOpen, arena, ReadSeriesInfo(r));
     }
@@ -389,6 +390,33 @@ public static class Wire
         var standings = new (string, int)[ReadCount(r, MatchSim.MaxPlayers)];
         for (int i = 0; i < standings.Length; i++) standings[i] = (ReadText(r), r.ReadUInt16());
         return new(rounds, games, standings);
+    }
+
+    /// <summary>自己在等待室裡的樣子；伺服器知道是誰送的，不必帶編號。</summary>
+    public static byte[] Stroll(Stroll s) => Write(MessageKind.Stroll, w => WriteStroll(w, s));
+
+    public static Stroll ReadStroll(BinaryReader r, int id) => new(id, ReadPos(r), ReadVel(r), r.ReadSByte(), r.ReadBoolean());
+
+    private static void WriteStroll(BinaryWriter w, Stroll s)
+    {
+        WritePos(w, s.Pos);
+        WriteVel(w, s.Vel);
+        w.Write(s.Facing);
+        w.Write(s.OnGround);
+    }
+
+    /// <summary>等待室裡每個人的樣子，連自己的也在裡面。</summary>
+    public static byte[] Yard(IReadOnlyCollection<Stroll> strolls) => Write(MessageKind.Yard, w =>
+    {
+        w.Write((byte)strolls.Count);
+        foreach (Stroll s in strolls) { w.Write((ushort)s.Id); WriteStroll(w, s); }
+    });
+
+    public static Stroll[] ReadYard(BinaryReader r)
+    {
+        var strolls = new Stroll[ReadCount(r, MatchSim.MaxPlayers)];
+        for (int i = 0; i < strolls.Length; i++) strolls[i] = Shared.Yard.Clamp(ReadStroll(r, r.ReadUInt16()));
+        return strolls;
     }
 
     public static byte[] MatchStart(MatchStartInfo info) => Write(MessageKind.MatchStart, w =>
