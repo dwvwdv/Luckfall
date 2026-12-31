@@ -96,6 +96,7 @@ public partial class TapePlayer(MatchTape tape) : Panel
         _best = Key("", ToggleReel, 104, "只看精彩／看全部（R）");
         _speed = Key("", CycleSpeed, 104, "切換倍速（S／手把 X）");
         _who = Key("", () => Follow(1), 236, "換人看（Q／E／手把 LB／RB）");
+        _who.Disabled = Watchable().Length < 2;
         _wide = Key("", ToggleWhole, 104, "全景／拉近（V／手把 Back）");
         Button leave = Key("離開", () => Closed?.Invoke(), 104, "離開（Esc／手把 B）");
         HBoxContainer row = Ui.Row(_play, back, ahead, blast, _best, _speed, _who, _wide, leave);
@@ -262,11 +263,22 @@ public partial class TapePlayer(MatchTape tape) : Panel
             }
     }
 
+    /// <summary>可以換過去看的人。夜黑風高的錄影只記下錄影的人看得到的，換成看不到的人只會對著一片黑，所以只能換到隊友。</summary>
+    private int[] Watchable()
+    {
+        PlayerCard[] cards = tape.Info.Cards;
+        int me = tape.Info.LocalId;
+        if (tape.Info.Twist.Sight() <= 0) return [.. Enumerable.Range(0, cards.Length)];
+        return [.. Enumerable.Range(0, cards.Length).Where(i => i == me || cards[me].Team != Teams.None && cards[i].Team == cards[me].Team)];
+    }
+
     private void Follow(int by)
     {
+        int[] who = Watchable();
+        if (who.Length < 2) return;
         _seek = -1;
-        int count = tape.Info.Cards.Length;
-        _watched = ((_watched + by) % count + count) % count;
+        int at = Math.Max(0, Array.IndexOf(who, _watched));
+        _watched = who[((at + by) % who.Length + who.Length) % who.Length];
         HideToast();
         FindHits();
         Open();
