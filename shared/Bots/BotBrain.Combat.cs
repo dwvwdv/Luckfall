@@ -121,8 +121,9 @@ public sealed partial class BotBrain
                     if (b.OwnerId != playerId) continue;
                     float blast = sim.Config.Blast(b.Trick);
                     if (sim.BlastReaches(b.Body.Pos, me.Motion.Pos, blast)) return false;
+                    // 夜裡看不到的人不算，和真人一樣只能憑看得到的判斷
                     foreach (PlayerState p in sim.Players)
-                        catches |= !Friendly(me, p) && p.CanBeHit && sim.BlastReaches(b.Body.Pos, p.Motion.Pos, blast - 6);
+                        catches |= !Friendly(me, p) && p.CanBeHit && sim.BlastReaches(b.Body.Pos, p.Motion.Pos, blast - 6) && Night.Sees(sim, me, p, p.Motion.Pos);
                 }
                 return catches && Decides(.45f);
             case Profession.FormationMaster:
@@ -231,7 +232,7 @@ public sealed partial class BotBrain
             if (b.Fuse is < 9 or > 39 || sim.BlastReaches(b.Body.Pos, me.Motion.Pos, sim.Config.Blast(b.Trick))) continue;
             foreach (PlayerState p in sim.Players)
                 if (!Friendly(me, p) && !Teams.Allied(sim.Players[b.OwnerId], p) && p.CanBeHit && p.Motion.Center.DistanceTo(me.Motion.Center) < Professions.ZoneRadius - 10
-                    && sim.BlastReaches(b.Body.Pos, p.Motion.Pos, sim.Config.Blast(b.Trick))) return true;
+                    && sim.BlastReaches(b.Body.Pos, p.Motion.Pos, sim.Config.Blast(b.Trick)) && Night.Sees(sim, me, p, p.Motion.Pos)) return true;
         }
         return false;
     }
