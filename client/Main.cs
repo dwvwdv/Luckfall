@@ -916,6 +916,8 @@ public partial class Main : Node
         _server?.QueueFree();
         (_session, _server, _match, _chat, _backend) = (null, null, null, null, null);
         (_keys, _guests, _us) = (new(), [], [0]);
+        // 單機打的今日場地或闖關，留著的話下一局連線對戰會被當成也是，連差事都會算進去
+        (_daily, _trail) = (null, null);
     }
 
     private void ToggleMenu()
