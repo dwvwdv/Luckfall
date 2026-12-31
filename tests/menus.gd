@@ -62,6 +62,12 @@ func _run() -> void:
 	await _back(1)
 	await _open("最近對局", "最近對局")
 	if _find("▶ 重看") == null: _fail("最近對局沒有「重看」，假錄影的版本對不上")
+	else:
+		# 假錄影只有版本那一個位元組，打不開時寫在那一場的按鈕上，摘要照舊
+		_find("▶ 重看").pressed.emit()
+		await _wait(1)
+		if _find("打不開") == null: _fail("錄影打不開時，那一場的按鈕沒有說")
+		_check("最近對局，錄影打不開")
 	for tab: String in ["單機", "連線", "全部"]: await _open(tab, "最近對局・" + tab)
 	await _back(1)
 	await _open("裝扮", "裝扮")

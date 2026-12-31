@@ -196,13 +196,13 @@ public partial class Journal : Panel
         _loadingButton = null;
     }
 
+    /// <summary>打不開就寫在那一場的按鈕上，再按一次會重讀。上面的摘要照舊：切換篩選不會把摘要換回來，所以不能借用它。</summary>
     private void FailReplay()
     {
         _loading = null;
-        RestoreLoadingButton();
+        if (_loadingButton is { } btn && IsInstanceValid(btn)) (btn.Text, btn.Disabled) = ("打不開", false);
+        _loadingButton = null;
         SetFiltersDisabled(false);
-        _summary.Text = "這一場的錄影打不開";
-        _summary.LabelSettings.FontColor = Palette.Cinnabar;
     }
 
     public override void _Process(double delta)
