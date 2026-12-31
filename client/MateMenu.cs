@@ -128,7 +128,10 @@ public sealed partial class MateMenu(NetSession session, Settings settings) : Pa
             (_about.AutowrapMode, _about.CustomMinimumSize, _about.Visible) = (TextServer.AutowrapMode.Arbitrary, new(wide, 60), wide >= 620);
             foreach (Label l in (Label[])[_name, _skill, _about]) box.AddChild(l);
             _side = Ui.Small("", () => { if (Seat is { } s) Client!.PickSide(Teams.Other(s.Team)); });
-            box.AddChild(Ui.Row(_side, Ui.Small($"{at + 2}P 離開", () => { if (Client != null) session.Leave(at); })));
+            Button leave = Ui.Small($"{at + 2}P 離開", () => { if (Client != null) session.Leave(at); });
+            // 三個人時一格很窄，分隊的「換到哪隊」出現後兩顆並排會撐寬整個視窗
+            foreach (Button b in (Button[])[_side, leave]) (b.CustomMinimumSize, b.SizeFlagsHorizontal) = (new(Math.Min(220, (wide - 16) / 2), 0), SizeFlags.ExpandFill);
+            box.AddChild(Ui.Row(_side, leave));
             Describe();
             _Process(0);
         }
