@@ -188,7 +188,8 @@ public partial class ArenaView(ArenaMap map) : Node2D
             {
                 // 會滾的地面上不擺，否則香爐像浮著
                 if (map.At(x, y) == Tile.Solid && map.WindAt(x, y - 1) && map.BeltAt(x, y) == 0) { wide++; continue; }
-                if (wide > 0) _standing.Add((Art.Prop.Censer, new((x - wide / 2f) * S, y * S)));
+                // 香爐寬兩格，只有一格寬的那道會凸出半格，旁邊是滾貨道就會懸在上面
+                if (wide > 1 || wide == 1 && map.BeltAt(x - 2, y) == 0 && map.BeltAt(x, y) == 0) _standing.Add((Art.Prop.Censer, new((x - wide / 2f) * S, y * S)));
                 wide = 0;
             }
         _censers = _standing.Count;
