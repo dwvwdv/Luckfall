@@ -28,6 +28,8 @@ public sealed partial class LotCup : Control
     {
         _time += (float)delta;
         QueueRedraw();
+        // 籤落定之後畫面不再變，整局都留在畫面上，別每一幀重畫
+        if (_time > Shaking + .2f) SetProcess(false);
     }
 
     public override void _Draw()
