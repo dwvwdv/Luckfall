@@ -249,8 +249,12 @@ public partial class Audio(Settings settings) : Node
 
     /// <summary>喊話各有自己的短句，不看畫面也聽得出喊了什麼。</summary>
     /// <param name="line"><see cref="Shouts.Lines"/> 的編號。</param>
-    public void Shout(int line, Vector2 offset = default) =>
+    public void Shout(int line, Vector2 offset = default)
+    {
+        // 新版多出來的喊話（例如別台錄的錄影）沒有聲音，不能算到別的聲音上
+        if (line < 0 || line >= Shouts.Lines.Count) return;
         Play(line <= Shouts.Thanks ? Sound.ShoutFortune + line : Sound.ShoutCatchMe + (line - Shouts.CatchMe), offset);
+    }
 
     /// <summary>八個人混戰時一直在響，近處的輪流換，不連著用同一種；遠處與水裡的只剩悶響，聽得出離自己多遠。</summary>
     public void Explode(Vector2 offset, bool big, bool wet)
