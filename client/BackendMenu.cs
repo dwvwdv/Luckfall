@@ -651,14 +651,16 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             string with = string.Join("、", friends.Where(f => f.State == "friend" && f.Plan == mine).Select(f => f.Name).Take(3));
             if (!Handheld.AddToCalendar(with == "" ? "奪運：約好上線" : $"奪運：和 {with} 約好上線", DateTimeOffset.FromUnixTimeSeconds(mine))) Say("這支手機沒有可以用的行事曆", true);
         });
-        Add(mine == 0 ? [back] : Handheld.Is ? [diary, Small("不約了", () => Set(null)), back] : [Small("不約了", () => Set(null)), back]);
+        // 約好的時間過了半小時內還留著，那時記到行事曆已經來不及提醒
+        bool ahead = mine > DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        Add(mine == 0 ? [back] : Handheld.Is && ahead ? [diary, Small("不約了", () => Set(null)), back] : [Small("不約了", () => Set(null)), back]);
         (day == 0 ? hours[0] : days[day]).GrabFocus();
 
         void Set(DateTimeOffset? at) => Run("處理中……", async () =>
         {
             await _backend!.Plan(at, _closed.Token);
             await LoadFriends();
-            Say(at is { } time ? $"好友會看到你 {PlanText(time.ToUnixTimeSeconds())} 會來{(Handheld.Is ? "；再按一次那個時間，可以記到行事曆" : "")}" : "已經取消");
+            Say(at is { } time ? $"好友會看到你 {PlanText(time.ToUnixTimeSeconds())} 會來{(Handheld.Is ? $"；按「你 {PlanText(time.ToUnixTimeSeconds())} 會來」就能記到行事曆" : "")}" : "已經取消");
         });
     }
 
