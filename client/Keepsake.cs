@@ -24,13 +24,15 @@ public sealed class Keepsake(Control card, HBoxContainer buttons, Button press)
     private string? _moving;
     /// <summary>手機沒有資料夾可開，圖片會直接出現在相簿，再按就傳給朋友。舊的安卓不讓遊戲寫相簿，那時只能分享。</summary>
     private string Stored => !Handheld.Is ? "開啟資料夾" : _saved!.StartsWith(OS.GetSystemDir(OS.SystemDir.Pictures)) ? "已存，分享" : "分享圖片";
-    private bool _busy;
+    private bool _busy, _developing;
     /// <summary>正在拍；這時蓋上別的頁面會被拍進去。</summary>
     public bool Busy => _busy;
 
     /// <summary>第一次按下存圖，之後再按就打開存放的資料夾，手機則是傳給朋友。</summary>
     public async void Save()
     {
+        // 動圖還在做：這時分享出去只有圖片，朋友收不到動圖
+        if (_developing && Handheld.Is) return;
         if (_saved != null && Handheld.Is) { Handheld.GiveFiles(_moving == null ? [_saved] : [_saved, _moving]); return; }
         if (_saved != null) { OS.ShellShowInFileManager(_saved); return; }
         if (_busy) return;
@@ -70,7 +72,9 @@ public sealed class Keepsake(Control card, HBoxContainer buttons, Button press)
         if (_saved != null) Handheld.ShowInAlbum(_saved);
         _press.Text = _saved == null ? "存不進去" : Film == null ? Stored : "動圖製作中";
         _busy = false;
-        if (_saved != null && Film != null) paper.AddChild(Film(Develop));
+        if (_saved == null || Film == null) return;
+        _developing = true;
+        paper.AddChild(Film(Develop));
     }
 
     /// <summary>名次表寫名字，底下的「炸你」「你在」寫「炸我」「我在」；傳出原本的字，拍完放回去。</summary>
@@ -104,6 +108,7 @@ public sealed class Keepsake(Control card, HBoxContainer buttons, Button press)
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         });
         if (kept) Handheld.ShowInAlbum(_moving = path);
+        _developing = false;
         if (GodotObject.IsInstanceValid(_press)) _press.Text = kept ? Stored : "動圖存不進去";
     }
 
