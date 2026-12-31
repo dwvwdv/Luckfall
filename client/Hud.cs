@@ -782,7 +782,8 @@ public partial class Hud : CanvasLayer
             if (Joined.Length == 0) return;
             // 前面空兩格，畫上牠的樣子
             tip.Text = Joined.Length == 1 ? $"　　新跟班：{Pals.Names[Joined[0]]}，見「裝扮」" : $"　　新跟班 {Joined.Length} 隻，見「裝扮」";
-            tip.AddChild(new NewPals(Joined));
+            // 系列賽冠軍晚一點才送到時會再寫一次，跟班只畫一隻
+            if (!tip.GetChildren().OfType<NewPals>().Any()) tip.AddChild(new NewPals(Joined));
         }
         Action cheer = () =>
         {
