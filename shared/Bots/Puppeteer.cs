@@ -14,5 +14,8 @@ public sealed class Puppeteer(NavGraph nav, ulong seed)
             if (!_minds.TryGetValue(d.Id, out BotBrain? mind)) _minds[d.Id] = mind = new(d.OwnerId, nav, seed + (ulong)d.Id, trait: BotTrait.Shadow, puppet: d.Body);
             d.Input = mind.Think(sim);
         }
+        // 幾個影偶師輪流放分身時場上幾乎一直有分身，消失的那些要個別忘掉，不然整局越積越多
+        if (_minds.Count > sim.Decoys.Count)
+            foreach (int id in _minds.Keys.Where(id => !sim.Decoys.Any(d => d.Id == id)).ToList()) _minds.Remove(id);
     }
 }
