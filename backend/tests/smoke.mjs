@@ -445,8 +445,9 @@ test("開放路人加入的房間列得出來，沒開放的不會說出去", as
   assert.deepEqual([(await join("WAIT")).body.room, (await join("WAIT")).body.port], ["WAIT", 7999]);
   assert.equal((await c.rpc("play", { room: "WAIT", server: randomUUID() })).status, 404);
   // 清單只列五間；按下加入時剛好被擠到後面的那間照樣進得去
-  const crowd = await Promise.all(["丁", "戊", "己", "庚", "辛"].map(n => login(n)));
-  await beat({ players: [{ id: a.id, room: "LAST", open: true, ends: Math.floor(Date.now() / 1000) + 100 }, ...crowd.map((u, i) => ({ id: u.id, room: `W${i}`, waiting: true, open: true }))] });
+  // 不另外登入：同一個位址每分鐘能登入的次數有限，多登入幾個會讓後面的測試登不進去
+  const crowd = [1, 2, 3, 4, 5].map(() => randomUUID());
+  await beat({ players: [{ id: a.id, room: "LAST", open: true, ends: Math.floor(Date.now() / 1000) + 100 }, ...crowd.map((id, i) => ({ id, room: `W${i}`, waiting: true, open: true }))] });
   assert.deepEqual([(await list()).length, (await list()).some(r => r.room === "LAST")], [5, false]);
   assert.equal((await join("LAST")).body.room, "LAST", "沒列出來但還開放的房間");
   await beat({ version: 248, players: [{ id: b.id, room: "WAIT", waiting: true, open: true }] });
