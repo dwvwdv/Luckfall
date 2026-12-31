@@ -442,7 +442,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     {
         if (_seats.Find(s => s.UserId == user && s.Connection != null) is not { Connection: { } c } seat) return;
         ulong token = seat.Token;
-        seat.Token = _rng.NextULong();
+        seat.Token = NewToken();
         Disconnected(c);
         Refuse(c, RejectReason.Evicted);
         EvictMates(token);
