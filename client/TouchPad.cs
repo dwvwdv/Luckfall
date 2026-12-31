@@ -38,16 +38,21 @@ public partial class TouchPad(Profession profession, bool watching, bool online,
     {
         get
         {
-            float Inner(bool moved) => Thumbs.Max(p => Wide(p) - p.Offset.X * Spread - (moved ? Moved(p.Action).X : 0));
             return (Mathf.Clamp(Moved(Stick).X, -120, 120), Mathf.Clamp(Inner(true) - Inner(false), -120, 120));
         }
     }
+    private static float Inner(bool moved) => Thumbs.Max(p => Wide(p) - p.Offset.X * Spread - (moved ? Moved(p.Action).X : 0));
+
+    /// <summary>圓盤右緣與圓鈕左緣離畫面邊緣多遠，是「中」的幾倍。位置與大小各自縮放，兩個要一起算。</summary>
+    public static (float Stick, float Pads) Grown => ((172 * Spread + 92 * Scaled) / (172 + 92), Inner(false) / Thumbs.Max(p => p.Radius - p.Offset.X));
     public static void NextSize() => _size = (_size + 1) % Sizes.Length;
 
     /// <summary>圓盤與推桿的半徑，以及推超過多少才算數。</summary>
     private static float Disc => 92 * Scaled;
     private static float Knob => 42 * Scaled;
-    private const float Dead = 16, DropDead = 40;
+    private const float Dead = 16;
+    /// <summary>往下推多深才算往下，跟著圓盤大小，各種大小推到一樣的比例。</summary>
+    private static float DropDead => 40 * Scaled;
     /// <summary>手指常按偏，圓鈕外圍這個倍數內也算。</summary>
     private const float Slack = 1.35f;
     /// <summary>左半邊這個高度以下，手指放哪裡圓盤就出現在哪裡；慣用左手時是右半邊。</summary>
