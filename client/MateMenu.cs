@@ -92,6 +92,9 @@ public sealed partial class MateMenu(NetSession session, Settings settings) : Pa
         private TextureRect _portrait = null!;
         private Button _side = null!, _next = null!;
         private float _since = 1;
+        /// <summary>上次送出的職業與送出後過了多久。</summary>
+        private Profession? _asked;
+        private float _picked;
 
         public Side() : this(new(), new(), 0, 0) { }
 
@@ -151,8 +154,13 @@ public sealed partial class MateMenu(NetSession session, Settings settings) : Pa
         {
             if (Client == null) return;
             Art.AnimatePortrait((AtlasTexture)_portrait.Texture, _since += (float)delta, job: Job);
-            // 連線還沒好時先選也沒關係，進房後再送
-            if (Seat is { } s && s.Profession != Job) Client.Pick(Job);
+            // 連線還沒好時先選也沒關係，進房後再送。大廳回來要一點時間，這段期間不必每格都送
+            _picked += (float)delta;
+            if (Seat is { } s && s.Profession != Job && (_asked != Job || _picked > 1))
+            {
+                Client.Pick(Job);
+                (_asked, _picked) = (Job, 0);
+            }
             int team = Seat?.Team ?? Teams.None;
             _side.Visible = team != Teams.None;
             if (_side.Visible) _side.Text = $"換到{Teams.Names[Teams.Other(team)]}";
