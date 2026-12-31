@@ -251,7 +251,7 @@ public sealed class BackendClient
         _session = await _client.AuthenticateDeviceAsync(newDeviceId, create: false, canceller: cancel);
         _device = newDeviceId;
         await Load(cancel);
-    }, "代碼不對，或已經過期。請在另一台重新產生一組");
+    }, notFound: "代碼不對，或已經過期。請在另一台重新產生一組");
 
     /// <summary>目前登入的帳號。</summary>
     public string UserId => _session?.UserId ?? "";
@@ -414,7 +414,7 @@ public sealed class BackendClient
 
     private static T Parse<T>(string json) => JsonSerializer.Deserialize<T>(json, JsonSerializerOptions.Web) ?? throw new JsonException("空的回覆");
 
-    private static Task Guard(Func<Task> action, string denied = Expired) => Guard(async () => { await action(); return true; }, denied: denied);
+    private static Task Guard(Func<Task> action, string notFound = "找不到這個帳號", string denied = Expired) => Guard(async () => { await action(); return true; }, notFound, denied);
 
     private static async Task<T> Guard<T>(Func<Task<T>> action, string notFound = "找不到這個帳號", string denied = Expired)
     {
