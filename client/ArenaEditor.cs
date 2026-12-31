@@ -291,7 +291,13 @@ public partial class ArenaEditor(int slot) : Panel
 
     private void Paste()
     {
-        if (ArenaGift.Parse(DisplayServer.ClipboardGet()) is { } draft) Replace(draft);
+        string clip = DisplayServer.ClipboardGet();
+        if (ArenaGift.Parse(clip) is { } draft)
+        {
+            Replace(draft);
+            // 已經貼進來了，回主選單時不必再問要不要玩它
+            InviteClip.Finish(clip);
+        }
         else Say("剪貼簿裡沒有場地代碼", true);
     }
 
