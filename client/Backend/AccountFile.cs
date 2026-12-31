@@ -120,14 +120,27 @@ public sealed class AccountFile
 
     private string _saved = "";
 
+    /// <summary>檔案在、讀不到，卻不是內容壞了。</summary>
+    private static bool Busy(Error loaded) => loaded is not (Error.Ok or Error.ParseError or Error.FileCorrupt or Error.FileUnrecognized or Error.FileNotFound or Error.FileEof) && Godot.FileAccess.FileExists(Path);
+
     public static AccountFile Load()
     {
         var file = new ConfigFile();
         var a = new AccountFile();
-        if (file.Load(Path) != Error.Ok)
+        Error loaded = file.Load(Path);
+        // 防毒軟體或另一個遊戲視窗正開著檔案時一時打不開，等一下再試；這時不是壞了，不能換成新帳號
+        for (int i = 0; i < 3 && Busy(loaded); i++) { OS.DelayMsec(150); loaded = file.Load(Path); }
+        if (Busy(loaded))
+        {
+            GD.PushWarning("帳號檔暫時打不開，這次先不存，原本的留著");
+            (a.Url, a._temporary) = (Default, true);
+            return a;
+        }
+        if (loaded != Error.Ok)
         {
             // 讀不懂的那份留著，沒綁信箱的人還有機會從裡面找回編號
-            if (Godot.FileAccess.FileExists(Path)) DirAccess.CopyAbsolute(Path, Path + ".bad");
+            // 已經留過一份就不蓋掉：第二次壞掉的多半是後來那個新帳號，原本的帳號在第一份裡
+            if (Godot.FileAccess.FileExists(Path) && !Godot.FileAccess.FileExists(Path + ".bad")) DirAccess.CopyAbsolute(Path, Path + ".bad");
             a.Url = Default;
             a.Save();
             return a;

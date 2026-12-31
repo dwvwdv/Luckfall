@@ -27,7 +27,8 @@ wait_for() { # 字樣 秒數
 home() { adb shell am force-stop $app; adb shell rm -f /data/data/$app/files/interrupted.cfg; launch; wait_for MENU_SHOWN 90; sleep "${1:-3}"; }
 # 模擬器的軟體繪圖裝不下 Godot 的 3D 著色器，這個 2D 遊戲用不到，不算錯
 # 別的程式當掉也會寫進紀錄，只看遊戲自己的
-clean() { ! log | awk 'NR==FNR { if ($6 ~ /^godot/) mine[$3]; next } $6 !~ /^AndroidRuntime/ || $3 in mine' <(log) - | grep -v "SceneShaderGLES3: Program linking failed\|ERROR: Method/function failed" | grep -E "ERROR|Exception|FATAL|檢查更新"; }
+# 系統的當機紀錄只看遊戲自己的：有寫過 godot 的程序，或當機紀錄寫著是這個程式（Godot 還沒開始寫就當掉時）。兩次都看同一份紀錄
+clean() { local seen; seen=$(log); ! awk -v app="$app" 'NR==FNR { if ($6 ~ /^godot/ || index($0, "Process: " app ",")) mine[$3]; next } $6 !~ /^AndroidRuntime/ || $3 in mine' <(printf '%s\n' "$seen") <(printf '%s\n' "$seen") | grep -v "SceneShaderGLES3: Program linking failed\|ERROR: Method/function failed" | grep -E "ERROR|Exception|FATAL|檢查更新"; }
 # 模擬器剛開好時很慢，系統桌面偶爾會跳出「沒有回應」的視窗，蓋住遊戲又吃掉點按；把那個程式停掉，視窗就會跟著關。遊戲自己沒有回應的話要留著
 calm() {
   for other in $(adb shell dumpsys window windows | grep -o "Application Not Responding: [A-Za-z0-9._]*" | sed 's/.*: //' | sort -u); do

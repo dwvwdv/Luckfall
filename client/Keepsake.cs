@@ -23,7 +23,7 @@ public sealed class Keepsake(Control card, HBoxContainer buttons, Button press)
     /// <summary>存好的動圖，傳給朋友時和圖片一起給。</summary>
     private string? _moving;
     /// <summary>手機沒有資料夾可開，圖片會直接出現在相簿，再按就傳給朋友。舊的安卓不讓遊戲寫相簿，那時只能分享。</summary>
-    private string Stored => !Handheld.Is ? "開啟資料夾" : _saved!.StartsWith(OS.GetSystemDir(OS.SystemDir.Pictures)) ? "已存，分享" : "分享圖片";
+    private string Stored => !Handheld.Is ? "開啟資料夾" : OS.GetSystemDir(OS.SystemDir.Pictures) is { Length: > 0 } album && _saved!.StartsWith(album) ? "已存，分享" : "分享圖片";
     private bool _busy, _developing;
     /// <summary>正在拍；這時蓋上別的頁面會被拍進去。</summary>
     public bool Busy => _busy;
@@ -85,7 +85,9 @@ public sealed class Keepsake(Control card, HBoxContainer buttons, Button press)
         {
             string text = line.Text, told = text == "你" && Name != "" ? Name
                 : text.StartsWith("你炸 ") ? "我" + text[1..]
-                : text.Replace(" 炸你 ", " 炸我 ").Replace("你在", "我在");
+                // 只改這局的最高紀錄那行；名字或場地名裡剛好有「你在」的不能動
+                : text.StartsWith("　你在") ? "　我在" + text[3..]
+                : text.Replace(" 炸你 ", " 炸我 ");
             if (told == text) continue;
             changed.Add((line, text));
             line.Text = told;
