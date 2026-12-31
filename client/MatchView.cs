@@ -701,11 +701,22 @@ public partial class MatchView : Node2D
     /// <summary>平台不是木板也不是竹排的場地：岩石、珊瑚與雲。</summary>
     private static readonly ArenaMap[] Boardless = [Maps.Cliff, Maps.Grotto, Maps.FrozenRiver, Maps.DragonPalace, Maps.CloudSea];
 
-    /// <summary>踩在可以從底下跳上去的平台上，腳步聲是空心的；身體寬，站在平台邊緣也算。</summary>
+    /// <summary>
+    /// 踩在可以從底下跳上去的平台上，腳步聲是空心的；身體寬，站在平台邊緣也算。
+    /// 雲台不是木頭；木匠搭的台子在哪張場地都是木頭，原本就有的平台才看場地的外觀。
+    /// </summary>
     private bool OnBoards(PlayerView p)
     {
         int y = ArenaMap.ToTile(p.Pos.Y + 1);
-        return !Boardless.Contains(_map.Look) && ((float[])[0, -PlayerMotion.HalfWidth + 1, PlayerMotion.HalfWidth - 1]).Select(x => _ground.At(ArenaMap.ToTile(p.Pos.X + x), y)).FirstOrDefault(t => t != Tile.Empty) == Tile.OneWay;
+        foreach (float dx in (float[])[0, -PlayerMotion.HalfWidth + 1, PlayerMotion.HalfWidth - 1])
+        {
+            int x = ArenaMap.ToTile(p.Pos.X + dx);
+            Tile under = _ground.At(x, y);
+            if (under == Tile.Empty) continue;
+            if (under != Tile.OneWay || _map.CloudAt(x, y)) return false;
+            return _map.At(x, y) != Tile.OneWay || !Boardless.Contains(_map.Look);
+        }
+        return false;
     }
 
     private static readonly MatchConfig Rules = new();
