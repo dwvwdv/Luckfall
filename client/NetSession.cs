@@ -242,6 +242,8 @@ public partial class NetSession(string host, int port, Settings settings, string
                     Failure = _client.Rejection switch
                     {
                         RejectReason.WrongVersion => "遊戲版本和對方不同，請都更新到最新版",
+                        // 伺服器擋下同機的人也是這個理由：陌生人配對的房間一台裝置只坐一個人、一台最多坐四個人
+                        RejectReason.Full when _guest => "房間已滿，或這間房不能再從同一台裝置加人",
                         RejectReason.Full => "房間已滿，或伺服器已開滿房間",
                         RejectReason.BadToken when Dropped != null => "離開太久，房間的位子已經讓出去了",
                         RejectReason.BadToken when _client.Token != 0 => "那場對局已經結束",
