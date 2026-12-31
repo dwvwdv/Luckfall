@@ -97,7 +97,8 @@ public sealed class Feat
     public static int Mastery(ArenaMap map) => Find(map)?.Mastery ?? 0;
 
     /// <summary>每個 tick 呼叫一次，回傳這一刻有沒有使出絕活。</summary>
-    public bool Step(MatchSnapshot now, IReadOnlyList<GameEvent> events)
+    /// <param name="counts">這一刻是不是自己在打；掛機由電腦代打時照樣看著場上，但使出的不算。</param>
+    public bool Step(MatchSnapshot now, IReadOnlyList<GameEvent> events, bool counts = true)
     {
         MatchSnapshot last = _last ?? now;
         _last = now;
@@ -117,10 +118,11 @@ public sealed class Feat
                 : last.Bombs.Any(b => b.OwnerId == _me && b.Trick != Trick.None && now.Bombs.All(n => n.Id != b.Id));
             _along = along ? SameTicks : _along - 1;
             done = _hit > 0 && _along > 0;
-            if (done) _hit = 0;
         }
 
-        done &= now.Tick - _doneAt >= GapTicks;
+        done &= counts && now.Tick - _doneAt >= GapTicks;
+        // 太接近上一次而不算的，炸中的那一下留著，等隔夠久還能算
+        if (done && rule.Along != Along.Nothing) _hit = 0;
         if (done)
         {
             (Times, _doneAt) = (Times + 1, now.Tick);
