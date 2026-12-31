@@ -387,6 +387,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
 
     /// <summary>今日場地；在背景排，還沒排好時是空的。</summary>
     private (string Code, ArenaMap? Map) _today = ("", null);
+    private Task<ArenaDraft>? _todayMade;
 
     /// <summary>想換成新排的場地，還沒排好。</summary>
     private bool _wantFresh;
@@ -592,7 +593,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             }
         }
         if (_arena.Code != lobby.Arena) _arena = (lobby.Arena, ArenaDraft.FromCode(lobby.Arena)?.Build());
-        if (_today.Map == null && FreshArena.Today() is { IsCompletedSuccessfully: true, Result: { } daily }) _today = (daily.ToCode(), daily.Build());
+        // 過了午夜就換成新的一張，不然還在大廳的人會把昨天的當成今日場地
+        if (FreshArena.Today() is { IsCompletedSuccessfully: true, Result: { } daily } made && made != _todayMade) (_today, _todayMade) = ((daily.ToCode(), daily.Build()), made);
         bool today = _today.Map != null && lobby.Arena == _today.Code;
         // 場地送到時會取消所有人的準備，這時按了也是白按
         bool preparing = _wantFresh || _pendingArena != "" || _sinceArena < ArenaWait && _asked != lobby.Arena;
