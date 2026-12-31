@@ -69,7 +69,7 @@ public partial class SoloMenu(Settings settings) : Panel
         // 三欄等寬，和上面的職業牌左右對齊
         Control[] rules = [Ui.Text("對局", 24, Palette.Cinnabar), _sky, twist,
             Cycle(() => Ui.CountText(settings.PlayerCount, settings.Teamed),
-                () => (settings.PlayerCount, settings.Teamed) = RoomSettings.NextFill(settings.PlayerCount, settings.Teamed)),
+                () => { (settings.PlayerCount, settings.Teamed) = RoomSettings.NextFill(settings.PlayerCount, settings.Teamed); settings.Chose(); }),
             Cycle(() => Ui.LengthText(settings.MatchSeconds), () => settings.MatchSeconds = RoomSettings.NextLength(settings.MatchSeconds)),
             Cycle(() => $"電腦：{BotTuning.All[(int)settings.BotLevel].Name}", () => settings.BotLevel = (BotLevel)(((int)settings.BotLevel + 1) % BotTuning.All.Count))];
         var options = new GridContainer { Columns = 3 };
@@ -195,7 +195,7 @@ public partial class SoloMenu(Settings settings) : Panel
         if (ArenaStore.Slot(index) is { } own) _cells[own] = thumb;
         if (index == ArenaStore.Daily) _todayCell = thumb;
         if (index >= 0) (_places[index] = thumb).Skipped = settings.Skipped.Contains(Maps.All[index].Name);
-        Button b = Ui.Button("", () => { _grown = false; settings.Map = index; Describe(index); ShowEdit(); ShowSky(); });
+        Button b = Ui.Button("", () => { _grown = false; settings.Map = index; settings.Chose(); Describe(index); ShowEdit(); ShowSky(); });
         // 還沒選，移上去就先看得到名字與說明
         // 手指可能只是按著捲動清單，不算在看這一張
         void Peek() { if (!PlayerInput.UsingTouch) Describe(index); }
@@ -302,7 +302,8 @@ public partial class SoloMenu(Settings settings) : Panel
         if (settings.Twist != Twist.None)
             _record.Text = _shown == ArenaStore.Daily ? "今日場地一律用一般玩法，才好比較" : $"{Twists.All[(int)settings.Twist].How}；不留紀錄";
         if (settings.Eased && settings.Twist == Twist.None) _record.Text = "第一次玩，先從四個人打起";
-        if (_grown) _record.Text = "都會了，換八個人、隨機場地試試；人數可以改";
+        // 有特別玩法時那行要說不留紀錄，不能蓋掉
+        if (_grown && settings.Twist == Twist.None) _record.Text = "都會了，換八個人、隨機場地試試；人數可以改";
         _rivals.Text = "";
         if (_shown != ArenaStore.Daily || _today == null || Scores == null) return;
         var now = (settings.MatchSeconds, settings.BotLevel);
