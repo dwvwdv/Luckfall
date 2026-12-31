@@ -18,7 +18,7 @@ public partial class PalBook(Settings settings, Action? changed = null) : Panel
         ("撿到 1000 氣運", 1000, () => Career.Count("picked")),
         ("奪運 3 次", 3, () => Career.Count("wins")),
         ("炸中 100 次", 100, () => Career.Count("hits")),
-        ("闖關過 3 關", 3, () => new Trail().Best),
+        ("闖關過 3 關", 3, Trail.SavedBest),
         ("被炸 100 次", 100, () => Career.Count("taken")),
         ("會 5 張場地的絕活", 5, () => SoloRecords.Feats().Count),
         ("收集 10 個稱號", 10, TitleBook.Count),

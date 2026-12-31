@@ -1037,7 +1037,7 @@ public partial class Main : Node
             if (_session?.Client is { RoundTripMs: { } ms } client) _hud.ShowConnection(ms, client.SnapshotLoss);
             _hud.AdvanceCoach(input, now);
             _hud.ShowCovered(_session?.Client.Covered == true && now.Phase == MatchPhase.Playing);
-            if (now.Phase == MatchPhase.Finished) { _finished = true; KeepCareer(now); KeepSolo(_hud, now); KeepDuel(_hud, now); if (!_dev.Demo && Crew == 1 && _session?.Client.Watching != true) _hud.Joined = PalBook.Fresh(); _hud.ShowResult(now); TellRecord(_hud); }
+            if (now.Phase == MatchPhase.Finished) { _finished = true; KeepCareer(now); KeepSolo(_hud, now); KeepDuel(_hud, now); if (!_dev.Demo && Crew == 1 && _session?.Client.Watching != true) _hud.FreshPals = PalBook.Fresh; _hud.ShowResult(now); TellRecord(_hud); }
             if (_dev.OnTick(this, now.Tick, _finished)) break;
         }
         _view?.Render(_finished ? 1 : (float)(_accumulator / MatchConfig.Dt), (float)delta);
