@@ -245,6 +245,9 @@ public class TeamTests
         a.PickSide(B);
         Assert.False(a.Lobby.Settings.Teamed);
         Assert.Equal(Teams.None, a.Lobby.Seats[0].Team);
+        // 每局換隊友也是配對時就定好的，房主改不了
+        a.SetRoom(a.Lobby.Settings with { Redeal = true });
+        Assert.False(a.Lobby.Settings.Redeal);
     }
 
     [Theory]

@@ -484,7 +484,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         if (wanted == _settings || config.MapIndex != null && wanted.MapIndex != _settings.MapIndex
             || !config.CanOpen && wanted.Open
             || _lengthLocked && wanted.MatchSeconds != _settings.MatchSeconds
-            || config.LengthLocked && (wanted.FillTo != _settings.FillTo || wanted.Teamed != _settings.Teamed || wanted.Bots != _settings.Bots || wanted.Twist != _settings.Twist || wanted.Series != _settings.Series)) return;
+            || config.LengthLocked && (wanted.FillTo != _settings.FillTo || wanted.Teamed != _settings.Teamed || wanted.Bots != _settings.Bots || wanted.Twist != _settings.Twist || wanted.Series != _settings.Series
+                // 配對來的陌生人房主不能替大家決定每局換隊友
+                || wanted.Redeal != _settings.Redeal)) return;
         if (wanted.MapIndex != _settings.MapIndex) (_arena, _checking) = (null, null);
         // 個人和分隊的算法不同，分數不能混在一起；換場地、時間或玩法則接著算
         if (wanted.Series != _settings.Series || wanted.Teamed != _settings.Teamed) RestartSeries();
