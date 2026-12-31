@@ -653,7 +653,8 @@ public class RoomTests
         a.SetReady(true);
         lan.Tick(5);
         lan.Leave(c);
-        lan.Tick(120 * MatchConfig.TickRate);
+        // 差一秒就滿三分鐘還回得去；只等兩分鐘的話，保留時間被改短也測不出來
+        lan.Tick(179 * MatchConfig.TickRate);
         (int again, NetClient back) = lan.Join("", a.Token);
         Assert.Equal(NetState.Playing, back.State);
         lan.Leave(again);
