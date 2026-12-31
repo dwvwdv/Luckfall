@@ -486,6 +486,11 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
     private void ShowFriends() => Run("讀取中……", LoadFriends);
 
+    /// <summary>上次重畫好友名單的時間，用來看朋友約的時間是不是在這之後過了。</summary>
+    private long _planChecked;
+
+    private static string PlanLabel(long mine) => mine > 0 ? $"你 {PlanText(mine)} 會來" : "約時間";
+
     private async Task LoadFriends()
     {
         FriendList now = await _backend!.Friends(cancel: _closed.Token);
@@ -504,6 +509,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         var (room, enter) = RoomEntry();
         Button back = Return(() => ShowHome());
         Friend[] shown = [];
+        // 自己約的時間也會在別台裝置改掉或過期，跟著名單更新
+        long mine = now.Plan;
+        Button plan = Small(PlanLabel(mine), () => ShowPlan(mine, shown));
 
         string code = "";
         LineEdit add = null!;
@@ -540,7 +548,6 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
                 Do("送出中……", async () => { Asked asked = await _backend.AddFriend(code, _closed.Token); add.Clear(); code = ""; return asked.Text; });
             }));
         _box.AddChild(Ui.Row(Ui.Plate(scroll, "inset", 8)));
-        Button plan = Small(now.Plan > 0 ? $"你 {PlanText(now.Plan)} 會來" : "約時間", () => ShowPlan(now.Plan, shown));
         Add(Ui.Text("房號", 24, Palette.Ink), room, enter, plan, back);
         Fill(now);
         Control? invited = now.Friends.FirstOrDefault(f => f.Room != "") is { } inviter ? rows.FindChild("yes" + inviter.Id, true, false) as Control : null;
@@ -566,9 +573,13 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
         void Fill(FriendList list)
         {
-            // 沒有變化就不重畫，才不會打斷正在操作的人
-            if (rows.GetChildCount() > 0 && list.Friends.SequenceEqual(shown)) return;
-            shown = list.Friends;
+            // 沒有變化就不重畫，才不會打斷正在操作的人；朋友約的時間過了，「我也來」也要拿掉
+            long clock = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            bool passed = list.Friends.Any(f => f.Plan > _planChecked && f.Plan <= clock);
+            _planChecked = clock;
+            if (rows.GetChildCount() > 0 && list.Friends.SequenceEqual(shown) && list.Plan == mine && !passed) return;
+            (shown, mine) = (list.Friends, list.Plan);
+            plan.Text = PlanLabel(mine);
             string? focused = GetViewport().GuiGetFocusOwner() is { } f && rows.IsAncestorOf(f) ? f.Name : null;
             foreach (Node child in rows.GetChildren()) { rows.RemoveChild(child); child.QueueFree(); }
             Acquaintance[] strangers = [.. met.Where(m => !shown.Any(f => f.Id == m.Id))];
@@ -585,7 +596,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
                 _ when f.Room != "" => ($"邀請你到房號 {f.Room}", Palette.Cinnabar),
                 ("asking", _) => ("想加你好友", Palette.Cinnabar),
                 ("asked", _) => ("等對方答應", Palette.InkSoft),
-                ("friend", "offline") when f.Plan > 0 && f.Plan == now.Plan => ($"約好 {PlanText(f.Plan)}", Palette.Jade),
+                ("friend", "offline") when f.Plan > 0 && f.Plan == mine => ($"約好 {PlanText(f.Plan)}", Palette.Jade),
                 _ => Whereabouts(f),
             };
             List<Control> cells = [Cell(f.Name, 226), Cell(text, 250, color)];
@@ -594,13 +605,19 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             else if (f.Open) cells.Add(Act("加入", "yes", () => Run("進房中……", async () => Enter(_backend, await _backend.JoinFriend(f.Id, _closed.Token)))));
             else if (InvitePanel.CanInvite(f)) cells.Add(Act("邀請進房", "yes", () => Invite(f)));
             // 他約好了時間，按一下就約同一個時間，不必自己去選
-            else if (f.Place == "offline" && f.Plan > DateTimeOffset.UtcNow.ToUnixTimeSeconds() && f.Plan != now.Plan)
-                cells.Add(Act("我也來", "yes", () => Run("處理中……", async () =>
+            else if (f.Place == "offline" && f.Plan > DateTimeOffset.UtcNow.ToUnixTimeSeconds() && f.Plan != mine)
+                cells.Add(Act("我也來", "yes", () =>
                 {
-                    await _backend.Plan(DateTimeOffset.FromUnixTimeSeconds(f.Plan), _closed.Token);
-                    await LoadFriends();
-                    Say($"和 {f.Name} 約好 {PlanText(f.Plan)}，時間到了遊戲開著就會提醒");
-                })));
+                    // 頁面開著時時間可能已經過了
+                    if (f.Plan <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()) { Say($"{f.Name} 約的 {PlanText(f.Plan)} 已經過了", true); return; }
+                    long before = mine;
+                    Run("處理中……", async () =>
+                    {
+                        await _backend.Plan(DateTimeOffset.FromUnixTimeSeconds(f.Plan), _closed.Token);
+                        await LoadFriends();
+                        Say(before > 0 ? $"原本約的 {PlanText(before)} 改成和 {f.Name} 一樣的 {PlanText(f.Plan)}" : $"和 {f.Name} 約好 {PlanText(f.Plan)}，時間到了遊戲開著就會提醒");
+                    });
+                }));
             FriendRecord? past = records.FirstOrDefault(r => r.Id == f.Id);
             cells.Add(f.State == "friend" ? Act("戰績", "no", () => ShowFriend(f, past))
                 : Act(f.State == "asking" ? "拒絕" : "收回", "no", () => Do("處理中……", async () => { await _backend.RemoveFriend(f.Id, _closed.Token); return ""; })));
