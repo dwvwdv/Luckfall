@@ -636,7 +636,10 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             _title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             _badge.SizeFlagsVertical = _pal.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             _face = Ui.Picture(_head, 2);
-            foreach (Control c in (Control[])[_face, _name, _badge, _pal, _title, _state, _evict]) AddChild(c);
+            // 頭像放在一個不排版的框裡：整列每一幀都可能重排，直接放在列裡的話，說話時跳起來的位置會馬上被拉回去
+            var face = new Control { CustomMinimumSize = _face.GetCombinedMinimumSize(), MouseFilter = MouseFilterEnum.Ignore, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            face.AddChild(_face);
+            foreach (Control c in (Control[])[face, _name, _badge, _pal, _title, _state, _evict]) AddChild(c);
         }
 
         public override void _Draw()
@@ -662,13 +665,14 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             (_name.Text, _state.Text) = (s.Name, (host ? "房主・" : "") + (s.Rest ? "觀戰" : s.Ready ? "已準備" : "等待中"));
             _state.LabelSettings.FontColor = s.Ready ? Palette.Jade : Palette.InkSoft;
             // 名字長、又有「請離」時放不下就不寫，整列不能變寬
-            _title.Text = "";
             string title = Titles.Worn[s.Title];
             _badge.Visible = Flourish.Of(title) != null;
             if (Flourish.Of(title) is { } frame) ((AtlasTexture)_badge.Texture).Region = Flourish.Region(frame);
             PalView.Swap(_pal, s.Pal);
-            float used = GetChildren().OfType<Control>().Where(c => c.Visible).Sum(c => c.GetCombinedMinimumSize().X + Gap) - Gap;
-            if (used + _title.GetThemeDefaultFont().GetStringSize(title, fontSize: 24).X <= Size.X) _title.Text = title;
+            // 稱號先當作沒寫來量。字一改整列就會重排，說話時頭像跳起來的位置會被拉回去，所以沒變就不要重設
+            float used = GetChildren().OfType<Control>().Where(c => c.Visible).Sum(c => (c == _title ? 0 : c.GetCombinedMinimumSize().X) + Gap) - Gap;
+            string shown = used + _title.GetThemeDefaultFont().GetStringSize(title, fontSize: 24).X <= Size.X ? title : "";
+            if (_title.Text != shown) _title.Text = shown;
         }
     }
 
