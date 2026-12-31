@@ -111,6 +111,19 @@ public partial class MatchView : Node2D
     /// <summary>多人同機時，畫面上方的狀態牌與底下那行說明各占多高（畫面像素）。</summary>
     private const int CouchTop = 104, CouchBottom = 30;
     /// <summary>坐在這台電腦前的人。</summary>
+    /// <summary>
+    /// 看得到的事件。做這件事的人此刻藏在夜裡、又和自己無關的就不畫也不出聲：撿到的氣運直接不見，不會飛向看不見的人。
+    /// 爆炸本身照常，爆竹點著時本來就看得到。
+    /// </summary>
+    private IReadOnlyList<GameEvent> Shown(IReadOnlyList<GameEvent> events)
+    {
+        if (!events.Any(Hidden)) return events;
+        return [.. events.Where(e => !Hidden(e))];
+
+        bool Hidden(GameEvent e) => e.Kind is EventKind.SkillUsed or EventKind.Warded or EventKind.TrapSprung or EventKind.LuckPicked or EventKind.BagPicked or EventKind.PlayerHit
+            && e.PlayerId >= 0 && e.PlayerId < _now.Players.Length && !Mine(e.PlayerId) && !Mine(e.OtherId) && Night.Hides(_now.Players[e.PlayerId].Pos);
+    }
+
     private bool Mine(int id) => id == _localId || Couch && Us.Contains(id);
     /// <summary>耳朵在哪裡；多人同機時在大家中間。</summary>
     private Vector2 Ear => Couch ? Us.Aggregate(Vector2.Zero, (sum, id) => sum + V(_now.Players[id].Pos)) / Crew : V(_now.Players[_localId].Pos);
@@ -257,6 +270,8 @@ public partial class MatchView : Node2D
         foreach (DecoyView d in _now.Decoys) _decoyPrev[d.Id] = d;
         _prev = _now;
         _now = next;
+        // 夜裡看不見的人放技能、撿東西、被炸到，畫出特效或發出聲音就等於告訴大家他在哪
+        IReadOnlyList<GameEvent> shown = Shown(events);
         if (next.Phase == MatchPhase.Playing && !Staged) _hint.Advance(next.Players[_localId], next.Bags, next.Fallen);
         _screens.Advance(next.Fallen, events, next.Tick);
         if (_timber.Advance(next.Works))
@@ -272,7 +287,7 @@ public partial class MatchView : Node2D
         _hint.Lift = _time < _introduced && TitleOf(_localId) != "" ? NameSize : 0;
         foreach (BombView b in next.Bombs)
             if (!_bombPrev.ContainsKey(b.Id)) _poses[b.OwnerId] = (Art.Pose.Throw, _time);
-        foreach (GameEvent e in events)
+        foreach (GameEvent e in shown)
             if (e.Kind == EventKind.SkillUsed && (Profession)e.Amount != Profession.Commoner) _poses[e.PlayerId] = (Art.Pose.Cast, _time);
         // 倒數到二時互相作揖，請指教；倒數時還不能動，不會打斷誰
         if (next.Phase == MatchPhase.Countdown && Second(next.CountdownLeft) == 2 && Second(_prev.CountdownLeft) != 2 && next.Players.Length > 1 && !Staged)
@@ -319,7 +334,7 @@ public partial class MatchView : Node2D
         _overtake = Overtaken();
         if (!Staged) KeepGrudge(events);
         (_fx.Us, _fx.Everywhere) = (Us, Whole);
-        _fx.Advance(_prev, next, events, _localId);
+        _fx.Advance(_prev, next, shown, _localId);
         _dodged = !Staged && next.Phase == MatchPhase.Playing && _dodges.Advance(_ground, next, events, _localId);
         if (_dodged) _fx.Dodge(V(next.Players[_localId].Pos), V(next.Players[_localId].Vel));
         for (int seat = 1; seat < Crew && next.Phase == MatchPhase.Playing; seat++)
@@ -384,7 +399,7 @@ public partial class MatchView : Node2D
         {
             _audio.Rush = next.Phase == MatchPhase.Playing && Second(next.TicksLeft) <= Hud.RushSeconds;
             _audio.Diving = !Couch && !_map.Sunken && InWater(Ear - new Vector2(0, PlayerMotion.Height / 2));
-            PlaySounds(events, _audio);
+            PlaySounds(shown, _audio);
             // 炸到越多人鼓聲越高
             if (_fx.ChainGrew > 0) _audio.Play(Audio.Sound.Drum, default, .9f + _fx.ChainGrew * .15f);
             else if (_overtake != null) _audio.Play(Audio.Sound.Drum, default, _side > 0 ? 1.4f : .7f);
