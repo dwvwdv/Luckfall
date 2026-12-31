@@ -1048,12 +1048,19 @@ function rpcDeviceLogin(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
 function rpcDeviceLogout(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx), keep = parse(payload).device;
   const devices = (nk.accountGetId(id).devices || []).map(function (d) { return d.id; });
-  // 留下的那台要真的綁在這個帳號上，否則會把自己也登出
-  if (typeof keep !== "string" || devices.indexOf(keep) < 0) throw fail(nkruntime.Codes.INVALID_ARGUMENT, "編號格式不合");
+  if (typeof keep !== "string" || !UUID.test(keep)) throw fail(nkruntime.Codes.INVALID_ARGUMENT, "編號格式不合");
+  // 留下的那台要真的綁在這個帳號上，否則會把自己也登出；另一台剛好也按了、先把這台登出時也是這樣
+  if (devices.indexOf(keep) < 0) throw fail(nkruntime.Codes.FAILED_PRECONDITION, "這台裝置已經不在這個帳號上");
   const code = nk.localcacheGet("login_code:" + id, "");
   if (code !== "") nk.localcacheDelete("login:" + code);
-  devices.forEach(function (d) { if (d !== keep) nk.unlinkDevice(id, d); });
+  // 一台解除失敗也要把其他台解完，而且一定要讓已經發出的憑證失效
+  let failed = 0;
+  devices.forEach(function (d) {
+    if (d === keep) return;
+    try { nk.unlinkDevice(id, d); } catch (e) { failed++; logger.warn("登出其他裝置時有一台解除不了：%s", String(e)); }
+  });
   nk.sessionLogout(id);
+  if (failed > 0) throw fail(nkruntime.Codes.INTERNAL, "有裝置沒有登出，請再按一次");
   return "{}";
 }
 

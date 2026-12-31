@@ -579,7 +579,10 @@ test("用代碼在另一台裝置登入同一個帳號，代碼只能用一次",
   assert.equal((await pc.rpc("profile")).body.devices, 2);
   assert.equal((await phone.rpc("profile")).status, 200, "手機原本的帳號不動");
   // 登出其他裝置：留下的要是自己的裝置，之後另一台的憑證與裝置編號都不能再用
-  assert.equal((await pc.rpc("device_logout", { device: randomUUID() })).status, 400);
+  assert.equal((await pc.rpc("device_logout", { device: "x" })).status, 400);
+  const stranger = await pc.rpc("device_logout", { device: randomUUID() });
+  assert.equal(stranger.status, 400);
+  assert.match(JSON.stringify(stranger.body), /已經不在這個帳號上/, "不在帳號上的裝置要說清楚，不是格式不對");
   const pending = (await pc.rpc("device_code")).body.code;
   // Nakama 登出以秒計，同一秒內發出的憑證不會失效
   await new Promise(done => setTimeout(done, 1100));
@@ -588,6 +591,8 @@ test("用代碼在另一台裝置登入同一個帳號，代碼只能用一次",
   assert.equal((await other.rpc("device_login", { code: pending, device: randomUUID() })).status, 404, "還沒用的代碼作廢");
   const kept = await post("/v2/account/authenticate/device?create=false", { id: device }, basic);
   assert.equal(JSON.parse(Buffer.from(kept.body.token.split(".")[1], "base64url")).uid, pc.id);
+  pc.token = kept.body.token;
+  assert.equal((await pc.rpc("profile")).body.devices, 1, "其他裝置都解除了");
 });
 
 test("猜登入代碼有次數上限", async () => {
