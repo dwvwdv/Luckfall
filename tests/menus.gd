@@ -465,6 +465,8 @@ func _online() -> void:
 	await _open("", "從好友頁打開的對局")
 	await _back(2)
 	await _open("你 ", "約時間")
+	# 之後的日子從早上列到晚上，比今天多一排
+	await _open("明天", "約時間・明天")
 	await _back(2)
 
 	await _open("戰績", "戰績")
