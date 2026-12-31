@@ -433,6 +433,9 @@ public sealed partial class PasserView(Texture2D art, float every, float speed, 
 {
     private const float Slice = 3;
     private float _time;
+    /// <summary>這一趟是第幾趟、從哪裡出發、什麼時候出發、要游多久。</summary>
+    private int _turn = -1;
+    private float _from, _began, _length;
 
     public PasserView() : this(Art.Whale, 38, 27, 26, (1, 9), .035f, 1.7f, Colors.White, null) { }
 
@@ -452,17 +455,32 @@ public sealed partial class PasserView(Texture2D art, float every, float speed, 
         QueueRedraw();
     }
 
+    private static uint Roll(int turn)
+    {
+        uint roll = (uint)(turn + 1) * 2654435769;
+        return roll ^ roll >> 15;
+    }
+
     public override void _Draw()
     {
-        int turn = (int)(_time / every);
-        uint roll = (uint)(turn + 1) * 2654435769;
-        roll ^= roll >> 15;
+        float wide = art.GetWidth();
+        if (_turn < 0 || _time - _began >= _length)
+        {
+            // 每一趟都從畫面外出發、游到畫面外才結束；寬螢幕看得到的遠景比較多，起點跟著往外
+            Rect2 seen = GetGlobalTransformWithCanvas().AffineInverse() * GetViewportRect();
+            (_turn, _began) = (_turn + 1, _turn < 0 ? 0 : _time);
+            bool toLeft = Roll(_turn) % 2 == 0;
+            _from = toLeft ? Mathf.Max(760, seen.End.X + 4) : Mathf.Min(0, seen.Position.X - 4) - wide;
+            // 跟在後面的小的也要游出畫面才算一趟
+            float far = toLeft ? _from + wide * 1.43f - seen.Position.X : seen.End.X + wide * .4f - _from;
+            _length = Mathf.Max(every, (far + 8) / speed);
+        }
+        uint roll = Roll(_turn);
         bool left = roll % 2 == 0;
-        float gone = (_time - turn * every) * speed, high = top + roll / 2 % 46;
-        // 遠景鏡射鋪開，最多只看得到第一張再多一點
-        const float Wide = 760;
-        Pass(new(left ? Wide - gone : gone - art.GetWidth(), high), 1, left, tint);
-        if (mate is { } second && roll / 128 % 2 == 0) Pass(new(left ? Wide - gone + art.GetWidth() * .93f : gone - art.GetWidth() * 1.4f, high + 34), .5f, left, second);
+        float gone = (_time - _began) * speed, high = top + roll / 2 % 46;
+        float x = left ? _from - gone : _from + gone;
+        Pass(new(x, high), 1, left, tint);
+        if (mate is { } second && roll / 128 % 2 == 0) Pass(new(left ? x + wide * .93f : x - wide * .4f, high + 34), .5f, left, second);
     }
 
     /// <summary>一條一條往下切開，各自上下擺，看起來就在游。</summary>
