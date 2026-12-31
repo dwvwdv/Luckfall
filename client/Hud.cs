@@ -1015,7 +1015,15 @@ public partial class Hud : CanvasLayer
             foreach (Label l in shown) (l.PivotOffset, l.Modulate) = (l.Size / 2, Colors.White);
             Audio.Instance?.Play(Audio.Sound.Stamp);
         }));
-        foreach (Label l in shown) tween.Parallel().TweenProperty(l, "scale", Vector2.One, fall).From(Vector2.One * 1.7f).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+        foreach (Label l in shown) tween.Parallel().TweenProperty(l, "scale", Vector2.One, fall).From(Vector2.One * Big(l)).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+    }
+
+    /// <summary>蓋章從多大落下：從中間放大，靠邊或很長的字放到 1.7 倍會超出畫面，就放小一點。</summary>
+    private static float Big(Label l)
+    {
+        Rect2 area = l.GetGlobalRect();
+        float room = Mathf.Min(area.GetCenter().X, l.GetViewportRect().Size.X - area.GetCenter().X) - 4;
+        return area.Size.X <= 0 ? 1.7f : Mathf.Clamp(room / (area.Size.X / 2), 1, 1.7f);
     }
 
     /// <summary>從最後一名往上逐列揭曉，頒獎台跟著第三、二、一名亮起，最後才公布自己的名次。</summary>
