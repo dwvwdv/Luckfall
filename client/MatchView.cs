@@ -142,7 +142,8 @@ public partial class MatchView : Node2D
         _map = map;
         _prev = _now = first;
         _localId = localId;
-        _ground = map;
+        // 重播精彩片段或中途接上時，第一格可能已經有木匠的牆
+        _ground = first.Ground(map);
         _dodges = new(Rules);
         _guestDodges = [.. Enumerable.Range(1, Crew - 1).Select(_ => new DodgeWatch(Rules))];
         (_fx.NameCulprit, _fx.Wet, _fx.TitleOf) = (!Staged, InWater, TitleOf);
