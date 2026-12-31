@@ -18,7 +18,7 @@ public static class NameCard
         {
             await view.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             if (!GodotObject.IsInstanceValid(view)) return new();
-            view.Size = (Vector2I)card.Size;
+            view.Size = (Vector2I)card.Size.Ceil();
         }
         Image shot = view.GetTexture().GetImage();
         view.QueueFree();
