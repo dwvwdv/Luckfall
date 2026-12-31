@@ -650,7 +650,7 @@ public partial class MatchView : Node2D
                 case EventKind.MatchEnded: audio.Play(Audio.Sound.Finish); break;
                 case EventKind.Exploded:
                     bool big = (Trick)e.Amount == Trick.Big;
-                    audio.Explode(at, big, InWater(V(e.Pos)));
+                    audio.Explode(at, big, !_map.Sunken && InWater(V(e.Pos)), _map.Sunken);
                     // 大爆竹多一聲低沉的鼓，隔著半個畫面也聽得出來
                     if (big) audio.Play(Audio.Sound.Drum, at, .6f);
                     break;
