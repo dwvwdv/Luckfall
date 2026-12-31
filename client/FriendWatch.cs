@@ -105,8 +105,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
         if (active != _active)
         {
             _active = active;
-            // 剛離開「線上配對」時帳號可能換過，重新讀
-            (_host, _notice, _untilPoll, _held) = (null, "", 0, false);
+            // 剛離開「線上配對」時帳號可能換過，重新讀；自己約的時間也要重新認，否則換帳號會被當成自己剛改過時間
+            (_host, _notice, _untilPoll, _held, _mine) = (null, "", 0, false, null);
             // 剛從房間或「線上配對」頁回來，那時就在等的好友已經看過了
             _back = active && _polled;
         }
