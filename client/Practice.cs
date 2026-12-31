@@ -34,6 +34,8 @@ public partial class Practice(ArenaMap map, Twist chosen, Settings settings, Fun
         frame.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(frame);
         frame.AddChild(_port);
+        // 夜黑風高在有月夜的場地一律是月夜，和正式開打時一樣（見 Main.OpenMatchView）
+        if (twist == Twist.Night && Skies.Of(map).Contains(Weather.Night)) Skies.Today = Weather.Night;
         Audio.Instance?.Battle(Art.ThemeOf(map), Skies.On(map));
         Open();
     }
