@@ -37,13 +37,14 @@ public static class Night
     /// </summary>
     public static bool Shows(MatchSim sim, int viewerId, GameEvent e)
     {
-        if (sim.Config.Sight <= 0 || e.Kind is not (EventKind.SkillUsed or EventKind.Warded or EventKind.TrapSprung or EventKind.LuckPicked or EventKind.BagPicked)) return true;
+        if (sim.Config.Sight <= 0 || e.Kind is not (EventKind.SkillUsed or EventKind.Warded or EventKind.TrapSprung or EventKind.LuckPicked or EventKind.BagPicked or EventKind.DecoyGone)) return true;
         if (e.PlayerId < 0 || e.PlayerId >= sim.Players.Count || viewerId < 0 || viewerId >= sim.Players.Count) return true;
         PlayerState viewer = sim.Players[viewerId];
         if (Teams.Allied(viewer, sim.Players[e.PlayerId]) || e.PlayerId == viewerId) return true;
         if (e.OtherId >= 0 && e.OtherId < sim.Players.Count && (e.OtherId == viewerId || Teams.Allied(viewer, sim.Players[e.OtherId]))) return true;
         PlayerState who = sim.Players[e.PlayerId];
-        return Sees(sim, viewer, who, who.Motion.Pos);
+        // 分身消失的地方是分身站的地方，不是本尊
+        return Sees(sim, viewer, who, e.Kind == EventKind.DecoyGone ? e.Pos : who.Motion.Pos);
     }
 
     /// <summary>氣運是不是單獨最多；並列時沒有人戴皇冠。分身跟著本尊戴。</summary>
