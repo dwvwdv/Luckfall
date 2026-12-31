@@ -153,6 +153,10 @@ public class AbuseTests(ITestOutputHelper output)
     [InlineData("長\u2e3b\u2e3b名", "長名")]
     [InlineData("\U000e0041小\U000e0042明", "小明")]
     [InlineData("一二三四五六七 八", "一二三四五六七")]
+    // 私用區的字在別人的畫面上是空白或方塊，附加符號疊太多會蓋到上下幾行
+    [InlineData("\ue000\ue001\ue002", "無名氏")]
+    [InlineData("小\uf8ff明", "小明")]
+    [InlineData("a\u0336\u0336\u0336\u0336\u0336b", "a\u0336\u0336b")]
     public void Names_cannot_be_blank_or_break_lines(string raw, string expected) => Assert.Equal(expected, Wire.CleanName(raw));
 
     [Fact]
