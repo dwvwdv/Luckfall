@@ -1009,7 +1009,7 @@ public partial class ArenaEditor(int slot) : Panel
             ArenaDraft? other = map >= Maps.All.Count ? Others[map - Maps.All.Count] : null;
             thumb.Show(map == Random ? null : other?.Build() ?? preview(map));
             card.AddChild(thumb);
-            card.AddChild(Ui.Centered(other?.Name ?? (map == Random ? "隨機排" : map < 0 ? "空場地" : Maps.All[map].Name), 24, other == null ? Palette.Ink : Palette.Jade));
+            card.AddChild(Ui.Centered(other?.Shown ?? (map == Random ? "隨機排" : map < 0 ? "空場地" : Maps.All[map].Name), 24, other == null ? Palette.Ink : Palette.Jade));
             PanelContainer plate = Ui.Plate(card, "inset", 8);
             Ui.Cover(plate, () => { _close(); picked(map); });
             return plate;

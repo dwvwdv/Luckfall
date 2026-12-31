@@ -11,7 +11,7 @@ namespace Luckfall.Client;
 /// </summary>
 public static class Elsewhere
 {
-    private const string Path = "user://elsewhere.cfg", Me = "me", Drawn = "arenas", Daily = "今日";
+    private const string Path = "user://elsewhere.cfg", Me = "me", Drawn = "arenas", Daily = "今日", Owner = "account";
     private const ulong RetryMsec = 60_000, RefreshMsec = 10 * 60_000;
     private static readonly (string File, string[] Sections)[] Kept =
         [("career", ["total", "played", "won"]), ("solo", ["total", "best", "beaten", "feat"]), ("titles", ["earned"]), ("trail", ["total"])];
@@ -44,8 +44,21 @@ public static class Elsewhere
     /// <param name="ahead">馬上會有另一台登入，還只有一台也先送。</param>
     public static async void Sync(BackendClient backend, CancellationToken cancel, bool ahead = false)
     {
-        if (_busy || backend.Profile is not { } profile || !ahead && profile.Email == "" && profile.Devices < 2) return;
+        if (_busy || backend.Profile is not { } profile) return;
         string who = $"{backend.Url} {backend.UserId}";
+        // 換了帳號就先把上一個帳號別台的成績與場地清掉；新帳號不必同步時也一樣，否則一直留著算進這個帳號
+        string was = Store.GetValue(Me, Owner, "").AsString();
+        if (was != who)
+        {
+            if (was != "")
+            {
+                foreach (string old in Store.GetSections().Where(s => s != Me)) Store.EraseSection(old);
+                Store.SetValue(Me, Drawn, System.Array.Empty<string>());
+            }
+            Store.SetValue(Me, Owner, who);
+            Store.Store(Path);
+        }
+        if (!ahead && profile.Email == "" && profile.Devices < 2) return;
         // 換了帳號要馬上問；不然先看時間，不必每次都讀檔
         bool same = _sent.StartsWith(who + "\n");
         if (same && Time.GetTicksMsec() < _next) return;
