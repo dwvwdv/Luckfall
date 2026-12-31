@@ -174,7 +174,13 @@ public partial class SettleView(ArenaMap map, Weather weather) : Node2D
     public bool Snowy => weather == Weather.Snow;
 
     /// <summary>腳下這一格會濕或會積雪；剛被踩掉的也算。</summary>
-    public bool Covers(Vector2 feet) => _covered.Contains(Under(feet));
+    public bool Covers(Vector2 feet) => Holds(Under(feet));
+
+    /// <summary>這一格上面有雨水或積雪。雪天有些格子本來就露出底下（見 <see cref="_Draw"/>），炸開的也沒有雪。</summary>
+    private bool Holds(Vector2I at) => _covered.Contains(at) && !(Snowy && (Bare(at) || _open.Contains((at.X, at.Y))));
+
+    /// <summary>雪天這一格本來就沒積雪。</summary>
+    private static bool Bare(Vector2I t) => Mathf.PosMod(t.X * 7 + t.Y * 13, 5) == 0;
 
     private static Vector2I Under(Vector2 feet) => new(ArenaMap.ToTile(feet.X), ArenaMap.ToTile(feet.Y + 1));
 
@@ -182,7 +188,7 @@ public partial class SettleView(ArenaMap map, Weather weather) : Node2D
     public bool Tread(Vector2 feet)
     {
         Vector2I at = Under(feet);
-        if (!_covered.Contains(at)) return false;
+        if (!Holds(at)) return false;
         if (Snowy && _trodden.TryAdd(at, _time + Refill)) QueueRedraw();
         else if (Snowy) _trodden[at] = _time + Refill;
         return true;
@@ -194,7 +200,7 @@ public partial class SettleView(ArenaMap map, Weather weather) : Node2D
     {
         List<Vector2> blown = [];
         if (!Snowy) return blown;
-        foreach ((Vector2I tile, _) in CrackView.Blown(ground, at, big, (x, y) => _covered.Contains(new(x, y)) && !_open.Contains((x, y))))
+        foreach ((Vector2I tile, _) in CrackView.Blown(ground, at, big, (x, y) => Holds(new(x, y))))
         {
             // 本來就踩掉的沒有雪可以揚起來
             if (!_trodden.ContainsKey(tile)) blown.Add(new((tile.X + .5f) * S, tile.Y * S));
@@ -235,7 +241,7 @@ public partial class SettleView(ArenaMap map, Weather weather) : Node2D
             {
                 // 每格厚薄不同，偶爾露出底下
                 int pick = Mathf.PosMod(t.X * 7 + t.Y * 13, 5);
-                if (pick == 0 || _trodden.ContainsKey(t) || _open.Contains((t.X, t.Y))) continue;
+                if (Bare(t) || _trodden.ContainsKey(t) || _open.Contains((t.X, t.Y))) continue;
                 DrawRect(new Rect2(t.X * S + pick % 3, t.Y * S - 1, S - pick % 3 * 2, 2), snow);
                 if (pick > 2) DrawRect(new Rect2(t.X * S + 4, t.Y * S - 2, 7, 1), snow);
             }
