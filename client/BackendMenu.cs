@@ -681,7 +681,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         columns.AddThemeConstantOverride("separation", 16);
         foreach (BoardRow[] half in b.Records.Chunk(10)) columns.AddChild(List(half.Select(r => Line(r.Me,
             Cell($"{r.Rank}", 32, r.Rank <= 3 ? Palette.Cinnabar : Palette.InkSoft, true),
-            r.Profession is { } job ? Head(job) : new Control { CustomMinimumSize = new(34, 0) }, Cell(r.Name, 226), Cell($"{r.Score}", 76, Palette.Ink, true)))));
+            r.Profession is { } job ? Head(job) : new Control { CustomMinimumSize = new(Art.Head(Profession.Commoner).GetWidth() * 2, 0) }, Cell(r.Name, 226), Cell($"{r.Score}", 76, Palette.Ink, true)))));
         if (b.Records.Length > 0) _box.AddChild(columns);
         // 兩句放同一行，滿 20 名時才不會超出畫面
         List<Control> notes = [];
@@ -900,7 +900,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
     private static string When(long time) => DateTimeOffset.FromUnixTimeSeconds(time).LocalDateTime.ToString("MM/dd HH:mm");
     private static string MapName(int map) => map < Maps.All.Count ? Maps.All[map].Name : map == MatchReport.OwnArena ? "自訂" : "？";
-    private static TextureRect Head(int profession) => Ui.Picture(Art.Head(profession < Professions.All.Count ? (Profession)profession : Profession.Commoner), 2);
+    /// <summary>職業頭像。伺服器誰都能架，送來的數字不一定對，認不得的畫成凡人。</summary>
+    private static TextureRect Head(int profession) => Ui.Picture(Art.Head(profession >= 0 && profession < Professions.All.Count ? (Profession)profession : Profession.Commoner), 2);
 
     /// <summary>直播或截圖時不露出整個信箱，自己仍認得出是哪一個。</summary>
     private static string Masked(string email) => email.IndexOf('@') is > 0 and var at ? $"{email[..Math.Min(2, at - 1)]}***{email[at..]}" : email;
