@@ -424,6 +424,34 @@ public class NetTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Letting_go_and_pressing_again_inside_merged_inputs_still_counts_as_a_press()
+    {
+        var (net, clients) = StartMatch(1);
+        while (net.Host.Sim is not { Phase: MatchPhase.Playing }) net.Tick();
+        PlayerState me = net.Host.Sim.Players[0];
+        net.Host.Receive(clients[0].Connection, Wire.Input(8, [.. Enumerable.Repeat(Buttons.Bomb, 8)]));
+        net.Tick(12);
+        int before = net.Host.Sim.Bombs.Count;
+        Assert.True(before > 0);
+        // 按住爆竹的期間很快放開又按下：佇列一次塞滿，放開那一格會被合併掉
+        net.Host.Receive(clients[0].Connection, Wire.Input(16, [Buttons.None, .. Enumerable.Repeat(Buttons.Bomb, 7)]));
+        net.Tick(6);
+        Assert.Equal(before + 1, net.Host.Sim.Bombs.Count);
+    }
+
+    [Fact]
+    public void A_later_plain_jump_wins_over_an_earlier_drop_when_merged()
+    {
+        var (net, clients) = StartMatch(1);
+        while (net.Host.Sim is not { Phase: MatchPhase.Playing }) net.Tick();
+        PlayerState me = net.Host.Sim.Players[0];
+        net.Host.Receive(clients[0].Connection, Wire.Input(100, [Buttons.Down | Buttons.Jump, Buttons.None, Buttons.Jump, .. Enumerable.Repeat(Buttons.None, 5)]));
+        for (int i = 0; i < 5 && !me.Motion.Prev.HasFlag(Buttons.Jump); i++) net.Tick();
+        Assert.True(me.Motion.Prev.HasFlag(Buttons.Jump));
+        Assert.False(me.Motion.Prev.HasFlag(Buttons.Down));
+    }
+
+    [Fact]
     public void Pressing_down_while_holding_jump_does_not_become_a_drop_when_merged()
     {
         var (net, clients) = StartMatch(1);

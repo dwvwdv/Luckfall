@@ -908,10 +908,12 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         Buttons before = s.Last;
         // 代打時照常消化輸入，還手才不會多一段排隊的延遲
         if (Sim!.Phase == MatchPhase.Playing) s.Idle++;
-        Buttons input = NextInput(s);
+        Buttons input = NextInput(s, out Buttons fresh);
         if (Covered(s)) return null;
         // 電腦上一格若正好按著同一個鍵，本人這一下會被當成還沒放開而失效，所以換回本人之前的按鍵
         if (covered) Sim.Players[s.PlayerId].Motion.Prev = before;
+        // 放開又按下的鍵，上一格套用的可能還按著（合併時留下的），不清掉就看不出這是新的一下
+        Sim.Players[s.PlayerId].Motion.Prev &= ~fresh;
         return input;
     }
 
@@ -920,8 +922,10 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     /// 積太多時把舊的合併掉，按下的瞬間（跳、放爆竹）不會遺失。
     /// 掉包或抖動會讓佇列變長當緩衝，網路恢復後一格一格收回，否則延遲會留到終局。
     /// </summary>
-    private static Buttons NextInput(Seat s)
+    /// <param name="fresh">這幾格裡新按下的跳、爆竹與技能。上一格套用的可能是合併過的，還帶著已經放開的鍵。</param>
+    private static Buttons NextInput(Seat s, out Buttons fresh)
     {
+        fresh = Buttons.None;
         if (s.Inputs.Count == 0) { s.Spare = 0; return s.Last; }
         Buttons merged = Buttons.None;
         int keep = MaxQueuedInputs;
@@ -935,10 +939,12 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
             if (b != prev) s.Idle = 0;
             s.Last = b;
             merged |= b & (Buttons.Jump | Buttons.Bomb | Buttons.Skill);
+            fresh |= b & ~prev & (Buttons.Jump | Buttons.Bomb | Buttons.Skill);
             // 向上和爆竹同時按才是拋，合併時要一起留下，否則會變成放在腳邊
             if (b.HasFlag(Buttons.Bomb)) merged |= b & Buttons.Up;
-            // 按下跳躍的那一格若同時按著下，才是穿下平台；已按住跳躍後才按下不能變成穿下
-            if (b.HasFlag(Buttons.Jump) && !prev.HasFlag(Buttons.Jump)) merged |= b & Buttons.Down;
+            // 按下跳躍的那一格若同時按著下，才是穿下平台；已按住跳躍後才按下不能變成穿下。
+            // 合併了兩下跳時以後一下為準，後一下單純跳就不穿下
+            if (b.HasFlag(Buttons.Jump) && !prev.HasFlag(Buttons.Jump)) merged = merged & ~Buttons.Down | b & Buttons.Down;
         }
         while (s.Inputs.Count > keep);
         s.Spare = s.Inputs.Count > 0 ? s.Spare + 1 : 0;
