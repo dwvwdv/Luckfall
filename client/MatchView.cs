@@ -237,6 +237,12 @@ public partial class MatchView : Node2D
     public (Vector2 Center, float Zoom)? Fixed { private get; init; }
     private bool Staged => Showcase || Watch != null;
 
+    /// <summary>
+    /// 配樂的緊張、入夜與水底悶聲跟著這一局走。看示範時「自己試試」只放音效：可能是對局中從暫停選單打開的，
+    /// 不能和背後還在打的那一局搶配樂。
+    /// </summary>
+    private bool Moody => _audio != null && !Showcase;
+
     // 重播的主角當時可能在夜色裡，自己沒看到他
     private Vector2 Aim(Vector2 feet) => Watch is { } scene && Night.Hides(new(feet.X, feet.Y)) ? scene : Fixed?.Center ?? (Watch is { } spot ? (feet + new Vector2(0, -30)).Lerp(spot, .7f) : feet + new Vector2(0, -30));
 
@@ -404,8 +410,11 @@ public partial class MatchView : Node2D
         Scored = _tookLead || events.Any(e => e.Kind == EventKind.PlayerHit && Mine(e.OtherId) && e.PlayerId != e.OtherId);
         if (_audio != null)
         {
-            _audio.Rush = next.Phase == MatchPhase.Playing && Second(next.TicksLeft) <= Hud.RushSeconds;
-            _audio.Diving = !Couch && !_map.Sunken && InWater(Ear - new Vector2(0, PlayerMotion.Height / 2));
+            if (Moody)
+            {
+                _audio.Rush = next.Phase == MatchPhase.Playing && Second(next.TicksLeft) <= Hud.RushSeconds;
+                _audio.Diving = !Couch && !_map.Sunken && InWater(Ear - new Vector2(0, PlayerMotion.Height / 2));
+            }
             PlaySounds(shown, _audio);
             // 炸到越多人鼓聲越高
             if (_fx.ChainGrew > 0) _audio.Play(Audio.Sound.Drum, default, .9f + _fx.ChainGrew * .15f);
@@ -525,7 +534,7 @@ public partial class MatchView : Node2D
     /// <summary>中途離開對局時，戰鼓不能跟回主選單。</summary>
     public override void _ExitTree()
     {
-        if (_audio != null) _audio.Rush = _audio.Diving = false;
+        if (Moody) _audio!.Rush = _audio.Diving = false;
     }
 
     /// <summary>分隊時比較兩隊總和，超過對方的那一刻喊出來。勢均力敵時會來回換，隔一段時間才喊下一次。</summary>
@@ -893,7 +902,7 @@ public partial class MatchView : Node2D
         _camera.Offset = new Vector2(GD.Randf() - .5f, GD.Randf() - .5f) * (ShakeOn ? _fx.Shake : 0);
         _backdrop.Follow(_camera.GetScreenCenterPosition(), GetViewportRect().Size / Zoom, Zoom != CloseUp);
         float dusk = _backdrop.Fade(_now.TicksLeft);
-        if (_audio != null) _audio.Dusk = dusk;
+        if (Moody) _audio!.Dusk = dusk;
         Vector2 view = GetViewportRect().Size / Zoom, corner = _camera.GetScreenCenterPosition() - view / 2;
         // 左上的狀態、中間的時鐘、右上的氣運榜，尺寸與 Hud 相同
         // 字比名字長，拉得更遠才放大，免得一塊大牌子擋住場面
