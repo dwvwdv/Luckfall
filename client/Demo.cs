@@ -169,7 +169,7 @@ public sealed record Demo(string Name, string Title, (float X, int Floor)[] Star
             [(0, "淡淡的影子是三秒前的自己"), (20, "衝到對手身邊放下爆竹"), (76, "按技能：一下就回到影子那裡，炸不到自己")], 170),
         Profession.GuWitch => Skill(p, [(9, Floor), (19, Floor)],
             [new(15, 2, 0, Buttons.Skill), new(24, 28, 0, Buttons.Left), new(50, 46, 1, Buttons.Left), new(88, 2, 0, Buttons.Right), new(92, 2, 0, Toss)],
-            [(0, "按技能：埋下毒菇，長好後對手走近才看得到"), (74, "踩到的人三秒走不快，這時最好炸")], 190),
+            [(0, "按技能：埋下蠱罐，養好後對手走近才看得到"), (74, "踩到的人三秒走不快，這時最好炸")], 190),
         Profession.Carpenter => Skill(p, [(9, Floor), (15, Floor)],
             [new(15, 2, 0, Buttons.Skill), new(30, 20, 1, Buttons.Left), new(54, 2, 1, Buttons.Bomb), new(58, 24, 1, Buttons.Right),
                 new(144, 14, 0, Buttons.Jump), new(154, 2, 0, Buttons.Skill), new(200, 18, 0, Buttons.Left | Buttons.Jump), new(262, 3, 0, Buttons.Down | Buttons.Skill)],

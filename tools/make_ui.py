@@ -80,7 +80,7 @@ def outlined(im):
 
 
 def skills():
-    """八個 24x24 技能圖示，順序同 Profession：符紙、八卦、護盾、旋風、分身、倒轉的月、毒菇、木牆與鎚子。"""
+    """八個 24x24 技能圖示，順序同 Profession：符紙、八卦、護盾、旋風、分身、倒轉的月、蠱罐、木牆與鎚子。"""
     sheet = Image.new("RGBA", (192, 24), CLEAR)
 
     talisman = Image.new("RGBA", (24, 24), CLEAR)
@@ -146,17 +146,20 @@ def skills():
     d.ellipse((6, 7, 16, 17), fill="#f8dc78")
     d.ellipse((10, 5, 19, 14), fill=CLEAR)
 
-    mushroom = Image.new("RGBA", (24, 24), CLEAR)
-    d = ImageDraw.Draw(mushroom)
-    d.rectangle((9, 12, 14, 21), fill=PAPER)
-    d.rectangle((13, 12, 14, 21), fill=SHADE)
-    d.pieslice((1, 1, 22, 24), 180, 360, fill="#8f4fc0")
-    d.chord((3, 2, 16, 14), 180, 270, fill="#b880dc")
-    d.rectangle((2, 13, 21, 14), fill="#5f2f86")
-    for x, y, r in ((7, 8, 1), (13, 5, 1), (17, 10, 1)):
-        d.rectangle((x - r, y - r, x + r, y + r), fill="#a8e060")
-    for x, y in ((4, 18), (19, 17), (3, 21), (20, 21)):
-        d.rectangle((x, y, x + 1, y + 1), fill="#7cc04c")
+    # 紅布封口的紫釉蠱罐，罐身一道綠紋，一隻蠱蟲從封口底下爬出來
+    jar = Image.new("RGBA", (24, 24), CLEAR)
+    d = ImageDraw.Draw(jar)
+    d.ellipse((2, 6, 21, 23), fill="#6a2f7a")
+    d.chord((4, 9, 11, 20), 110, 250, fill="#9a5cb0")
+    d.chord((12, 7, 21, 22), -75, 75, fill="#451349")
+    d.rectangle((8, 5, 15, 8), fill="#6a2f7a")
+    d.rectangle((6, 1, 17, 4), fill=RED)
+    d.rectangle((7, 1, 9, 2), fill="#e06a4c")
+    d.rectangle((7, 5, 16, 5), fill=GOLD)
+    for x in range(4, 20):
+        d.point((x, 14 + (1 if (x // 2) % 2 else 0)), fill="#a8e060")
+    d.rectangle((18, 6, 19, 7), fill="#7cc04c")
+    d.point(((20, 5), (17, 8)), fill="#7cc04c")
 
     # 三塊木板立成的牆，前面斜著一把鎚子
     timber = Image.new("RGBA", (24, 24), CLEAR)
@@ -169,7 +172,7 @@ def skills():
     d.line((9, 21, 18, 12), fill="#f0d890", width=2)
     d.polygon(((13, 8), (17, 5), (23, 12), (19, 15)), fill="#8d95a8", outline=INK)
 
-    for i, icon in enumerate((talisman, bagua, ward, roll, shadow, rewind, mushroom, timber)):
+    for i, icon in enumerate((talisman, bagua, ward, roll, shadow, rewind, jar, timber)):
         sheet.paste(outlined(icon), (i * 24, 0))
     save(sheet, "skills")
 

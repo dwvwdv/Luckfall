@@ -15,7 +15,7 @@ public static class Professions
         new("凡人", "翻滾", "向前翻滾一段；僵直較短、撿得較遠，還能多放一個爆竹", 6 * MatchConfig.TickRate),
         new("皮影師", "分影", $"花 {DecoyCost} 點氣運放出分身，會自己跑、替你撿氣運；{DecoyTicks / MatchConfig.TickRate} 秒後或被炸到就散，對手看不出真假", 10 * MatchConfig.TickRate),
         new("更夫", "倒更", $"回到 {RewindTicks / MatchConfig.TickRate} 秒前站的地方；身後的殘影就是會回去的位置", 14 * MatchConfig.TickRate),
-        new("蠱師", "埋蠱", $"種下毒菇，對手走近才看得到，踩中會慢 {TrapSlowTicks / MatchConfig.TickRate} 秒；最多 {MaxTraps} 朵，撿氣運也較遠", 7 * MatchConfig.TickRate),
+        new("蠱師", "埋蠱", $"埋下蠱罐，對手走近才看得到，踩破會被蠱蟲纏住慢 {TrapSlowTicks / MatchConfig.TickRate} 秒；最多 {MaxTraps} 個，撿氣運也較遠", 7 * MatchConfig.TickRate),
         new("木匠", "動土", $"立一面牆擋路也擋爆炸，{WorkTicks / MatchConfig.TickRate} 秒後復原；跳在半空時改成搭台，站著按住下則拆開平台", 8 * MatchConfig.TickRate),
     ];
 
@@ -69,7 +69,7 @@ public static class Professions
     public const float RewindLeast = 12f;
     public const int MaxTraps = 3, TrapGrowTicks = 20, TrapLifeTicks = 45 * MatchConfig.TickRate, TrapSlowTicks = 90;
     public const byte TrapSpeedPercent = 40;
-    /// <summary>離對手的毒菇多近才看得到。跑過去大約只有三分之一秒能反應。</summary>
+    /// <summary>離對手的蠱罐多近才看得到。跑過去大約只有三分之一秒能反應。</summary>
     public const float TrapSight = 56f;
     /// <summary>木作多久後復原，以及一個人最多同時有幾處；再做就拆掉最早的。</summary>
     public const int WorkTicks = 8 * MatchConfig.TickRate, MaxWorks = 2;

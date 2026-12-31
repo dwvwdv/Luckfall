@@ -139,7 +139,7 @@ public enum EventKind : byte
     BagPicked,
     /// <summary>分身散掉。PlayerId 是本尊，OtherId 是炸掉它的人，時間到則是 -1。</summary>
     DecoyGone,
-    /// <summary>踩中毒菇。PlayerId 是踩的人，OtherId 是蠱師。</summary>
+    /// <summary>踩破蠱罐。PlayerId 是踩的人，OtherId 是蠱師。</summary>
     TrapSprung,
     /// <summary>木牆或木台被炸壞。PlayerId 是木匠，OtherId 是炸的人，Amount 是 <see cref="WorkKind"/>。</summary>
     WorkBroken,

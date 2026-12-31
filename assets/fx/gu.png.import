@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://06l46h8fa7p"
-path="res://.godot/imported/spore.png-4f1cfd6ae195945f69b1cd5cb717eecb.ctex"
+uid="uid://dfaatsghef14v"
+path="res://.godot/imported/gu.png-4376b68d87e03d3bf58f883edbdde559.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/fx/spore.png"
-dest_files=["res://.godot/imported/spore.png-4f1cfd6ae195945f69b1cd5cb717eecb.ctex"]
+source_file="res://assets/fx/gu.png"
+dest_files=["res://.godot/imported/gu.png-4376b68d87e03d3bf58f883edbdde559.ctex"]
 
 [params]
 
