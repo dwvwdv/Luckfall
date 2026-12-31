@@ -9,6 +9,7 @@ public partial class OnlineMenu(Settings settings, string? notice, Succession? h
     private readonly LanBrowser _browser = new();
     private readonly (Button Button, LanBeacon Beacon, string Address)[] _slots = new (Button, LanBeacon, string)[LanRoomList.MaxRooms];
     private VBoxContainer _alone = null!;
+    private Label _aloneHint = null!;
     private Label _search = null!;
 
     public event Action? HostRequested, TakeOverRequested, JoinRequested, BackRequested;
@@ -55,7 +56,7 @@ public partial class OnlineMenu(Settings settings, string? notice, Succession? h
         var figure = new Figure(settings, 3) { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         _alone = new() { Alignment = BoxContainer.AlignmentMode.Center, SizeFlagsVertical = SizeFlags.ExpandFill };
         _alone.AddChild(figure);
-        _alone.AddChild(Ui.Centered("朋友開了房間就會出現在這裡", 24, Palette.InkSoft));
+        _alone.AddChild(_aloneHint = Ui.Centered("朋友開了房間就會出現在這裡", 24, Palette.InkSoft));
         list.AddChild(_alone);
         for (int i = 0; i < _slots.Length; i++)
         {
@@ -106,6 +107,8 @@ public partial class OnlineMenu(Settings settings, string? notice, Succession? h
             : _browser.Foreign is not { } foreign ? "正在尋找同一個網路的房間……"
             : foreign > Wire.Version ? "附近有房間，但對方的版本比較新，請更新遊戲" : "附近有房間，但對方是舊版，請對方更新遊戲";
         _alone.Visible = rooms.Length == 0;
+        // 搜尋不了或附近的房間版本不同時，上面已經說了原因，下面不能再說朋友的房間會出現
+        _aloneHint.Visible = _browser.Listening && _browser.Foreign == null;
         for (int i = 0; i < _slots.Length; i++)
         {
             Button b = _slots[i].Button;
