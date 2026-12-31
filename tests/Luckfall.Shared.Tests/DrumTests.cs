@@ -129,6 +129,8 @@ public class DrumTests
     {
         ArenaMap map = Maps.All.Single(m => m.Name == "龍舟渡");
         var nav = new NavGraph(map);
+        // 路線表是用到才算，幾場一起跑時先算好，免得同時寫入
+        for (int n = 0; n < nav.Count; n++) nav.CostTo(0, n);
         const int players = 8, window = 12 * MatchConfig.TickRate;
         Parallel.For(0, 6, m =>
         {
