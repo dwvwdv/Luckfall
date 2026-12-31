@@ -68,7 +68,7 @@ public static partial class FriendCode
 /// <summary>傳給朋友的自製場地。只有一串代碼的話，收到的人不知道那是什麼，所以前面多寫一句。</summary>
 public static partial class ArenaGift
 {
-    public static string Text(ArenaDraft draft) => $"來玩我畫的奪運場地「{draft.Name}」！複製這一整段再打開遊戲就能玩：{draft.ToCode()}";
+    public static string Text(ArenaDraft draft) => $"來玩我畫的奪運場地「{draft.Shown}」！複製這一整段再打開遊戲就能玩：{draft.ToCode()}";
 
     /// <summary>從一整段話裡找出場地，單獨的代碼也行。找不到或看不懂就是 null。</summary>
     public static ArenaDraft? Parse(string text) =>

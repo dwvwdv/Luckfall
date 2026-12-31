@@ -150,7 +150,7 @@ public partial class MainMenu(Settings settings) : Panel
             return ($"加入房號 {room}", $"{(linked ? "你點了朋友的邀請" : "剪貼簿裡有朋友的邀請")}，在 {AccountFile.Show(url)}", () => InviteAccepted?.Invoke(room, url));
         // 還沒畫完的場地不能玩；要改的人會去編輯器貼上
         if (ArenaGift.Parse(text) is { } draft && ArenaCheck.Run(draft).Count == 0)
-            return ($"玩場地「{draft.Name}」", "剪貼簿裡有朋友畫的場地", () => ArenaAccepted?.Invoke(draft.Build()));
+            return ($"玩場地「{draft.Shown}」", "剪貼簿裡有朋友畫的場地", () => ArenaAccepted?.Invoke(draft.Build()));
         return null;
     }
 

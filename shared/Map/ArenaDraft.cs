@@ -218,13 +218,16 @@ public sealed class ArenaDraft
         _cells[Width - 1 - x, y] = ArenaMap.Flip(tile);
     }
 
+    /// <summary>給人看的名字，沒取名時叫「自訂場地」。</summary>
+    public string Shown => Name == "" ? "自訂場地" : Name;
+
     /// <summary>做成可以開打的場地。屏風太多時多的先不放，<see cref="ArenaCheck"/> 會指出來。</summary>
     public ArenaMap Build()
     {
         List<string> rows = [.. Rows];
         while (true)
         {
-            try { return new(Name == "" ? "自訂場地" : Name, rows, Maps.All[Look]) { Sky = Sky }; }
+            try { return new(Shown, rows, Maps.All[Look]) { Sky = Sky }; }
             catch (ArgumentException) { rows = [.. rows.Select(r => r.Replace('|', '.'))]; }
         }
     }
