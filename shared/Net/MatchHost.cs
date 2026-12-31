@@ -297,7 +297,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     private void Handle(int connection, MessageKind kind, BinaryReader r)
     {
         Seat? seat = Find(connection);
-        if (seat != null && Sim == null && kind != MessageKind.Input && seat == _seats[HostSeat]) HostStirred();
+        // 等待室的位置沒在動也會隔一陣子重送，不算房主有動靜；他真的在按鍵時客戶端另外會送 Attire
+        if (seat != null && Sim == null && kind is not (MessageKind.Input or MessageKind.Stroll) && seat == _seats[HostSeat]) HostStirred();
         switch (kind)
         {
             case MessageKind.Hello when seat == null && _pending.ContainsKey(connection):

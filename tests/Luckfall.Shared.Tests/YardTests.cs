@@ -70,6 +70,30 @@ public class YardTests
     }
 
     [Fact]
+    public void Standing_host_still_counts_as_away()
+    {
+        const int Wait = 60;
+        var host = new MatchHost(new() { MapIndex = 0, Start = LobbyStart.HostReady, HostWaitTicks = Wait, LobbyTicks = 10 * MatchConfig.TickRate }, 5)
+        {
+            Send = (c, packet, _) => _clients.GetValueOrDefault(c)?.Receive(packet), Kick = _ => { },
+        };
+        var boss = new NetClient("房主", 0, Profession.Commoner) { Send = (p, _) => host.Receive(1, p) };
+        var guest = new NetClient("客人", 0, Profession.Commoner) { Send = (p, _) => host.Receive(2, p) };
+        (_clients[1], _clients[2]) = (boss, guest);
+        host.Connected(1); boss.Connected();
+        host.Connected(2); guest.Connected();
+        host.Tick();
+        guest.SetReady(true);
+        // 房主站在等待室裡，位置每秒重送一次
+        for (int i = 0; i < Wait + 5; i++)
+        {
+            if (i % MatchConfig.TickRate == 0) boss.Stroll(new(0, new(100, 100), default, 1, true));
+            host.Tick();
+        }
+        Assert.True(guest.Lobby!.SecondsLeft > 0);
+    }
+
+    [Fact]
     public void Wild_positions_stay_inside_the_yard()
     {
         NetClient a = Join(), b = Join();
