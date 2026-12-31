@@ -64,6 +64,29 @@ public class NoBotsTests
         Assert.NotNull(host.Sim);
     }
 
+    [Fact]
+    public void A_host_who_was_waited_for_last_time_gets_a_fresh_wait_after_the_match()
+    {
+        const int Wait = 50, Lobby = 90;
+        MatchHost host = Create(new() { MapIndex = 0, Match = new() { CountdownTicks = 5, MatchTicks = 60 }, Start = LobbyStart.HostReady, HostWaitTicks = Wait, LobbyTicks = Lobby, ResultTicks = 40 });
+        NetClient boss = Join(host), guest = Join(host);
+        void Run(int n) { for (int i = 0; i < n; i++) { host.Tick(); foreach (NetClient c in _clients.Values) c.Step(Buttons.None); } }
+
+        guest.SetReady(true);
+        Run(Wait + Lobby + 5);
+        Assert.NotNull(host.Sim);
+        // 房主整局都在打，結算時朋友按了再來一局
+        Run(80);
+        Assert.Equal(MatchPhase.Finished, host.Sim!.Phase);
+        guest.SetReady(true);
+        Run(60);
+        Assert.Null(host.Sim);
+        Assert.Equal(0, guest.Lobby!.SecondsLeft);
+        // 這一局重新等滿才倒數
+        Run(Wait + 5);
+        Assert.True(guest.Lobby.SecondsLeft > 0);
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(3)]
