@@ -187,6 +187,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
 
     public override void _Ready()
     {
+        _suits = Career.Suits(settings);
         VBoxContainer box = Ui.Screen(this);
         _card = (Control)box.GetParent().GetParent();
         AddChild(_yard = new YardView(session)
@@ -361,6 +362,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
 
     private Button _practice = null!;
     private Practice? _playing;
+    /// <summary>現在穿得上的名家裝，進大廳時讀一次；伺服器記的不一樣就補送過了。</summary>
+    private int _suits;
+    private bool _dressed;
 
     /// <summary>練習時看不到大廳，底下那行寫著朋友來了沒。</summary>
     private string News()
@@ -574,6 +578,12 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _undone = !ready && !resting && (_undone || _agreed);
         _agreed = ready;
         Recall(lobby);
+        // 剛打完一局練成名家時，伺服器還記著連線時的樣子；回到大廳補送一次，下一局大家才看得到
+        if (!_dressed && lobby.Seats[lobby.LocalSeat].Suits != _suits)
+        {
+            _dressed = true;
+            session.Dress(settings);
+        }
         RoomSettings room = lobby.Settings;
         _sinceArena += delta;
         bool fresh = lobby.Arena != "" && lobby.Arena == session.FreshArena;

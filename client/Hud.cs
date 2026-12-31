@@ -777,7 +777,7 @@ public partial class Hud : CanvasLayer
         bool shown = false, crowned = false;
         void ShowNews()
         {
-            if (news != "") (fresh.Text, tip.Text) = ($"新稱號：{news}", Titles.Mastery.Contains(news) ? "名家裝也到手了，下一局就穿上" : "到稱號簿戴上看看");
+            if (news != "") (fresh.Text, tip.Text) = ($"新稱號：{news}", Settings.Suit && Mastered.Split('、').Any(Titles.Mastery.Contains) ? "名家裝也到手了，下一局就穿上" : "到稱號簿戴上看看");
             if (Errand != "") tip.Text = Errand;
             if (Joined.Length == 0) return;
             // 前面空兩格，畫上牠的樣子
