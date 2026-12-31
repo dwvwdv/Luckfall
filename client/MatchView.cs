@@ -52,6 +52,8 @@ public partial class MatchView : Node2D
     private float _alpha, _time, _hurt;
     /// <summary>各本地玩家技能最近一次冷卻完成的時間。</summary>
     private readonly float[] _ready = [.. Enumerable.Repeat(float.NegativeInfinity, MatchSim.MaxPlayers)];
+    /// <summary>技能剛好、還沒響過那一聲的人。一幀可能推進好幾格，比時間會響好幾次。</summary>
+    private readonly HashSet<int> _ring = [];
     private readonly int[] _prevCooldown = new int[MatchSim.MaxPlayers];
     /// <summary>自己上次走過密道的時刻。</summary>
     private float _slipped = float.NegativeInfinity;
@@ -390,14 +392,11 @@ public partial class MatchView : Node2D
             {
                 int cd = id == _localId ? next.SkillCooldown : Cooldown(id);
                 int was = id == _localId ? _prev.SkillCooldown : _prevCooldown[id];
-                if (was > 0 && cd == 0 && !Broke(next.Players[id])) _ready[id] = _time;
+                if (Readied(was, cd, _prev.Players[id], next.Players[id])) MarkReady(id);
                 _prevCooldown[id] = cd;
             }
         }
-        else if (_prev.SkillCooldown > 0 && next.SkillCooldown == 0 && !Broke(next.Players[_localId]))
-        {
-            _ready[_localId] = _time;
-        }
+        else if (Readied(_prev.SkillCooldown, next.SkillCooldown, _prev.Players[_localId], next.Players[_localId])) MarkReady(_localId);
         if (events.Any(e => e.Kind == EventKind.PlayerHit && e.PlayerId == _localId) && !Whole) _hurt = 1;
         Scored = _tookLead || events.Any(e => e.Kind == EventKind.PlayerHit && Mine(e.OtherId) && e.PlayerId != e.OtherId);
         if (_audio != null)
@@ -733,9 +732,9 @@ public partial class MatchView : Node2D
         if (Couch)
         {
             foreach (int id in Us)
-                if (_ready[id] == _time) audio.Play(Audio.Sound.Ready, V(_now.Players[id].Pos) - Ear);
+                if (_ring.Remove(id)) audio.Play(Audio.Sound.Ready, V(_now.Players[id].Pos) - Ear);
         }
-        else if (_ready[_localId] == _time)
+        else if (_ring.Remove(_localId))
         {
             audio.Play(Audio.Sound.Ready);
         }
@@ -760,6 +759,16 @@ public partial class MatchView : Node2D
 
     /// <summary>皮影師氣運低於門檻時放不出分身。</summary>
     private static bool Broke(PlayerView p) => p.Profession == Profession.ShadowPuppeteer && p.Luck < Professions.DecoyCost;
+
+    /// <summary>技能這一格才能用：冷卻剛好；或皮影師冷卻早就好了，氣運這一格才夠。</summary>
+    private static bool Readied(int was, int cooldown, PlayerView before, PlayerView now) =>
+        cooldown == 0 && !Broke(now) && (was > 0 || Broke(before));
+
+    private void MarkReady(int id)
+    {
+        _ready[id] = _time;
+        _ring.Add(id);
+    }
 
     /// <summary>這名本地玩家的技能是否已冷卻完成且氣運足夠（1P 看快照，多人同機 2P 起看 LocalMatch.Cooldown）。</summary>
     private bool SkillReady(int id) => !Broke(_now.Players[id]) && (id == _localId ? _now.SkillCooldown == 0 : Couch && Us.Contains(id) && Cooldown(id) == 0);
