@@ -59,6 +59,8 @@ public partial class Hud : CanvasLayer
     public string Errand { get; set; } = "";
     /// <summary>單機連著幾局太輕鬆或太難時，建議換成哪一種電腦。</summary>
     public BotLevel? Advice { get; set; }
+    /// <summary>有 <see cref="Advice"/> 卻放不下那顆按鈕時呼叫，建議就留到下一次。</summary>
+    public Action? AdviceUnheard { get; set; }
     /// <summary>照建議換電腦再打一局。</summary>
     public event Action<BotLevel>? LevelRequested;
     private Label? _record;
@@ -815,7 +817,7 @@ public partial class Hud : CanvasLayer
             Audio.Instance?.Play(mineToo ? Audio.Sound.Victory : Audio.Sound.Settled);
         };
         if (Recorded || Online || _recordText != "") _record = Ui.Centered("", 24, Palette.Jade);
-        // 紀錄太長時同一行放不下按鈕，這次就不提
+        // 紀錄太長時同一行放不下按鈕，這次先不提，留到下一局
         if (Advice is { } level && _record != null && _record.GetThemeDefaultFont().GetStringSize(_recordText, fontSize: 24).X < RecordWidth - 360)
         {
             // 名次揭曉後才出現，不會先說出打得好不好
@@ -823,7 +825,11 @@ public partial class Hud : CanvasLayer
             advise.Visible = false;
             box.AddChild(Ui.Row(_record, advise));
         }
-        else if (_record != null) box.AddChild(_record);
+        else
+        {
+            if (_record != null) box.AddChild(_record);
+            if (Advice != null) AdviceUnheard?.Invoke();
+        }
         Button flip = null!;
         flip = Ui.Button("走勢", () =>
         {
