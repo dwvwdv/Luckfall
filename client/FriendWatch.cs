@@ -33,6 +33,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
     private readonly Dictionary<string, long> _plans = [];
     /// <summary>提醒過的自己約的時間。</summary>
     private long _due;
+    /// <summary>約的時間過了這麼久才看到就不提醒了。</summary>
+    private const long LateSeconds = 10 * 60;
     /// <summary>上次看到的自己約的時間；還沒看過是 null。</summary>
     private long? _mine;
     /// <summary>按過「略過」的邀請，同一個人叫去同一間房就不再提醒，直到那個邀請失效。</summary>
@@ -198,9 +200,15 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             _host = host;
             Friend[] online = [.. friends.Where(f => f.State == "friend" && f.Place != "offline")];
             // 自己約的時間到了，打單機打到忘記時也要提醒；有邀請要處理時就不必說了
-            if (host == null && !_held && list.Plan > 0 && list.Plan <= DateTimeOffset.UtcNow.ToUnixTimeSeconds() && list.Plan != _due)
+            long clock = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            // 時間早就過了才看到（在房裡和朋友打了一陣子才回選單、或重開遊戲），多半已經碰過面，不必再提醒
+            if (list.Plan > 0 && list.Plan <= clock - LateSeconds) _due = list.Plan;
+            if (host == null && !_held && list.Plan > 0 && list.Plan <= clock && list.Plan != _due)
             {
                 _due = list.Plan;
+                // 這些人已經一起說了，下一次更新別再當成剛上線又說一次
+                ulong seen = Time.GetTicksMsec();
+                foreach (Friend f in online) _seen[f.Id] = seen;
                 string[] here = [.. online.Select(f => f.Name)];
                 string who = here.Length switch { 0 => "好友還沒上線", <= 2 => $"{string.Join("、", here)} 在線上", _ => $"{here.Length} 位好友在線上" };
                 (_notice, _shown, _held) = ($"你約的 {BackendMenu.PlanText(list.Plan)} 到了{(playing() ? "\n" : "，")}{who}", 0, !playing());
