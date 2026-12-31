@@ -92,10 +92,13 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<bool
     }
 
     /// <summary>大廳與結算沒有人可以冒泡泡，觀戰的人又不在場上，喊話就當成聊天送出。</summary>
-    public void Shout(int line)
+    /// <returns>有沒有送出；說得太快時跟打字一樣說一聲，不然按了沒反應會以為壞了。</returns>
+    public bool Shout(int line)
     {
-        if (session.Client.State is not (NetState.Lobby or NetState.Playing)) return;
-        if (_limit.TryUse()) session.Client.Chat(Shouts.Lines[line]);
+        if (session.Client.State is not (NetState.Lobby or NetState.Playing)) return false;
+        if (!_limit.TryUse()) { Notice("說得太快了，等一下再喊"); return false; }
+        session.Client.Chat(Shouts.Lines[line]);
+        return true;
     }
 
     private void Submit(string text)
@@ -138,7 +141,7 @@ public partial class ChatPanel(NetSession session, Func<bool> blocked, Func<bool
         {
             foreach (int line in PlayerInput.Phrases)
             {
-                Button b = Ui.Small(Shouts.Lines[line], () => { Shout(line); Close(true); });
+                Button b = Ui.Small(Shouts.Lines[line], () => { if (Shout(line)) Close(true); });
                 b.CustomMinimumSize = Vector2.Zero;
                 b.FocusMode = Control.FocusModeEnum.None;
                 _people.AddChild(b);
