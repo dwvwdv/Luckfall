@@ -60,6 +60,9 @@ public partial class Audio(Settings settings) : Node
     private const float MaxPan = .75f, PanRange = 360f;
     private static readonly StringName[] PanBuses =
         [.. Enumerable.Range(-PanSteps, PanSteps * 2 + 1).Select(i => i == 0 ? World : (StringName)(i < 0 ? $"PanL{-i}" : $"PanR{i}"))];
+    /// <summary>不經過 <see cref="World"/> 的那一套聲像：引信聲在水裡也要聽得清楚，也要聽得出在哪一邊。</summary>
+    private static readonly StringName[] ClearPanBuses =
+        [.. Enumerable.Range(-PanSteps, PanSteps * 2 + 1).Select(i => i == 0 ? (StringName)"Master" : (StringName)(i < 0 ? $"ClearL{-i}" : $"ClearR{i}"))];
     /// <summary>提醒與介面的聲音不經過 <see cref="World"/>，在水裡也要聽得清楚。</summary>
     private static readonly HashSet<Sound> Clear = [Sound.Tick, Sound.Start, Sound.Finish, Sound.Click, Sound.Move, Sound.Ready, Sound.Fuse, Sound.Score, Sound.Drum, Sound.Victory, Sound.Settled, Sound.Stamp, Sound.Lots];
     /// <summary>濾掉多高的聲音（Hz）：岸上等於不濾，水裡只剩低的。</summary>
@@ -104,17 +107,18 @@ public partial class Audio(Settings settings) : Node
             AudioServer.AddBusEffect(world, new AudioEffectLowPassFilter());
             AudioServer.SetBusEffectEnabled(world, 0, false);
         }
-        for (int i = -PanSteps; i <= PanSteps; i++)
-        {
-            if (i == 0) continue;
-            StringName name = PanBuses[i + PanSteps];
-            if (AudioServer.GetBusIndex(name) >= 0) continue;
-            int bus = AudioServer.BusCount;
-            AudioServer.AddBus(bus);
-            AudioServer.SetBusName(bus, name);
-            AudioServer.SetBusSend(bus, World);
-            AudioServer.AddBusEffect(bus, new AudioEffectPanner { Pan = (float)i / PanSteps * MaxPan });
-        }
+        foreach ((StringName[] buses, StringName to) in ((StringName[], StringName)[])[(PanBuses, World), (ClearPanBuses, "Master")])
+            for (int i = -PanSteps; i <= PanSteps; i++)
+            {
+                if (i == 0) continue;
+                StringName name = buses[i + PanSteps];
+                if (AudioServer.GetBusIndex(name) >= 0) continue;
+                int bus = AudioServer.BusCount;
+                AudioServer.AddBus(bus);
+                AudioServer.SetBusName(bus, name);
+                AudioServer.SetBusSend(bus, to);
+                AudioServer.AddBusEffect(bus, new AudioEffectPanner { Pan = (float)i / PanSteps * MaxPan });
+            }
     }
 
     /// <summary>依聲源水平偏移決定聲像分段；offsetX 為 0（介面音效、自己的動作）必回正中央。</summary>
@@ -236,7 +240,7 @@ public partial class Audio(Settings settings) : Node
         int free = Enumerable.Range(0, Voices).Select(i => (_next + i) % Voices).FirstOrDefault(i => !_voices[i].Playing, _next);
         AudioStreamPlayer voice = _voices[free];
         _next = (free + 1) % Voices;
-        voice.Bus = Clear.Contains(sound) ? "Master" : PanBuses[PanSlot(offset.X)];
+        voice.Bus = (Clear.Contains(sound) ? ClearPanBuses : PanBuses)[PanSlot(offset.X)];
         voice.Stream = _streams[(int)sound];
         voice.VolumeLinear = volume;
         voice.PitchScale = pitch * (float)GD.RandRange(.96, 1.04);
