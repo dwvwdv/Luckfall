@@ -238,11 +238,13 @@ public partial class CritterView(ArenaMap map) : Node2D
         bool Open(int x, int y) => map.At(x, y) == Tile.Empty && !map.PassageAt(x, y);
         bool Top(int x, int y) => map.At(x, y) is Tile.Solid or Tile.OneWay && !map.CloudAt(x, y) && Open(x, y - 1) && !map.WaterAt(x, y - 1) && map.BeltAt(x, y) == 0;
         bool Roof(int x, int y) => map.At(x, y) == Tile.Solid && Open(x, y + 1) && Open(x, y + 2) && !map.WaterAt(x, y + 1);
-        bool Clear(int x, int y) => Open(x, y - 1) && Open(x, y) && Open(x, y + 1);
+        // 魚游的地方不能是水泡或泉水，衝上來的人一直把牠們嚇走
+        bool Clear(int x, int y) => Open(x, y - 1) && Open(x, y) && Open(x, y + 1) && !map.WindAt(x, y) && !map.GeyserAt(x, y);
         Func<int, int, bool> fits = kind switch { Kind.Bat => Roof, Kind.Fish => Clear, _ => Top };
         for (int y = kind is Kind.Sparrow or Kind.Crane ? 3 : 0; y < map.Height; y++)
             for (int x = 3; x < map.Width - 3; x++)
-                if (fits(x - 1, y) && fits(x, y) && fits(x + 1, y)) yield return new((x + .5f) * S, (kind is Kind.Sparrow or Kind.Crane ? y : y + 1) * S);
+                // 一群魚散開又左右游，比三格寬，要留五格才不會游進牆裡
+                if (fits(x - 1, y) && fits(x, y) && fits(x + 1, y) && (kind != Kind.Fish || fits(x - 2, y) && fits(x + 2, y))) yield return new((x + .5f) * S, (kind is Kind.Sparrow or Kind.Crane ? y : y + 1) * S);
     }
 
     public override void _Ready()
