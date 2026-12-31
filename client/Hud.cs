@@ -803,7 +803,13 @@ public partial class Hud : CanvasLayer
             {
                 (Profession, bool)[] cast = [.. (Couch ? Us : [_localId]).Select(id => (s.Players[id].Profession, Palette.Suited(id, s.Players[id].Profession)))];
                 Panel stay = _overlay!;
-                stay.CreateTween().TweenCallback(Callable.From(() => stay.AddChild(new Encore(cast, all.Clears)))).SetDelay(2);
+                // 剛好按了存成圖片就等拍完，不然拍到的是謝幕
+                void Curtain()
+                {
+                    if (_keepsake?.Busy == true) stay.CreateTween().TweenCallback(Callable.From(Curtain)).SetDelay(.3);
+                    else stay.AddChild(new Encore(cast, all.Clears));
+                }
+                stay.CreateTween().TweenCallback(Callable.From(Curtain)).SetDelay(2);
             }
             Audio.Instance?.Home();
             Audio.Instance?.Play(mineToo ? Audio.Sound.Victory : Audio.Sound.Settled);

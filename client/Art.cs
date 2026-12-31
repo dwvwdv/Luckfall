@@ -261,9 +261,11 @@ public static class Art
     /// <param name="walked">腳步用的水平位置；畫布已經移到角色身上時要另外給。</param>
     /// <param name="still">站著沒動幾秒了，站久了會休息一下。</param>
     /// <param name="wet">身體在水裡，離地時改成游泳。</param>
-    public static void DrawPlayer(CanvasItem c, PlayerView p, Vector2 feet, float time, Color tint, Pose pose = Pose.Auto, float poseTime = 0, Color? rim = null, float? walked = null, float still = 0, bool wet = false)
+    public static void DrawPlayer(CanvasItem c, PlayerView p, Vector2 feet, float time, Color tint, Pose pose = Pose.Auto, float poseTime = 0, Color? rim = null, float? walked = null, float still = 0, bool wet = false, bool? suit = null)
     {
-        int look = Look(p.Profession, Palette.Suited(p.Id, p.Profession));
+        // 不是對局裡的人（例如謝幕時站兩旁的）自己指定穿什麼，才不會借到同一個座位的名家裝
+        bool suited = suit ?? Palette.Suited(p.Id, p.Profession);
+        int look = Look(p.Profession, suited);
         // 每人錯開相位，站在一起時才不會整齊劃一地呼吸
         float t = time + p.Id * .37f;
         // 爆竹一按就出手，所以動作跳過前兩格預備姿勢
@@ -308,7 +310,7 @@ public static class Art
             var to = new Rect2(at.Position + new Vector2(0, top), at.Size.X, height);
             var from = new Rect2(frame * Cell, row * Cell + top, Cell, height);
             if (rim is { } color) c.DrawTextureRectRegion(Rims[look], to, from, color);
-            c.DrawTextureRectRegion(Sheet(p.Profession, p.Id), to, from, tint);
+            c.DrawTextureRectRegion(Sheet(p.Profession, suited, Palette.Players[p.Id]), to, from, tint);
         }
     }
 

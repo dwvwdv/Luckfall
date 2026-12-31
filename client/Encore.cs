@@ -87,7 +87,7 @@ public partial class Encore((Profession Job, bool Suit)[] cast, int clears) : Pa
             float x = side * (half + 50 + i / 2 * step);
             if (Mathf.Abs(x) > Wide / 2 - 14) continue;
             Art.Pose pose = (i % 3) switch { 0 => Art.Pose.Victory, 1 => Art.Pose.Cheer, _ => Art.Pose.Laugh };
-            Art.DrawPlayer(_stage, new() { Id = i + 1, Profession = _friends[i], Facing = (sbyte)-side, OnGround = true }, new(Wide / 2 + x, Floor - 2 + i % 2 * 4), _time, Colors.White, pose, (_time + i * .37f) % 2);
+            Art.DrawPlayer(_stage, new() { Id = i + 1, Profession = _friends[i], Facing = (sbyte)-side, OnGround = true }, new(Wide / 2 + x, Floor - 2 + i % 2 * 4), _time, Colors.White, pose, (_time + i * .37f) % 2, suit: false);
         }
         for (int i = 0; i < cast.Length; i++)
         {
