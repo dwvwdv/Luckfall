@@ -31,9 +31,9 @@ public static partial class MapCard
     public static string Blurb(int index) => Blurbs[index];
 
     /// <summary>自己指定的場地不適合這個人數時改寫這一句；隨機與輪替本來就會避開。</summary>
-    /// <param name="random">不指定場地的那個選項叫什麼。</param>
-    public static string Misfit(ArenaMap map, int players, string random) =>
-        players < 2 || !Maps.All.Contains(map) || Maps.Suits(map, players) ? "" : $"{players} 個人打{(players <= 3 ? "偏空" : "很擠")}，選「{random}」會挑適合的";
+    /// <param name="random">不指定場地的那個選項叫什麼；換不了場地的人給 null，只說人數不合。</param>
+    public static string Misfit(ArenaMap map, int players, string? random) =>
+        players < 2 || !Maps.All.Contains(map) || Maps.Suits(map, players) ? "" : $"{players} 個人打{(players <= 3 ? "偏空" : "很擠")}{(random != null ? $"，選「{random}」會挑適合的" : "")}";
 
     /// <summary>不是內建的場地沒有寫好的說明，改列出有哪些機關。</summary>
     public static string Gimmicks(ArenaMap map)
