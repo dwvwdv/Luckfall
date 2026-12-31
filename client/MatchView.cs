@@ -142,7 +142,8 @@ public partial class MatchView : Node2D
         _map = map;
         _prev = _now = first;
         _localId = localId;
-        _ground = map;
+        // 重播精彩片段或中途接上時，第一格可能已經有木匠的牆
+        _ground = first.Ground(map);
         _dodges = new(Rules);
         _guestDodges = [.. Enumerable.Range(1, Crew - 1).Select(_ => new DodgeWatch(Rules))];
         (_fx.NameCulprit, _fx.Wet, _fx.TitleOf) = (!Staged, InWater, TitleOf);
@@ -185,6 +186,7 @@ public partial class MatchView : Node2D
         AddChild(new WaterView(map, map.Sunken ? .45f : .34f, _ripples = new(map)) { ZIndex = map.Sunken ? -11 : -8 });
         // 人的前面再蓋一層薄的，看起來才像泡在水裡
         AddChild(new WaterView(map, map.Sunken ? .05f : .2f, _ripples) { ZIndex = 1 });
+        _ripples.Ground = _ground;
         if (Sight > 0) AddChild(_night = new(map, _arena.Decor, first.Phase == MatchPhase.Playing) { ZIndex = 1 });
         AddChild(_hint = new GimmickHint(map) { ZIndex = 2, Remember = Playing, NameOf = Couch ? new CouchPilot(0).NameOf : PlayerInput.NameOf });
         // 觀戰換人看時會重開畫面，維持原本的遠近，不要每次重新拉遠

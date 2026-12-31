@@ -124,7 +124,8 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         }
         _adrift = 0;
         int here = nav.NodeUnder(me.Motion.Pos);
-        if (here < 0) return sim.Works.Count > 0 ? LeaveWork(sim, me) : Buttons.None;
+        // 只有腳下踩的是木匠的木作才要下來；踩在原本的地形上只是剛好不在路線點上
+        if (here < 0) return sim.Works.Count > 0 && OnWork(sim, me.Motion.Pos) ? LeaveWork(sim, me) : Buttons.None;
         _perched = 0;
 
         bool danger = InDanger(sim, nav.Feet(here));
@@ -191,6 +192,18 @@ public sealed partial class BotBrain(int playerId, NavGraph nav, ulong seed, Bot
         if (sim.Works.Count == 0) return false;
         (int x, int y) = (ArenaMap.ToTile(me.Motion.Pos.X + dir * (PlayerMotion.HalfWidth + 10)), ArenaMap.ToTile(me.Motion.Pos.Y - 1));
         return sim.Ground.At(x, y) == Tile.Solid && sim.Map.At(x, y) != Tile.Solid;
+    }
+
+    /// <summary>腳下（含左右半個身寬）有一格是木作改出來的。</summary>
+    private static bool OnWork(MatchSim sim, Vec2 feet)
+    {
+        int y = ArenaMap.ToTile(feet.Y + 1);
+        foreach (float dx in (float[])[0, -PlayerMotion.HalfWidth, PlayerMotion.HalfWidth - .01f])
+        {
+            int x = ArenaMap.ToTile(feet.X + dx);
+            if (sim.Ground.At(x, y) != sim.Map.At(x, y)) return true;
+        }
+        return false;
     }
 
     /// <summary>尋路圖只認得原本的場地。站在木台上就往下跳，站在牆頂就往目標那一側走下去；一直下不來就換一邊。</summary>
