@@ -22,7 +22,8 @@ public static class TapHelp
         if (e is InputEventScreenTouch touch)
         {
             // 螢幕鍵盤打開時整個畫面會往上推
-            if (touch.Pressed) Shifts[touch.Index] = Missed(root, root.GetViewport().GlobalCanvasTransform.AffineInverse() * touch.Position);
+            // 操作鈕比引擎先拿到觸控；已經按在鈕上的手指不能同時又按到旁邊的按鈕
+            if (touch.Pressed) Shifts[touch.Index] = TouchPad.Holding(touch.Index) ? Vector2.Zero : Missed(root, root.GetViewport().GlobalCanvasTransform.AffineInverse() * touch.Position);
             touch.Position += Shifts.GetValueOrDefault(touch.Index);
             if (!touch.Pressed) Shifts.Remove(touch.Index);
         }
@@ -31,26 +32,34 @@ public static class TapHelp
 
     private static Vector2 Missed(Node root, Vector2 at)
     {
-        List<Control> all = [];
-        Collect(root, all);
+        List<(Control Control, Rect2 Rect)> all = [];
+        Collect(root, all, null);
         // 本來就按在能用的東西上，或正停在按不得的按鈕上，都照原樣
-        if (all.Any(c => c.GetGlobalRect().HasPoint(at))) return Vector2.Zero;
+        if (all.Any(c => c.Rect.HasPoint(at))) return Vector2.Zero;
         Vector2 best = Vector2.Zero;
         float near = Reach;
-        foreach (Control c in all)
+        foreach (var (c, rect) in all)
         {
             if (c is not BaseButton { Disabled: false }) continue;
-            Rect2 inside = c.GetGlobalRect().Grow(-2);
+            Rect2 inside = rect.Grow(-2);
             Vector2 way = at.Clamp(inside.Position, inside.End) - at;
             if (way.Length() < near) (near, best) = (way.Length(), way);
         }
         return best;
     }
 
-    private static void Collect(Node node, List<Control> all)
+    /// <param name="clip">捲動清單看得到的範圍；捲出去的那幾列還在原地，只是被裁掉，不能算。</param>
+    private static void Collect(Node node, List<(Control, Rect2)> all, Rect2? clip)
     {
         if (node is CanvasItem { Visible: false } or CanvasLayer { Visible: false }) return;
-        if (node is BaseButton or LineEdit || node is Control && node.IsInGroup(Keep)) all.Add((Control)node);
-        foreach (Node child in node.GetChildren()) Collect(child, all);
+        // 另一層畫面重新算位置，外面的裁切管不到
+        if (node is CanvasLayer) clip = null;
+        if (node is Control control)
+        {
+            Rect2 rect = clip is { } inside ? control.GetGlobalRect().Intersection(inside) : control.GetGlobalRect();
+            if ((clip == null || rect.HasArea()) && (node is BaseButton or LineEdit || node.IsInGroup(Keep))) all.Add((control, rect));
+            if (control.ClipContents) clip = rect;
+        }
+        foreach (Node child in node.GetChildren()) Collect(child, all, clip);
     }
 }
