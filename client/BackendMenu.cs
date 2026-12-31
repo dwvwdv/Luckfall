@@ -40,6 +40,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     private bool _polling;
     /// <summary>還沒連上任何一台時，剪貼簿裡的邀請要去哪裡。</summary>
     private (string Room, string Url)? _invited;
+    /// <summary>從主頁按了「加好友」，還沒到好友頁填好；連不上時留著，可以再按一次。</summary>
+    private (string Code, string Url)? _befriend;
 
     public event Action<BackendClient, Handoff>? Matched;
     public event Action<BackendClient, ResumeFile>? ResumeRequested;
@@ -64,6 +66,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         _invited = invite;
         if (friend is { } f)
         {
+            _befriend = f;
             account.MoveTo(f.Url);
             Connect(ShowFriends);
             return;
@@ -163,12 +166,17 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         Page(none ? "線上配對目前沒有開放" : "線上配對", none ? "想和朋友一起玩，可以在「連線對戰」開房間，或加入朋友的房間" : $"{Short(account.Url)}：{reason}", !none);
         Button direct = Ui.Button("連線對戰", () => DirectRequested?.Invoke());
         // 沒放上去的按鈕不會跟著頁面清掉，用得到才做
-        Button? retry = none ? null : Ui.Button("重試", Connect);
+        // 從主頁按了加好友卻連不上的，重試連上後也直接到好友頁
+        Button? retry = none ? null : Ui.Button("重試", () => { if (_befriend is { } b) { friend = b; Connect(ShowFriends); } else Connect(); });
         Button servers = Ui.Button(none ? "填伺服器網址" : "換伺服器", ShowServers);
         Button main = Ui.Dress(retry ?? direct, Ui.Look.Main);
         Add(retry == null ? [direct, servers, Ui.Button("返回", Back)] : [retry, servers, direct, Ui.Button("返回", Back)]);
         // 剛裝好遊戲的人拿著邀請進來，按一下就到朋友的房間
-        Button come = Ui.Dress(Ui.Button("", () => { if (_invited is { } i) { settings.Room = i.Room; JoinAt(i.Url); } }), Ui.Look.Main);
+        Button come = Ui.Dress(Ui.Button("", () =>
+        {
+            if (_invited is { } i) { settings.Room = i.Room; JoinAt(i.Url); }
+            else if (_befriend is { } b && !_busy) { friend = b; account.MoveTo(b.Url); Connect(ShowFriends); }
+        }), Ui.Look.Main);
         come.Visible = false;
         Add(come);
         _paste = () =>
@@ -179,8 +187,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
                 Say($"剪貼簿裡有朋友的邀請，在 {Short(url)}");
             }
             // 去過了但連不上的邀請只留按鈕，上面那行要說為什麼連不上
-            if (_invited is not { } invited) return;
-            (come.Text, come.Visible) = ($"加入房號 {invited.Room}", true);
+            if (_invited is { } invited) (come.Text, come.Visible) = ($"加入房號 {invited.Room}", true);
+            else if (_befriend is { } b) (come.Text, come.Visible) = ($"加好友 {b.Code}", true);
+            else return;
             come.GrabFocus();
         };
         main.GrabFocus();
@@ -545,7 +554,15 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             {
                 if (code == "") { Say("先填朋友的代碼", true); return; }
                 if (code == now.Code) { Say("這是你自己的代碼，要填朋友的", true); return; }
-                Do("送出中……", async () => { Asked asked = await _backend.AddFriend(code, _closed.Token); add.Clear(); code = ""; return asked.Text; });
+                Do("送出中……", async () =>
+                {
+                    Asked asked = await _backend.AddFriend(code, _closed.Token);
+                    // 剪貼簿裡就是這個代碼的話，送出了就不必在主頁再問
+                    if (DisplayServer.HasFeature(DisplayServer.Feature.Clipboard) && DisplayServer.ClipboardGet() is var clip && FriendCode.Parse(clip) is { } copied && copied.Code == code) InviteClip.Finish(clip);
+                    add.Clear();
+                    code = "";
+                    return asked.Text;
+                });
             }));
         _box.AddChild(Ui.Row(Ui.Plate(scroll, "inset", 8)));
         Add(Ui.Text("房號", 24, Palette.Ink), room, enter, plan, back);
@@ -556,7 +573,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         // 在主頁按了「加好友」進來的
         if (friend is { } wanted)
         {
-            friend = null;
+            (friend, _befriend) = (null, null);
             _seenCode = wanted.Code;
             if (wanted.Code == now.Code) { Say("這是你自己的代碼，要填朋友的", true); return; }
             Take(wanted);
