@@ -20,6 +20,7 @@ public static partial class Errands
         var file = new ConfigFile();
         file.SetValue(Today, "day", day.DayNumber);
         file.SetValue(Today, "done", after);
+        file.SetValue(Today, "texts", list.Select(e => e.Text).ToArray());
         file.Store(Path);
         bool Done(int[] at, int i) => at[i] >= list[i].Need;
         string[] fresh = [.. Enumerable.Range(0, list.Length).Where(i => Done(after, i) && !Done(before, i)).Select(i => list[i].Text)];
@@ -46,8 +47,14 @@ public static partial class Errands
     private static int[] Load(DateOnly day)
     {
         var file = new ConfigFile();
-        int[] done = file.Load(Path) == Error.Ok && file.GetValue(Today, "day", 0).AsInt32() == day.DayNumber ? file.GetValue(Today, "done", System.Array.Empty<int>()).AsInt32Array() : [];
-        return done.Length == Errand.PerDay ? done : new int[Errand.PerDay];
+        bool today = file.Load(Path) == Error.Ok && file.GetValue(Today, "day", 0).AsInt32() == day.DayNumber;
+        int[] done = today ? file.GetValue(Today, "done", System.Array.Empty<int>()).AsInt32Array() : [];
+        if (done.Length != Errand.PerDay) return new int[Errand.PerDay];
+        // 同一天換了版本，那一格的差事可能換了（例如過節才有的），舊的進度不能算到新的差事上；舊存檔沒有記差事，照舊沿用
+        string[] texts = file.GetValue(Today, "texts", System.Array.Empty<string>()).AsStringArray();
+        if (texts.Length != Errand.PerDay) return done;
+        Errand[] list = Errand.On(day);
+        return [.. done.Select((n, i) => texts[i] == list[i].Text ? n : 0)];
     }
 
     /// <summary>主頁右下角的牌子：三件差事各做到哪，還有集了幾個章。</summary>
