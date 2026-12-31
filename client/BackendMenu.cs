@@ -880,7 +880,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         _box.AddChild(Ui.Row(List([header, .. players.Select(p => Line(p.Me,
             Cell($"{p.Rank}", 32, p.Rank <= 3 ? Palette.Cinnabar : Palette.InkSoft, true),
             Head(p.Profession),
-            Cell(p.Name == "" ? "已刪除的玩家" : p.Name, 226, p.Name == "" ? Palette.InkSoft : teamed ? Palette.Team(p.Team) : Palette.Ink),
+            Cell(p.Name == "" ? "已刪除的玩家" : p.Name, 226, p.Name == "" ? Palette.InkSoft : teamed && p.Team is 1 or 2 ? Palette.Team(p.Team) : Palette.Ink),
             Cell($"{p.Luck}", 76, Palette.Ink, true), Cell($"{p.Hits}", 76, Palette.Ink, true), Cell($"{p.Taken}", 76, Palette.Ink, true),
             Cell(p.Me ? "你" : p.Bot ? "電腦" : p.Mate ? "同機" : p.Left ? "中途離開" : p.Idle ? "掛機" : "", 110, p.Me ? Palette.Cinnabar : Palette.InkSoft, true)))])));
         Button back = Return(leave ?? (() => ShowHistory(m)));
