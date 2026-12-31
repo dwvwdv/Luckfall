@@ -71,6 +71,10 @@ public class LanTests
         LanBeacon From(string name) => Sample with { Host = name, CanJoin = true };
         Assert.Equal("a", heirs.Find([(From("錦鯉17"), "a")])!.Value.Address);
         Assert.Null(heirs.Find([(From("錦鯉1"), "b"), (From("錦鯉"), "c")]));
+        // 沒有重名時房裡就是「錦鯉17」，別人開的「錦鯉1」不是他
+        var alone = Succession.Of(room with { Seats = [.. room.Seats[..2], new("錦鯉17", 0, false)] }, true)!;
+        Assert.Null(alone.Find([(From("錦鯉1"), "b")]));
+        Assert.Equal("a", alone.Find([(From("錦鯉1"), "b"), (From("錦鯉17"), "a")])!.Value.Address);
     }
 
     [Fact]

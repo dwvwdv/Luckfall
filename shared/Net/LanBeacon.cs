@@ -71,7 +71,9 @@ public sealed record Succession(LobbyInfo Room, bool Closed)
     {
         if (!seated.StartsWith(given, StringComparison.Ordinal)) return false;
         ReadOnlySpan<char> number = seated.AsSpan(given.Length);
-        if (given.Length > 0 && char.IsAsciiDigit(given[^1]) && number.StartsWith("-")) number = number[1..].IsEmpty ? "x" : number[1..];
+        // 以數字結尾的名字，編號一定接在「-」後面；「錦鯉1」不會是坐在房裡的「錦鯉17」
+        if (given.Length > 0 && char.IsAsciiDigit(given[^1]))
+            return number.IsEmpty || number.Length > 1 && number[0] == '-' && number[1..].IndexOfAnyExceptInRange('0', '9') < 0;
         return number.IndexOfAnyExceptInRange('0', '9') < 0;
     }
 }
