@@ -139,7 +139,11 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
     private const int RoomyTable = 4;
 
     /// <summary>說話的人頭像跳一下，人多時才找得到是誰。</summary>
-    public void Say(ChatLine line) => _seats.FirstOrDefault(s => s.Visible && s.Who == line.Name)?.Hop();
+    public void Say(ChatLine line)
+    {
+        _seats.FirstOrDefault(s => s.Visible && s.Who == line.Name)?.Hop();
+        _yard.Say(line);
+    }
     private ProfessionPicker _picker = null!;
     private PanelContainer _table = null!;
     private Label _status = null!, _place = null!, _tip = null!;

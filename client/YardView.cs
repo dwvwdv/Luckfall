@@ -41,6 +41,7 @@ public partial class YardView(NetSession session) : Control
     private readonly Dictionary<int, Vector2> _shown = [];
     private readonly Dictionary<int, float> _still = [];
     private readonly Dictionary<int, Vector2> _stood = [];
+    private readonly ShoutBubbles _bubbles = new();
 
     /// <summary>這台電腦上的一個人，位置在本機算。</summary>
     private sealed class Walker(NetSession session)
@@ -61,8 +62,18 @@ public partial class YardView(NetSession session) : Control
     /// <summary>可以走動：上面沒有蓋著房間設定，也沒在打字。</summary>
     public bool Walking { get; set; } = true;
 
-    /// <summary>聊天的字放在左上，不蓋住紅毯。</summary>
-    public Rect2 ChatArea => new(GetGlobalRect().Position + new Vector2(24, TopBar + 8), new(Mathf.Min(560, Size.X / 2), Mathf.Max(120, Size.Y - TopBar - BottomBar - 120)));
+    /// <summary>說話的人頭上冒出前幾個字，全文照樣在聊天那邊。</summary>
+    public void Say(ChatLine line)
+    {
+        if (Client.Lobby is not { } lobby || Array.FindIndex(lobby.Seats, s => s.Name == line.Name) is var seat && seat < 0) return;
+        _bubbles.Say(Lineup(lobby).IndexOf(seat), line.Text, _time);
+    }
+
+    /// <summary>顏色和大廳一樣：先觀戰的人排在最後。</summary>
+    private static List<int> Lineup(LobbyInfo lobby) => [.. Enumerable.Range(0, lobby.Seats.Length).OrderBy(i => lobby.Seats[i].Rest)];
+
+    /// <summary>聊天的字從左上往下排，蓋到的是等待室上方沒有平台的那幾格，不會擋住地上的人與紅毯；誰說的另外有氣泡。</summary>
+    public Rect2 ChatArea => new(GetGlobalRect().Position + new Vector2(24, TopBar), new(Mathf.Min(560, Size.X / 2), 40));
 
     public override void _Ready()
     {
@@ -185,8 +196,7 @@ public partial class YardView(NetSession session) : Control
         {
             DrawMat();
             if (yard.Client.Lobby is not { } lobby) return;
-            // 顏色和大廳一樣：先觀戰的人排在最後
-            int[] lineup = [.. Enumerable.Range(0, lobby.Seats.Length).OrderBy(i => lobby.Seats[i].Rest)];
+            int[] lineup = [.. Lineup(lobby)];
             var people = new List<(LobbySeat Seat, PlayerView View, bool Mine)>();
             Dictionary<int, Stroll> seen = [];
             foreach (Stroll s in yard.Client.Yard) seen[s.Id] = s;
@@ -205,6 +215,7 @@ public partial class YardView(NetSession session) : Control
             // 自己畫在最上面，擠在一起時也找得到
             foreach (var (seat, p, _) in people.OrderBy(p => p.Mine)) DrawPerson(p, seat.Id);
             foreach (var (seat, p, mine) in people.OrderBy(p => p.Mine)) DrawName(seat, p, mine, lobby);
+            yard._bubbles.Draw(this, yard._font, new(0, 0, Yard.Map.PixelWidth, Yard.Map.PixelHeight), yard._time);
         }
 
         private Vec2 Lerp(Vec2 from, Vec2 to)
@@ -234,6 +245,9 @@ public partial class YardView(NetSession session) : Control
             DrawString(font, at, name, HorizontalAlignment.Left, -1, NameSize, ink);
             // 準備好的人頭上一塊玉色牌子；房主另外標出來
             string tag = seat.Ready ? "準備好了" : lobby.Seats[lobby.HostSeat].Id == seat.Id ? "房主" : mine ? "你" : "";
+            // 說話的氣泡冒在名字與牌子上面
+            float above = tag == "" ? 0 : NameSize + 6;
+            yard._bubbles.Avoid(p.Id, new(at.X, at.Y - NameSize - above, size.X, NameSize + above + 2));
             if (tag == "") return;
             Vector2 wide = font.GetStringSize(tag, HorizontalAlignment.Left, -1, NameSize);
             var plate = new Rect2(Mathf.Round(V(p.Pos).X - wide.X / 2 - 3), at.Y - NameSize - 16, wide.X + 6, NameSize + 4);
