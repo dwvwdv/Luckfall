@@ -403,7 +403,10 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
   // 自己的隊伍與哪一隊贏，0 是平手；不是分隊的沒有這兩項
   const sides = matches => matches.map(h => [h.team, h.side]), mine = (await b.rpc("profile")).body.history;
   assert.deepEqual(sides(mine), [[1, 0], [1, 0], [2, 1], [1, 2], [1, 1], [undefined, undefined]]);
-  assert.deepEqual(sides((await b.rpc("history", { skip: 0 })).body.matches).sort(), sides(mine).sort());
+  const older = (await b.rpc("history", { skip: 0 })).body.matches;
+  assert.deepEqual(sides(older).sort(), sides(mine).sort());
+  // 中途離開的那一局由電腦代打，名次不算奪運；兩條路都要標出來
+  assert.deepEqual([mine[1].carried, mine.filter(h => h.carried).length, older.filter(h => h.carried).length], [true, 1, 1]);
   assert.equal((await a.rpc("match_detail", { matchId: his.recent[0].matchId })).body.players.length, his.recent[0].players, "同場的那一局點得開");
   assert.equal((await a.rpc("friend_profile", { id: c.id })).status, 403, "不是好友看不到");
   // 單機的成績由玩家自己送來，只有好友看得到；格式不對的不收，也不影響名單

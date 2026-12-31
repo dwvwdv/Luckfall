@@ -790,7 +790,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             columns.Add(JobTable(jobs));
         if (all.Length > 0) columns.Add(List(all.Select(m =>
         {
-            PanelContainer line = Line(m.Ranked && m.Rank == 1,
+            PanelContainer line = Line(m.Ranked && m.Rank == 1 && !m.Carried,
                 Cell(When(m.Time), 140, Palette.InkSoft),
                 Head(m.Profession),
                 Cell(MapName(m.Map), 84),
@@ -864,7 +864,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         // 人數不同時名次不能直接比，換成贏過多少比例的對手
         var best = ranked.GroupBy(m => MapName(m.Map)).Where(g => g.Count() > 1)
             .Select(g => (Map: g.Key, Beaten: g.Average(m => (double)(m.Players - m.Rank) / (m.Players - 1)))).OrderByDescending(g => g.Beaten).FirstOrDefault();
-        return $"{ranked.Length} 場奪運 {ranked.Count(m => m.Rank == 1)} 次，平均第 {ranked.Average(m => m.Rank):0.#} 名" + (best.Beaten >= .6 ? $"，最拿手的場地是「{best.Map}」" : "");
+        return $"{ranked.Length} 場奪運 {ranked.Count(m => m.Rank == 1 && !m.Carried)} 次，平均第 {ranked.Average(m => m.Rank):0.#} 名" + (best.Beaten >= .6 ? $"，最拿手的場地是「{best.Map}」" : "");
     }
 
     /// <param name="leave">返回時去哪裡，沒有就回到戰績的第一頁。</param>
