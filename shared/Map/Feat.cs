@@ -50,11 +50,14 @@ public sealed class Feat
         new(Maps.CloudSea, "站在雲上，炸到也在雲上的對手", (f, h) => f.OnCloud(h.Me) && f.OnCloud(h.Foe), Mastery: 2),
     ];
 
-    /// <summary>不是內建的場地依機關借一招，排前面的比較做得到，先借；機關換了名字的，說明也跟著換。</summary>
+    /// <summary>
+    /// 不是內建的場地依機關借一招，排前面的比較做得到，先借；機關換了名字的，說明也跟著換。
+    /// 順序照 docs/02_maps.md 量過碰巧做到的機會：滾貨道、屏風、密道、水、冰面、雲台、橫風、氣流、間歇泉與大鼓。
+    /// </summary>
     private static readonly (string Tiles, ArenaMap From, string? How)[] Loans =
     [
-        ("@", Maps.Grotto, null), ("|", Maps.Dyeworks, "炸倒屏風，同時炸到對手"), ("w", Maps.Ferry, null), ("*", Maps.CloudSea, null), ("~", Maps.FrozenRiver, null),
-        ("{}", Maps.Beacon, null), ("^", Maps.Lanterns, "飄在上升氣流裡時炸到對手"), ("><", Maps.Teahouse, "站在滾貨道上，炸到也在上面的對手"),
+        ("><", Maps.Teahouse, "站在滾貨道上，炸到也在上面的對手"), ("|", Maps.Dyeworks, "炸倒屏風，同時炸到對手"), ("@", Maps.Grotto, null), ("w", Maps.Ferry, null),
+        ("~", Maps.FrozenRiver, null), ("*", Maps.CloudSea, null), ("{}", Maps.Beacon, null), ("^", Maps.Lanterns, "飄在上升氣流裡時炸到對手"),
         ("!", Maps.HotSpring, null), ("O", Maps.Stage, null),
     ];
 
@@ -65,7 +68,11 @@ public sealed class Feat
         // 整張在水底時一定都在水裡，不能拿來當絕活
         foreach ((string has, ArenaMap from, string? how) in Loans)
             if (tiles.AsSpan().ContainsAny(has) && !(has == "w" && map.Sunken))
+            {
+                // 水底的氣流是氣泡柱，借龍宮那一招，說的才是這張有的東西
+                if (has == "^" && map.Sunken) return Find(Maps.DragonPalace);
                 return Find(from) is { } lent ? lent with { How = how ?? lent.How } : null;
+            }
         return Find(Maps.Leitai);
     }
 

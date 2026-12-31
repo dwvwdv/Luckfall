@@ -17,6 +17,8 @@ public class FeatTests
     [InlineData("^", "上升氣流")]
     [InlineData("^@", "密道")]
     [InlineData("O|", "屏風")]
+    [InlineData("@><", "滾貨道")]
+    [InlineData("*~", "冰")]
     [InlineData("O", "大鼓")]
     [InlineData("", "接連炸到")]
     public void Other_arenas_borrow_a_feat_that_suits_their_gimmicks(string gimmicks, string about)
@@ -36,6 +38,11 @@ public class FeatTests
         ArenaMap map = draft.Build();
         Assert.True(map.Sunken);
         Assert.DoesNotContain("水", Feat.How(map));
+        // 水底的氣流是氣泡柱，說的要是氣泡
+        draft.Paint(4, 1, 2, draft.Height - 3, '^');
+        ArenaMap bubbles = draft.Build();
+        Assert.True(bubbles.Sunken);
+        Assert.Contains("氣泡", Feat.How(bubbles));
     }
 
     [Theory]
