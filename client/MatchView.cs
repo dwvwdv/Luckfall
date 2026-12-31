@@ -120,8 +120,13 @@ public partial class MatchView : Node2D
         if (!events.Any(Hidden)) return events;
         return [.. events.Where(e => !Hidden(e))];
 
-        bool Hidden(GameEvent e) => e.Kind is EventKind.SkillUsed or EventKind.Warded or EventKind.TrapSprung or EventKind.LuckPicked or EventKind.BagPicked or EventKind.PlayerHit
-            && e.PlayerId >= 0 && e.PlayerId < _now.Players.Length && !Mine(e.PlayerId) && !Mine(e.OtherId) && Night.Hides(_now.Players[e.PlayerId].Pos);
+        bool Hidden(GameEvent e) => e.PlayerId >= 0 && e.PlayerId < _now.Players.Length && !Mine(e.PlayerId) && !Mine(e.OtherId) && e.Kind switch
+        {
+            EventKind.SkillUsed or EventKind.Warded or EventKind.TrapSprung or EventKind.LuckPicked or EventKind.BagPicked or EventKind.PlayerHit => Night.Hides(_now.Players[e.PlayerId].Pos),
+            // 分身消失前看得到才畫；藏在夜裡的分身位置是空的
+            EventKind.DecoyGone => Sight > 0 && !_prev.Decoys.Any(d => d.OwnerId == e.PlayerId && !Night.Hides(d.Pos) && d.Pos.DistanceTo(e.Pos) < 40),
+            _ => false,
+        };
     }
 
     private bool Mine(int id) => id == _localId || Couch && Us.Contains(id);

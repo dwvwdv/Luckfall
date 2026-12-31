@@ -146,8 +146,13 @@ public class TwistTests
         // 踩到自己埋的蠱罐、被炸到，都要讓自己知道
         Assert.True(Night.Shows(sim, 0, new(EventKind.TrapSprung, sim.Players[1].Motion.Pos, 1, 0)));
         Assert.True(Night.Shows(sim, 0, new(EventKind.PlayerHit, sim.Players[1].Motion.Pos, 1, 2)));
+        // 分身在看不到的地方消失，也不能聽出它在哪裡；本尊站在旁邊不算
+        Assert.False(Night.Shows(sim, 0, new(EventKind.DecoyGone, new(100 + 2 * rules.Sight, 188), 1, -1)));
+        Assert.True(Night.Shows(sim, 0, new(EventKind.DecoyGone, new(110, 188), 1, -1)));
+        Assert.True(Night.Shows(sim, 0, new(EventKind.DecoyGone, new(100 + 2 * rules.Sight, 188), 1, 0)));
         sim.Players[1].Motion.Pos = new(100 + rules.Sight - 5, 200);
         Assert.True(Night.Shows(sim, 0, skill));
+        Assert.False(Night.Shows(sim, 0, new(EventKind.DecoyGone, new(100 + 3 * rules.Sight, 188), 1, -1)));
 
         var day = new MatchSim(Maps.Courtyard, ["甲", "乙", "丙"], 5, new MatchConfig());
         for (int i = 0; i < 3; i++) day.Players[i].Motion.Pos = new(100 + i * 400, 200);
