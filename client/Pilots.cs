@@ -52,9 +52,13 @@ public sealed class CouchPilot(int seat) : IPilot
     public static int[] Roster() => [.. Joined];
     public static string People(int count) => $"{"一兩三四"[count - 1]}人";
 
+    /// <summary>3P 遞補成 2P 時手上那支手把；不在時照順序分。</summary>
+    private static int _second = -1;
+
     /// <summary>重新排成幾個人：3P、4P 拿最後面的手把，剩下的分給 1P 與 2P。</summary>
     public static void Seat(int people)
     {
+        _second = -1;
         Joined.Clear();
         Joined.AddRange(Pads().TakeLast(Math.Clamp(people, 2, Most) - 2));
     }
@@ -72,7 +76,11 @@ public sealed class CouchPilot(int seat) : IPilot
     /// <param name="seat">1 是 2P；他離開時由 3P 遞補，3P 的手把就和其他手把一起分給 1P 與 2P。</param>
     public static void Unseat(int seat)
     {
-        if (Math.Max(0, seat - 2) is var i && i < Joined.Count) Joined.RemoveAt(i);
+        int i = Math.Max(0, seat - 2);
+        if (i >= Joined.Count) return;
+        // 2P 離開時，遞補上來的 3P 還拿著自己的手把，不能換成剛離開的人放下的那支
+        if (seat == 1) _second = Joined[0];
+        Joined.RemoveAt(i);
     }
 
     /// <summary>這支手把加入，已經加入的就退出。回傳人數有沒有變。</summary>
@@ -92,9 +100,9 @@ public sealed class CouchPilot(int seat) : IPilot
     {
         if (seat >= 2) return seat - 2 < Joined.Count && Pads().Contains(Joined[seat - 2]) ? Joined[seat - 2] : -1;
         int[] pads = [.. Pads().Where(p => !Joined.Contains(p))];
-        // 第一支給 2P，1P 本來就有鍵盤
-        int i = seat == 1 ? 0 : 1;
-        return i < pads.Length ? pads[i] : -1;
+        // 第一支給 2P，1P 本來就有鍵盤，有第二支才拿
+        int second = pads.Contains(_second) ? _second : pads.Length > 0 ? pads[0] : -1;
+        return seat == 1 ? second : pads.Where(p => p != second).DefaultIfEmpty(-1).First();
     }
 
     /// <summary>沒有手把給 2P，和 1P 擠同一個鍵盤。</summary>
