@@ -906,7 +906,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             Cell($"{p.Luck}", 76, Palette.Ink, true), Cell($"{p.Hits}", 76, Palette.Ink, true), Cell($"{p.Taken}", 76, Palette.Ink, true),
             Cell(p.Me ? "你" : p.Bot ? "電腦" : p.Mate ? "同機" : p.Left ? "中途離開" : p.Idle ? "掛機" : "", 110, p.Me ? Palette.Cinnabar : Palette.InkSoft, true)))])));
         Button back = Return(leave ?? (() => ShowHistory(m)));
-        string tape = players.FirstOrDefault(p => p.Me) is { } me ? Journal.TapeOf(m.Map == MatchReport.OwnArena ? null : MapName(m.Map), me) : "";
+        string tape = players.FirstOrDefault(p => p.Me) is { } me ? Journal.TapeOf(m.Map == MatchReport.OwnArena ? null : MapName(m.Map), me, m.Time) : "";
         Add(tape == "" ? [back] : [Small("重看", () => Run("讀取中……", async () =>
         {
             MatchTape? found = await TapeStore.Load(tape);

@@ -51,11 +51,26 @@ public partial class Journal : Panel
         return [.. rows.AsGodotArray().Where(r => r.VariantType == Variant.Type.PackedStringArray).Select(r => r.AsStringArray()).Where(r => r.Length is Tape or Tape + 1).Select(r => r.Length == Tape ? [.. r, ""] : r)];
     }
 
-    /// <summary>線上戰績裡的某一場在這台裝置的錄影，沒有就是空字串。兩邊沒有共同的編號，用場地與成績認。</summary>
+    /// <summary>
+    /// 線上戰績裡的某一場在這台裝置的錄影，沒有就是空字串。兩邊沒有共同的編號，用場地、時間與成績認；
+    /// 炸中與被炸都很少的短局常常成績一樣，所以時間也要對得上，還有兩筆都對得上時寧可不給，免得放錯那一場。
+    /// </summary>
     /// <param name="place">場地的名字；自製場地在後端沒有名字，是 null。</param>
     /// <param name="me">在另一台較新的裝置打的，可能是這一版還沒有的職業。</param>
-    public static string TapeOf(string? place, PastPlayer me) => me.Profession >= Professions.All.Count ? "" : Load().FirstOrDefault(r => r[1] == "連線" && (place == null || r[2] == place) && r[3] == ((Profession)me.Profession).Info().Name
-        && r[5] == $"{me.Luck}" && r[6] == $"{me.Hits}" && r[7] == $"{me.Taken}" && r[Tape] != "" && TapeStore.Has(r[Tape]))?[Tape] ?? "";
+    /// <param name="time">後端記下這一場的時間（Unix 秒）。</param>
+    public static string TapeOf(string? place, PastPlayer me, long time)
+    {
+        if (me.Profession < 0 || me.Profession >= Professions.All.Count) return "";
+        string job = ((Profession)me.Profession).Info().Name;
+        string[] found = [.. Load().Where(r => r[1] == "連線" && (place != null ? r[2] == place : Maps.All.All(m => m.Name != r[2])) && r[3] == job
+            && r[5] == $"{me.Luck}" && r[6] == $"{me.Hits}" && r[7] == $"{me.Taken}" && Near(r[0], time) && r[Tape] != "" && TapeStore.Has(r[Tape])).Select(r => r[Tape])];
+        return found.Length == 1 ? found[0] : "";
+    }
+
+    /// <summary>這台裝置記下的時間（只到分鐘）和後端的時間差不到幾分鐘。</summary>
+    private static bool Near(string written, long time) =>
+        DateTime.TryParseExact(written, TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out DateTime at)
+        && Math.Abs(new DateTimeOffset(at).ToUnixTimeSeconds() - time) <= 10 * 60;
 
     private static readonly string[] Heads = ["時間", "", "場地", "職業", "結果", "氣運", "炸中", "被炸", "稱號", ""];
     /// <summary>錄影的檔名在第幾欄；有錄影之前的舊紀錄沒有這一欄。</summary>
