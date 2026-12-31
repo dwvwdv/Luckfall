@@ -22,8 +22,16 @@ public static class TapeStore
             // 寫到一半關掉遊戲也不會留下壞掉的錄影
             File.WriteAllBytes(half, tape.Finish());
             File.Move(half, path, true);
-            foreach (string old in Directory.GetFiles(folder))
-                if (!kept.Contains(Path.GetFileNameWithoutExtension(old))) File.Delete(old);
+            // 只清比這一局早、已經不在紀錄裡的錄影：連著兩局寫檔時，另一局還在寫的暫存檔與比較新的錄影都不能刪
+            long mine = long.TryParse(name, out long t) ? t : long.MaxValue;
+            foreach (string old in Directory.GetFiles(folder, "*.tape"))
+            {
+                string stem = Path.GetFileNameWithoutExtension(old);
+                if (!kept.Contains(stem) && (!long.TryParse(stem, out long when) || when < mine)) File.Delete(old);
+            }
+            // 寫到一半就關掉遊戲留下的暫存檔
+            foreach (string stale in Directory.GetFiles(folder, "*.new"))
+                if (File.GetLastWriteTimeUtc(stale) < DateTime.UtcNow.AddHours(-1)) File.Delete(stale);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PushWarning($"這一局沒有錄下來：{e.Message}"); }
     });
