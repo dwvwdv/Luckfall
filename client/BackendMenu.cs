@@ -47,9 +47,12 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     /// <summary>收到新的邀請。</summary>
     public event Action? Called;
     /// <summary>要重看某一場，附上那一場的編號，看完回到同一頁。</summary>
-    public event Action<MatchTape, string>? RewatchRequested;
+    /// <summary>要重看某一場；最後一項是從哪位好友的頁面點進來的，看完要回到那裡。</summary>
+    public event Action<MatchTape, string, string?>? RewatchRequested;
     /// <summary>連上後直接打開這一場的結果。</summary>
     public string? Reopen { private get; init; }
+    /// <summary>那一場是從這位好友的頁面打開的，回到他的頁面。</summary>
+    public string? ReopenFriend { private get; init; }
 
     public BackendMenu() : this(new(), new(), null) { }
 
@@ -65,9 +68,23 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             Connect(ShowFriends);
             return;
         }
-        if (Reopen is { } id)
+        if (Reopen is { } id && ReopenFriend is { } fid)
         {
-            Connect(() => { if (_backend!.Profile!.History.FirstOrDefault(m => m.MatchId == id) is { } m) ShowMatch(m); else ShowHistory(); });
+            Connect(() => Run("讀取中……", async () =>
+            {
+                Friend[] friends = (await _backend!.Friends(cancel: _closed.Token)).Friends;
+                FriendRecord[] records = [];
+                try { records = await _backend.FriendRecords(_closed.Token); }
+                catch (BackendException) { }
+                // 看完錄影時已經不是好友了，就回到名單
+                if (friends.FirstOrDefault(f => f.Id == fid && f.State == "friend") is { } f) await FriendPage(f, records.FirstOrDefault(r => r.Id == fid), id);
+                else await LoadFriends();
+            }));
+            return;
+        }
+        if (Reopen is { } match)
+        {
+            Connect(() => { if (_backend!.Profile!.History.FirstOrDefault(m => m.MatchId == match) is { } m) ShowMatch(m); else ShowHistory(); });
             return;
         }
         if (invite is not { } i) { Connect(); return; }
@@ -709,7 +726,9 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
     /// <summary>和一位好友比戰績；移除好友也在這裡，免得在名單上手滑。</summary>
     /// <param name="focus">從哪一場的詳情回來，焦點就回到那一列。</param>
-    private void ShowFriend(Friend f, FriendRecord? past, string? focus = null) => Run("讀取中……", async () =>
+    private void ShowFriend(Friend f, FriendRecord? past, string? focus = null) => Run("讀取中……", () => FriendPage(f, past, focus));
+
+    private async Task FriendPage(Friend f, FriendRecord? past, string? focus)
     {
         FriendProfile? his = null;
         Button? target = null;
@@ -735,7 +754,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
                         PanelContainer line = Line(false, Cell(When(v.Time), 200, Palette.InkSoft), Cell(MapName(v.Map), 120), Place(v.Mine, v.His), Place(v.His, v.Mine));
                         if (v.MatchId is not { } id) return line;
                         // 只有列入戰績的才會出現在這裡
-                        Button open = Ui.Cover(line, () => ShowMatch(new(id, v.Time, v.Map, v.Mine, v.Players, 0, 0, true), () => ShowFriend(f, past, id)));
+                        Button open = Ui.Cover(line, () => ShowMatch(new(id, v.Time, v.Map, v.Mine, v.Players, 0, 0, true), () => ShowFriend(f, past, id), f.Id));
                         if (id == focus) target = open;
                         return line;
                     })]));
@@ -764,7 +783,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
         static PanelContainer Compare(string what, int mine, int his) =>
             Line(false, Cell(what, 330), Cell($"{mine}", 110, mine > his ? Palette.Cinnabar : Palette.Ink, true), Cell($"{his}", 110, his > mine ? Palette.Cinnabar : Palette.Ink, true));
-    });
+    }
 
     /// <summary>戰績頁一頁幾場，和後端的一頁相同。</summary>
     private const int HistoryRows = 10;
@@ -868,7 +887,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
     }
 
     /// <param name="leave">返回時去哪裡，沒有就回到戰績的第一頁。</param>
-    private void ShowMatch(PastMatch m, Action? leave = null) => Run("讀取中……", async () =>
+    /// <param name="friend">從這位好友的頁面點進來的。</param>
+    private void ShowMatch(PastMatch m, Action? leave = null, string? friend = null) => Run("讀取中……", async () =>
     {
         (PastPlayer[] players, string[]? why) = await _backend!.MatchDetail(m.MatchId, _closed.Token);
         // 後端不把電腦代打的成績算給玩家，不說的話會以為奪運漏記了
@@ -891,7 +911,7 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         {
             MatchTape? found = await TapeStore.Load(tape);
             if (_closed.IsCancellationRequested) return;
-            if (found == null) Say("這一場的錄影打不開", true); else RewatchRequested?.Invoke(found, m.MatchId);
+            if (found == null) Say("這一場的錄影打不開", true); else RewatchRequested?.Invoke(found, m.MatchId, friend);
         })), back]);
         back.GrabFocus();
 

@@ -286,12 +286,13 @@ public partial class Main : Node
     /// <param name="invite">朋友邀請去的房間，可能在另一台伺服器。</param>
     /// <param name="friend">要加的好友，可能在另一台伺服器。</param>
     /// <param name="match">直接打開這一場的結果。</param>
-    private void ShowMatchmaking(string? notice, bool rejoin, (string Room, string Url)? invite = null, (string Code, string Url)? friend = null, string? match = null)
+    /// <param name="matchFriend">那一場是從這位好友的頁面打開的。</param>
+    private void ShowMatchmaking(string? notice, bool rejoin, (string Room, string Url)? invite = null, (string Code, string Url)? friend = null, string? match = null, string? matchFriend = null)
     {
         LeaveEverything();
         AccountFile account = _dev.Online != null ? AccountFile.Temporary(_dev.Online) : AccountFile.Load();
-        var menu = new BackendMenu(_settings, account, notice, autoStart: _dev.Online != null && notice == null, rejoin, invite, friend) { Reopen = match };
-        menu.RewatchRequested += (tape, id) => ShowTape(tape, () => ShowMatchmaking(null, false, match: id));
+        var menu = new BackendMenu(_settings, account, notice, autoStart: _dev.Online != null && notice == null, rejoin, invite, friend) { Reopen = match, ReopenFriend = matchFriend };
+        menu.RewatchRequested += (tape, id, from) => ShowTape(tape, () => ShowMatchmaking(null, false, match: id, matchFriend: from));
         menu.Matched += EnterRoom;
         menu.Called += Alert;
         menu.ResumeRequested += (backend, r) =>
