@@ -161,17 +161,18 @@ public partial class Main : Node
         _updater?.AtMenu(menu);
     }
 
-    private void ShowEditor(int slot)
+    /// <param name="couch">兩人同機選了還沒畫好的場地，先來這裡畫：畫好按開始還是兩個人玩，返回回到兩人同機。</param>
+    private void ShowEditor(int slot, bool couch = false)
     {
         LeaveEverything();
-        _couch = false;
+        _couch = couch;
         var editor = new ArenaEditor(slot);
         editor.PlayRequested += map =>
         {
             StartSolo(map);
-            (_setup, _again, _drafting) = (() => ShowEditor(slot), () => StartSolo(map), true);
+            (_setup, _again, _drafting) = (() => ShowEditor(slot, couch), () => StartSolo(map), true);
         };
-        editor.BackRequested += ShowSolo;
+        editor.BackRequested += couch ? ShowCouch : ShowSolo;
         SetMenu(editor);
     }
 
@@ -185,7 +186,7 @@ public partial class Main : Node
         menu.StartRequested += StartSolo;
         menu.TrailRequested += ShowTrail;
         menu.CouchRequested += () => { ResetDuel(); ShowCouch(); };
-        menu.EditRequested += ShowEditor;
+        menu.EditRequested += slot => ShowEditor(slot);
         menu.BackRequested += ShowMenu;
         SetMenu(menu);
     }
@@ -360,7 +361,7 @@ public partial class Main : Node
         if (_dev.Map == null && ArenaStore.Slot(_settings.Map) is { } slot)
         {
             // 還沒畫或還有問題，就先去畫好
-            if (ArenaStore.Load(slot) is not { } draft || ArenaCheck.Run(draft).Count > 0) { ShowEditor(slot); return; }
+            if (ArenaStore.Load(slot) is not { } draft || ArenaCheck.Run(draft).Count > 0) { ShowEditor(slot, _couch); return; }
             own = draft.Build();
         }
         StartSolo(own ?? Maps.All[_dev.Map ?? (_settings.Map >= 0 ? _settings.Map : PickMap())], twist: _settings.Twist);
