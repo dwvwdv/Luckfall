@@ -139,6 +139,8 @@ public partial class ProfessionPicker(Settings settings) : VBoxContainer
         ProfessionInfo info = settings.Profession.Info();
         foreach (var (job, name) in _names) name.LabelSettings.FontColor = job == settings.Profession ? Palette.Paper : Palette.Ink;
         _icon.Texture = Ui.SkillTexture(settings.Profession);
+        // 籤筒比技能圖示高，照原本大小畫才不會被壓扁；旁邊的說明有三行，整排不會變高
+        _icon.CustomMinimumSize = _drawn ? LotCup.Icon.GetSize() : _icon.Texture.GetSize();
         if (_drawn)
         {
             (_icon.Texture, _skill.Text, _summary.Text) = (LotCup.Icon, "抽籤上陣", "這局的職業開打時才抽；\n先選好的，換回別種玩法再用");
