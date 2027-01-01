@@ -209,10 +209,15 @@ function cleanRoom(raw: any): string {
 
 /** 固定時間窗計數，放在 Nakama 這個程序共用的快取裡；多個請求同時到時可能少算幾次，擋濫用足夠了。 */
 function limit(nk: nkruntime.Nakama, what: string, max: number, seconds: number): void {
+  if (over(nk, what, max, seconds)) throw fail(nkruntime.Codes.RESOURCE_EXHAUSTED, "嘗試太多次，請稍後再試");
+}
+
+/** 記一次，回傳這段時間內是不是已經超過。 */
+function over(nk: nkruntime.Nakama, what: string, max: number, seconds: number): boolean {
   const key = "limit:" + what + ":" + Math.floor(Date.now() / 1000 / seconds);
   const count = nk.localcacheGet(key, 0) + 1;
   nk.localcachePut(key, count, seconds);
-  if (count > max) throw fail(nkruntime.Codes.RESOURCE_EXHAUSTED, "嘗試太多次，請稍後再試");
+  return count > max;
 }
 
 function beforeDeviceLogin(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, data: nkruntime.AuthenticateDeviceRequest): nkruntime.AuthenticateDeviceRequest {
@@ -948,9 +953,11 @@ function rpcMapStats(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrun
 function rpcFriendProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, payload: string): string {
   const id = requireUser(ctx), target = friendId(payload);
   if (!hasFriend(nk, id, target, 0)) throw fail(nkruntime.Codes.PERMISSION_DENIED, "只能看好友的戰績");
-  // 要掃過所有對局
-  limit(nk, "versus:" + id, 30, 60);
   const s = readPlayers(nk, [target])[target].stats;
+  const solo = nk.storageRead([{ collection: "player", key: "solo", userId: target }])[0];
+  const base = { stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, jobs: jobList(s), solo: solo ? solo.value : null };
+  // 同場紀錄要掃過所有對局，翻太快就先不給；戰績本身很便宜，照樣看得到
+  if (over(nk, "versus:" + id, 30, 60)) return JSON.stringify(base);
   const recent = nk.sqlQuery(
     `SELECT s.key AS id, (s.value->>'time')::bigint AS time, (s.value->>'map')::int AS map, jsonb_array_length(s.value->'players') AS players, (m->>'rank')::int AS mine, (f->>'rank')::int AS his
      ${TOGETHER} ORDER BY 2 DESC, 1 LIMIT ${VERSUS_KEEP}`, [id, JSON.stringify([target])]);
@@ -961,8 +968,7 @@ function rpcFriendProfile(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: 
      FROM storage s, jsonb_array_elements(s.value->'players') m, jsonb_array_elements(s.value->'players') f
      WHERE s.collection = 'matches' AND s.value @> jsonb_build_object('players', jsonb_build_array(jsonb_build_object('userId', $1::text)))
        AND m->>'userId' = $1 AND f->>'userId' = $2 AND ${PLAYED}`, [id, target])[0];
-  const solo = nk.storageRead([{ collection: "player", key: "solo", userId: target }])[0];
-  return JSON.stringify({ stats: { matches: s.matches, wins: s.wins, bestLuck: s.bestLuck }, jobs: jobList(s), solo: solo ? solo.value : null,
+  return JSON.stringify({ stats: base.stats, jobs: base.jobs, solo: base.solo,
     together: { matches: Number(all.matches), allied: Number(all.allied), won: Number(all.won) },
     recent: recent.map(function (r) { return { matchId: r.id, time: Number(r.time), map: Number(r.map), players: Number(r.players), mine: Number(r.mine), his: Number(r.his) }; }) });
 }
