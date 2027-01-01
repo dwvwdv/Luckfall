@@ -844,11 +844,13 @@ public partial class Main : Node
             Friend[] known = (await backend.Friends(inRoom: true)).Friends;
             Acquaintance[] friends = [.. met.Where(m => known.Any(f => f.Id == m.Id && f.State == "friend"))];
             met = [.. met.Where(m => !known.Any(f => f.Id == m.Id && f.State != "asking"))];
-            if (IsInstanceValid(hud)) hud.OfferFriends(met.Length, () => AskAll(backend, met));
+            // 按了「加好友」之後，那行要留給送出的結果，下面的同場紀錄晚到也不能蓋掉
+            bool asked = false;
+            if (IsInstanceValid(hud)) hud.OfferFriends(met.Length, () => { asked = true; return AskAll(backend, met); });
             if (!match.Ranked || friends.Length == 0) return;
             FriendRecord[] records = await backend.FriendRecords();
             // 只說最常一起打的那位，第一次同場沒有什麼好比；多一行會把按鈕擠出紙牌，所以取代總場數
-            if (records.Where(r => r.Matches > 1 && friends.Any(f => f.Id == r.Id)).MaxBy(r => r.Matches) is not { } old || !IsInstanceValid(hud)) return;
+            if (records.Where(r => r.Matches > 1 && friends.Any(f => f.Id == r.Id)).MaxBy(r => r.Matches) is not { } old || !IsInstanceValid(hud) || asked) return;
             hud.ShowRecord($"列入戰績：和 {friends.First(f => f.Id == old.Id).Name} 同場 {old.Matches} 次　領先 {old.Ahead} 次{rest}");
         }
         catch (BackendException) { }
