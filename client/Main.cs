@@ -100,8 +100,10 @@ public partial class Main : Node
         GC.Collect();
         GC.WaitForPendingFinalizers();
         // 只是避免偶發的閃退，做不到就照常關閉
-        try { GC.TryStartNoGCRegion(64 << 20); }
-        catch (Exception e) when (e is ArgumentOutOfRangeException or InvalidOperationException) { }
+        try { if (!GC.TryStartNoGCRegion(64 << 20)) return; }
+        catch (Exception e) when (e is ArgumentOutOfRangeException or InvalidOperationException) { return; }
+        // 進入前那次回收又排進一些要收尾的物件；之後不會再回收，這次等完就真的乾淨了
+        GC.WaitForPendingFinalizers();
     }
 
     /// <summary>這個程序是剛下載的新版，只負責替換檔案，見 <see cref="UpdateInstaller"/>。</summary>
