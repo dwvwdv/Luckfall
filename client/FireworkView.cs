@@ -14,7 +14,10 @@ public sealed partial class FireworkView(Rect2 sky) : Node2D
     private readonly record struct Shell(Vector2 At, float Size, Color Color, Color Core, float Turn, float Born);
 
     private readonly List<Shell> _shells = [];
-    private float _time, _next = 1, _since;
+    // 三份背景各自起頭，接縫兩邊才不會同時開第一朵
+    private float _time, _next = 1 + GD.Randf() * 1.6f, _since;
+    /// <summary>上一幀畫了東西，最後一朵消失時還要再清一次。</summary>
+    private bool _drew;
     /// <summary>連放時每一朵綻開的那一刻。</summary>
     public event Action? Boomed;
 
@@ -37,7 +40,9 @@ public sealed partial class FireworkView(Rect2 sky) : Node2D
             _shells.Add(new(at.Round(), size, color, Colors[GD.Randi() % Colors.Length], GD.Randf(), _time));
             _next = _time + (Left > Hurry || _since > Finale ? 2.6f : Mathf.Lerp(.3f, 1.2f, Mathf.Max(0, Left) / Hurry)) * (float)GD.RandRange(.7, 1.3);
         }
-        QueueRedraw();
+        // 天上沒有煙火時不用每幀重畫，手機上三份背景一直重畫很吃力
+        if (_shells.Count > 0 || _drew) QueueRedraw();
+        _drew = _shells.Count > 0;
     }
 
     public override void _Draw()
