@@ -192,13 +192,17 @@ public partial class NetSession(string host, int port, Settings settings, string
         if (trusted.LoadFromString(cert) != Error.Ok || _peer.Host.DtlsClientSetup(Luckfall.Server.ServerNode.TlsName, TlsOptions.Client(trusted)) != Error.Ok) Failure = "伺服器的憑證無效";
     }
 
-    /// <summary>網域同時有 IPv4 與 IPv6 時用 IPv4。Godot 只試系統排在最前面的那個，常是 IPv6，但伺服器的容器與家裡的路由器多半只開 IPv4 的 UDP。</summary>
+    /// <summary>網域同時有 IPv4 與 IPv6、這台也有 IPv4 時用 IPv4。Godot 只試系統排在最前面的那個，常是 IPv6，但伺服器的容器與家裡的路由器多半只開 IPv4 的 UDP。</summary>
     private static string Resolve(string host)
     {
-        if (host.IsValidIPAddress()) return host;
+        // 只有 IPv6 的手機網路沒有 IPv4 可走，硬用 IPv4 會連不上，交給系統挑
+        if (host.IsValidIPAddress() || !HasIpv4()) return host;
         string found = IP.ResolveHostname(host, IP.Type.Ipv4);
         return found != "" ? found : host;
     }
+
+    /// <summary>這台有沒有本機以外的 IPv4 位址。</summary>
+    private static bool HasIpv4() => IP.GetLocalAddresses().Any(a => a.Contains('.') && !a.StartsWith("127."));
 
     private void Send(byte[] packet, bool reliable)
     {
