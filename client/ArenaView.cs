@@ -734,7 +734,7 @@ public partial class Outside(ArenaMap map, Texture2D tiles, Vector2I side) : Nod
     /// <summary>畫幾格牆，再過去只剩暗色。</summary>
     private const int S = ArenaMap.TileSize, Depth = 10, Far = 60;
 
-    public Outside() : this(Maps.Courtyard, Art.Awning, Vector2I.Right) { }
+    public Outside() : this(Maps.Courtyard, Art.ThemeOf(Maps.Courtyard).Tiles, Vector2I.Right) { }
 
     public override void _Draw()
     {
@@ -756,6 +756,7 @@ public partial class Outside(ArenaMap map, Texture2D tiles, Vector2I side) : Nod
     {
         float wide = map.PixelWidth, tall = map.PixelHeight, corner = (Depth + Far) * S;
         DrawRect(side.X != 0 ? new(side.X > 0 ? wide + from : -from - deep, -corner, deep, tall + corner * 2)
-            : new(0, side.Y > 0 ? tall + from : -from - deep, wide, deep), new Color(Palette.Ink, dark));
+            // 上下兩邊也蓋到角落：左右只畫到十格外，再往上下就只剩左右半透明的那層，背景會透出來
+            : new(-corner, side.Y > 0 ? tall + from : -from - deep, wide + corner * 2, deep), new Color(Palette.Ink, dark));
     }
 }
