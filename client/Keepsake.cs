@@ -108,11 +108,15 @@ public sealed class Keepsake(Control card, HBoxContainer buttons, Button press)
         {
             try
             {
-                using var file = File.Create(path);
-                gif.Write(file);
+                using (var file = File.Create(path)) gif.Write(file);
                 return true;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+            // 記憶體不夠之類的也要讓按鈕回來，不然一直寫「動圖製作中」；寫了一半的檔案不留
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or OutOfMemoryException or ArgumentException)
+            {
+                try { File.Delete(path); } catch (Exception gone) when (gone is IOException or UnauthorizedAccessException) { }
+                return false;
+            }
         });
         if (kept) Handheld.ShowInAlbum(_moving = path);
         _developing = false;
