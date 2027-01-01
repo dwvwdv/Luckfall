@@ -24,7 +24,9 @@ login | grep -q '403$'
 ./ban.sh list | grep -q "$code"
 ./ban.sh off "${code,,}" | grep -qx ".*$name"
 login | grep -q '200$'
-! ./ban.sh find "nobody' OR true --"
-! ./ban.sh 222222
-! ./ban.sh 'A","x'
+# set -e 不看 ! 開頭的指令，要自己判斷
+if ./ban.sh find "nobody' OR true --"; then exit 1; fi
+if ./ban.sh 222222; then exit 1; fi
+if ./ban.sh 'A","x'; then exit 1; fi
+if ./ban.sh "$(printf 'ABCDEFG\nx"')"; then exit 1; fi
 echo 通過
