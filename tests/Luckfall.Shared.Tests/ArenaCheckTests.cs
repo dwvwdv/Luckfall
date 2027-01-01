@@ -163,6 +163,12 @@ public class ArenaCheckTests(ITestOutputHelper output)
         // 只點一格時照樣蓋掉
         Assert.True(d.Paint(x + 1, y, x + 1, y, 'w'));
         Assert.Equal('w', d[x + 1, y]);
+        Assert.True(d.Paint(x, y, x, y, 'w'));
+        // 裡面的磚牆擦掉也補回水，不會留下乾的洞讓整張不算水底
+        Assert.True(d.Paint(x, y, x, y, '#'));
+        Assert.True(d.Paint(x, y, x, y, '.'));
+        Assert.Equal('w', d[x, y]);
+        Assert.True(d.Build().Sunken);
     }
 
     /// <summary>龍宮的外觀是海底，只給整張在水裡的場地用。</summary>

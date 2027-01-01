@@ -94,7 +94,8 @@ public sealed class ArenaDraft
         if (!Tiles.Contains(tile) || !Inside(x0, y0) || !Inside(x1, y1)) return false;
         IReadOnlyList<string> before = Rows;
         (int X, int Y)[] area = [.. Area(x0, y0, x1, y1, tile)];
-        bool flooded = Sunken && !(tile == '.' && area.All(c => _cells[c.X, c.Y] is 'w' or '#' or '@'));
+        // 圈到外牆不影響抽乾；只擦磚牆沒有水可抽，照樣補回水
+        bool flooded = Sunken && !(tile == '.' && area.Any(c => _cells[c.X, c.Y] == 'w') && area.All(c => _cells[c.X, c.Y] is 'w' or '#' or '@'));
         if (Fills.Contains(tile) && area.Length > 1) area = [.. area.Where(c => _cells[c.X, c.Y] is '.' || Fills.Contains(_cells[c.X, c.Y])
             || tile is '^' or '!' && _cells[c.X, c.Y] is ('P' or 'L'))];
         foreach ((int x, int y) in area) Put(x, y, tile);
