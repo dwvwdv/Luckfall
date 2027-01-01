@@ -539,12 +539,14 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             add.Text = code = code[..FriendCode.Length];
             add.CaretColumn = code.Length;
         });
-        void Take((string Code, string Server) line)
+        // 別台伺服器的代碼在這裡是別人，不填進去，免得一按就送給陌生人
+        bool Take((string Code, string Server) line)
         {
-            add.Text = code = line.Code;
-            add.CaretColumn = code.Length;
             bool here = AccountFile.Clean(line.Server) == account.Url;
+            add.Text = code = here ? line.Code : "";
+            add.CaretColumn = code.Length;
             Say(here ? "已填好朋友的代碼，按「加好友」就送出" : $"朋友在另一台伺服器 {Short(AccountFile.Clean(line.Server) ?? line.Server)}，要先換過去才加得到", !here);
+            return here;
         }
         add.PlaceholderText = "朋友的代碼";
         add.CustomMinimumSize = new(190, 0);
@@ -582,16 +584,14 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             (friend, _befriend) = (null, null);
             _seenCode = wanted.Code;
             if (wanted.Code == now.Code) { Say("這是你自己的代碼，要填朋友的", true); return; }
-            Take(wanted);
-            add.GetParent().GetChild<Button>(-1).GrabFocus();
+            if (Take(wanted)) add.GetParent().GetChild<Button>(-1).GrabFocus();
         }
-        // 複製了朋友傳來的代碼再打開這一頁，就先填好；同一個只填一次
-        else if (DisplayServer.HasFeature(DisplayServer.Feature.Clipboard) && FriendCode.Parse(DisplayServer.ClipboardGet()) is { } copied && copied.Code != _seenCode && copied.Code != now.Code)
+        // 複製了朋友傳來的代碼再打開這一頁，就先填好；同一個只填一次。有人邀請進房時，游標與說明留給邀請
+        else if (invited == null && DisplayServer.HasFeature(DisplayServer.Feature.Clipboard) && FriendCode.Parse(DisplayServer.ClipboardGet()) is { } copied && copied.Code != _seenCode && copied.Code != now.Code)
         {
             _seenCode = copied.Code;
             InviteClip.See(DisplayServer.ClipboardGet());
-            Take(copied);
-            add.GetParent().GetChild<Button>(-1).GrabFocus();
+            if (Take(copied)) add.GetParent().GetChild<Button>(-1).GrabFocus();
         }
 
         void Fill(FriendList list)
