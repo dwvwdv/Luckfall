@@ -24,10 +24,12 @@ public sealed class InputLatch(IPilot? pilot = null)
     /// <param name="blocked">開著選單，當作全部放開。</param>
     public void Poll(bool blocked)
     {
+        // 同一幀內按下又放開的鍵已經不算按著，點按卻還讀得到；要用放開前記下的擋住，不然快速點 B 關選單照樣放技能
+        Buttons stale = _stale;
         _stale &= _pilot.Held();
         _held = blocked ? Buttons.None : _pilot.Held() & ~_stale;
-        _latched |= blocked ? Buttons.None : _held | _pilot.Tapped() & ~_stale;
-        _bombAgain |= !blocked && !_stale.HasFlag(Buttons.Bomb) && _pilot.BombTapped();
+        _latched |= blocked ? Buttons.None : _held | _pilot.Tapped() & ~stale;
+        _bombAgain |= !blocked && !stale.HasFlag(Buttons.Bomb) && _pilot.BombTapped();
     }
 
     /// <summary>這個 tick 要送出的按鍵。</summary>
