@@ -770,7 +770,9 @@ public partial class Main : Node
             _settings.Save();
             return;
         }
-        hud.ShowRecord(_trail.Finish(s.Ranking().First(r => r.PlayerId == me.Id).Rank));
+        // 一般關卡的紀錄那行也要看得到，闖關進度接在下面
+        string step = _trail.Finish(s.Ranking().First(r => r.PlayerId == me.Id).Rank);
+        hud.ShowRecord(_rules.Twist == Twist.None && hud.Record != "" ? $"{hud.Record}\n{step}" : step);
         if (_trail.Passed == Trail.Stages.Length && TitleBook.Keep(Titles.Conqueror)) hud.Mastered = hud.Mastered == "" ? Titles.Conqueror : $"{hud.Mastered}、{Titles.Conqueror}";
     }
 
