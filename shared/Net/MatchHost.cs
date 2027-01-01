@@ -446,6 +446,8 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         ulong token = seat.Token;
         seat.Token = NewToken();
         Disconnected(c);
+        // 大廳裡離線的位子會留五分鐘等他回來；被請離開的不留
+        _away.RemoveAll(s => s.UserId == user);
         Refuse(c, RejectReason.Evicted);
         EvictMates(token);
     }
@@ -562,7 +564,15 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         else
         {
             seat = Return(hello.Token, user);
-            if (seat == null)
+            if (seat != null)
+            {
+                // 留著的位子還記著上一局的輸入編號與閒置：新的連線從 1 數起，不清掉的話輸入會被當成舊的丟掉好幾分鐘
+                seat.Inputs.Clear();
+                (seat.AckSeq, seat.Last, seat.Idle, seat.BusySeconds, seat.BusyAt) = (0, Buttons.None, 0, 0, -1);
+                // 離開時可能換了職業或稱號，照這次帶來的
+                (seat.Profession, seat.Title, seat.Pal, seat.Dye, seat.Suits) = (hello.Profession, hello.Title, hello.Pal, hello.Dye, hello.Suits);
+            }
+            else
             {
                 // 坐在旁邊的人沒有自己的帳號，名字一律跟著帶他進來的人，不能自己取
                 string name = leader != 0 ? _seats.Find(s => s.Token == leader)!.GivenName : hello.Name;
