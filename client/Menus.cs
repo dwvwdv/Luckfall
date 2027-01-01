@@ -223,7 +223,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             CanReady = () => !_ready.Disabled,
             Readied = (who, ready) =>
             {
-                if (who == session) (_agreed, _undone) = (_agreed && ready, false);
+                if (who == session) (_agreed, _undone, _wanted) = (_agreed && ready, false, (ready, Time.GetTicksMsec()));
                 who.Client.SetReady(ready);
             },
         });
@@ -327,7 +327,7 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         {
             if (Lobby is not { } l) return;
             bool ready = !l.Seats[l.LocalSeat].Ready;
-            (_agreed, _undone) = (_agreed && ready, false);
+            (_agreed, _undone, _wanted) = (_agreed && ready, false, (ready, Time.GetTicksMsec()));
             session.Client.SetReady(ready);
         }), Ui.Look.Main);
         _practice = Ui.Button("先練習", () => AddChild(_playing = new(_arena.Map ?? Maps.All[Lobby!.MapIndex], Lobby!.Settings.Twist, settings, News)));
@@ -415,6 +415,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
 
     /// <summary>伺服器記著我準備好了；以及不是我按的卻被取消，要再按一次。</summary>
     private bool _agreed, _undone;
+    /// <summary>自己剛按了準備或取消，伺服器還沒照著改。這段時間看到的舊狀態不算，不然自己取消也會說成有人改了設定。</summary>
+    private (bool Ready, ulong At)? _wanted;
 
     /// <summary>伺服器同一間房兩秒內只收一次自己做的場地，多等一點才不會被忽略。</summary>
     private const double ArenaWait = 2.3;
@@ -611,6 +613,8 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             if (IsInstanceValid(_mateMenu)) _mateMenu!.Close();
             // 還沒送出的場地留著，重連回來仍是房主就照送；送過的以重連後房間的狀態為準
             _asked = "";
+            // 重連回來的位子本來就沒準備，不是誰改了設定
+            (_agreed, _undone, _wanted) = (false, false, null);
             _status.Text = session.Reconnecting ? session.RetryingInFull
                 : session.Waiting ? "已經進房，大家正在看結算，馬上就能一起玩" : "連線中……";
             _map.Disabled = _fill.Disabled = _level.Disabled = _length.Disabled = _open.Disabled = _twist.Disabled = _series.Disabled = _rest.Disabled = _mate.Disabled = _deal.Disabled = _redeal.Disabled = true;
@@ -639,8 +643,14 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _mate.Visible = !lobby.FillLocked && !Handheld.Is && (session.Guests.Count > 0 || lobby.Seats.Length < MatchSim.MaxPlayers);
         _mate.Text = session.Guests.Count switch { 0 => "加入 2P", > 1 and var more => $"同機 {more + 1} 人", _ => lobby.Seats[lobby.LocalSeat].Team != Teams.None && lobby.Seats.Length >= Teams.DealFrom ? "2P" : $"2P：{settings.Guests[0].Info().Name}" }; // 分隊的按鈕也出現時放不下職業
         _rest.Text = resting ? "改回下場" : "先觀戰";
-        _undone = !ready && !resting && (_undone || _agreed);
-        _agreed = ready;
+        // 送出後一兩秒都沒照改，多半是被擋下了，照伺服器的算
+        if (_wanted is { } want && want.Ready != ready && Time.GetTicksMsec() - want.At < 2000) { }
+        else
+        {
+            _wanted = null;
+            _undone = !ready && !resting && (_undone || _agreed);
+            _agreed = ready;
+        }
         Recall(lobby);
         // 剛打完一局練成名家、開局或重連時換了裝扮，伺服器還記著舊的樣子；回到大廳補送一次，下一局大家才看得到
         session.KeepDressed(lobby.Seats[lobby.LocalSeat], settings);
