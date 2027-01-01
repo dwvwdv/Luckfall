@@ -46,16 +46,24 @@ if [ "$host" = "$domain" ] && echo "$head" | grep -qi '^server: cloudflare'; the
 fi
 
 # 讀 Webhook 的資料不會在頻道發言。網址等同密鑰，從標準輸入給 curl，才不會出現在程式清單
-hook=$(env DISCORD_WEBHOOK | sed "s/^['\"]//; s/['\"]\$//")
+hook=$(env DISCORD_WEBHOOK | tr -d '\r' | sed "s/^['\"]//; s/['\"]\$//")
 if [ -n "$hook" ]; then
-  case $(printf 'url = "%s"\n' "$hook" | curl -s -m 10 -o /dev/null -w '%{http_code}' -K - 2>/dev/null) in
-    200) ok "Discord 通知的網址有效";;
-    401|403|404) no "Discord 不認得 DISCORD_WEBHOOK，到頻道的「整合 → Webhook」重新複製網址";;
-    000) no "連不上 DISCORD_WEBHOOK 的網址，看有沒有貼完整";;
-    *) echo "- Discord 暫時沒有正常回應，通知可能會晚一點才恢復";;
+  case $hook in
+    # 頻道或邀請的網址也會回 200，但發不出通知
+    https://discord.com/api/webhooks/*/*|https://*.discord.com/api/webhooks/*/*|https://discordapp.com/api/webhooks/*/*)
+      case $(printf 'url = "%s"\n' "$hook" | curl -s -m 10 -o /dev/null -w '%{http_code}' -K - 2>/dev/null) in
+        200) ok "Discord 通知的網址有效";;
+        401|403|404) no "Discord 不認得 DISCORD_WEBHOOK，到頻道的「整合 → Webhook」重新複製網址";;
+        # 連不上多半是一時的網路問題，不能讓換版因此算失敗
+        000) echo "- 現在連不上 Discord，通知可能會晚一點才恢復";;
+        *) echo "- Discord 暫時沒有正常回應，通知可能會晚一點才恢復";;
+      esac;;
+    *) no "DISCORD_WEBHOOK 不是 Webhook 的網址，到頻道的「整合 → Webhook」複製「Webhook 網址」";;
   esac
-  # 執行中的容器還拿著舊設定時，改了 .env 也不會生效
-  docker compose exec -T nakama printenv DISCORD_WEBHOOK 2>/dev/null | grep -qxF "$hook" || no "DISCORD_WEBHOOK 改過但還沒套用，執行 docker compose up -d"
+fi
+# 執行中的容器還拿著舊設定時，改了 .env 也不會生效；拿掉網址也一樣。用內建的比較，網址才不會出現在程式清單
+if echo "$running" | grep -qx nakama && [ "$(docker compose exec -T nakama printenv DISCORD_WEBHOOK 2>/dev/null | tr -d '\r')" != "$hook" ]; then
+  no "DISCORD_WEBHOOK 改過但還沒套用，執行 docker compose up -d"
 fi
 
 # 備份服務每天做一次；看檔案時間就好，不必讀內容
