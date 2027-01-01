@@ -69,11 +69,16 @@ jobs:
         env: { LUCKFALL_TEST_BACKEND: "http://127.0.0.1:7350" }
         run: |
           . ./.env
-          last=$(git ls-remote --tags --refs --sort=-v:refname origin 'v[0-9]*' | sed -n '1s|.*refs/tags/||p')
+          # 只認正式版號，v1.1.0-rc1 這類不是玩家手上的版本
+          last=$(git ls-remote --tags --refs --sort=-v:refname origin 'v[0-9]*' | sed -n 's|.*refs/tags/||p' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+          test -n "$last" || { echo "找不到已發布的版本"; exit 1; }
           echo "上一版是 $last"
           git fetch --depth 1 origin tag "$last"
           git worktree add "$RUNNER_TEMP/last" "$last"
-          LUCKFALL_HTTP_KEY=$NAKAMA_HTTP_KEY dotnet test "$RUNNER_TEMP/last/tests/Luckfall.Shared.Tests" --filter BackendClientTests
+          dotnet build "$RUNNER_TEMP/last/tests/Luckfall.Shared.Tests"
+          # 前面幾步也登入過，登入次數一分鐘一算；建置完等到下一分鐘才不會被擋
+          sleep $((61 - $(date +%s) % 60))
+          LUCKFALL_HTTP_KEY=$NAKAMA_HTTP_KEY dotnet test "$RUNNER_TEMP/last/tests/Luckfall.Shared.Tests" --no-build --filter BackendClientTests
       - name: 備份後能還原
         run: |
           docker compose up -d backup
