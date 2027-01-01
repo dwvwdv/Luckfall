@@ -154,9 +154,9 @@ public partial class Main : Node
         menu.SoloRequested += ShowSolo;
         menu.OnlineRequested += () => ShowOnline(null);
         menu.MatchmakingRequested += () => ShowMatchmaking(null);
-        menu.InviteAccepted += (room, url) => ShowMatchmaking(null, false, (room, url));
+        menu.InviteAccepted += (room, url) => ShowMatchmaking(null, null, (room, url));
         menu.ArenaAccepted += map => { StartSolo(map); (_setup, _again, _drafting) = (ShowSolo, () => StartSolo(map), false); };
-        menu.FriendAccepted += (code, url) => ShowMatchmaking(null, false, friend: (code, url));
+        menu.FriendAccepted += (code, url) => ShowMatchmaking(null, null, friend: (code, url));
         SetMenu(menu);
         _updater?.AtMenu(menu);
     }
@@ -283,19 +283,19 @@ public partial class Main : Node
         SetMenu(menu);
     }
 
-    private void ShowMatchmaking(string? notice) => ShowMatchmaking(notice, false);
+    private void ShowMatchmaking(string? notice) => ShowMatchmaking(notice, null);
 
-    /// <param name="rejoin">連上後直接進 settings.Room。</param>
+    /// <param name="rejoin">連上後直接回到這間房。</param>
     /// <param name="invite">朋友邀請去的房間，可能在另一台伺服器。</param>
     /// <param name="friend">要加的好友，可能在另一台伺服器。</param>
     /// <param name="match">直接打開這一場的結果。</param>
     /// <param name="matchFriend">那一場是從這位好友的頁面打開的。</param>
-    private void ShowMatchmaking(string? notice, bool rejoin, (string Room, string Url)? invite = null, (string Code, string Url)? friend = null, string? match = null, string? matchFriend = null)
+    private void ShowMatchmaking(string? notice, string? rejoin, (string Room, string Url)? invite = null, (string Code, string Url)? friend = null, string? match = null, string? matchFriend = null)
     {
         LeaveEverything();
         AccountFile account = _dev.Online != null ? AccountFile.Temporary(_dev.Online) : AccountFile.Load();
-        var menu = new BackendMenu(_settings, account, notice, autoStart: _dev.Online != null && notice == null, rejoin, invite, friend) { Reopen = match, ReopenFriend = matchFriend };
-        menu.RewatchRequested += (tape, id, from) => ShowTape(tape, () => ShowMatchmaking(null, false, match: id, matchFriend: from));
+        var menu = new BackendMenu(_settings, account, notice, autoStart: _dev.Online != null && notice == null && rejoin == null, rejoin, invite, friend) { Reopen = match, ReopenFriend = matchFriend };
+        menu.RewatchRequested += (tape, id, from) => ShowTape(tape, () => ShowMatchmaking(null, null, match: id, matchFriend: from));
         menu.Matched += EnterRoom;
         menu.Called += Alert;
         menu.ResumeRequested += (backend, r) =>
@@ -330,11 +330,8 @@ public partial class Main : Node
     }
 
     /// <summary>在大廳離開得太久（手機切去聊天、電腦睡眠），伺服器替他留的座位也過期了。好友房用同一個房號再進去一次；配對的房間多半已經開打，不追。</summary>
-    private void ComeBack(LobbyInfo room)
-    {
-        _settings.Room = room.Room;
-        ShowMatchmaking(null, true);
-    }
+    /// <summary>不改存著的房號：這間可能是朋友的房，自己的房號要留著。</summary>
+    private void ComeBack(LobbyInfo room) => ShowMatchmaking(null, room.Room);
 
     private void SetMenu(Control? menu)
     {
