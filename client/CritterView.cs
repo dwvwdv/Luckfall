@@ -236,7 +236,9 @@ public partial class CritterView(ArenaMap map) : Node2D
     private static IEnumerable<Vector2> Perches(ArenaMap map, Kind kind)
     {
         bool Open(int x, int y) => map.At(x, y) == Tile.Empty && !map.PassageAt(x, y);
-        bool Top(int x, int y) => map.At(x, y) is Tile.Solid or Tile.OneWay && !map.CloudAt(x, y) && Open(x, y - 1) && !map.WaterAt(x, y - 1) && map.BeltAt(x, y) == 0;
+        // 上方是上升氣流、橫風或泉水的不停：站在風裡不動、泉水噴了也不飛，看起來很怪
+        bool Top(int x, int y) => map.At(x, y) is Tile.Solid or Tile.OneWay && !map.CloudAt(x, y) && Open(x, y - 1) && !map.WaterAt(x, y - 1) && map.BeltAt(x, y) == 0
+            && !map.WindAt(x, y - 1) && map.GustAt(x, y - 1) == 0 && !map.GeyserAt(x, y - 1);
         bool Roof(int x, int y) => map.At(x, y) == Tile.Solid && Open(x, y + 1) && Open(x, y + 2) && !map.WaterAt(x, y + 1);
         // 魚游的地方不能是水泡或泉水，衝上來的人一直把牠們嚇走
         bool Clear(int x, int y) => Open(x, y - 1) && Open(x, y) && Open(x, y + 1) && !map.WindAt(x, y) && !map.GeyserAt(x, y);
@@ -250,13 +252,16 @@ public partial class CritterView(ArenaMap map) : Node2D
     public override void _Ready()
     {
         if (_perches.Count == 0) return;
+        // 還沒看到人時當作大家站在出生點，開場才不會停在誰腳邊、第一下就飛走；沒有出生點的格子放到場外，不要當成有人站在左上角
+        IReadOnlyList<Vec2> spawns = map.PlayerSpawns;
+        for (int i = 0; i < _bodies.Length; i++) _bodies[i] = spawns.Count > 0 ? new(spawns[i % spawns.Count].X, spawns[i % spawns.Count].Y) : new(-1e6f, -1e6f);
         for (int i = 0; i < Flocks; i++)
         {
             var flock = new Flock { Now = State.Gone, Absent = 0 };
             _flocks.Add(flock);
-            // 開場就停著，不必從外面飛進來
-            Settle(flock);
-            (flock.Now, flock.Time) = (State.Home, 0);
+            // 開場就停著，不必從外面飛進來；找不到地方就晚點再飛來，不要留一群空的佔著左上角
+            if (Settle(flock)) (flock.Now, flock.Time) = (State.Home, 0);
+            else flock.Absent = 3;
         }
     }
 
