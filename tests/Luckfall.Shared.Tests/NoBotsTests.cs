@@ -262,6 +262,32 @@ public class NoBotsTests
     }
 
     [Fact]
+    public void Coming_back_to_a_kept_seat_after_a_match_still_moves()
+    {
+        NetClient[] all = Start(2);
+        // 打完一整局，輸入編號累積到一千多；回到大廳
+        Tick(41 * MatchConfig.TickRate + 80);
+        Assert.NotNull(all[0].Lobby);
+        // 在大廳離開，朋友先和電腦開打，回來接手一個電腦
+        ulong token = all[1].Token;
+        _host.Disconnected(2);
+        _clients.Remove(2);
+        all[0].SetRoom(all[0].Lobby!.Settings with { Bots = true });
+        Tick(5);
+        all[0].SetReady(true);
+        Tick(10 + 5);
+        Assert.Equal(MatchPhase.Playing, _host.Sim!.Phase);
+        var back = new NetClient("客2", token, Profession.Commoner) { Send = (p, _) => _host.Receive(3, p) };
+        _clients[3] = back;
+        _host.Connected(3);
+        back.Connected();
+        Tick(5);
+        float from = _host.Sim.Players[back.LocalId].Motion.Pos.X;
+        for (int i = 0; i < 30; i++) { _host.Tick(); all[0].Step(Buttons.None); back.Step(Buttons.Right); }
+        Assert.True(_host.Sim.Players[back.LocalId].Motion.Pos.X > from + 20, "回來的人按了右卻沒有動");
+    }
+
+    [Fact]
     public void The_champion_stays_champion_after_leaving()
     {
         NetClient[] all = Start(2, series: 3);
