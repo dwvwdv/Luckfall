@@ -4,7 +4,7 @@ using Luckfall.Shared;
 namespace Luckfall.Client;
 
 /// <summary>線上配對：登入後端、改名、找對手、好友與同房，以及戰績、排行榜與信箱帳號。</summary>
-public partial class BackendMenu(Settings settings, AccountFile account, string? notice, bool autoStart = false, bool rejoin = false, (string Room, string Url)? invite = null, (string Code, string Url)? friend = null) : Panel
+public partial class BackendMenu(Settings settings, AccountFile account, string? notice, bool autoStart = false, string? rejoin = null, (string Room, string Url)? invite = null, (string Code, string Url)? friend = null) : Panel
 {
     /// <summary>等這麼久還沒湊到人，就進公開房由電腦補位。</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
@@ -437,10 +437,12 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         return (room, enter);
     }
 
-    private void EnterRoom()
+    private void EnterRoom() => EnterRoom(settings.Room);
+
+    private void EnterRoom(string room)
     {
         settings.Save();
-        Run("進房中……", async () => Enter(_backend!, await _backend!.Play(settings.Room, _closed.Token)));
+        Run("進房中……", async () => Enter(_backend!, await _backend!.Play(room, _closed.Token)));
     }
 
     /// <summary>換到朋友的伺服器，登入後直接進 settings.Room。</summary>
@@ -1125,7 +1127,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
             notice = null;
             if (then != null) Callable.From(then).CallDeferred();
             else if (autoStart) Callable.From(StartSearch).CallDeferred();
-            else if (rejoin) Callable.From(EnterRoom).CallDeferred();
+            // 只回去一次：之後按重試或換伺服器，不能又被帶回這間房
+            else if (rejoin is { } room) { rejoin = null; Callable.From(() => EnterRoom(room)).CallDeferred(); }
         }, ShowOffline);
     }
 
