@@ -683,9 +683,10 @@ public sealed class Effects
         int age = Professions.ZoneTicks - z.TicksLeft;
         float alpha = Mathf.Min(1, (age + 1) / 6f);
         if (z.TicksLeft < MatchConfig.TickRate && z.TicksLeft % 8 < 3) alpha *= .35f;
-        // 剛布陣時鮮明，之後淡下來，幾個陣重疊時才不會蓋過角色與爆竹
-        float ring = Mathf.Lerp(.9f, .62f, Mathf.Clamp((age - 10) / 20f, 0, 1));
-        Sprite(c, Zone, 1, 0, V(z.Pos), new Color(Palette.Players[z.OwnerId].Lightened(dim ? .55f : 0), (dim ? Mathf.Max(ring, .8f) : ring) * alpha));
+        // 剛布陣時鮮明，之後淡下來，幾個陣重疊時才不會蓋過角色與爆竹；暗處淡得少一點
+        float ring = Mathf.Lerp(.9f, dim ? .72f : .62f, Mathf.Clamp((age - 10) / 20f, 0, 1));
+        // 提亮太多各家的顏色都變成差不多的淺色，分不出是誰的陣，和名字一樣提亮三成五
+        Sprite(c, Zone, 1, 0, V(z.Pos), new Color(Palette.Players[z.OwnerId].Lightened(dim ? .35f : 0), ring * alpha));
         Sprite(c, Taiji, TaijiFrames, (int)(time * 14) % TaijiFrames, V(z.Pos), new Color(1, 1, 1, .45f * alpha));
     }
 
