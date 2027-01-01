@@ -49,14 +49,15 @@ public sealed partial class ScrapView(ArenaMap map) : Node2D
         SetProcess(true);
     }
 
-    /// <summary>從爆炸的高度往下找到第一個站得住的面；掉進水裡、滾貨道上或場外就沒有。</summary>
+    /// <summary>從爆炸的高度往下找到第一個站得住的面；掉進水池、滾貨道上或場外就沒有。</summary>
     private float? Floor(float x, float y)
     {
         int column = ArenaMap.ToTile(x);
         if (column < 1 || column >= map.Width - 1) return null;
         for (int row = Math.Max(0, ArenaMap.ToTile(y)); row < map.Height; row++)
         {
-            if (map.WaterAt(column, row)) return null;
+            // 整張在水底時沉到底下的平台與海床，不然龍宮打再久地上也不會紅
+            if (map.WaterAt(column, row) && !map.Sunken) return null;
             Tile tile = map.At(column, row);
             if (tile == Tile.Empty) continue;
             bool buried = tile == Tile.Solid && map.At(column, row - 1) == Tile.Solid;
