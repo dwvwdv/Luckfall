@@ -235,15 +235,32 @@ public partial class Audio(Settings settings) : Node
         for (int i = 0; i < volumes.Length; i++) _score.SetSyncStreamVolume(i, Mathf.Max(Silent, Mathf.LinearToDb(volumes[i])));
     }
 
+    /// <summary>
+    /// 先找空著的，間歇泉這類長的聲音才不會響到一半被切掉；全滿時蓋掉最快響完的那個，長的聲音一樣留著。
+    /// 每個聲音都會呼叫，不用 LINQ，免得混戰時一直配置記憶體。
+    /// </summary>
+    private int FreeVoice()
+    {
+        int pick = _next;
+        double soonest = double.MaxValue;
+        for (int i = 0; i < Voices; i++)
+        {
+            int k = (_next + i) % Voices;
+            AudioStreamPlayer voice = _voices[k];
+            if (!voice.Playing) { pick = k; break; }
+            double left = (voice.Stream?.GetLength() ?? 0) - voice.GetPlaybackPosition();
+            if (left < soonest) (soonest, pick) = (left, k);
+        }
+        _next = (pick + 1) % Voices;
+        return pick;
+    }
+
     /// <param name="offset">聲源相對於自己角色的位置；越遠越小聲，左右偏移則分到對應的聲像匯流排。</param>
     public void Play(Sound sound, Vector2 offset = default, float pitch = 1)
     {
         float volume = settings.SoundVolume * Mathf.Pow(Mathf.Max(0, 1 - offset.Length() / Range), 1.5f);
         if (volume < .01f) return;
-        // 先找空著的，間歇泉這類長的聲音才不會響到一半被切掉；全滿時照順序蓋掉一個
-        int free = Enumerable.Range(0, Voices).Select(i => (_next + i) % Voices).FirstOrDefault(i => !_voices[i].Playing, _next);
-        AudioStreamPlayer voice = _voices[free];
-        _next = (free + 1) % Voices;
+        AudioStreamPlayer voice = _voices[FreeVoice()];
         voice.Bus = (Clear.Contains(sound) ? ClearPanBuses : PanBuses)[PanSlot(offset.X)];
         voice.Stream = _streams[(int)sound];
         voice.VolumeLinear = volume;
