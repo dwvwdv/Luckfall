@@ -23,7 +23,8 @@ public sealed class DodgeWatch(MatchConfig rules)
         bool dodged = false;
         foreach (GameEvent e in events)
         {
-            if (e.Kind != EventKind.Exploded) continue;
+            // 自己或隊友的爆竹剛好在旁邊炸開，不是躲的那顆；等的那顆可能下一格才炸
+            if (e.Kind != EventKind.Exploded || Friendly(now, me, e.PlayerId, id)) continue;
             // 連線時爆竹從快照消失和爆炸的消息會差幾格到，所以只比位置，不管爆竹還在不在
             foreach (var seen in _inside.Values)
                 if (seen.Pos.DistanceTo(e.Pos) < 30 && now.Tick - seen.Tick <= Close && !MatchSim.BlastReaches(ground, e.Pos, me.Pos, rules.Blast((Trick)e.Amount), now.Fallen)) dodged = true;
@@ -35,7 +36,7 @@ public sealed class DodgeWatch(MatchConfig rules)
         foreach (BombView b in now.Bombs)
         {
             // 跑離自己放的爆竹是家常便飯；隊友的與沖天炮不是等著爆的
-            if (b.OwnerId == id || b.Trick == Trick.Rocket || me.Team != Teams.None && now.Players[b.OwnerId].Team == me.Team) continue;
+            if (Friendly(now, me, b.OwnerId, id) || b.Trick == Trick.Rocket) continue;
             if (b.Fuse <= Close && MatchSim.BlastReaches(ground, b.Pos, me.Pos, rules.Blast(b.Trick), now.Fallen)) _inside[b.Id] = (now.Tick, b.Pos);
             else if (_inside.TryGetValue(b.Id, out var was)) _inside[b.Id] = (was.Tick, b.Pos);
         }
@@ -44,4 +45,7 @@ public sealed class DodgeWatch(MatchConfig rules)
         Count++;
         return true;
     }
+
+    private static bool Friendly(MatchSnapshot now, PlayerView me, int owner, int id) =>
+        owner == id || owner >= 0 && owner < now.Players.Length && me.Team != Teams.None && now.Players[owner].Team == me.Team;
 }
