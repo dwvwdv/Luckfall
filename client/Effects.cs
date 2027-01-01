@@ -165,7 +165,7 @@ public sealed class Effects
                 _ghosts.Add(new(p, RollTime(p.Id), _time));
                 if (p.OnGround) Dust(feet, -p.Facing * 40);
             }
-            if (!prev.Players[i].OnGround && p.OnGround && prev.Players[i].Vel.Y >= 150) Land(feet);
+            if (!prev.Players[i].OnGround && p.OnGround && Hard(feet, prev.Players[i].Vel.Y)) Land(feet);
         }
         // 分身也要吐泡、揚塵，不然看腳邊就知道是假的
         foreach (DecoyView d in now.Decoys)
@@ -173,9 +173,12 @@ public sealed class Effects
             Vector2 feet = V(d.Pos), mouth = feet - new Vector2(-d.Facing * 5, PlayerMotion.Height - 6);
             if (!Everywhere && Far(feet, now, localId) > Nearby) continue;
             if (GD.Randf() < Breath && Wet(mouth)) Bubbles(mouth, 2, 8);
-            if (d.OnGround && Array.Find(prev.Decoys, o => o.Id == d.Id) is { Id: > 0, OnGround: false, Vel.Y: >= 150 }) Land(feet);
+            if (d.OnGround && Array.Find(prev.Decoys, o => o.Id == d.Id) is { Id: > 0, OnGround: false } was && Hard(feet, was.Vel.Y)) Land(feet);
         }
     }
+
+    /// <summary>落地夠重才揚塵。水裡最快只落到 <see cref="PlayerMotion.WaterFall"/>，門檻要跟著低，不然水底落地永遠沒有氣泡。</summary>
+    private bool Hard(Vector2 feet, float fall) => fall >= (Wet(feet + new Vector2(0, -4)) ? PlayerMotion.WaterFall * .9f : 150);
 
     private void Land(Vector2 feet)
     {
