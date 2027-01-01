@@ -316,7 +316,7 @@ git pull
 
 `backup` 服務每天備份一次到 `backend/backups/`，保留最近 14 份；`update.sh` 換版前也會先備份，備份失敗就不換版。備份含玩家信箱與密碼雜湊，不要公開。
 
-這些備份和資料庫在同一台主機上，主機壞掉會一起消失。請偶爾在自己的電腦執行 `scp -r 主機:Luckfall/backend/backups .` 複製一份走。
+這些備份和資料庫在同一台主機上，主機壞掉會一起消失。請偶爾在自己的電腦執行 `ssh 主機 sudo tar -C Luckfall/backend -c backups | tar -x` 複製一份走（備份檔只有 root 讀得到，直接 `scp` 會被拒絕）。換版前的備份名字是 `luckfall-before-…`，另外保留最近 3 份，不佔每天那 14 份。
 
 ```bash
 docker compose exec backup sh /backup.sh now                # 立刻備份

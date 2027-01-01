@@ -1,14 +1,16 @@
 #!/bin/sh
 # 備份服務：每天備份一次到 /backups，保留最近 14 份。
 #   docker compose exec backup sh /backup.sh now              立刻備份
+#   docker compose exec backup sh /backup.sh before           換版前的備份，另外只留最近 3 份，不佔每天那 14 份
 #   docker compose exec backup sh /backup.sh restore 檔名     還原（先停掉 nakama 與 game）
 set -eu
 umask 077
 export PGHOST=postgres PGUSER=nakama PGDATABASE=nakama
-keep=14
+keep=14 kept_before=3
 
+# $1 是檔名裡的種類：每天與手動的沒有，換版前的是 before-
 backup() {
-  name="luckfall-$(date -u +%Y%m%d-%H%M%S).dump"
+  name="luckfall-${1:-}$(date -u +%Y%m%d-%H%M%S).dump"
   # 寫完才改名，中途失敗不會留下看似完整的檔案。每天的備份和手動的可能剛好同一秒，暫存檔不能共用
   part="/backups/$name.$$.part"
   if pg_dump -Fc -f "$part" && pg_restore -l "$part" > /dev/null; then
@@ -21,13 +23,15 @@ backup() {
   fi
 }
 
-# 只留最近幾份
+# 只留最近幾份。換版前的另外算：自動更新一天可能換好幾次，混在一起會把每天的備份擠掉
 rotate() {
-  ls -1 /backups/luckfall-*.dump | sort -r | tail -n +$((keep + 1)) | while read -r old; do rm -- "$old"; done
+  ls -1 /backups/luckfall-*.dump | grep -v '/luckfall-before-' | sort -r | tail -n +$((keep + 1)) | while read -r old; do rm -- "$old"; done
+  ls -1 /backups/luckfall-before-*.dump 2> /dev/null | sort -r | tail -n +$((kept_before + 1)) | while read -r old; do rm -- "$old"; done
 }
 
 case ${1:-loop} in
   now) backup && rotate ;;
+  before) backup before- && rotate ;;
   restore)
     file="/backups/$(basename "${2:?要指定備份檔名}")"
     [ -f "$file" ] || { echo "找不到 $file" >&2; exit 1; }
@@ -45,5 +49,5 @@ case ${1:-loop} in
       [ -n "$(find /backups -name 'luckfall-*.dump' -mmin -1430)" ] || { backup && rotate; } || true
       sleep 300
     done ;;
-  *) echo "用法：backup.sh [now | restore 檔名]" >&2; exit 1 ;;
+  *) echo "用法：backup.sh [now | before | restore 檔名]" >&2; exit 1 ;;
 esac

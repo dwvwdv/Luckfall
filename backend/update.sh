@@ -19,7 +19,7 @@ trap 'echo "沒有換版，遊戲伺服器開回原本的版本" >&2; docker com
 docker compose stop game
 # 新版萬一弄壞資料，還有換版前這一刻的備份可以還原
 if docker compose ps --status running --services | grep -qx backup; then
-  docker compose exec -T backup sh /backup.sh now || { echo "備份失敗，沒有換版。看上面的原因，常見的是硬碟滿了" >&2; docker compose start game; exit 1; }
+  docker compose exec -T backup sh /backup.sh before || { echo "備份失敗，沒有換版。看上面的原因，常見的是硬碟滿了" >&2; docker compose start game; exit 1; }
 else echo "備份服務沒有在執行，這次換版前沒有備份"; fi
 trap - INT TERM
 umask 077
