@@ -134,6 +134,8 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
 
     private void LookAtClip()
     {
+        // 玩家已經點進欄位在打字：這時貼上會蓋掉打的字，搶走焦點還會把鍵盤收掉
+        if (GodotObject.IsInstanceValid(this) && IsInsideTree() && GetViewport().GuiGetFocusOwner() is LineEdit { } typing && typing.IsEditing()) return;
         if (!_busy && !_closed.IsCancellationRequested) _paste?.Invoke();
     }
 
