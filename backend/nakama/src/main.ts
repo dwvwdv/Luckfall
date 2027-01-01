@@ -408,7 +408,8 @@ function announceWeek(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkru
   if (board.id !== "week_wins") return;
   callOut(ctx, logger, nk, "week", function (server, plain) {
     // 同分的名次相同，和遊戲裡的上週排名一樣：第三名同分的都列出來，最多十個
-    const all = nk.leaderboardRecordsList("week_wins", [], 10, undefined, reset).records || [];
+    // 上週被停用的人不點名
+    const all = withoutBanned(nk, nk.leaderboardRecordsList("week_wins", [], 10, undefined, reset).records || []);
     tieRanks(all);
     const top = all.filter(function (r) { return r.rank <= 3; });
     const names = displayNames(nk, top.map(function (r) { return r.ownerId; }));
@@ -1172,7 +1173,7 @@ function lastWeek(nk: nkruntime.Nakama, id: string, ids: string[] | null): { nam
   // 上週的紀錄以本週開始的時刻為到期時間，換週後仍然留著
   const ended = WEEK_ORIGIN + weekOf(Math.floor(Date.now() / 1000)) * 7 * 86400;
   const list = nk.leaderboardRecordsList("week_wins", ids || [id], ids ? 1 : BOARD_SIZE, undefined, ended);
-  const records = ((ids ? list.ownerRecords : list.records) || []).sort(function (a, b) { return Number(b.score) - Number(a.score); });
+  const records = withoutBanned(nk, (ids ? list.ownerRecords : list.records) || []).sort(function (a, b) { return Number(b.score) - Number(a.score); });
   if (records.length === 0 || Number(records[0].score) === 0) return null;
   tieRanks(records);
   const score = Number(records[0].score);
@@ -1183,6 +1184,14 @@ function lastWeek(nk: nkruntime.Nakama, id: string, ids: string[] | null): { nam
   const own = top ? { rank: Number(top.rank), score: Number(top.score) } : outside ? { rank: tied ? Number(tied.rank) : 0, score: Number(outside.score) } : null;
   const owners = records.filter(function (r) { return Number(r.score) === score; }).map(function (r) { return r.ownerId; }), names = displayNames(nk, owners);
   return { names: owners.map(function (o) { return names[o] || DEFAULT_NAME; }), score: score, own: own };
+}
+
+/** 停用帳號的紀錄。停用時只刪得掉這一期的，上週已經結算的還留著，讀上週的人要自己濾掉。 */
+function withoutBanned(nk: nkruntime.Nakama, records: nkruntime.LeaderboardRecord[]): nkruntime.LeaderboardRecord[] {
+  if (records.length === 0) return records;
+  const off: { [id: string]: boolean } = {};
+  nk.accountsGetId(records.map(function (r) { return r.ownerId; })).forEach(function (a) { if (a.disableTime > 0) off[a.user.userId] = true; });
+  return records.filter(function (r) { return !off[r.ownerId]; });
 }
 
 function weekOf(time: number): number { return Math.floor((time - WEEK_ORIGIN) / (7 * 86400)); }
