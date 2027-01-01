@@ -1376,7 +1376,7 @@ public partial class MatchView : Node2D
             bool hidden = _lastLeader >= 0 && (_now.Decoys.Any(d => d.OwnerId == _lastLeader && !d.Known) || _prev.Decoys.Any(d => d.OwnerId == _lastLeader && !d.Known));
             if (_lastLeader < 0 || hidden) _crownFrom = V(_now.Players[leader].Pos) + new Vector2(0, -120);
             bool friend = _now.Teamed && _now.Players[leader].Team == _now.Players[_localId].Team;
-            _lostLead = !Watching && _lastLeader == _localId && !friend && _now.Phase == MatchPhase.Playing && _time - _crowned > ReignWorthMissing;
+            _lostLead = !Watching && !Staged && _lastLeader == _localId && !friend && _now.Phase == MatchPhase.Playing && _time - _crowned > ReignWorthMissing;
             (_crowned, _landed) = (_time, false);
             // 開局大家差不多時換得很快，不必每次都喊
             // 觀戰的人沒有自己，誰登上榜首都值得說
