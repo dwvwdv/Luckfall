@@ -34,6 +34,9 @@ code=$1
 # 好友代碼不分大小寫；沒開過好友頁的帳號還是後端給的長代號，大小寫不同就是不同的帳號
 [ ${#code} != 6 ] || code=$(printf %s "$code" | tr a-z A-Z)
 # 確保下面的 JSON 不會壞掉
+# grep 一行一行看，夾了換行的會混過去；整段不能有換行
+case $code in *"
+"*) code=;; esac
 printf %s "$code" | grep -Eqx '[0-9A-Za-z]{6,20}' || { echo "代碼是英文與數字，不知道的話先用 ./ban.sh find 名字"; exit 1; }
 api=$(docker compose port nakama 7350)
 # 密鑰從標準輸入給 curl，別的程序看不到
