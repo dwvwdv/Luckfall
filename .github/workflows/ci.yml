@@ -172,7 +172,6 @@ jobs:
     timeout-minutes: 30
     env:
       GODOT: 4.8-stable
-      KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -197,7 +196,9 @@ jobs:
       - run: godot --headless --import
       - id: sign
         name: 匯出手機版與模擬器版
+        # 正式金鑰只給這一步，模擬器與其他外部動作拿不到
         env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           # 測試版和它的更新版要用同一把金鑰，系統才肯換
