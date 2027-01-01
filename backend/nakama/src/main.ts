@@ -1138,6 +1138,12 @@ function rpcLeaderboard(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nk
     tieRanks(records);
     // 自己在榜外但和榜上的人同分時，也是同一個名次
     own.forEach(function (o) { records.forEach(function (r) { if (Number(r.score) === Number(o.score)) o.rank = r.rank; }); });
+    // 同分的人都在榜外時，看自己前後的人：同分裡排最前面的那個名次就是大家的
+    own.forEach(function (o) {
+      if (Number(o.rank) <= BOARD_SIZE || records.some(function (r) { return Number(r.score) === Number(o.score); })) return;
+      const around = nk.leaderboardRecordsHaystack(board, id, 50, "", 0).records || [];
+      around.forEach(function (r) { if (Number(r.score) === Number(o.score) && Number(r.rank) < Number(o.rank)) o.rank = r.rank; });
+    });
   }
   const owners = records.concat(own).map(function (r) { return r.ownerId; }), names = displayNames(nk, owners), saved = readPlayers(nk, owners);
   const row = function (r: nkruntime.LeaderboardRecord) {
