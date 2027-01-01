@@ -114,7 +114,8 @@ public partial class ArenaEditor(int slot) : Panel
         Pick(0);
         Refresh();
         _tools[0].GrabFocus();
-        if (PlayerInput.UsingTouch) Say("點一下畫一格，拖曳拉出一塊；兩指張開放大，兩指一起移動看別處");
+        // 有問題時那行要說是什麼問題，不然試玩按不下去卻不知道為什麼
+        if (PlayerInput.UsingTouch && _problems.Count == 0) Say("點一下畫一格，拖曳拉出一塊；兩指張開放大，兩指一起移動看別處");
     }
 
     private VBoxContainer Side()
@@ -804,6 +805,8 @@ public partial class ArenaEditor(int slot) : Panel
 
         public override void _Notification(int what)
         {
+            // 切出去或離開時收不到手指放開，留著的話下次單指一按就被當成兩指，再也畫不了
+            if (what == (int)NotificationApplicationFocusOut || what == (int)NotificationExitTree) { _fingers.Clear(); _pinched = false; return; }
             if (what != NotificationMouseExit || _from != null || _panning != PanMode.None || HasFocus()) return;
             _at = new(-1, -1);
             Redraw();
