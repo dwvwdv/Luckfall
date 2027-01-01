@@ -43,7 +43,9 @@ public partial class SoloMenu(Settings settings) : Panel
     {
         _grown = settings.Ease();
         // 上次開了新的一格卻沒畫完
-        if (ArenaStore.Slot(settings.Map) is { } empty && _own[empty] == null) settings.Map = -1;
+        // 按了「畫新的」卻什麼都沒畫就回來，換回原本選的那張
+        if (ArenaStore.Slot(settings.Map) is { } empty && _own[empty] == null) settings.Map = _before ?? -1;
+        _before = null;
         VBoxContainer box = Ui.Screen(this);
         // 這一頁最高，間距縮小才不會超出畫面
         box.AddThemeConstantOverride("separation", 8);
@@ -219,9 +221,13 @@ public partial class SoloMenu(Settings settings) : Panel
     /// <summary>第一個還沒用的格子；都滿了就是 -1。</summary>
     private int Blank => Array.IndexOf(_own, null);
 
+    /// <summary>開新場地之前選的那張。頁面回來時是新做的，所以放在這裡。</summary>
+    private static int? _before;
+
     private void Edit()
     {
         int slot = ArenaStore.Slot(settings.Map) ?? Blank;
+        _before = ArenaStore.Slot(settings.Map) == null ? settings.Map : null;
         // 畫好回來時就選在新的這一張
         settings.Map = ArenaStore.MapOf(slot);
         Go(() => EditRequested?.Invoke(slot));
