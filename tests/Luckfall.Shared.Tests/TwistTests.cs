@@ -12,7 +12,7 @@ public class TwistTests
     [InlineData(Twist.Night, .6)] // 看不遠自然少一點，但不能變成各走各的
     public void Twists_make_matches_livelier_and_keep_the_levels_in_order(Twist twist, double livelier)
     {
-        var (usual, _) = Play(Twist.None);
+        int usual = Usual.Value;
         var (hits, luck) = Play(twist);
         Assert.True(hits > usual * livelier, $"命中 {hits}，一般 {usual}");
         Assert.True(luck[0] < luck[1] && luck[1] < luck[2], string.Join("、", luck));
@@ -199,6 +199,9 @@ public class TwistTests
     }
 
     /// <summary>六個電腦、三種難度各兩個，數命中與各難度的氣運。</summary>
+    /// <summary>一般玩法的命中數，每一列都拿來比，算一次就好。</summary>
+    private static readonly Lazy<int> Usual = new(() => Play(Twist.None).Hits);
+
     private static (int Hits, int[] Luck) Play(Twist twist)
     {
         const int matches = 60, players = 6;
