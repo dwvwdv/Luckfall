@@ -978,8 +978,8 @@ public partial class Main : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
-        // 主頁上沒有東西可以關了，手機的返回鍵就是離開
-        if (Handheld.Is && _menu is MainMenu && e.IsActionPressed(PlayerInput.Menu)) GetTree().Quit();
+        // 主頁上沒有東西可以關了，手機的返回鍵就是離開。返回鍵送來的是 Esc；手把的 Start 也算選單鍵，按了不能就關掉遊戲
+        if (Handheld.Is && _menu is MainMenu && e is InputEventKey && e.IsActionPressed(PlayerInput.Menu)) GetTree().Quit();
         if (_menuOpen ? PlayerInput.IsBack(e) : e.IsActionPressed(PlayerInput.Menu)) ToggleMenu();
     }
 
