@@ -244,7 +244,8 @@ public partial class FriendWatch(Func<bool> available, Func<bool> playing) : Can
             // 同一個時間只說一次，改了時間才再說。約在好幾天後的到前一天才說，才不會每次開遊戲都說。
             // 人在線上卻約幾個小時後，說的是下一次
             long unix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            if (friends.FirstOrDefault(f => f.Plan > (f.Place == "offline" ? 0 : unix + 2 * 3600) && f.Plan < unix + 86400 && _plans.GetValueOrDefault(f.Id) != f.Plan) is { } coming)
+            // 已經過了的時間，或約了之後已經來過，就不再說「會來」
+            if (friends.FirstOrDefault(f => f.Plan > (f.Place == "offline" ? unix : unix + 2 * 3600) && f.Plan < unix + 86400 && BackendMenu.Coming(f) && _plans.GetValueOrDefault(f.Id) != f.Plan) is { } coming)
             {
                 _plans[coming.Id] = coming.Plan;
                 (_notice, _shown) = ($"{coming.Name} {BackendMenu.PlanText(coming.Plan)} 會來", 0);
