@@ -618,6 +618,9 @@ public partial class Main : Node
     private void OpenMatchView(MatchSnapshot first)
     {
         CloseMatchView();
+        // 大廳練習或選單裡按著的鍵，要放開再按才算進這一局，不然一開打就在出生點丟爆竹
+        _keys.Forget();
+        foreach (InputLatch g in _guests) g.Forget();
         if (_session != null) _us = _session.Us;
         // 和單機成績一樣，特別玩法、自己做的場地與多人同機不算；連線也算。練熟的只有今日差事要用時才再看
         ArenaMap here = _match!.Map;
