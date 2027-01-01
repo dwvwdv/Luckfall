@@ -360,15 +360,18 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         more.Insert(0, come);
         Add([.. more]);
         (resume ?? start).GrabFocus();
+        string pasted = "";
         _paste = () =>
         {
-            if (NewClip() is not { } clip) return;
-            room.Text = clip;
+            // 切回遊戲時也會跑：上面有要緊的訊息（對局沒打完、版本不合）或自己打了房號時不蓋掉
+            if (message != null || room.Text != "" && room.Text != pasted || NewClip() is not { } clip) return;
+            room.Text = pasted = clip;
             room.EmitSignal(LineEdit.SignalName.TextChanged, clip);
+            pasted = room.Text;
             Say("剪貼簿裡有朋友的邀請，" + _status.Text);
             enter.GrabFocus();
         };
-        if (message == null) _paste();
+        _paste();
         string told = "";
         HashSet<string> lonely = [];
         bool first = true;
