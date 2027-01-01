@@ -423,6 +423,26 @@ public class RoomTests
     }
 
     [Fact]
+    public void A_voted_arena_that_no_longer_suits_the_head_count_is_swapped()
+    {
+        var lan = new Lan(1, new() { Bots = false, ResultTicks = 200, Match = new() { CountdownTicks = 2, MatchTicks = 60 } });
+        (int c, NetClient gone) = lan.Join();
+        NetClient[] stay = [.. Enumerable.Range(0, 3).Select(_ => lan.Join().Client)];
+        foreach (NetClient x in stay.Append(gone)) x.SetReady(true);
+        lan.Tick(100);
+        // 四個人時抽的候選，有一張三個人打不了
+        int pick = Array.FindIndex(stay[0].NextMaps.ToArray(), o => !Maps.Suits(Maps.All[o.Map], 3));
+        Assert.True(pick >= 0);
+        foreach (NetClient x in stay) x.Vote(pick);
+        lan.Leave(c);
+        lan.Tick(5);
+        foreach (NetClient x in stay) x.SetReady(true);
+        lan.Tick(3);
+        Assert.Equal(NetState.Playing, stay[0].State);
+        Assert.True(Maps.Suits(stay[0].Map, 3));
+    }
+
+    [Fact]
     public void Votes_of_people_who_left_do_not_count()
     {
         var lan = new Lan(1, new() { ResultTicks = 200, Match = new() { CountdownTicks = 2, MatchTicks = 60 } });

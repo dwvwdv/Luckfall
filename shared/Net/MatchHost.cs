@@ -976,8 +976,9 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
         // 結算時按過「再來一局」的人維持準備
         foreach (Seat s in _seats) s.PlayerId = s.Watches = -1;
         if (_settings is { Teamed: true, Redeal: true }) DealSides();
-        // 結算時人數變了，選中的可能不再適合，由 SendLobby 換掉
         _map = _settings.MapIndex ?? (Ballot.Winner(Votes) is { } chosen ? _ballot[chosen] : _order.Next(_map, HeadCount()));
+        // 結算時人數變了，選中的可能不再適合就換掉。開打前的倒數還算著，SendLobby 不會替我們換
+        FitMap();
         _timer = config.LobbyTicks;
         // 房主剛打完一整局，不是沒動靜；上一局因為等他太久才開的，這一局也從頭等
         _held = 0;
