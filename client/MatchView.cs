@@ -165,11 +165,13 @@ public partial class MatchView : Node2D
             _arena.Rang += at =>
             {
                 // 八個人跑來跑去時不要響個不停
-                if (_time < _chimeAfter) return;
+                // 遠到聽不見的不算，免得佔掉身邊那一下
+                if (_time < _chimeAfter || (at - Ear).Length() >= Audio.Range) return;
                 _chimeAfter = _time + ChimeEvery;
                 audio.Play(Audio.Sound.Chime, at - Ear, Chimes[GD.Randi() % Chimes.Length]);
             };
-            _backdrop.Boomed += () => audio.Play(Audio.Sound.Firework, FarAway, (float)GD.RandRange(.8, 1.15));
+            // 終場接著重播精彩一擊時這一層只是藏起來，煙火還在放，聲音不能疊到重播上
+            _backdrop.Boomed += () => { if (IsVisibleInTree()) audio.Play(Audio.Sound.Firework, FarAway, (float)GD.RandRange(.8, 1.15)); };
         }
         _murky = Skies.Dark(map) || map.Sunken;
         if (Skies.Dark(map)) AddChild(_glow = new GlowView(_arena.Decor) { ZIndex = -9 });

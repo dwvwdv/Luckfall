@@ -19,7 +19,7 @@ public partial class Audio(Settings settings) : Node
          "shout_catchme", "shout_dontrun", "shout_together", "shout_retreat", "shout_pretty", "shout_sorry", "shout_wait", "shout_help", "shout_haha", "shout_noway", "shout_spareme", "shout_again"];
     private const int Voices = 16;
     /// <summary>超過這個距離（像素）就聽不見。</summary>
-    private const float Range = 620;
+    public const float Range = 620;
     private const float Silent = -80;
     /// <summary>約半個畫面寬，再遠的爆炸就在畫面外。</summary>
     private const float FarBlast = 260;
