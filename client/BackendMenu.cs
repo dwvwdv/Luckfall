@@ -1243,9 +1243,12 @@ public partial class BackendMenu(Settings settings, AccountFile account, string?
         "menu" => ("在線上", Palette.Jade),
         "game" when f.Waiting => ("在大廳等人", Palette.Jade),
         "game" => (f.Left > 0 ? $"對局中，剩 {(f.Left + 59) / 60} 分鐘" : "對局中", Palette.Ink),
-        _ when f.Plan > 0 => ($"{PlanText(f.Plan)} 會來", Palette.Jade),
+        _ when Coming(f) => ($"{PlanText(f.Plan)} 會來", Palette.Jade),
         _ => (f.Seen == 0 ? "離線" : $"離線　{Ago(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - f.Seen)}", Palette.InkSoft),
     };
+
+    /// <summary>約了還沒來。約的時間到了以後上線過就算來過了；伺服器要過半小時才取消，這段時間照實寫最後上線。</summary>
+    internal static bool Coming(Friend f) => f.Plan > 0 && f.Seen < f.Plan;
 
     /// <summary>約好的時間，用這台電腦的時區。</summary>
     internal static string PlanText(long time)
