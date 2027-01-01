@@ -138,6 +138,8 @@ public sealed class Settings
         s.TutorialStep = file.GetValue("player", "tutorial_step", 0).AsInt32();
         // 舊版沒有記，還沒學會又正好是這組設定的就是
         s._easing = file.GetValue("solo", "easing", !s.TutorialDone && s.Map == 0 && s.PlayerCount == EasyCount).AsBool();
+        // 換過一次就記下來，自己改回八個人之後重開遊戲，不會又被換成四個人
+        s._offered = file.GetValue("solo", "offered", s._easing).AsBool();
         s.RoomBots = file.GetValue("net", "bots", true).AsBool();
         s.RoomRules = ReadRules(file.GetValue("net", "rules", Array.Empty<int>()).AsInt32Array());
         s.Room = Wire.CleanRoom(file.GetValue("net", "room", "").AsString());
@@ -191,6 +193,7 @@ public sealed class Settings
         file.SetValue("solo", "sky", Sky is { } sky ? (int)sky : -1);
         file.SetValue("solo", "skipped", string.Join(',', Skipped));
         file.SetValue("solo", "easing", _easing);
+        file.SetValue("solo", "offered", _offered);
         file.SetValue("audio", "sound", SoundVolume);
         file.SetValue("audio", "music", MusicVolume);
         file.SetValue("video", "fullscreen", Fullscreen);
