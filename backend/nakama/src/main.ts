@@ -400,7 +400,10 @@ function callOut(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime
 function announceWeek(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, board: nkruntime.Leaderboard, reset: number): void {
   if (board.id !== "week_wins") return;
   callOut(ctx, logger, nk, "week", function (server, plain) {
-    const top = nk.leaderboardRecordsList("week_wins", [], 3, undefined, reset).records || [];
+    // 同分的名次相同，和遊戲裡的上週排名一樣：第三名同分的都列出來，最多十個
+    const all = nk.leaderboardRecordsList("week_wins", [], 10, undefined, reset).records || [];
+    tieRanks(all);
+    const top = all.filter(function (r) { return r.rank <= 3; });
     const names = displayNames(nk, top.map(function (r) { return r.ownerId; }));
     if (top.length === 0) return "";
     return `上週在${server}奪運最多的是 ` + top.map(function (r) { return `${plain(names[r.ownerId] || DEFAULT_NAME)} ${r.score} 次`; }).join("、") + "。新的一週從零開始，換你來奪運";
