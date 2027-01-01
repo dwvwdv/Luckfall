@@ -382,6 +382,10 @@ public class ArenaCheckTests(ITestOutputHelper output)
         int middle = draft.Width / 2;
         draft.Paint(middle - 3, 10, middle - 1, 10, '=');
         Assert.Equal((0, 2), draft.Reach(middle - 4, 10, middle + 3, 10, 5, 2));
+        // 只在一邊的拖到中線就停，不會蓋到另一邊的鏡像
+        draft.Paint(middle - 8, 14, middle - 6, 14, '=');
+        Assert.Equal((5, 0), draft.Reach(middle - 8, 14, middle - 6, 14, 9, 0));
+        Assert.Equal((-5, 0), draft.Reach(middle + 5, 14, middle + 7, 14, -9, 0));
         // 框裡什麼都沒有就不算修改
         Assert.False(draft.Move(3, 4, 5, 6, 2, 0));
 

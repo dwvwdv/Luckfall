@@ -141,7 +141,9 @@ public sealed class ArenaDraft
             if (y > bottom) bottom = y;
         }
         bool centred = left < Width / 2 && right >= Width / 2;
-        return (centred ? 0 : Math.Clamp(dx, 1 - left, Width - 2 - right), Math.Clamp(dy, 1 - top, Height - 2 - bottom));
+        // 只在一邊的也不能越過中線，否則會蓋到自己的鏡像
+        int least = right < Width / 2 ? 1 - left : Width / 2 - left, most = right < Width / 2 ? Width / 2 - 1 - right : Width - 2 - right;
+        return (centred ? 0 : Math.Clamp(dx, least, most), Math.Clamp(dy, 1 - top, Height - 2 - bottom));
     }
 
     /// <summary>框裡搬得走的東西；空格不算，整張在水底時水也不算。只框到屏風一部分時自動補齊整面。</summary>
