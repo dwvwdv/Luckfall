@@ -684,8 +684,10 @@ public partial class MatchView : Node2D
         // 三口一起噴，只從最近的那口出聲
         if (_now.Phase == MatchPhase.Playing && _geysers.Nearest(ear) is { } vent)
         {
-            if (Geyser.Until(_now.Tick) == Geyser.WarnTicks) audio.Play(Audio.Sound.Simmer, vent - ear);
-            if (Geyser.Erupting(_now.Tick) && !Geyser.Erupting(_prev.Tick)) audio.Play(Audio.Sound.Geyser, vent - ear);
+            // 和畫出來的水柱用同一個時間，連線時才不會水柱先噴、聲音後到；看跨過沒有，快照跳格或停住時才不會漏掉或播兩次
+            int lead = (int)Math.Round(_lead), then = _prev.Tick + lead, at = _now.Tick + lead;
+            if (at > then && Geyser.Until(then) > Geyser.WarnTicks && Geyser.Until(at) is > 0 and <= Geyser.WarnTicks) audio.Play(Audio.Sound.Simmer, vent - ear);
+            if (Geyser.Erupting(at) && !Geyser.Erupting(then)) audio.Play(Audio.Sound.Geyser, vent - ear);
         }
         for (int i = 0; i < _now.Players.Length; i++)
         {
@@ -765,7 +767,9 @@ public partial class MatchView : Node2D
         PlayerView me = _now.Players[_localId];
         // 自己踩著的雲開始發抖；別朵雲用看的就好，不然每四秒響一次
         int row = ArenaMap.ToTile(me.Pos.Y + 1);
-        if (me.OnGround && _map.CloudAt(ArenaMap.ToTile(me.Pos.X), row) && Cloud.Fraying(_now.Tick, row) && !Cloud.Fraying(_prev.Tick, row))
+        // 雲畫在領先的時間上，自己也是預測的位置，聲音要對上那朵雲在抖的時候
+        int lead = (int)Math.Round(_lead);
+        if (me.OnGround && _map.CloudAt(ArenaMap.ToTile(me.Pos.X), row) && Cloud.Fraying(_now.Tick + lead, row) && !Cloud.Fraying(_prev.Tick + lead, row))
             audio.Play(Audio.Sound.Fray);
         foreach (BombView b in _now.Bombs)
         {
