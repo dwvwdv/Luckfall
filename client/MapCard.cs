@@ -75,11 +75,20 @@ public static partial class MapCard
             box.MouseFilter = Control.MouseFilterEnum.Ignore;
             _peek = card;
             button.AddChild(card);
-            Rect2 from = button.GetGlobalRect();
-            Vector2 size = card.GetCombinedMinimumSize();
-            float right = button.GetViewportRect().Size.X - size.X - 8;
-            card.Position = new Vector2(Mathf.Clamp(from.GetCenter().X - size.X / 2, 8, right), from.Position.Y - size.Y - 8).Round();
+            Place();
         }
+        // 旁邊的字變長變短時整列會重新置中，按鈕跟著移，開著的小卡也要跟上
+        void Place()
+        {
+            if (card == null || _peek != card) return;
+            Rect2 from = button.GetGlobalRect();
+            Vector2 size = card.GetCombinedMinimumSize(), screen = button.GetViewportRect().Size;
+            float above = from.Position.Y - size.Y - 8;
+            // 上面放不下就放到按鈕下面
+            float y = above >= 8 ? above : Mathf.Min(from.End.Y + 8, screen.Y - size.Y - 8);
+            card.Position = new Vector2(Mathf.Clamp(from.GetCenter().X - size.X / 2, 8, screen.X - size.X - 8), y).Round();
+        }
+        button.ItemRectChanged += Place;
         button.FocusEntered += Open;
         button.MouseEntered += Open;
         button.FocusExited += Close;
