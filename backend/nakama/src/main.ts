@@ -1156,11 +1156,16 @@ function lastWeek(nk: nkruntime.Nakama, id: string, ids: string[] | null): { nam
   const ended = WEEK_ORIGIN + weekOf(Math.floor(Date.now() / 1000)) * 7 * 86400;
   const list = nk.leaderboardRecordsList("week_wins", ids || [id], ids ? 1 : BOARD_SIZE, undefined, ended);
   const records = ((ids ? list.ownerRecords : list.records) || []).sort(function (a, b) { return Number(b.score) - Number(a.score); });
-  if (records.length === 0) return null;
+  if (records.length === 0 || Number(records[0].score) === 0) return null;
   tieRanks(records);
-  const score = Number(records[0].score), mine = records.concat(list.ownerRecords || []).filter(function (r) { return r.ownerId === id; })[0];
+  const score = Number(records[0].score);
+  const top = records.filter(function (r) { return r.ownerId === id; })[0];
+  const outside = top ? undefined : (list.ownerRecords || []).filter(function (r) { return r.ownerId === id; })[0];
+  // 自己在榜外但和榜上的人同分時，也是同一個名次；不同分就不寫名次，和本週的榜一樣
+  const tied = outside ? records.filter(function (r) { return Number(r.score) === Number(outside.score); })[0] : undefined;
+  const own = top ? { rank: Number(top.rank), score: Number(top.score) } : outside ? { rank: tied ? Number(tied.rank) : 0, score: Number(outside.score) } : null;
   const owners = records.filter(function (r) { return Number(r.score) === score; }).map(function (r) { return r.ownerId; }), names = displayNames(nk, owners);
-  return { names: owners.map(function (o) { return names[o] || DEFAULT_NAME; }), score: score, own: mine ? { rank: Number(mine.rank), score: Number(mine.score) } : null };
+  return { names: owners.map(function (o) { return names[o] || DEFAULT_NAME; }), score: score, own: own };
 }
 
 function weekOf(time: number): number { return Math.floor((time - WEEK_ORIGIN) / (7 * 86400)); }
