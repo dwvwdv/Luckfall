@@ -345,7 +345,9 @@ function rpcServerHeartbeat(ctx: nkruntime.Context, logger: nkruntime.Logger, nk
   });
   const now = Math.floor(Date.now() / 1000);
   const key = { collection: "servers", key: s.id, userId: SYSTEM_USER };
-  if (s.maxRooms === 0) { nk.storageDelete([key]); nk.localcacheDelete("open:" + s.id); return "{}"; }
+  // 關門中的伺服器還有對局在打，停用的帳號照樣要請出去
+  const banned = JSON.stringify({ banned: (s.players || []).map(function (p: { id: string }) { return p.id; }).filter(function (p: string) { return nk.localcacheGet("banned:" + p, "") !== ""; }) });
+  if (s.maxRooms === 0) { nk.storageDelete([key]); nk.localcacheDelete("open:" + s.id); return banned; }
   announceRoom(ctx, logger, nk, s.players || []);
   keepOpenRooms(nk, s.id, s.players || []);
   const value: GameServer = { id: s.id, host: s.host, port: s.port, rooms: s.rooms, maxRooms: s.maxRooms, cert: s.cert, version: s.version || 0, open: s.open || 0, time: now };
@@ -359,7 +361,7 @@ function rpcServerHeartbeat(ctx: nkruntime.Context, logger: nkruntime.Logger, nk
     });
     if (dead.length > 0) nk.storageDelete(dead.map(function (o) { return { collection: o.collection, key: o.key, userId: SYSTEM_USER }; }));
   }
-  return JSON.stringify({ banned: (s.players || []).map(function (p: { id: string }) { return p.id; }).filter(function (p: string) { return nk.localcacheGet("banned:" + p, "") !== ""; }) });
+  return banned;
 }
 
 /** 條件由伺服器決定，只採用客戶端的版本：不同版本的人不能同場。 */

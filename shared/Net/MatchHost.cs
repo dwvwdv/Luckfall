@@ -440,8 +440,12 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     }
 
     /// <summary>請這個帳號離開，打到一半就由電腦接手，也不能再用原本的憑證重連。不在這間房就沒事。</summary>
+    /// <summary>被後端請出去的帳號。手上還有停用前拿到的票證，不擋的話同一個帳號一連回來就取回原座位。</summary>
+    private readonly HashSet<Guid> _removed = [];
+
     public void Remove(Guid user)
     {
+        _removed.Add(user);
         if (_seats.Find(s => s.UserId == user && s.Connection != null) is not { Connection: { } c } seat) return;
         ulong token = seat.Token;
         seat.Token = NewToken();
@@ -536,6 +540,7 @@ public sealed class MatchHost(HostConfig config, ulong seed, Dictionary<int, Nav
     public void Join(int connection, HelloInfo hello, Guid? user = null, ulong leader = 0)
     {
         if (hello.Version != Wire.Version) { Refuse(connection, RejectReason.WrongVersion); return; }
+        if (user is { } who && _removed.Contains(who)) { Refuse(connection, RejectReason.Evicted); return; }
         Seat? seat = hello.Token == 0 ? null : _seats.Find(s => s.Token == hello.Token);
         // 同一個帳號再次進來就取回原座位，一場裡不會有兩個自己
         if (user != null) seat ??= _seats.Find(s => s.UserId == user);
