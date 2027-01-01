@@ -424,6 +424,10 @@ test("用代碼加好友、看得到在哪裡、只能邀請好友進房", async
     assert.equal((await b.rpc("friends", { solo: sent })).status, 200);
     assert.deepEqual(await solo(), { trail: kept, titles: 12, feats: 30 });
   }
+  // 翻太快只少了同場紀錄，戰績照樣看得到；最多 70 次，跨過整分鐘也一定有一段超過 30
+  let rushed;
+  for (let i = 0; i < 70 && !(rushed && rushed.recent === undefined); i++) rushed = (await a.rpc("friend_profile", { id: b.id })).body;
+  assert.deepEqual([rushed.recent, rushed.together, rushed.stats.matches, rushed.solo.trail], [undefined, undefined, 1, 8], "翻太快還看得到戰績");
   assert.equal((await b.rpc("friend_remove", { id: a.id })).status, 200);
   assert.deepEqual([(await list(a)).friends, (await list(b)).friends], [[], []]);
   const auth = { Authorization: `Bearer ${a.token}` };
