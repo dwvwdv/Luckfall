@@ -77,9 +77,10 @@ cat server.log
 }
 
 # 從線上配對登入後端，等不到人就由電腦補位，再加密連進遊戲伺服器打完。10.0.2.2 是模擬器眼中的這台電腦
+# .env 是給 docker compose 讀的，值裡可以有空白，不能直接當成指令稿載入；只拿這裡要的兩個
+env_of() { sed -n "s/^$1=//p" backend/.env | tail -1; }
 matched() {
-. backend/.env
-LUCKFALL_BACKEND_URL=http://127.0.0.1:7350 LUCKFALL_HTTP_KEY=$NAKAMA_HTTP_KEY LUCKFALL_TICKET_SECRET=$TICKET_SECRET LUCKFALL_PUBLIC_HOST=10.0.2.2 \
+LUCKFALL_BACKEND_URL=http://127.0.0.1:7350 LUCKFALL_HTTP_KEY=$(env_of NAKAMA_HTTP_KEY) LUCKFALL_TICKET_SECRET=$(env_of TICKET_SECRET) LUCKFALL_PUBLIC_HOST=10.0.2.2 \
   timeout 240 godot --headless -- --server --port=7777 --match-seconds=15 --quit-on-finish > matched.log 2>&1 & server=$!
 sleep 5
 launch "--,--online=http://10.0.2.2:7350,--name=Phone,--demo,--ready-at=2,--quit-on-finish"
@@ -384,6 +385,7 @@ part "自動打完一場" demo
 [ "$sdk" -lt 30 ] || part "移除重裝後找回資料" backup
 part "和電腦上的伺服器連線打一場" online
 # 後端要先用 docker compose 開好，沒有就略過
-[ ! -e backend/.env ] || { part "登入後端配對打一場" matched; part "把好友代碼傳給朋友" share; [ "$sdk" -lt 34 ] || part "約好的時間記到行事曆" planned; [ "$sdk" -lt 34 ] || part "複製邀請後打開遊戲" invited; part "點連結打開遊戲" linked; }
+# 後端真的在跑才測要登入的幾項；只有 .env 在（以前跑過 setup.sh）不算
+[ ! -e backend/.env ] || ! curl -sf -o /dev/null http://127.0.0.1:7350/healthcheck || { part "登入後端配對打一場" matched; part "把好友代碼傳給朋友" share; [ "$sdk" -lt 34 ] || part "約好的時間記到行事曆" planned; [ "$sdk" -lt 34 ] || part "複製邀請後打開遊戲" invited; part "點連結打開遊戲" linked; }
 [ -z "$newer" ] || part "在遊戲裡更新到新版" update
 exit $bad
