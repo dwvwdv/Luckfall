@@ -8,9 +8,9 @@ public enum NetState { Joining, Lobby, Playing, Rejected }
 /// </summary>
 public sealed class NetClient(string name, ulong token = 0, Profession profession = Profession.Commoner, string room = "", string ticket = "", int title = 0, int pal = 0, int dye = 0, int suits = 0)
 {
-    /// <summary>播放緩衝的上限（tick）、縮回速度，以及平時多留的一點餘裕。</summary>
-    /// <summary>比畫面舊這麼多的事件不再播放；要比掉包重送的時間長。</summary>
+    /// <summary>比畫面舊這麼多的事件不再播放，只留和自己有關的，見 <see cref="Mine"/>。</summary>
     private const int StaleEventTicks = MatchConfig.TickRate;
+    /// <summary>播放緩衝的上限（tick）、縮回速度，以及平時多留的一點餘裕。</summary>
     private const double MaxPlaybackDelay = 6, DelayDecay = .005, PlaybackMargin = .5;
     private const int HistoryTicks = 64, LateTicks = 8;
     private const int MaxPending = 90;
@@ -87,6 +87,9 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
     /// <summary>結算時這個角色要不要再來一局：true 已準備，false 還沒按，null 是電腦、不在線或還沒結算。</summary>
     public bool? WantsAgain(int playerId) => playerId < _again.Length ? _again[playerId].Ready : null;
     /// <summary>結算時這個角色在這間房贏過幾局，包含剛打完的這局。</summary>
+    /// <summary>晚到也要播的事件：和自己有關的，或終局。</summary>
+    private bool Mine(GameEvent e) => e.Kind == EventKind.MatchEnded || e.PlayerId == LocalId || e.OtherId == LocalId;
+
     public int Wins(int playerId) => playerId < _again.Length ? _again[playerId].Wins : 0;
     /// <summary>結算時的系列賽成績，包含剛打完的這局。</summary>
     public SeriesInfo Series { get; private set; } = SeriesInfo.None;
@@ -351,8 +354,10 @@ public sealed class NetClient(string name, ulong token = 0, Profession professio
         while (_eventQueue.TryPeek(out var e) && e.Tick <= _playhead + .5)
         {
             _eventQueue.Dequeue();
-            // 停住很久再恢復時，積下來的爆炸不要全部同時播出來
+            // 停住很久再恢復時，積下來的爆炸不要全部同時播出來。手機網路掉包時事件重送也可能晚到一兩秒，
+            // 這時別人的爆炸晚了就算了，自己被炸、炸到人或終局還是要有
             if (e.Tick >= _playhead - StaleEventTicks) _events.AddRange(e.Events);
+            else _events.AddRange(e.Events.Where(Mine));
         }
         if (Watching && phase != MatchPhase.Finished) SwitchView(pressed);
     }
