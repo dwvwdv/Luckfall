@@ -889,6 +889,8 @@ public partial class Hud : CanvasLayer
                     votes[i].Text = Maps.All[maps[i].Map].Name + (maps[i].Votes > 0 ? $" {maps[i].Votes}" : "");
                     // 和底下的按鈕一起等，免得連按跳躍時誤投
                     votes[i].Disabled = _choices?.GetChild<Button>(0).Disabled ?? true;
+                    // 小圖跟著按鈕一起變暗，不然看起來像已經可以投
+                    if (votes[i].GetChildren().OfType<MapCard.Thumb>().FirstOrDefault() is { } thumb) thumb.Modulate = new(1, 1, 1, votes[i].Disabled ? .45f : 1);
                 }
             }
             bool pressed = false;

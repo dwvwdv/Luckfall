@@ -284,7 +284,9 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
         _seats = [.. Enumerable.Range(0, MatchSim.MaxPlayers).Select(_ => new Seat(name => { session.Client.Evict(name); _ready.GrabFocus(); }) { Visible = false })];
         foreach (Seat seat in _seats) seats.AddChild(seat);
         // 只有自己一個人時，讓人知道這塊空白是等朋友的
+        // 連線中還不知道房裡有誰，先不說
         _vacant = Ui.Centered("朋友加入後會出現在這裡", 24, Palette.InkSoft);
+        _vacant.Visible = false;
         (_vacant.VerticalAlignment, _vacant.SizeFlagsVertical) = (VerticalAlignment.Center, SizeFlags.ExpandFill);
         seats.AddChild(_vacant);
         _picker = new(settings);
