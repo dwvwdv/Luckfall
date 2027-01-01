@@ -223,7 +223,7 @@ function over(nk: nkruntime.Nakama, what: string, max: number, seconds: number):
 function beforeDeviceLogin(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama, data: nkruntime.AuthenticateDeviceRequest): nkruntime.AuthenticateDeviceRequest {
   limit(nk, "device:" + ctx.clientIp, 60, 60);
   // 好友代碼由後端發；自己挑的名字可以躲過停用工具，也可能和別人的代碼只差大小寫
-  data.username = undefined;
+  data.username = "";
   return data;
 }
 
@@ -232,7 +232,7 @@ function beforeEmailLogin(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: 
   limit(nk, "ip:" + ctx.clientIp, 20, 60);
   const email = data.account && data.account.email;
   if (email) limit(nk, "email:" + nk.sha256Hash(email.toLowerCase()), 10, 600);
-  data.username = undefined;
+  data.username = "";
   return data;
 }
 
