@@ -93,6 +93,9 @@ public class MatesTests
         Assert.NotEqual(first.Token, again.Token);
         net.Rooms.Remove(user);
         Assert.Equal((NetState.Rejected, RejectReason.Evicted), (mate.State, mate.Rejection));
+        // 停用前拿到的票證還能用，同一個帳號連回來也不能取回座位
+        NetClient back = net.Join("小明@ABCD").Client;
+        Assert.Equal((NetState.Rejected, RejectReason.Evicted), (back.State, back.Rejection));
     }
 
     [Theory]
