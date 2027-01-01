@@ -91,12 +91,15 @@ public partial class ArenaView(ArenaMap map) : Node2D
     {
         Blit(x, y, (x * 7 + y * 13 + x * y) % 4);
         var at = new Vector2(x * S, y * S);
+        if (map.At(x, y - 1) is not (Tile.Solid or Tile.Drum))
+        {
+            if (map.IceAt(x, y)) DrawIce(x, at);
+            else Blit(x, y, 4);
+        }
+        // 邊線最後畫，亮色的頂邊（例如市集的月光邊）才不會蓋掉兩側的輪廓
         if (map.At(x - 1, y) != Tile.Solid) DrawRect(new Rect2(at, new(1, S)), Palette.Ink);
         if (map.At(x + 1, y) != Tile.Solid) DrawRect(new Rect2(at + new Vector2(S - 1, 0), new(1, S)), Palette.Ink);
         if (map.At(x, y + 1) != Tile.Solid) DrawRect(new Rect2(at + new Vector2(0, S - 1), new(S, 1)), Palette.Ink);
-        if (map.At(x, y - 1) is Tile.Solid or Tile.Drum) return;
-        if (map.IceAt(x, y)) DrawIce(x, at);
-        else Blit(x, y, 4);
     }
 
     /// <summary>冰面沒有積雪，整條透亮，和不會滑的地面一眼就分得開。</summary>
