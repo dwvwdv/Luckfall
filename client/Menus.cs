@@ -833,9 +833,25 @@ public partial class LobbyMenu(NetSession session, Settings settings, Func<strin
             _badge.Visible = Flourish.Of(title) != null;
             if (Flourish.Of(title) is { } frame) ((AtlasTexture)_badge.Texture).Region = Flourish.Region(frame);
             PalView.Swap(_pal, s.Pal);
+            _wanted = title;
+            Fit();
+        }
+
+        /// <summary>想戴的稱號，寬度一變就重量一次。</summary>
+        private string _wanted = "";
+
+        /// <summary>剛顯示出來的那一列還沒排版，寬度是 0，排好後要再量，不然稱號要等房間有別的變化才出現。</summary>
+        public override void _Notification(int what)
+        {
+            if (what == (int)NotificationResized) Fit();
+        }
+
+        private void Fit()
+        {
+            if (!IsNodeReady()) return;
             // 稱號先當作沒寫來量。字一改整列就會重排，說話時頭像跳起來的位置會被拉回去，所以沒變就不要重設
             float used = GetChildren().OfType<Control>().Where(c => c.Visible).Sum(c => (c == _title ? 0 : c.GetCombinedMinimumSize().X) + Gap) - Gap;
-            string shown = used + _title.GetThemeDefaultFont().GetStringSize(title, fontSize: 24).X <= Size.X ? title : "";
+            string shown = used + _title.GetThemeDefaultFont().GetStringSize(_wanted, fontSize: 24).X <= Size.X ? _wanted : "";
             if (_title.Text != shown) _title.Text = shown;
         }
     }
