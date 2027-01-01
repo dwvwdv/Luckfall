@@ -75,6 +75,9 @@ public sealed class Settings
         return grown;
     }
 
+    /// <summary>自己動手選了場地或人數；之後就算剛好又選回最單純的那組，也是自己的選擇，不再替他換。</summary>
+    public void Chose() => _easing = false;
+
     /// <summary>0–1。</summary>
     public float SoundVolume { get; set; } = .8f;
     public float MusicVolume { get; set; } = .4f;
